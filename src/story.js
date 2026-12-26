@@ -253,8 +253,12 @@ export function talePhase(run, events) {
   if (tale.hunt === 'pending' && run.part !== tale.huntFrom) startHunt(run, events);
   // The stand-in of the hunt: it is over when the hero stands in the Hearth.
   if (tale.hunt === 'active' && run.part === 'hearth' && !run.hero.air && !levelOf(run).hunt) endHunt(run, events);
-  // A place without its memory scene: the memory ends as a skip would.
-  if (owed && tale.memory === owed && !levelOf(run).memory) endMemory(run, events, { skipped: true });
+  // The memory owed: a place without its scene (by number: `level.memory[n]`) ends it as a skip would; a scene the
+  // controller begins itself (`begin`) starts once the hero stands calm in the part of that fire (memory 1 is begun by
+  // the meadow's own film).
+  const scene = owed && tale.memory === owed ? levelOf(run).memory?.[owed] : null;
+  if (owed && tale.memory === owed && !scene) endMemory(run, events, { skipped: true });
+  else if (scene?.begin && !run.memoryBack && mayBeginMemory(run, owed)) scene.begin(run, events);
   if (tale.offer) {
     tale.held = run.buttons?.powerHeld ? tale.held + 1 : 0;
     if (tale.held >= HELP.hold) answerHelp(run, true, events);
@@ -267,6 +271,16 @@ export function talePhase(run, events) {
   }
   passAnchors(run);
   resolveBack(tale);
+}
+
+/**
+ * Whether the memory owed may begin now: the hero stands, in play, on firm ground in the part of that fire, with no
+ * film and no fight running. A memory the controller begins itself starts then, in the same tick.
+ */
+function mayBeginMemory(run, n) {
+  const { hero } = run;
+  return run.status === 'play' && !run.film && run.part === run.lit?.[n - 1] && !hero.air && hero.state === 'move' &&
+    !!hero.safe && !run.tale.entry;
 }
 
 function startHunt(run, events) {

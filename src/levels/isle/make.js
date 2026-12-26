@@ -313,7 +313,9 @@ export function makeIsle({ name, parts, first, lab = false, kept, extra = {} }) 
   }
 
   const ANCHOR_LISTS = Object.fromEntries(ready.filter(p => p.anchor).map(p => [p.name, p.anchors ?? [p.anchor]]));
-  const memory = ready.find(p => p.memory)?.memory, hunt = ready.find(p => p.hunt)?.hunt;
+  // The memory scenes by number, of every part that gives some; a number none gives is skipped by the story controller.
+  const scenes = ready.filter(p => p.memory), memory = scenes.length ? Object.assign({}, ...scenes.map(p => p.memory)) : null;
+  const hunt = ready.find(p => p.hunt)?.hunt;
 
   const level = {
     name, steps: ['play'], isle: true, lab, unfinished: true,
