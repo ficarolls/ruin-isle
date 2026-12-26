@@ -31,7 +31,9 @@ export const GLADE_TREES = Array.from({ length: 8 }, (_, i) => {
 
 /** The mushrooms: the fork by the hall, the four up the Elder's side, the one in the well. */
 export const MUSHROOMS = {
-  hall: at(2020, 'mushroom', -117, -216.5),
+  // By the first deck's rim: straight up it lands on itself again (it catches a fall); a step toward the deck in the
+  // air lands on the deck. Never a fall of 16 m to the ground by itself.
+  hall: at(2020, 'mushroom', -120, -204.6, { launch: 17.5 }),
   elder0: at(2090, 'mushroom', -154, -267.5),
   elder1: at(2091, 'mushroom', -152, -276, { y: SHELVES.s1 }),
   elder2: at(2092, 'mushroom', -156, -264, { y: SHELVES.s2 }),

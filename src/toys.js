@@ -766,7 +766,7 @@ const upTo = metres => Math.sqrt(2 * GRAVITY * metres);
 function bounce(run, index, events) {
   const { hero } = run, thing = hero.on !== null && hero.on !== undefined ? index.byId.get(hero.on) : null;
   if (!thing || !KINDS[thing.kind].launch || hero.air || hero.state === 'held' || run.status !== 'play') return;
-  Object.assign(hero, { vy: upTo(KINDS[thing.kind].launch), air: 1, on: null, top: hero.y, leap: true });
+  Object.assign(hero, { vy: upTo(thing.launch ?? KINDS[thing.kind].launch), air: 1, on: null, top: hero.y, leap: true });
   events.push({ type: 'launch', x: hero.x, z: hero.z, by: thing.kind, thing: thing.id });
 }
 
