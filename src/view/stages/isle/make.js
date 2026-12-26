@@ -8,17 +8,27 @@ import { makeSky } from '../../sky.js';
 import { makeSea } from '../meadow/sky.js';
 import { createStream } from './stream.js';
 import { partGeometry, seaGeometry, shapeGeometry } from './shapes.js';
-import { mood as yardMood } from './mood.js';
+import { mood as yardMood, NIGHT_MOON } from './mood.js';
 import { AIR, LIVE } from '../../light.js';
 import { air as airUniforms } from '../../mood.js';
 import { eyeFor } from './camera.js';
 import { makeWind } from './wind.js';
 import { makeWarm } from './warm.js';
 import { makeToys } from '../../toys.js';
+import { makePillars } from './pillars.js';
 
 const SEA = 0, GROUND = 2;
+const FIRE_COLOR = [1, .39, .105];
 const TINT = /* glsl */`varying vec3 vTint; varying vec3 vN;\n`, TINT_ATTRIBUTE = 'attribute vec3 _tint;\n';
 const TINT_VERTEX = 'vTint = _tint; vN = normalize(mat3(modelMatrix) * objectNormal);';
+
+// The view only starts a blend when the mood object changes. A bend may return the same values in a fresh object.
+function samePatch(a, b) {
+  if (a === b) return true;
+  if (!a || !b || typeof a !== 'object' || typeof b !== 'object') return false;
+  const keys = Object.keys(a);
+  return keys.length === Object.keys(b).length && keys.every(key => samePatch(a[key], b[key]));
+}
 
 // Plain: the true shapes in a few flat colours, faces told apart by light alone. Tops a little warmer than sides.
 const PLAIN_TINTS = {
@@ -91,13 +101,15 @@ async function fetchGrid(name, renderer) {
 
 /**
  * The stage of a level made of parts (src/levels/isle/make.js), with the picture record of each part:
- *   name, shapes             its plain picture: true shapes in a few flat colours, always drawn
+ *   name, shapes(files)      its plain picture: shapes in a few flat colours, always available
  *   files, foes              the files of the stage it needs at once, its foes' pool (the most of all parts is kept)
  *   build(kit, files)        what it draws of its own all the time: `{ group, update, reset, event, dispose }`
  *   load(kit), show(full, on), drop(full)   its full picture, streamed in when the hero comes near; without them a
  *                            grid texture `isle-<name>.png` dresses its plain shapes
  *   shots, vista             the lab's look, and where the eye stands back
  *   bodies, body(run)        other models the hero may wear (view.js), and which one this part wants now
+ *   bend(run, hour)          a small mood patch for the current part (clouds and sea merge by field), or null
+ *   lights(run)              warm sources { x, y, z, r, strength }; overrides the part's default bowl light
  */
 export function makeIsleStage(isle, parts, { files = [], foes = {}, hours = null } = {}) {
   const camera = eyeFor(isle, parts);
@@ -114,7 +126,8 @@ async function build(isle, parts, camera, hours, kit, files, breathe) {
   const mood = hours ? hours[0] : yardMood;
   const group = new THREE.Group();
   // The clouds are painted once, in the morning's colours; each hour tints them (the first hour dark and violet).
-  const sky = makeSky(renderer, hours ? { ...mood, clouds: hours[1].clouds, sun: hours[1].sun } : mood, kit.phone), sea = makeSea();
+  const sky = makeSky(renderer, hours ? { ...mood, clouds: hours[1].clouds, sun: hours[1].sun } : mood, kit.phone, null, hours ? NIGHT_MOON : null);
+  const sea = makeSea(), pillars = hours ? makePillars(isle, parts, shared) : null;
   // The isle's foam is a thin broken lace, not a white band.
   sea.material.uniforms.uFoam.value = .1;
   // The meadow's sea is a ring whose triangles all meet at one point: seen straight along the line through that point,
@@ -124,6 +137,7 @@ async function build(isle, parts, camera, hours, kit, files, breathe) {
   sea.position.set(0, SEA, -90);
   sea.name = 'sea';
   group.add(sky.dome, sea);
+  if (pillars) group.add(pillars.mesh);
   await breathe();
 
   // Plain pictures of every part: one draw each.
@@ -131,7 +145,7 @@ async function build(isle, parts, camera, hours, kit, files, breathe) {
   const tinted = (key, extra = {}) => toon({ key, head: TINT, vertexHead: TINT_ATTRIBUTE, vertex: TINT_VERTEX, albedo: PLAIN, ...extra });
   const plain = {};
   for (const view of parts) {
-    const shapes = typeof view.shapes === 'function' ? view.shapes() : view.shapes;
+    const shapes = typeof view.shapes === 'function' ? view.shapes(files) : view.shapes;
     if (!shapes?.length) continue;
     const mesh = new THREE.Mesh(partGeometry(shapes, PLAIN_TINTS), plainMaterial);
     mesh.castShadow = mesh.receiveShadow = true;
@@ -176,8 +190,9 @@ void main() {
   if (wall) { wall.renderOrder = 4; wall.name = 'closed-smoke'; group.add(wall); }
 
   // What each part draws of its own: the yard's pool and lifts, the Hearth's fire ring.
-  const own = [];
-  for (const view of parts) if (view.build) own.push(await view.build({ ...kit, tinted, tints: PLAIN_TINTS }, files, breathe));
+  const built = new Map();
+  for (const view of parts) if (view.build) built.set(view.name, await view.build({ ...kit, tinted, tints: PLAIN_TINTS }, files, breathe));
+  const own = [...built.values()];
   for (const o of own) group.add(o.group);
 
   // Warm air: rising motes and a faint shimmer.
@@ -210,6 +225,14 @@ void main() {
   });
   group.add(toys.group);
   const byName = Object.fromEntries(parts.map(view => [view.name, view]));
+  let meadowWorld = null;
+  function keepWorld(texture, area) {
+    if (gone) { texture.dispose(); return; }
+    meadowWorld?.dispose();
+    meadowWorld = shared.uWorld.value = texture;
+    shared.uArea.value.set(area.x0, area.z0, area.w, area.d);
+  }
+  const loadPart = (view, breathe) => view.load({ ...kit, tinted, tints: PLAIN_TINTS, group, keepWorld }, files, breathe, built.get(view.name));
   // A full picture built in play gives up the frame after 4 ms of work, so the game keeps its pace while it streams.
   // A stage let go (a new game, another place) while a part still builds: the build runs out at once, without
   // waiting for frames, and the stream lets the finished picture go whole (its drop disposes all of it).
@@ -225,7 +248,7 @@ void main() {
       if (gone) throw new Error('The stage is gone.');
       const view = byName[part];
       // A part with its own full picture builds it; the others get the grid over their plain shapes.
-      if (view?.load) return { part, own: await view.load({ ...kit, tinted, tints: PLAIN_TINTS, group }, files, slice) };
+      if (view?.load) return { part, own: await loadPart(view, slice) };
       // A part that draws itself whole in its build (the terrace, the sleeping Hearth) has nothing to stream.
       if (!view?.grid) return { part };
       const texture = await fetchGrid(part, renderer);
@@ -260,12 +283,46 @@ void main() {
 
   // The first part's own full picture is built while the place loads, so the game opens on it.
   const opening = byName[isle.parts.find(p => p.ready !== false)?.name];
-  if (opening?.load) stream.adopt(opening.name, { part: opening.name, own: await opening.load({ ...kit, tinted, tints: PLAIN_TINTS, group }, files, breathe) });
+  if (opening?.load) stream.adopt(opening.name, { part: opening.name, own: await loadPart(opening, breathe) });
 
   // The colour wave: each lit part's circle of its own colours, grown from its fire over WAVE seconds, the rest ash.
   const WAVE = 6, live = shared.uLive.value, liveBox = shared.uLiveBox.value, ash = shared.uAsh.value;
   const grown = new Map();                               // part -> seconds since its fire took, Infinity when long done
-  const fired = parts.filter(view => view.fire);
+  const fired = parts.filter(view => view.fire).map(view => ({
+    view, dynamic: typeof view.fire === 'function', reachKey: `${view.name}:reach`, reach: { from: 0, to: 0 }
+  }));
+  const lightSources = parts.map(view => {
+    if (view.lights) return { view };
+    const fire = view.fire ?? isle.parts.find(p => p.name === view.name)?.fire;
+    if (!fire || typeof fire === 'function') return null;
+    const { x, z, r = 15, strength = 2.5 } = fire;
+    return { view, light: { x, z, r, strength, y: fire.y ?? (isle.floor(x, z, Infinity, null)?.y ?? SEA) + 1.6 } };
+  }).filter(Boolean);
+  const warmLights = shared.uWarmLights.value, lights = [];
+  let eyeAt;
+  const distance = ({ x, y, z }) => (x - eyeAt.x) ** 2 + (y - eyeAt.y) ** 2 + (z - eyeAt.z) ** 2;
+  const byDistance = (a, b) => distance(a) - distance(b);
+  function lightFrom(run, eye = run.hero, time = 0, calm = false) {
+    lights.length = 0;
+    for (const { view, light } of lightSources) {
+      if (view.lights) {
+        for (const own of view.lights(run)) lights.push(own);
+      } else if (run.lit?.includes(view.name)) lights.push(light);
+    }
+    // The camp fire and four bowls can all be lit. Keep the four sources closest to the picture.
+    eyeAt = eye;
+    lights.sort(byDistance);
+    let i = 0;
+    for (const { x, y, z, r, strength } of lights) {
+      if (i === warmLights.length) break;
+      if (!(r > 0 && strength > 0)) continue;
+      const light = warmLights[i++], phase = x * .41 + z * .21;
+      const flicker = calm ? 1 : 1 + .08 * Math.sin(time * 2.35 + phase) + .045 * Math.sin(time * 4.7 - phase);
+      light.atRadius.set(x, y, z, r);
+      light.radiance.fromArray(FIRE_COLOR).multiplyScalar(strength * flicker);
+    }
+    for (; i < warmLights.length; i++) warmLights[i].atRadius.w = 0;
+  }
   // The ring's edge one sees: a thin band of gold light 1.5 m high standing on the land at the ring's radius,
   // grey before it, green behind it. One draw; its points follow the ground each frame while it runs.
   const EDGE = 160, edgeGeo = new THREE.BufferGeometry(), edgePos = new Float32Array((EDGE + 1) * 2 * 3), edgeUp = new Float32Array((EDGE + 1) * 2);
@@ -301,42 +358,71 @@ void main() {
     edgeGeo.attributes.position.needsUpdate = true;
   }
 
+  const pastViews = parts.filter(view => view.past);
+  const inPast = run => {
+    for (const view of pastViews) if (view.past(run)) return true;
+    return false;
+  };
   function liveFrom(run, dt) {
     // A memory is the past, before the sickness: nothing there is ash, and no smoke closes any part.
-    const past = parts.some(view => view.past?.(run));
+    const past = inPast(run);
     ash.set(hours && !past ? 1 : 0, 0, 0, 0);
     if (wall) wall.visible = !past;
     let i = 0;
-    for (const view of fired) {
+    edgeAt(0, 0, 0, 0);
+    for (const { view, dynamic, reachKey, reach: wave } of fired) {
       if (i >= LIVE) break;
-      const lit = run.lit?.includes(view.name);
-      if (!lit) { grown.delete(view.name); continue; }
+      // A part's fire is its record, lit when its part is; or a function of the run (the Hearth's camp fire, whose
+      // living circle grows with every fire lit): then it gives its reach now, and a new reach grows from the last.
+      const fire = dynamic ? view.fire(run) : view.fire;
+      const lit = dynamic ? !!fire?.reach : run.lit?.includes(view.name);
+      if (!lit) { grown.delete(view.name); grown.delete(reachKey); continue; }
+      let from = 0;
+      if (dynamic) {
+        const was = grown.get(reachKey);
+        if (was && was.to !== fire.reach) { from = was.to; grown.set(view.name, 0); }
+        else if (was) from = was.from;
+        wave.from = from;
+        wave.to = fire.reach;
+        grown.set(reachKey, wave);
+      }
       const t = (grown.get(view.name) ?? Infinity) + dt;
       grown.set(view.name, t);
       // A film's ring runs at an even speed so the eye can ride with it; otherwise it starts fast and settles.
-      const u = Math.min(1, t / WAVE), eased = view.fire.even ? Math.max(0, u) : 1 - (1 - u) ** 3;
-      const b = view.fire.box;
+      const u = Math.min(1, t / WAVE), eased = fire.even ? Math.max(0, u) : 1 - (1 - u) ** 3;
+      const reach = from + (fire.reach - from) * eased;
+      const b = fire.box;
       if (b) liveBox[i].set(b.x0, b.z0, b.x1, b.z1); else liveBox[i].set(-1e5, -1e5, 1e5, 1e5);
-      live[i++].set(view.fire.x, view.fire.z, view.fire.reach * eased + .01, u < 1 ? 1 - u * u : 0);
-      if (u > 0 && u < 1) edgeAt(view.fire.x, view.fire.z, view.fire.reach * eased, Math.min(1, u * 8, (1 - u) * 6), view.fire.box);
-      else if (u >= 1) edgeAt(0, 0, 0, 0);
+      live[i++].set(fire.x, fire.z, reach + .01, u < 1 ? 1 - u * u : 0);
+      if (u > 0 && u < 1) edgeAt(fire.x, fire.z, reach, Math.min(1, u * 8, (1 - u) * 6), fire.box);
     }
     for (; i < LIVE; i++) live[i].set(0, 0, 0, 0);
   }
 
   // Waiting fog: while the full picture of the hero's own part is on its way, the air closes in a little.
-  const air = shared.uAirDensity.value;
   let wait = 0;
-  // The air's own density, eased toward the hour's (the waiting fog rides on it, never replaces it).
-  let baseAir = mood.airDensity[0];
 
   const views = parts.flatMap(view => (view.shots ?? []).map(shot => picture(isle.name, shot)));
 
   // The hour by the fires lit; a part's film may hold the old one a moment (the sun rises at its own beat).
-  function hourOf(run) {
-    return parts.reduce((own, view) => own ?? view.hour?.(run) ?? null, null) ??
-      hours[Math.min(hours.length - 1, Math.max(0, (run.lit?.length ?? 0) - (parts.some(view => view.holdsHour?.(run)) ? 1 : 0)))];
+  let hourOverride = null, baseHour, lastPatch, bentHour;
+  function usualHour(run) {
+    const count = (run.lit?.length ?? 0) - (parts.some(view => view.holdsHour?.(run)) ? 1 : 0);
+    return hourOverride !== null ? hours[hourOverride] : run.tale?.over ? hours.at(-1) :
+      parts.reduce((own, view) => own ?? view.hour?.(run) ?? null, null) ?? hours[Math.min(hours.length - 2, Math.max(0, count))];
   }
+  const hourOf = parts.some(view => view.bend) ? run => {
+    const hour = usualHour(run), patch = byName[run.part]?.bend?.(run, hour);
+    if (!patch) return hour;
+    if (hour !== baseHour || !samePatch(patch, lastPatch)) {
+      baseHour = hour;
+      lastPatch = patch;
+      bentHour = { ...hour, ...patch };
+      if (patch.clouds) bentHour.clouds = { ...hour.clouds, ...patch.clouds };
+      if (patch.sea) bentHour.sea = { ...hour.sea, ...patch.sea };
+    }
+    return bentHour;
+  } : usualHour;
   return {
     // The sun's shadow box, half its side. A phone's narrow picture sees little of the land more than 26 m off, and a
     // smaller box drops the far small casters from its shadow pass (each a draw) and sharpens the near shadows.
@@ -345,7 +431,8 @@ void main() {
     ...(hours ? { shadowBias: [-.0016, .14] } : {}),
     ...(hours ? {
       moodOf: hourOf,
-      moodBlend: 5.5
+      moodBlend: 8,
+      setHourOverride(value) { hourOverride = value; }
     } : {}),
     /** The shore scene of the morning after the night, when the part that holds it (the meadow) is drawn whole. */
     get shore() { return shown?.own?.shore ?? null; },
@@ -366,17 +453,23 @@ void main() {
       // What is lit at a start is lit already: no wave.
       grown.clear();
       liveFrom(run, 0);
+      if (hours) lightFrom(run);
       for (const o of own) o.reset?.(run, fresh);
       if (shown?.own) byName[shown.part].reset?.(shown.own, run, fresh);
     },
     dispose() {
       // The isle's ash and colour wave are shared with every toon: a stage after it starts clean.
       ash.set(0, 0, 0, 0);
+      shared.uAirWait.value = 1;
+      if (hours) for (const light of warmLights) light.atRadius.w = 0;
       for (let i = 0; i < LIVE; i++) { live[i].set(0, 0, 0, 0); liveBox[i].set(-1e5, -1e5, 1e5, 1e5); }
       gone = true;
       stream.dispose();
+      meadowWorld?.dispose();
+      meadowWorld = null;
       blank.dispose();
       sky.dispose();
+      pillars?.dispose();
       wind.dispose();
       warm.dispose();
       toys.dispose();
@@ -384,9 +477,8 @@ void main() {
     },
     event(e, run, calm) {
       wind.event(e); toys.event(e, run);
-      // A fire just lit: its wave starts from the fire.
       // A fire just lit: its wave starts from the fire, after the view's own delay (the meadow's film waits 4.2 s).
-      if (e.type === 'light' && fired.some(view => view.name === e.part)) grown.set(e.part, -(byName[e.part].fire.delay ?? 0));
+      if (e.type === 'light' && byName[e.part]?.fire) grown.set(e.part, -(byName[e.part].fire.delay ?? 0));
       for (const o of own) o.event?.(e, run, calm);
       if (shown?.own) byName[shown.part].event?.(shown.own, e, run, calm);
     },
@@ -395,6 +487,8 @@ void main() {
       lastRun = run;
       lastHeroY = run.hero.y;
       liveFrom(run, dt || 0);
+      if (hours) lightFrom(run, frame.camera?.position, time, frame.calm);
+      pillars?.update(run, frame);
       for (const o of own) o.update?.(run, frame);
       if (shown?.own) byName[shown.part].update?.(shown.own, run, frame);
       // A full picture is let go only for another one: in a part that streams none (a memory's terrace, the sleeping
@@ -405,11 +499,14 @@ void main() {
       stream.want(part, time * 1000);
       stream.update(time * 1000);
       const hidden = !!stream.full && stream.full !== here;
-      if (shown?.own && shown.hidden !== hidden) { shown.hidden = hidden; byName[shown.part].show?.(shown.own, !hidden); }
+      if (shown?.own && shown.hidden !== hidden) {
+        shown.hidden = hidden;
+        byName[shown.part].show?.(shown.own, !hidden);
+        // Its plain picture stands in while the full one waits hidden: from the Hearth the meadow was open sea.
+        if (plain[shown.part]) plain[shown.part].visible = hidden;
+      }
       wait += ((stream.full === part ? 0 : 1) - wait) * (1 - Math.exp(-(dt || 0) * 1.5));
-      const hour = (hours && hourOf(run)) || mood;
-      baseAir += (hour.airDensity[0] - baseAir) * (1 - Math.exp(-(dt || 0) / 2));
-      air.x = baseAir * (1 + wait * 1.6);
+      shared.uAirWait.value = 1 + wait * 1.6;
       wind.update(run, frame);
       warm.resize(frame.tall / 720);
       toys.update(run, frame);

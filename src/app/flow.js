@@ -180,6 +180,10 @@ export function next(flow, event) {
     case 'hidden':
       if (pausable) return open(flow, 'paused');
       break;
+    case 'lectern':
+      // The Hearth's lectern opens the Book of Falls; Back returns to play.
+      if (playable(flow) && isIsle(flow.level)) return open(flow, 'book');
+      break;
     case 'resume':
       if (state === 'paused') return returnTo(flow);
       break;

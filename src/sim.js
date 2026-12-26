@@ -13,6 +13,7 @@ import { bindIsle } from './levels/isle/make.js';
 import { harm, settleHarm } from './harm.js';
 import { bindRules } from './toys.js';
 import { endMemory, found, initIsle, readIsle, restoreIsle, talePhase } from './story.js';
+import { lostPhase } from './lost.js';
 import { addEnemy } from './enemies.js';
 import { PARTS } from './levels/isle/index.js';
 import {
@@ -139,7 +140,10 @@ function readButtons(run, input) {
   // Only a place of the Keeper keeps the power key: a run elsewhere stays as old recordings knew it.
   if (!arsenal.arsenalOn(run)) return;
   const power = Boolean(input.power);
-  if (accepting && power && !run.buttons.power && arsenal.dawnReady(run)) run.buffer.power = true;
+  // By a thing that answers the key (a door, a lectern) a fresh press is the part's action (run.act), never the Dawn.
+  const act = accepting && power && !run.buttons.power && !!levelOf(run).acts?.(run);
+  if (act) run.act = run.tick + 1;
+  else if (accepting && power && !run.buttons.power && arsenal.dawnReady(run)) run.buffer.power = true;
   // A press kept while the Dawn was full is forgotten once a blow takes some of it.
   if (!arsenal.dawnReady(run)) run.buffer.power = false;
   run.buttons.power = power;
@@ -866,11 +870,16 @@ export const ISLE_PHASES = {
     run.solids = level.solids(run);
     // By the support's own id: a rider at its trailing edge goes along too, not only one over its new place.
     const ride = body => {
-      const carried = !body.air && !body.vy && body.on ? level.carryOf(body.on, run.tick) : null;
+      const carried = !body.air && !body.vy && body.on ? level.carryOf(body.on, run.tick, body) : null;
       if (!carried?.move) return false;
       body.x += carried.move.x;
       body.z += carried.move.z;
       body.y = carried.top;
+      // A board that turns (src/board.js) turns its riders with it.
+      if (carried.turn && body.fx !== undefined) {
+        const c = Math.cos(carried.turn), n = Math.sin(carried.turn), { fx, fz } = body;
+        Object.assign(body, { fx: fx * c - fz * n, fz: fx * n + fz * c });
+      }
       return true;
     };
     for (const e of run.enemies) if (e.state !== 'dead' && ride(e)) groundOf(run).settle(e, e.radius, run.gates, run.solids);
@@ -941,7 +950,10 @@ export const ISLE_PHASES = {
     takeHearts(run, at.events);
     levelOf(run).update(run, at.events);
     // Parts, then the story (build.md 23): the tale reads what this tick did.
-    if (arsenal.taviOn(run)) talePhase(run, at.events);
+    if (arsenal.taviOn(run)) {
+      talePhase(run, at.events);
+      lostPhase(run, at.events);
+    }
   },
   marks: fromLevel('marks')
 };

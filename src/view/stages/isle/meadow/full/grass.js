@@ -1,6 +1,6 @@
 // The ground and everything that grows on it. Blades are real geometry, batched by shape.
 import * as THREE from 'three';
-import { AIR, ASH, WORLD, NOISE, shared, world, toon } from '../../../../light.js';
+import { AIR, ASH, NIGHT_GRADE, WORLD, NOISE, shared, world, toon } from '../../../../light.js';
 import { air } from '../../../../mood.js';
 import { AREA, STEP, GUST, MEADOW, COLLIDERS, height, land, walk } from './land.js';
 import { clamp, smoothstep } from '../../../../../geometry.js';
@@ -290,10 +290,10 @@ const BLADE_FRAGMENT = /* glsl */`
 uniform bool receiveShadow;
 #include <shadowmap_pars_fragment>
 varying vec3 vColor; varying vec3 vAt; varying vec3 vNormalW; varying float vT; varying float vShine; varying float vDeep;
-${AIR}${ASH}
+${AIR}${ASH}${NIGHT_GRADE}
 uniform vec3 uSkylight, uSunlight;
 void main() {
-  vec3 tint = ashen(vColor, vAt);
+  vec3 tint = nightAlbedo(ashen(vColor, vAt));
   float shade = 1.;
   #if defined( USE_SHADOWMAP ) && NUM_DIR_LIGHT_SHADOWS > 0
     vec3 q = vDirectionalShadowCoord[0].xyz / vDirectionalShadowCoord[0].w;

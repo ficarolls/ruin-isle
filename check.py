@@ -351,9 +351,17 @@ def sprint_keys(page):
     page.keyboard.down('ShiftLeft')
     page.keyboard.press('Escape')
     wait_state(page, 'paused')
-    # The pause ignores presses for its first moment, by the game's clock: give a slow runner time.
+    # The pause ignores presses for its first moment, by the game's clock: a slow runner (software drawing on CI) may
+    # need longer than any fixed wait, so the press is made again until the game plays (up to 20 s).
     page.wait_for_timeout(2500)
-    page.keyboard.press('Escape')
+    for _ in range(8):
+        page.keyboard.press('Escape')
+        try:
+            wait_state(page, 'playing', timeout=2500)
+            break
+        except Exception:  # noqa: BLE001 - still paused: the press came inside the pause's first moment
+            if page.evaluate('() => __game.state') != 'paused':
+                raise
     wait_state(page, 'playing')
     page.keyboard.down('KeyS')
     wait("() => __game.hero.haste === 1")
@@ -1235,11 +1243,15 @@ def check_ground(browser, url, out):
             assert settled, f'{area}: the picture never stood still for two measures (10 s)'
             air = [(x, z, y, d) for (x, z, y), d in zip(points, under) if d is None or d < y - .15]
             stone = [(x, z, y, d) for (x, z, y), d in zip(points, body) if d is not None and d > y + .6]
+            if stone:
+                # What the picture draws there, by mesh name, so a fault says where to look.
+                named = page.evaluate('p => __lab.surfaces(p, { from: 1.8, far: 1.2, names: true })', [[x, z, y] for x, z, y, _ in stone])
+                stone = [(x, z, y, d, n[1]) for (x, z, y, d), n in zip(stone, named)]
             found[area] = (len(points), air, stone)
     def report(places, what):
         where = {}
-        for x, z, y, d in places:
-            where.setdefault(f'{round(x / 4) * 4},{round(z / 4) * 4}', []).append(f'{what(y, d)} at {x:g},{z:g}')
+        for x, z, y, d, *name in places:
+            where.setdefault(f'{round(x / 4) * 4},{round(z / 4) * 4}', []).append(f'{what(y, d)} at {x:g},{z:g}' + (f' ({name[0]})' if name else ''))
         return '; '.join(f'near {k}: {len(v)} ({v[0]})' for k, v in sorted(where.items(), key=lambda kv: -len(kv[1])))
     lines = []
     for area, (count, air, stone) in found.items():

@@ -183,6 +183,16 @@ export async function createView(canvas, rig, { quality = null, picture = 'auto'
     return file;
   }
 
+  const optionalVillagers = globalThis.VILLAGER_FILES ?? [];
+  async function optionalModel(name, signal) {
+    if (!optionalVillagers.includes(name)) return null;
+    const response = await fetch(`./${name}.glb`, { signal });
+    if (!response.ok) return null;
+    const data = await response.arrayBuffer();
+    if (data.byteLength < 12 || new DataView(data).getUint32(0, true) !== 0x46546c67) return null;
+    return loader.parseAsync(data, './');
+  }
+
   async function fetchStage(name, progress) {
     const names = [...new Set([heroFile(name), ...bodyFiles(name), ...COMMON, ...STAGES[name].files])], files = names.map(asset);
     let last = 0;
@@ -268,7 +278,7 @@ export async function createView(canvas, rig, { quality = null, picture = 'auto'
       }
       const parts = {};
       files.kit.scene.traverse(o => { if (o.isMesh) parts[o.name] = o; });
-      const kit = { renderer, shared, toon, stone, effects, rig, parts, phone, cue: e => { if (show && !selecting) onCue?.(e); } };
+      const kit = { renderer, shared, toon, stone, effects, rig, parts, phone, optionalModel, disposeModel: model => dispose([model]), cue: e => { if (show && !selecting) onCue?.(e); } };
       const spec = STAGES[name], stageFiles = Object.fromEntries(spec.files.map(file => [file, files[file]]));
       report(.69);
       nextStage = await spec.build(kit, stageFiles, breathe);
@@ -338,6 +348,7 @@ export async function createView(canvas, rig, { quality = null, picture = 'auto'
   }
   function shadow(yaw) {
     const r = filmReach || reach, back = filmReach ? 280 : 75;
+    sun.shadow.radius = shared.uShadowRadius.value;
     // Move the shadow box in whole texels so its edges stay still.
     center.set(Math.sin(yaw), 0, Math.cos(yaw)).multiplyScalar(filmReach ? 0 : 12).add(at);
     const direction = shared.uSun.value;
@@ -655,9 +666,9 @@ export async function createView(canvas, rig, { quality = null, picture = 'auto'
      * Lab only: the drawn surface under each `[x, z, y]`: the highest of what a ray down from `from` over y meets within
      * `far` (stone, decks, the rock, a land drawn as it is) and the land's mesh where its shader lifts it (a stage's
      * `userData.drawnLand`). Grass, water, smoke, bodies and shadow twins are no surface. null: nothing within reach.
-     * With `from` 1.8 and `far` 1.2 it finds drawn stone at body height instead.
+     * With `from` 1.8 and `far` 1.2 it finds drawn stone at body height instead. `names`: `[top, mesh name, uv]` each.
      */
-    surfaces(points, { from = .6, far = 1.2 } = {}) {
+    surfaces(points, { from = .6, far = 1.2, names = false } = {}) {
       // The toys are solids of their own in the rules (toys.js), not the land's stone.
       const NOT = /grass|water|sea|foam|flame|smoke|spark|fog|cloud|sky|life|effect|flower|bush|aura|glow|light|toys/i;
       const solid = [], lands = [];
@@ -674,9 +685,10 @@ export async function createView(canvas, rig, { quality = null, picture = 'auto'
       return points.map(([x, z, y]) => {
         ray.set(start.set(x, y + from, z), down);
         const hit = ray.intersectObjects(solid, false)[0];
-        let top = hit ? hit.point.y : -Infinity;
-        for (const land of lands) { const g = land(x, z); if (g <= y + from && g >= y + from - far && g > top) top = g; }
-        return Number.isFinite(top) ? Math.round(top * 1000) / 1000 : null;
+        let top = hit ? hit.point.y : -Infinity, what = hit?.object.name ?? null;
+        for (const land of lands) { const g = land(x, z); if (g <= y + from && g >= y + from - far && g > top) [top, what] = [g, 'land']; }
+        const found = Number.isFinite(top) ? Math.round(top * 1000) / 1000 : null;
+        return names ? [found, what, hit?.uv ? [+hit.uv.x.toFixed(3), +hit.uv.y.toFixed(3)] : null] : found;
       });
     },
     /** A film that wants the wide shadow box (`metres`, half its side), or 0 for play's own. */
@@ -684,6 +696,19 @@ export async function createView(canvas, rig, { quality = null, picture = 'auto'
       if (metres === filmReach) return;
       filmReach = metres;
       boxFor(metres || reach);
+    },
+    /** Lab only: the meshes of a name, whether they and every parent are shown, their triangles and bounds. */
+    find(name) {
+      const out = [];
+      scene.traverse(o => {
+        if (o.name !== name) return;
+        let shown = true;
+        for (let p = o; p; p = p.parent) shown &&= p.visible;
+        const g = o.geometry;
+        if (g && !g.boundingSphere) g.computeBoundingSphere();
+        out.push({ visible: o.visible, shown, inScene: !!o.parent, frustumCulled: o.frustumCulled, count: g?.attributes.position?.count ?? 0, sphere: g?.boundingSphere ? [...g.boundingSphere.center.toArray(), g.boundingSphere.radius].map(v => Math.round(v)) : null });
+      });
+      return out;
     },
     /** Lab only: every program the renderer holds, by name and the material it was made for. */
     programs() {
@@ -816,6 +841,12 @@ export async function createView(canvas, rig, { quality = null, picture = 'auto'
       };
     },
     setMood(value, seconds = 0) { mood.set(value, seconds); },
+    setHourOverride(value, run) {
+      if (!stage?.setHourOverride || run?.level !== stage.name) throw new Error('Hours are available on the isle only (?level=isle&lab).');
+      stage.setHourOverride(value);
+      moodNow = stage.moodOf(run);
+      mood.set(moodNow, 0);
+    },
     cue(callback) { onCue = callback; },
     onLost(callback) {
       canvas.addEventListener('webglcontextlost', e => { e.preventDefault(); callback(e); });
@@ -843,7 +874,10 @@ export async function createView(canvas, rig, { quality = null, picture = 'auto'
       switch (e.type) {
         // The isle's first look at its mountain: the eye turns to the bowl's smoke and widens for a moment (calm
         // players too: it is slow and the keys keep their way).
+        case 'wayHint': effects.wayHint(run.hero, e); break;
         case 'firstLook': rig.glance(new THREE.Vector3(e.x, e.y, e.z)); break;
+        // Back in the Hearth after another fire: the eye turns to the camp fire with the lit windows behind it.
+        case 'hearthLook': rig.glance(new THREE.Vector3(e.x, e.y, e.z), { long: 3, back: 9, up: 3.4 }); break;
         // Back from a memory: the eye stands behind him as he stands (the meadow turns him to the Hearth's way).
         case 'memory': if (e.over) rig.reset(run.hero); break;
         case 'deedLook': rig.glance(new THREE.Vector3(e.x, e.y, e.z), { long: e.long, lens: 52 }); break;

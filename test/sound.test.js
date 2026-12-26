@@ -78,6 +78,7 @@ test("every blow of the Keeper's arsenal reads as one blow, and the meadow's swi
   assert.ok([SOUNDS.power.choose({ name: 'hammer' })].flat().length && [SOUNDS.power.choose({ name: 'dawn' })].flat().length);
   known(SOUNDS.dawnReady.choose({}));
   assert.equal(SOUNDS.lost.choose({ name: 'hammer', index: 0 }), 'fireOut');
+  assert.equal(SOUNDS.wayHint, null);
   // Without `move`, the meadow's choice by index, cut and fire, exactly as before.
   const before = ['swing0', 'swing1', 'swing2'];
   for (const [index, name] of before.entries()) {

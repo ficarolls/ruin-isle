@@ -156,7 +156,15 @@ export const LINES = {
   clueRoad: story('FLICK', 'Left at the bridge. How do I know that?'),
   clueFlame: story('FLICK', 'Hello? Nothing. Rude. Flames used to talk.'),
   // A part not built yet stands behind black fog.
-  closed: story('FLICK', 'Not yet. Even I\'m not that brave.')
+  closed: story('FLICK', 'Not yet. Even I\'m not that brave.'),
+  // The Hearth wakes (isle-hearth): the camp fire takes from the lantern, the square changes after each fire, its roofs,
+  // the lectern with the Book of Falls.
+  hearthKindle: story('FLICK', 'There. Small. Still counts.'),
+  hearthBack: story('FLICK', 'More windows. More people. Was that us?'),
+  hearthRoof: story('FLICK', 'Roofs are roads now. I\'ve decided.'),
+  hearthBook: story('FLICK', 'Someone wrote down every way you fell. Rude.'),
+  // The first glide let go high: the cloak opens again on a new hold of jump.
+  cloakAgain: story('FLICK', 'Jump again! Open the cloak!')
 };
 
 /**
@@ -167,6 +175,11 @@ export const LINES = {
  * `clue`: its lines are clues to who Flick is and stop for good at M3; `after`: what he says instead once reconciled.
  */
 export const OCCASIONS = {
+  wayHint: { pause: 0, lines: [
+    'That chimney\'s smoking. Someone\'s home.',
+    'That light keeps looking at us.',
+    'From up high you\'d see it. Probably.'
+  ] },
   burn: { pause: 40, lines: [
     'I didn\'t do that. You did that. We should leave.',
     'Beautiful. Terrible. Beautiful.',
@@ -290,7 +303,8 @@ export const MOOD_OF = {
   lanternBye: 'proud', dawnAgain: 'idle', dawnPrettier: 'laugh', nibGone: 'sad', closed: 'scared', m3Warm: 'idle',
   burn: 'scared', pots: 'laugh', timber: 'laugh', goat: 'laugh', idle: 'idle', high: 'proud', secret: 'proud', edge: 'laugh',
   low: 'scared', death: 'idle', sea: 'sad', counter: 'proud', kindle: 'laugh', glide: 'laugh', clear: 'idle', hearth: 'idle',
-  temple: 'idle', guardAngry: 'scared', heapUp: 'proud', firstLook: 'proud', goatHead: 'scared', help: 'proud', spark: 'idle', clueWe: 'sad', clueRoad: 'scared', clueFlame: 'sad', hearthEnd: 'proud'
+  temple: 'idle', guardAngry: 'scared', heapUp: 'proud', firstLook: 'proud', goatHead: 'scared', help: 'proud', spark: 'idle', clueWe: 'sad', clueRoad: 'scared', clueFlame: 'sad', hearthEnd: 'proud',
+  hearthKindle: 'proud', hearthBack: 'laugh', hearthRoof: 'laugh', hearthBook: 'laugh', cloakAgain: 'shout', wayHint: 'idle'
 };
 /** Flick's mood for a line or an occasion. */
 export const moodOf = id => MOOD_OF[id] ?? 'idle';

@@ -148,6 +148,7 @@ export function createIsle({ ui, storage, settings, cue = () => {}, report = () 
           // A rest at a fire or a bench (isle-meadow's `bench`), never the `rest` of a barrel that stopped rolling.
           case 'bench': notice('hearth', run); break;
           case 'secret': notice('secret', run); break;
+          case 'wayHint': notice('wayHint', run); break;
           case 'offerHelp': notice('help', run); break;
           case 'fightWon': report({ guard: e.guard, part: run.part, fire: run.lit.length, tries: e.tries, help: e.help, minutes: minutesOf(run) }); break;
           // A cloak the story opened for him teaches nothing: the lesson stays until he holds it himself.

@@ -172,3 +172,16 @@ test('New Game forgets the old run: a page hidden in the new prologue writes no 
   isle.flush();                                    // the page is hidden during the new prologue
   assert.equal(readIsleSave(storage).game, null, 'the old run came back');
 });
+
+test('a silent wayfinding hint still trembles the lantern without the King’s fire-out cue', () => {
+  const props = [];
+  const ui = { live: {}, game: { style: { setProperty: (...args) => props.push(args) } } };
+  const isle = createIsle({ ui, storage: () => null, settings: () => ({ flick: 'often' }) });
+  const r = run();
+  r.tale = { clock: 60, quietUntil: 120 };
+  isle.events([{ type: 'lost', name: 'hammer' }], r);
+  assert.equal(props.length, 0);
+  isle.events([{ type: 'wayHint', x: 2, z: 3, silent: true }], r);
+  assert.equal(props.length, 1);
+  assert.equal(props[0][0], '--tremble');
+});

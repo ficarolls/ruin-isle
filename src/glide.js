@@ -44,6 +44,7 @@ export function glide(run, level, input, events) {
   if (!held || !hero.air) hero.folded = false;
   // A strike or a dash in the air folds the cloak until jump is pressed and held again.
   // The press is spent on the fold, so a strike that cannot start in the air does not wait for the ground.
+  const forced = run.buffer.strike || run.buffer.dash || hero.state !== 'move' || run.status !== 'play';
   if (hero.cloak && (run.buffer.strike || run.buffer.dash || hero.state !== 'move')) {
     hero.folded = true;
     if (hero.state === 'move') run.buffer.strike = run.buffer.dash = false;
@@ -52,8 +53,20 @@ export function glide(run, level, input, events) {
   // Young Halden of a memory has no cloak to fly with: he stays on the terrace.
   const open = level.rules.glide && (level.lab || !level.isle || run.lit?.length > 0) && !run.story?.young && run.status === 'play' && hero.air > 0 && (hero.vy <= 0 || hero.cloak > 0) && hero.state === 'move' && held && !hero.folded;
   if (!open) {
-    if (hero.cloak) events.push({ type: 'cloak', open: false, x: hero.x, z: hero.z, y: hero.y });
+    if (hero.cloak) {
+      events.push({ type: 'cloak', open: false, x: hero.x, z: hero.z, y: hero.y });
+      // Let go high: where it closed, for the lesson below.
+      if (!held && !forced && hero.air && level.isle) hero.closedAt = hero.y;
+    }
     hero.cloak = 0;
+    // The first time a glide let go falls 6 m with the cloak shut, Flick shouts that it opens again, and the cloak
+    // flutters (once a game: run.taught). The rule stays: a fall is a fall.
+    if (hero.closedAt !== undefined && (!hero.air || held || forced)) delete hero.closedAt;
+    else if (hero.closedAt !== undefined && hero.closedAt - hero.y > 6 && !run.taught?.reopen) {
+      run.taught = { ...(run.taught ?? {}), reopen: true };
+      delete hero.closedAt;
+      events.push({ type: 'say', line: 'cloakAgain', always: true, interrupt: true }, { type: 'cloakHint', x: hero.x, z: hero.z, y: hero.y });
+    }
     return false;
   }
   if (!hero.cloak) {

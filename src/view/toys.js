@@ -5,7 +5,7 @@
 // the debris here and the shared particles of effects.js. The rules never read any of it.
 import * as THREE from 'three';
 import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
-import { depth } from './light.js';
+import { depth, shared } from './light.js';
 import { GOLD, burst, glowing, rand } from './effects.js';
 import { CELL, KINDS, dirOf, indexOf, placeOf, whole } from '../toys.js';
 
@@ -109,6 +109,8 @@ function shapeOf(thing) {
       const rock = wobble(new THREE.DodecahedronGeometry(.95, 1).scale(1, .85, .9).translate(0, .78, 0), s, .12);
       return [shaped(rock, STONE, CRACK)];
     }
+    // A cracked stone filling a gap in a wall to its top; a plain wooden door (the road check's planted fault).
+    case 'wallstone': return [shaped(wobble(box(1.5, 2.4, .66, 0, 0, 0).rotateY(thing.turn ?? 0), s, .06), STONE, CRACK)];
     case 'crystal': return [0, 1, 2].map(i => shaped(new THREE.OctahedronGeometry(.3 - i * .06, 0).scale(1, 3.4 - i * .6, 1)
       .rotateZ((i - 1) * .32).rotateY(s + i * 2).translate((i - 1) * .22, .9 - i * .12, (i % 2) * .15), CRYSTAL, SHINE));
     case 'gourd': return [shaped(wobble(lathe([[0, 0], [.32, .06], [.46, .3], [.44, .52], [.28, .74], [.05, .8]], 12), s, .05), GOURD, SEAM),
@@ -244,7 +246,7 @@ function makeFlames(count) {
   geometry.setAttribute('aAt', at);
   const material = new THREE.ShaderMaterial({
     ...glowing,
-    uniforms: { uTime: { value: 0 } },
+    uniforms: { uTime: { value: 0 }, uNightGlow: shared.uNightGlow },
     vertexShader: /* glsl */`
 attribute vec4 aAt; varying vec2 vP; varying float vSeed;
 void main() {
@@ -255,7 +257,7 @@ void main() {
   gl_Position = projectionMatrix * c;
 }`,
     fragmentShader: /* glsl */`
-varying vec2 vP; varying float vSeed; uniform float uTime;
+varying vec2 vP; varying float vSeed; uniform float uTime, uNightGlow;
 float h(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
 float n(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f); return mix(mix(h(i), h(i + vec2(1, 0)), f.x), mix(h(i + vec2(0, 1)), h(i + vec2(1, 1)), f.x), f.y); }
 void main() {
@@ -269,7 +271,7 @@ void main() {
   vec3 c = mix(vec3(.95, .55, .16), vec3(1.25, .9, .42), smoothstep(.3, .9, k * (1. - y * .6)));
   c = mix(c, vec3(1.5, 1.3, .9), smoothstep(.8, 1., k) * (1. - y));
   // Bright enough to read against pale ground in daylight: it covers what is behind it, then adds its light.
-  gl_FragColor = vec4(c * k * 1.15, k * .8);
+  gl_FragColor = vec4(c * k * (1.15 * uNightGlow), k * .8);
 }`
   });
   const mesh = new THREE.Mesh(geometry, material);
@@ -805,6 +807,7 @@ export function makeToys(kit, level, ground) {
         effects.dust(e.x, y, e.z, 7, 1.6, .5, [.62, .5, .42]);
         rig.shake(.12 * near(run, e));
         break;
+      case 'wallstone':
       case 'stone':
         chips(e.x, y + .5, e.z, 16, STONE, 5, .24, .7); chips(e.x, y + .5, e.z, 8, PALE_STONE, 7, .12, .5);
         effects.sparks(e.x, y + .9, e.z, 10, GOLD, 4);

@@ -1,0 +1,301 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { kindle } from '../src/arsenal.js';
+import { heightAt, world } from '../src/board.js';
+import { LEVELS } from '../src/levels/index.js';
+import { BOARDS, CHESTS, DOORS, LAMP, LECTERN, PLINTH, SHELLS, TOWER_SHELL, into, out } from '../src/levels/isle/hearth/shell.js';
+import { ROAD } from '../src/levels/isle/hearth/toys.js';
+import { FIRE_PLACE, HOUSES, ROADS } from '../src/levels/isle/hearth/village.js';
+import { SECRET_CHESTS } from '../src/levels/isle/meadow/land.js';
+import { createRun, step } from '../src/sim.js';
+
+import { createScreens } from '../src/app/screens.js';
+import { keepIsle } from '../src/story.js';
+import { glide } from '../src/glide.js';
+import { boxGapOf } from '../src/geometry.js';
+
+const level = LEVELS.isle;
+const gap = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
+function hearth(at, y = level.land(at.x, at.z)) {
+  const run = createRun({ level: 'isle' });
+  level.goTo(run, 'hearth', []);
+  level.setup(run, 'play');
+  assert.deepEqual(run.enemies, []);
+  run.tale.phase = 'isle';
+  run.lit = ['meadow'];
+  Object.assign(run.hero, { ...at, y, px: at.x, pz: at.z, py: y, safe: { ...at, y, support: 0 } });
+  return run;
+}
+
+function walk(run, to, ticks = 180) {
+  let near = false;
+  for (let t = 0; t < ticks && !near; t++) {
+    const d = gap(to, run.hero);
+    near = d < .09;
+    if (!near) step(run, { x: (to.x - run.hero.x) / d, z: (to.z - run.hero.z) / d });
+    assert.deepEqual(run.enemies, []);
+  }
+  return near;
+}
+
+test('three lines across each staircase walk up to the landing and back down', () => {
+  const stairs = SHELLS.map((s, i) => ({ ...s, frame: HOUSES[i], name: `house ${i}` }));
+  stairs.push({ ...TOWER_SHELL, name: 'tower' });
+  const failures = [];
+  for (const { frame, stairs: treads, plinth, door, name } of stairs) {
+    if (!plinth) continue;
+    const lowest = treads.at(-1);
+    const a0 = lowest?.a0 ?? (door?.a ?? 0) - PLINTH.width / 2;
+    const a1 = lowest?.a1 ?? a0 + PLINTH.width;
+    for (const fraction of [.03, .5, .97]) {
+      const a = a0 + (a1 - a0) * fraction;
+      const bottom = out(frame, a, (lowest?.f1 ?? plinth.f1) + .55);
+      const top = out(frame, a, plinth.f1 - .22);
+      const run = hearth(bottom), y = run.hero.y;
+      const up = walk(run, top);
+      if (!up || Math.abs(run.hero.y - level.land(run.hero.x, run.hero.z)) > 1e-3 || run.hero.air) {
+        failures.push(`${name}, width ${fraction}, up: ${JSON.stringify(into(frame, run.hero.x, run.hero.z))}, y=${run.hero.y}`);
+        continue;
+      }
+      const down = walk(run, bottom);
+      for (let t = 0; t < 12; t++) step(run);
+      if (!down || Math.abs(run.hero.y - y) > .03 || run.hero.air) {
+        failures.push(`${name}, width ${fraction}, down: ${JSON.stringify(into(frame, run.hero.x, run.hero.z))}, y=${run.hero.y}, want ${y}`);
+      }
+    }
+  }
+  assert.deepEqual(failures, []);
+});
+
+test('each house roof board has an edge with less than 7.5 m to the land', () => {
+  const roofs = BOARDS.slice(0, SHELLS.reduce((n, s) => n + s.boards.length, 0));
+  for (const b of roofs) {
+    const drops = [];
+    for (let i = -10; i <= 10; i++) {
+      for (const side of [-1, 1]) {
+        for (const [a, s, da, ds] of [[side * b.hl, i / 10 * b.hw, side, 0], [i / 10 * b.hl, side * b.hw, 0, side]]) {
+          const p = world(b.pose, a + da * .15, s + ds * .15), land = level.land(p.x, p.z);
+          if (land !== null) drops.push(heightAt(b.pose, a, s) - land);
+        }
+      }
+    }
+    assert.ok(drops.some(d => d >= 0 && d < 7.5), `roof ${b.id}, least drop ${Math.min(...drops)} m`);
+  }
+});
+
+test('every door blocks a walk and then opens to its own action', () => {
+  for (const door of DOORS) {
+    const frame = HOUSES[door.house], d = SHELLS[door.house].door;
+    const start = out(frame, d.a, d.f + 1), inside = out(frame, d.a, d.f - 1);
+    const run = hearth(start, d.base);
+    assert.ok(!walk(run, inside, 75), `${door.name} blocks`);
+    assert.ok(into(frame, run.hero.x, run.hero.z).f > d.f, `${door.name} kept the hero outside`);
+    if (door.opens === 'press') step(run, { power: true });
+    else {
+      kindle(run, []);
+      const len = gap(run.hero, LAMP);
+      Object.assign(run.hero, { fx: (run.hero.x - LAMP.x) / len, fz: (run.hero.z - LAMP.z) / len });
+      step(run, { strike: true });
+      for (let t = 0; t < 60; t++) step(run);
+      assert.notEqual(run.gates['door-lamp'], 'open', 'a flaming blow facing away misses the lamp');
+      Object.assign(run.hero, { fx: (LAMP.x - run.hero.x) / len, fz: (LAMP.z - run.hero.z) / len });
+      step(run, { strike: true });
+      for (let t = 0; t < 60; t++) step(run);
+    }
+    assert.equal(run.gates[`door-${door.name}`], 'open', door.name);
+    assert.ok(walk(run, inside), `${door.name} lets the hero through`);
+  }
+});
+
+test('the Hearth has no foe at setup or along the west road', () => {
+  const run = hearth(ROAD.from);
+  assert.ok(walk(run, { x: 0, z: -173 }));
+  assert.ok(walk(run, { x: -5, z: -175 }));
+  for (const [x, z] of ROADS[0].points) assert.ok(walk(run, { x, z }, 540), `${x}, ${z}`);
+  assert.deepEqual(run.enemies, []);
+});
+
+test('a flaming blow from behind the lamp wall leaves the door shut', () => {
+  const frame = HOUSES[DOORS.find(d => d.name === 'lamp').house];
+  const run = hearth(out(frame, 1.7, frame.d / 2 - .6), LAMP.y - 1);
+  kindle(run, []);
+  const events = [];
+  level.contact(run, { kind: 'sector', x: run.hero.x, z: run.hero.z,
+    fx: Math.sin(frame.yaw), fz: Math.cos(frame.yaw), r: 2.2, half: Math.PI / 3 }, events);
+  assert.notEqual(run.gates['door-lamp'], 'open');
+  assert.deepEqual(events, []);
+});
+
+function keepMeadowFire(run) {
+  run.powers.spear = true;
+  run.parts.meadow.done = true;
+  run.tale.memory = 1;
+}
+
+const reload = run => createRun({ checkpoint: JSON.parse(JSON.stringify(keepIsle(run))), gifts: run.gifts });
+
+test('the belfry catches a landing, offers gifts, and keeps its anchor and lessons on reload', () => {
+  const chest = CHESTS[0], belfry = BOARDS.find(b => b.pose === TOWER_SHELL.boards[0].pose);
+  const run = hearth(chest, chest.y + 2);
+  keepMeadowFire(run);
+  Object.assign(run.hero, { air: 1, vy: -2, on: null });
+  const events = [];
+  for (let i = 0; i < 60 && run.status === 'play'; i++) events.push(...step(run));
+  assert.ok(events.some(e => e.type === 'chest' && e.which === 'belfry'));
+  assert.equal(run.status, 'choosing');
+  assert.ok(run.offer.length > 0);
+  assert.equal(run.hero.on, belfry.id);
+  assert.equal(run.hero.y, chest.y);
+  assert.ok(gap(chest, run.hero) < 1e-6);
+  run.taught = { reopen: true };
+  run.lost = { goal: 'hearth:lectern', ticks: 885, best: 25, count: { hearth: 2 } };
+  const again = reload(run);
+  assert.deepEqual(again.taught, run.taught);
+  assert.deepEqual(again.lost, run.lost);
+  assert.equal(again.parts.hearth.anchor.support, belfry.id);
+  assert.equal(again.hero.y, chest.y);
+  assert.ok(gap(chest, again.hero) < 1e-6);
+  assert.ok(step(again).some(e => e.type === 'offer'), 'a chest still awaiting a choice offers again');
+});
+
+test('an empty Hearth chest heals once, stays found, and saves', () => {
+  const chest = CHESTS[1], run = hearth(chest, chest.y);
+  run.gifts = [];
+  run.hero.hearts = 1;
+  const events = step(run);
+  assert.ok(events.some(e => e.type === 'chestHeal' && e.chest === chest.name));
+  assert.ok(events.some(e => e.type === 'save' && e.why === 'chest'));
+  assert.equal(run.hero.hearts, run.hero.maxHearts);
+  assert.deepEqual(run.story.found, [chest.name]);
+  assert.ok(!step(run).some(e => e.type === 'chest' || e.type === 'chestHeal'));
+});
+
+test('Hearth chests use the Meadow secrets to decide whether Seeker is useful', () => {
+  const chest = CHESTS[1];
+  for (const meadowHasSecrets of [true, false]) {
+    const run = hearth(chest, chest.y);
+    run.parts.meadow.story.found = meadowHasSecrets ? [] : SECRET_CHESTS.map(c => c.name);
+    run.story.found = meadowHasSecrets ? [CHESTS[0].name] : [];
+    run.gifts = ['seeker', 'heart'];
+    step(run);
+    assert.deepEqual([...run.offer].sort(), meadowHasSecrets ? ['heart', 'seeker'] : ['heart']);
+  }
+});
+
+test('a locked gift cannot displace Seeker as the only eligible gift', () => {
+  const chest = CHESTS[1], run = hearth(chest, chest.y);
+  run.parts.meadow.story.found = SECRET_CHESTS.map(c => c.name);
+  run.gifts = ['seeker', 'aftershock'];
+  assert.equal(run.powers.hammer, false);
+  step(run);
+  assert.deepEqual(run.offer, ['seeker']);
+});
+
+test('a sweep can kindle the blade by cutting the side of the ring', () => {
+  const point = { x: FIRE_PLACE.x, z: FIRE_PLACE.z + FIRE_PLACE.r + 1 };
+  const run = hearth(point);
+  run.story.kindled = true;
+  run.hero.fx = 0;
+  run.hero.fz = 1;
+  const swing = () => {
+    const events = step(run, { strike: true });
+    for (let t = 0; t < 60; t++) events.push(...step(run));
+    return events;
+  };
+  assert.ok(!swing().some(e => e.type === 'kindle'));
+  run.hero.fx = Math.sin(75 * Math.PI / 180);
+  run.hero.fz = -Math.cos(75 * Math.PI / 180);
+  assert.ok(swing().some(e => e.type === 'kindle'));
+});
+
+test('a blow without explicit heights uses the hero’s feet and reach above them', () => {
+  const at = { x: FIRE_PLACE.x, z: FIRE_PLACE.z + FIRE_PLACE.r + 1 }, run = hearth(at);
+  run.story.kindled = true;
+  const events = [], dawn = { kind: 'circle', ...at, r: 4 };
+  const ground = run.hero.y;
+  run.hero.y = ground + 8;
+  level.contact(run, dawn, events);
+  assert.deepEqual(events, []);
+  run.hero.y = ground;
+  level.contact(run, dawn, events);
+  assert.ok(events.some(e => e.type === 'kindle'));
+});
+
+test('a reload keeps the camp fire countdown and restores defaults in older Hearth stories', () => {
+  const point = { x: FIRE_PLACE.x, z: FIRE_PLACE.z + FIRE_PLACE.r + 1 }, run = hearth(point);
+  keepMeadowFire(run);
+  run.tick = 2400;
+  assert.ok(step(run).some(e => e.type === 'say' && e.line === 'clueFlame'));
+  for (let t = 0; t < 40; t++) step(run);
+  const remaining = run.story.flameWait, fresh = reload(run);
+  assert.ok(remaining > 0 && remaining < 150);
+  assert.equal(fresh.story.flameWait, remaining);
+  assert.equal(fresh.tick, 0);
+  const events = [];
+  for (let t = 0; t <= remaining; t++) events.push(...step(fresh));
+  assert.equal(events.filter(e => e.type === 'hearthFire').length, 1);
+  assert.ok(!events.some(e => e.type === 'say' && e.line === 'clueFlame'));
+
+  const old = JSON.parse(JSON.stringify(keepIsle(run)));
+  old.parts.hearth.story = { flame: true };
+  const fromOld = createRun({ checkpoint: old });
+  assert.equal(fromOld.story.seen, 0);
+  assert.deepEqual(fromOld.story.found, []);
+  const oldEvents = [];
+  for (let t = 0; t <= 150; t++) oldEvents.push(...step(fromOld));
+  assert.equal(oldEvents.filter(e => e.type === 'hearthFire').length, 1);
+  assert.ok(!oldEvents.some(e => e.type === 'say' && e.line === 'clueFlame'));
+});
+
+test('touch shows the usable power thumb at the book door and the lectern', t => {
+  const d = SHELLS[DOORS.find(door => door.name === 'book').house].door;
+  const run = hearth(out(HOUSES[d.house], d.a, d.f + .4), d.base);
+  const power = { classList: new Set(['taken', 'empty', 'prompt']), style: { getPropertyValue: () => '' } };
+  power.classList.remove = name => power.classList.delete(name);
+  const documentBefore = globalThis.document;
+  const node = { addEventListener() {}, querySelectorAll: () => [], querySelector: () => node };
+  globalThis.document = { ...node, body: { dataset: {} } };
+  t.after(() => { if (documentBefore) globalThis.document = documentBefore; else delete globalThis.document; });
+  const ui = new Proxy({ power, controls: {} }, { get: (owner, key) => owner[key] ?? node });
+  const screens = createScreens(ui, {});
+  screens.showDevice('touch', true);
+  screens.power(run);
+  assert.equal(power.hidden, false);
+  assert.equal(power.inert, false);
+  assert.equal(power.classList.size, 0);
+  step(run, { power: true });
+  screens.power(run);
+  assert.equal(power.hidden, true);
+  Object.assign(run.hero, LECTERN);
+  screens.power(run);
+  assert.equal(power.hidden, false);
+  assert.equal(power.inert, false);
+});
+
+test('hit, strike, dash and status closures never teach the cloak; releasing jump does', () => {
+  for (const cause of ['hit', 'strike', 'dash', 'status', 'release']) {
+    const run = hearth(ROAD.from), events = [];
+    Object.assign(run.hero, { air: 2, y: 25, vy: -1, cloak: 3 });
+    if (cause === 'hit') run.hero.state = 'hurt';
+    if (cause === 'strike' || cause === 'dash') run.buffer[cause] = true;
+    if (cause === 'status') run.status = 'choosing';
+    run.buttons.jumpHeld = false;
+    glide(run, level, {}, events);
+    assert.equal(run.hero.closedAt, cause === 'release' ? 25 : undefined, cause);
+    run.hero.state = 'move';
+    run.status = 'play';
+    run.hero.y = 18;
+    glide(run, level, {}, events);
+    assert.equal(events.some(e => e.type === 'cloakHint'), cause === 'release');
+  }
+});
+
+test('the cracked garden stone uses the turned shape of its drawn block', () => {
+  const run = hearth(ROAD.from), stone = level.solids(run).find(s => s.name === 'toy-1013');
+  assert.deepEqual([stone.hx, stone.hz], [.75, .33]);
+  const c = Math.cos(stone.turn), s = Math.sin(stone.turn);
+  assert.ok(boxGapOf(stone, stone.x + .7 * c, stone.z - .7 * s) === 0);
+  assert.ok(boxGapOf(stone, stone.x + .7 * s, stone.z + .7 * c) > 0);
+  assert.deepEqual(level.colliders.filter(solid => /^figure-/.test(solid.name)).map(solid => solid.name),
+    ['figure-warmer', 'figure-child', 'figure-heart']);
+});

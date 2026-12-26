@@ -187,6 +187,7 @@ export function createLab(game) {
     /** Counts of what the renderer holds: programs, geometries, textures. */
     held: () => game.view.held(),
     surfaces: (points, how) => game.view.surfaces(points, how),
+    find: name => game.view.find(name),
     /** Leaves the draws whose path contains `part` (or `#materialId`) out of the picture, to find what is what; '' ends it. */
     hide: part => game.view.hideDraws(part),
     /** The lighter shadow bodies: `shadows()` lists them, `shadows(false)` gives every body its own shadow back. */
@@ -243,7 +244,8 @@ export function createLab(game) {
       if (!run || run.level !== 'isle') throw new Error('The court is on the isle (?level=isle&lab).');
       run.enemies = [];
       run.marks = [];
-      for (const c of LEVELS.isle.colliders) if (c.gate && c.gate !== 'breach') run.gates[c.gate] = 'open';
+      // (the meadow's gates: the Hearth's doors stay shut, each opens to its own action)
+      for (const c of LEVELS.isle.colliders) if (c.gate && c.gate !== 'breach' && !c.gate.startsWith('door-')) run.gates[c.gate] = 'open';
       // After the fight (the memory, the flight, the bowl) the Watcher has thrown the west wall down and swept its
       // heap away, as in the real course: the pictures show the breach open.
       if (['memory', 'flight', 'bowl', 'hearth'].includes(kind)) Object.assign(run.gates, { breach: 'open', heap: 'open' });
@@ -341,6 +343,24 @@ export function createLab(game) {
       shot.at.set(...at); shot.to.set(...to); shot.lens = lens; shot.on = 1; shot.free = true;
       game.advance(0);
       return { at, to, lens };
+    },
+    /** Lab: a gate of the current part set (`'open'`, `'shut'`), for pictures of what it hides (the Hearth's doors). */
+    gate(name, value = 'open') { game.run.gates[name] = value; game.advance(0); return game.run.gates[name]; },
+    /** Lab: the fires lit, in order (the Hearth's looks follow `run.lit`), and the Hearth's camp fire with them. */
+    lit(parts = []) {
+      const run = game.run;
+      run.lit = [...parts];
+      const hearth = run.part === 'hearth' ? run.story : run.parts?.hearth?.story;
+      if (hearth) hearth.kindled = parts.length > 0;
+      game.advance(0);
+      return run.lit;
+    },
+    /** Lab: put the isle in hour 0–5 for a picture. null gives the run its own hour back. */
+    hour(n) {
+      if (n !== null && (!Number.isInteger(n) || n < 0 || n > 5)) throw new RangeError('Hour must be 0–5 or null.');
+      game.view.setHourOverride(n, game.run);
+      game.advance(0);
+      return n;
     },
     /** Tavi stands at `at` {x, z} of any level of parts (the meadow's tower, the crag), as the yard command puts him. */
     stand(options = {}) {

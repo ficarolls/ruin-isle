@@ -1,11 +1,15 @@
 // The meadow's pictures on the isle: the plain one always, the full one streamed in as the hero comes near.
-import { meadowField } from './plain.js';
+import { meadowField, plainCrag } from './plain.js';
+import { AREA } from './full/land.js';
 import { buildMeadow } from './full/index.js';
 import { BOWL, CRAG, TOWER } from '../../../../levels/isle/meadow/land.js';
 import { rampAt } from '../../../../levels/isle/meadow/crag.js';
 import { FILM, SHORE } from '../../../../levels/isle/meadow/script.js';
 import { filmToRig } from './film.js';
 import { filmYaw, sparkCalm, sparkEye, sparkTime, sparkToRig } from './spark.js';
+
+const noLights = [], bowlLight = [{ x: BOWL.x, y: BOWL.y + 2, z: BOWL.z, r: 15, strength: 3.1 }];
+const risingLight = [{ ...bowlLight[0] }];
 
 export const meadowView = {
   name: 'meadow',
@@ -15,7 +19,15 @@ export const meadowView = {
   // Its fire, and how far its colour wave runs: to its farthest point, the cove in the south.
   // The ring of colour leaves the bowl at 7 s of the film, 4.2 s after the fire takes.
   // Its colour stays on the meadow: north it ends at the gorge's chasm; the Hearth and the rest wait for their fires.
-  fire: { x: BOWL.x, z: BOWL.z, reach: 165, delay: (FILM.wave - FILM.column) / 60, even: true, box: { x0: -150, z0: -104, x1: 72, z1: 170 } },
+  fire: { x: BOWL.x, y: BOWL.y + 1.55, z: BOWL.z, reach: 165, delay: (FILM.wave - FILM.column) / 60, even: true, box: { x0: -150, z0: -104, x1: 72, z1: 170 } },
+  lights(run) {
+    if (!run.lit?.includes('meadow')) return noLights;
+    const film = run.part === 'meadow' && run.story?.bowl === 'film' ? run.story.film : null;
+    const rise = film === null ? 1 : Math.max(0, Math.min(1, (film - FILM.column) / 120));
+    if (rise === 1) return bowlLight;
+    risingLight[0].strength = 3.1 * rise;
+    return risingLight;
+  },
   /** The sun stays on the sea's edge until its beat in the film. */
   holdsHour: run => run.part === 'meadow' && run.story?.bowl === 'film' && run.story.film < FILM.sun,
   shot: (run, rig, at, real, calm) => { filmToRig(run, rig, calm); sparkToRig(run, rig, calm); },
@@ -40,6 +52,7 @@ export const meadowView = {
   // Its full picture: the old meadow's drawing on the new land, built in slices; its own group under the stage's.
   async load(kit, files, breathe) {
     const full = await buildMeadow(kit, files, breathe);
+    kit.keepWorld(full.world, AREA);
     full.group.visible = false;
     kit.group.add(full.group);
     return full;
@@ -50,7 +63,10 @@ export const meadowView = {
   reset: (full, run, fresh) => run.part === 'meadow' && full.reset(run, fresh),
   event: (full, e, run, calm) => run.part === 'meadow' && full.event(e, run, calm),
   update: (full, run, frame) => run.part === 'meadow' && full.update(run, frame),
-  shapes: () => [{ role: 'ground', geometry: meadowField() }],
+  shapes: files => [
+    { role: 'ground', geometry: meadowField() },
+    { role: 'cliff', geometry: plainCrag(files.crag.scene.getObjectByName('crag_phone')) }
+  ],
   /** The bowl on the crag's top and its fire: the eye stands neither in it nor in its column. */
   eyeBlock: (x, y, z) => Math.hypot(x - BOWL.x, z - BOWL.z) < BOWL.r + .5 && y > BOWL.y - 1 && y < BOWL.y + 9,
   /** On the tower's top and on the crag's the eye stands back and looks north, over the isle to the temple. */
