@@ -1428,6 +1428,8 @@ export const ISLE_PHASES = {
     if (levelOf(run).phases?.foeBlows) return levelOf(run).phases.foeBlows(run, at);
     if (arsenal.taviOn(run)) {
       blows.foeBlows(run, at);
+      // The King's hand in the hunt (src/hunt.js): its touch goes through harm, settled next.
+      levelOf(run).hunt?.step?.(run, at.events);
       return passBodies(run);
     }
     enemyImpacts(run, (e, mark) => hurt(run, e, mark, at.events), at.events);

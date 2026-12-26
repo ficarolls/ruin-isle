@@ -295,6 +295,13 @@ function mayBeginMemory(run, n) {
     !!hero.safe && !run.tale.entry;
 }
 
+/** The hunt begins (build.md 27): on leaving the part of the second fire, or at its line on the way back (src/hunt.js). */
+export function beginHunt(run, events) {
+  if (taleOf(run).hunt !== 'pending') return false;
+  startHunt(run, events);
+  return true;
+}
+
 function startHunt(run, events) {
   const tale = run.tale;
   tale.hunt = 'active';

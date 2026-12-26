@@ -235,5 +235,12 @@ export const TUNING = {
     // aftershock: the second ring, its delay and reach; stonebreaker: what a felled thing weighs more; morning: the slow.
     twinGap: 30, skewerHp: 40, wildfire: 1.6, warm: 8, aftershock: { delay: 12, reach: 4.6, share: .6 }, stonebreaker: 2, morning: .5
   },
-  stage: { gate: 100, wavePause: 90, chestRise: 40, chestReach: 1.75, wakePause: 60, win: 60, retry: 90 }
+  stage: { gate: 100, wavePause: 90, chestRise: 40, chestReach: 1.75, wakePause: 60, win: 60, retry: 90 },
+  // The king's hand (isle-hunt, src/hunt.js): ticks and metres. It keeps 10-14 m behind and 8-12 m over the hero, never
+  // faster than 10 m/s, turns at most 90 degrees a second; a reach locks its aim at `lock` and lands once at `land`, and
+  // catches a hero whose middle is within `catch` m of the palm's. What he broke behind him holds it (`snag`, at most
+  // `snagMost` an attempt); the Ward and the Dawn make it recoil.
+  hunt: { dark: 180, descend: 30, take: 180, takeHold: 60, stalk: 36, reach: 40, lock: 16, lead: .5, catch: 1.8, high: 2.5, stuck: 50, lift: 24,
+    behind: 12, over: 9, near: 6, speed: 10 / 60, turn: Math.PI / 2 / 60, reachFrom: 16, beatAfter: 20, beat: 24, led: 30,
+    snagReach: 2.5, snag: { heavy: 80, wood: 30, fire: 60 }, snagMost: 240, recoil: 120, burn: 240, again: 36, rise: 18, fireLasts: 600 }
 };
