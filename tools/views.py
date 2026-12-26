@@ -47,6 +47,10 @@ VIEWS = [
     ('hearth square, noon', 'level=isle', "__lab.court('hearth'); __lab.lit(['meadow', 'forest']); __lab.hour(2); __lab.stand({ at: { x: 2, z: -170 }, face: { fx: 0, fz: -1 } })", None),
     ('hearth square, sunset', 'level=isle', "__lab.court('hearth'); __lab.lit(['meadow', 'forest', 'cave']); __lab.hour(3); __lab.stand({ at: { x: 2, z: -170 }, face: { fx: 0, fz: -1 } })", None),
     ('hearth square, night', 'level=isle', "__lab.court('hearth'); __lab.lit(['meadow', 'forest', 'cave', 'shore']); __lab.hour(4); __lab.stand({ at: { x: 2, z: -170 }, face: { fx: 0, fz: -1 } })", None),
+    # The forest after its fire (isle-wood): the riddle's bank (06), the hall of lanterns, the brook under the Elder.
+    ('forest bank', 'level=isle', "__lab.forest('bank'); __lab.lit(['meadow', 'forest'])", None),
+    ('forest hall', 'level=isle', "__lab.forest('lit')", None),
+    ('forest river', 'level=isle', "__lab.forest('river'); __lab.lit(['meadow', 'forest'])", None),
 ]
 
 COUNT = """() => {
