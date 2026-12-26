@@ -159,6 +159,33 @@ export const forestView = {
   // The forest's foes, the most that stand at once (one group awake at a time; soldiers from two fires).
   foes: { thornling: 4, pretender: 2, soldier: 2 }, files: ['husk'],
   eyeBlock: eyeInTrunk,
+  /** The scene of the power: the eye turns from behind the hero to the burning tree, follows the spark down, and ends
+   *  on the hero from the side with the sword held up. */
+  shot(run, rig, at, real, calm) {
+    const s = run.part === 'forest' ? run.story : null;
+    if (s?.flame !== 'scene') {
+      if (rig.shot.forest) { rig.shot.on = 0; rig.shot.free = false; rig.shot.forest = false; }
+      return;
+    }
+    const t = s.flameTick / 60, h = run.hero, side = { x: -h.fz, z: h.fx };
+    const tree = new THREE.Vector3(EMBER.x, FLOOR + 6, EMBER.z), chest = new THREE.Vector3(h.x, h.y + 1.6, h.z);
+    const wide = new THREE.Vector3(h.x - h.fx * 4 + side.x * 4, h.y + 3, h.z - h.fz * 4 + side.z * 4);
+    const close = new THREE.Vector3(h.x + side.x * 3.4 + h.fx * .6, h.y + 1.7, h.z + side.z * 3.4 + h.fz * .6);
+    const k = calm ? (t < 3 ? 0 : 1) : Math.min(1, Math.max(0, (t - 2.6) / 1.4));
+    rig.shot.at.copy(wide).lerp(close, k * k * (3 - 2 * k));
+    rig.shot.to.copy(tree).lerp(chest, k);
+    rig.shot.lens = 40;
+    rig.shot.on = Math.min(1, t / .5, Math.max(0, (5 - t) / .5));
+    rig.shot.free = true;
+    rig.shot.forest = true;
+  },
+  /** Tavi in the scene of the power: he watches, then lifts the sword as the spark goes into it. */
+  heroPose(run, at, mix) {
+    const s = run.part === 'forest' ? run.story : null;
+    if (s?.flame !== 'scene') return null;
+    const t = (s.flameTick + mix) / 60;
+    return t < 3.6 ? { clip: 'Idle', moment: (t / 2) % 1 } : { clip: 'Cheer', moment: Math.min(.999, (t - 3.6) / 1.2) };
+  },
   build({ tinted: tint }) {
     const group = new THREE.Group();
     const material = tint('forest-plain', {});
@@ -174,7 +201,19 @@ export const forestView = {
     // The burning tree that never burns down: a trunk, and a crown of gold that glows.
     const ey = FLOOR;
     const ember = new THREE.Mesh(mergeGeometries([tinted(new THREE.CylinderGeometry(.5, .9, 7, 8).translate(EMBER.x, ey + 3.5, EMBER.z), 'trunk')]), material);
-    const flame = new THREE.Mesh(new THREE.IcosahedronGeometry(2.6, 1).scale(1, 1.3, 1).translate(EMBER.x, ey + 8, EMBER.z), new THREE.MeshBasicMaterial({ color: 0xffb648 }));
+    // Its crown is a flame, not a cap: tongues of gold going up (the second blind player read a round one as a mushroom).
+    const tongues = [[0, 0, 2.2, 7], [1.2, .6, 1.3, 5], [-1.1, -.5, 1.4, 5.5], [.3, -1.2, 1.1, 4.4], [-.4, 1.1, 1, 4]]
+      .map(([dx, dz, r, h]) => new THREE.ConeGeometry(r, h, 7).translate(EMBER.x + dx, ey + 6.5 + h / 2, EMBER.z + dz));
+    const flame = new THREE.Mesh(mergeGeometries(tongues), new THREE.MeshBasicMaterial({ color: 0xffb648 }));
+    // The flame inside it as a small person of light (the scene of the power): silent, it looks at Flick, then goes into
+    // the blade. A stand-in until its own model.
+    const spark = new THREE.Group(), light = new THREE.MeshBasicMaterial({ color: 0xfff0c0 });
+    spark.add(new THREE.Mesh(new THREE.SphereGeometry(.22, 10, 8).translate(0, .62, 0), light),
+      new THREE.Mesh(new THREE.ConeGeometry(.2, .55, 8).translate(0, .27, 0), light),
+      new THREE.Mesh(new THREE.ConeGeometry(.06, .4, 5).rotateZ(1.1).translate(-.2, .38, 0), light),
+      new THREE.Mesh(new THREE.ConeGeometry(.06, .4, 5).rotateZ(-1.1).translate(.2, .38, 0), light));
+    spark.visible = false;
+    group.add(spark);
     ember.castShadow = true;
     group.add(land, water, roof, ember, flame);
     const a = antlerMeshes(material);
@@ -184,6 +223,18 @@ export const forestView = {
       update(run) {
         const s = run.parts?.forest && (run.part === 'forest' ? run.story : run.parts.forest.story);
         if (!s?.board) return;
+        // The scene of the power: the spark of light leaves the crown, hangs before Flick, goes into the blade.
+        spark.visible = run.part === 'forest' && s.flame === 'scene';
+        if (spark.visible) {
+          const t = s.flameTick / 60, h = run.hero, crown = { x: EMBER.x, y: FLOOR + 8, z: EMBER.z };
+          const lantern = { x: h.x + h.fz * .5, y: h.y + 1.4, z: h.z - h.fx * .5 }, blade = { x: h.x + h.fx * .6, y: h.y + 2.4, z: h.z + h.fz * .6 };
+          const lerp3 = (a, b, k) => ({ x: a.x + (b.x - a.x) * k, y: a.y + (b.y - a.y) * k, z: a.z + (b.z - a.z) * k });
+          const ease = k => k * k * (3 - 2 * k);
+          const at = t < 1.2 ? crown : t < 2.8 ? lerp3(crown, lantern, ease((t - 1.2) / 1.6)) : t < 3.8 ? lantern : lerp3(lantern, blade, ease(Math.min(1, (t - 3.8) / .8)));
+          spark.position.set(at.x, at.y + (t < 1.2 ? Math.sin(t * 5) * .15 : 0), at.z);
+          spark.lookAt(lantern.x, spark.position.y, lantern.z);
+          spark.scale.setScalar(t > 4.6 ? Math.max(.01, 1 - (t - 4.6) * 2.5) : 1);
+        }
         const p = s.board.pose, st = s.antler;
         a.board.position.set(p.x, p.y, p.z);
         a.board.rotation.set(0, 0, 0);
