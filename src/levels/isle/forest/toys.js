@@ -65,7 +65,8 @@ export const THINGS = [
 export const FIELDS = [
   { x0: -142, x1: -132, z0: -238, z1: -228, dry: true },
   { x0: -132, x1: -126, z0: -198, z1: -196, puzzle: true, dry: true },
-  { x0: -166, x1: -142.5, z0: -207, z1: -188, puzzle: true, dry: true },
+  // The far bank's gold starts 1.5 m back from the water, so the water leads the eye to the burning tree (06).
+  { x0: -166, x1: -144, z0: -207, z1: -188, puzzle: true, dry: true },
   { x0: -178, x1: -162, z0: -191, z1: -181, dry: true },
   { x0: GLADE.x - 24, x1: GLADE.x + 24, z0: GLADE.z - 24, z1: GLADE.z + 24, dry: true }
 ];
