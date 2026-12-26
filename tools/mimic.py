@@ -51,6 +51,26 @@ def weathered(fig):
     print('WEATHERED: dead wood on the whole texture')
 
 
+def used_texels(body, w, h):
+    """The texels his triangles cover (their boxes, generously)."""
+    mask = np.zeros((h, w), bool)
+    uv = body.data.uv_layers.active.data
+    for poly in body.data.polygons:
+        pts = np.array([uv[i].uv for i in poly.loop_indices]) * (w, h)
+        x0, y0 = np.maximum(np.floor(pts.min(0)).astype(int) - 2, 0)
+        x1, y1 = np.minimum(np.ceil(pts.max(0)).astype(int) + 2, (w - 1, h - 1))
+        if x1 < x0 or y1 < y0:
+            continue
+        gx, gy = np.meshgrid(np.arange(x0, x1 + 1) + .5, np.arange(y0, y1 + 1) + .5)
+        inside = np.ones(gx.shape, bool)
+        a, b, c = pts[0], pts[1], pts[2]
+        sign = 1 if (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]) >= 0 else -1
+        for p, q in ((a, b), (b, c), (c, a)):
+            inside &= sign * ((q[0] - p[0]) * (gy - p[1]) - (q[1] - p[1]) * (gx - p[0])) >= -6 * np.hypot(q[0] - p[0], q[1] - p[1])
+        mask[y0:y1 + 1, x0:x1 + 1] |= inside
+    return mask
+
+
 def hollow(fig):
     """A deep dark hollow in the upper trunk with two violet eyes in it: a clean insert, found by rays from the front
     (the deepest point of the trunk's face between .55 and .82 of his height). The eyes carry `_eyes` 1 (the game lights
@@ -65,11 +85,22 @@ def hollow(fig):
     image = fig.texture()
     w, h = image.size
     px = np.array(image.pixels[:], dtype=np.float32).reshape(h, w, 4)
-    px[:8, :8, :3] = (.03, .02, .03)                      # the hollow's dark
-    px[:8, 8:16, :3] = (.62, .36, .95)                    # the eyes' violet
+    # Patches of 40 texels in squares no triangle of his uses (40 apart: the texture is written at a quarter of its
+    # size, and must not blend them into the bark).
+    taken = used_texels(body, w, h)
+    free, spots = [], []
+    for y in range(0, h - 64, 16):
+        for x in range(0, w - 64, 16):
+            if not taken[y:y + 64, x:x + 64].any() and all(abs(y - a) >= 64 or abs(x - b) >= 64 for a, b in free):
+                free.append((y, x))
+    print('FREE squares of 64 texels:', len(free))
+    for (y, x), colour in zip(free[:3], ((.03, .02, .03), (.62, .36, .95), (.58, .45, .33))):
+        px[y + 16:y + 48, x + 16:x + 48, :3] = colour
+        spots.append(((x + 32) / w, (y + 32) / h))
+    assert len(spots) == 3, 'no free room in the texture'
     image.pixels[:] = px.ravel()
     image.update()
-    dark, violet = (4 / w, 4 / h), (12 / w, 4 / h)
+    dark, violet, bark = spots
     tree = BVHTree.FromObject(body, bpy.context.evaluated_depsgraph_get())
     hits = [tree.ray_cast(Vector((5, 0, z)), Vector((-1, 0, 0)), 10) for z in np.arange(.55, .82, .01)]
     hits = [h for h in hits if h[0]]
@@ -104,12 +135,52 @@ def hollow(fig):
     lens(c, .075, .12, .05, dark, 0.0)                    # the hollow: dark, sunk into the trunk
     for s in (1, -1):                                     # two angry slits in it
         lens(c + out * .004 + across * s * .018 + up * .01, .026, .011, .004, violet, 1.0)
+    # A flap of bark over the hollow while he stands as a tree, on a bone of its own (MimicLid) that shrinks it away.
+    lid_group = body.vertex_groups.new(name='MimicLid')
+    before = len(bm.verts)
+    lens(c + out * .012, .09, .14, .012, bark, 0.0)
+    bm.verts.ensure_lookup_table()
+    lid = [v.index for v in bm.verts[before:]]
+    for v in bm.verts[before:]:
+        v[deform].clear()
+        v[deform][lid_group.index] = 1.0
     bm.to_mesh(body.data)
     bm.free()
+    global LID_AT
+    LID_AT = c + out * .012
     print('HOLLOW at', tuple(round(x, 3) for x in p))
 
 
+LID_AT = None
 fig = Figure(SOURCE, 'Mimic', triangles=2900, prepare=planes)
+
+
+def add_lid_bone():
+    """The flap's bone under the chest, its head at the hollow; every pose keys its size (`lid`: 1 shut, 0 gone)."""
+    import bpy
+    from mathutils import Vector
+    bpy.context.view_layer.objects.active = fig.rig
+    bpy.ops.object.mode_set(mode='EDIT')
+    eb = fig.rig.data.edit_bones
+    b = eb.new('MimicLid')
+    head = fig.rig.matrix_world.inverted() @ LID_AT
+    b.head, b.tail = head, head + Vector((0, 0, .05))
+    b.parent = eb['mixamorig:Spine2']
+    bpy.ops.object.mode_set(mode='OBJECT')
+    fig.bones, fig.pose = fig.rig.data.bones, fig.rig.pose.bones
+    fig.pose['MimicLid'].rotation_mode = 'QUATERNION'
+    fig.scaled = {'MimicLid'}
+    plain = fig.key
+
+    def key(frame, lid=0.0, **pose):
+        plain(frame, **pose)
+        k = max(.01, lid)
+        fig.pose['MimicLid'].scale = (k, k, k)
+        fig.pose['MimicLid'].keyframe_insert('scale', frame=frame)
+    fig.key = key
+
+
+add_lid_bone()
 
 import os  # noqa: E402
 if os.environ.get('MIMIC_PROBE'):                         # which way each arm number turns this rig's arms
@@ -121,7 +192,7 @@ if os.environ.get('MIMIC_PROBE'):                         # which way each arm n
 # This rig's numbers (probed): an arm's second number raises it to the side (+) or lets it hang (-), its third swings
 # it in front of the body; its first does little here.
 # Standing as a tree: both arms raised up into the crown and bent like boughs; upright, still.
-TREE = dict(lean=0, neck=-4, left=(0, 118, -10), right=(0, 118, -10), elbows=(-50, -50), curl=(-10, -10), drop=.0)
+TREE = dict(lid=1.0, lean=0, neck=-4, left=(0, 118, -10), right=(0, 118, -10), elbows=(-50, -50), curl=(-10, -10), drop=.0)
 # Awake: the trunk bent forward over the hero, shoulders up, arms hanging long and heavy, hands at the knees.
 READY = dict(lean=30, neck=-26, hips=.15, left=(0, -26, 14), right=(0, -26, 14), elbows=(-8, -8), curl=(40, 40), drop=.07,
              feet=((.06, .05, 0), (-.06, -.05, 0)), knees=(6, 6))
