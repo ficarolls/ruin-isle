@@ -288,7 +288,7 @@ class Figure:
         print('CLIP', name, frames + 1, 'frames')
 
     # ------------------------------------------------------------ writing
-    def write(self, out, key, extras, texture=1024, quality=88, fingers=True, quantize=False):
+    def write(self, out, key, extras, texture=1024, quality=88, fingers=True, quantize=False, tolerance='0.0006'):
         if 'CAST_LOOK' in os.environ:                    # a look script goes on from the posed rig instead
             return
         order = []
@@ -361,7 +361,7 @@ class Figure:
         text += b' ' * (-len(text) % 4)
         tail = data[20 + size:]
         open(out, 'wb').write(struct.pack('<III', 0x46546C67, 2, 20 + len(text) + len(tail)) + struct.pack('<II', len(text), 0x4E4F534A) + text + tail)
-        steps = [['weld'], ['resample', '--tolerance', '0.0006'], *([['quantize']] if quantize else []), ['prune', '--keep-attributes', 'true', '--keep-leaves', 'true']]
+        steps = [['weld'], ['resample', '--tolerance', tolerance], *([['quantize']] if quantize else []), ['prune', '--keep-attributes', 'true', '--keep-leaves', 'true']]
         for step, *more in steps:
             subprocess.run(f'npx --yes @gltf-transform/cli@4 {step} "{out}" "{out}" ' + ' '.join(more), shell=True, check=True)
         print('WROTE', out)

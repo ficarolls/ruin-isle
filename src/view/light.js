@@ -30,7 +30,9 @@ export const shared = {
   uLive: { value: Array.from({ length: LIVE }, () => new THREE.Vector4()) },
   // Each fire's colour stays in its own place: x0, z0, x1, z1 of the land it may wake (the meadow's ends at the gorge).
   uLiveBox: { value: Array.from({ length: LIVE }, () => new THREE.Vector4(-1e5, -1e5, 1e5, 1e5)) },
-  uAsh: { value: new THREE.Vector4() }
+  uAsh: { value: new THREE.Vector4() },
+  // The hero seen through a great foe: x, y, z the middle of his body, w how much (the eye's `near`, src/camera.js).
+  uSee: { value: new THREE.Vector4() }
 };
 
 /** GLSL: the ash outside the lit circles, and the gold of a growing circle's front. */
@@ -184,8 +186,17 @@ vAt = worldPosition.xyz;
  * normal (code before the vertex is placed, that may change `objectNormal`: a pose made in the shader turns the normals too),
  * skinMask (a GLSL expression, 0 to 1, that takes the place of the skin's hue test: for a skin the test cuts up),
  * retone (false: an old weathered skin: no day toning, and by night an even grey tone that keeps its own values, not the boy's).
+ * see (a great foe: where he stands between the eye and the hero he is drawn faded, a dither, as uSee asks).
  */
-export function toon({ color = 0xffffff, map = null, vertexColors = false, side = THREE.FrontSide, transparent = false, fade = false, skin = false, skinMask = '', retone = true, head = '', vertexHead = '', normal = '', vertex = '', vertexEnd = '', albedo = '', after = '', uniforms = {}, key = '', ash = true, air = 1 } = {}) {
+/** A great foe's body between the eye and the hero: within SEE_R m of the line to him and nearer than he is, 70 % gone. */
+const SEE = `if (uSee.w > 0.) {
+  vec3 line = uSee.xyz - cameraPosition; float far = length(line); vec3 way = line / far;
+  float along = dot(vAt - cameraPosition, way), off = length(vAt - cameraPosition - way * along);
+  float keep = 1. - .7 * uSee.w * (1. - smoothstep(1.6, 2.6, off)) * step(.2, along) * (1. - smoothstep(far - 1.2, far - .4, along));
+  if (hash1(floor(gl_FragCoord.xy)) > keep) discard;
+}`;
+
+export function toon({ color = 0xffffff, map = null, vertexColors = false, side = THREE.FrontSide, transparent = false, fade = false, see = false, skin = false, skinMask = '', retone = true, head = '', vertexHead = '', normal = '', vertex = '', vertexEnd = '', albedo = '', after = '', uniforms = {}, key = '', ash = true, air = 1 } = {}) {
   const material = new THREE.MeshLambertMaterial({ color, map, vertexColors: false, side, transparent });
   if (vertexColors) material.defines = { STONE: 1 };
   // `air`: the share of the haze this material takes at its distance (1 all of it).
@@ -234,7 +245,7 @@ varying vec4 vStone;
 #ifdef SKIN_LIGHT
 varying float vSkin;
 #endif
-uniform float uTime; uniform float uFlash; uniform vec4 uShard; ${fade ? 'uniform float uFade;' : ''}
+uniform float uTime; uniform float uFlash; uniform vec4 uShard; ${fade ? 'uniform float uFade;' : ''}${see ? 'uniform vec4 uSee;' : ''}
 ${NOISE}${AIR}${NIGHT_GRADE}${PAINT}${WARM}${WORLD}${ash ? ASH : 'uniform vec4 uAsh;\n'}${head}`)
       .replace('#include <bumpmap_pars_fragment>', '#include <shadowmask_pars_fragment>\n#include <bumpmap_pars_fragment>')
       .replace('#include <lights_lambert_fragment>', '')
@@ -243,6 +254,7 @@ ${NOISE}${AIR}${NIGHT_GRADE}${PAINT}${WARM}${WORLD}${ash ? ASH : 'uniform vec4 u
       .replace('#include <lights_fragment_end>', '')
       .replace('#include <aomap_fragment>', `
 ${fade ? 'if (uFade < 1. && hash1(floor(gl_FragCoord.xy)) > uFade) discard;' : ''}
+${see ? SEE : ''}
 vec3 n = normalize((vec4(normal, 0.) * viewMatrix).xyz), v = normalize(cameraPosition - vAt);
 float ao = 1.; vec3 glow = vec3(0.);
 #ifdef STONE

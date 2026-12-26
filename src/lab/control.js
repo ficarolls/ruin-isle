@@ -28,6 +28,9 @@ import { floor } from '../levels/ground.js';
 import { LEVELS } from '../levels/index.js';
 import { HEARTH } from '../levels/isle/hearth/land.js';
 import { beginWinters } from '../levels/isle/terrace/winters.js';
+import { script as forestScript } from '../levels/isle/forest/script.js';
+import { EMBER } from '../levels/isle/forest/land.js';
+import { BOUNDS as FOREST_BOX, ELDER, GIANTS, ROOT_MASS, rampAt } from '../levels/isle/forest/land.js';
 import './trial.js';
 
 const FRAME = 1000 / 60;
@@ -44,6 +47,19 @@ function nameOf(el) {
   const labels = el.getAttribute('aria-labelledby')?.split(/\s+/).map(id => textOf(document.getElementById(id))).join(' ');
   return clean(labels || el.getAttribute('aria-label') || textOf(el) || el.value || el.title);
 }
+
+// The forest as it hides the hero from the eye: the trunks at their true radius (the giants, the great tree, the Elder),
+// the land as isle-wood's picture draws it (its grid, 1 m at the riddle), and the drawn walk-up root over its ramp.
+const TRUNKS = [...GIANTS.map(([x, z, r]) => ({ x, z, r })), ROOT_MASS, ELDER];
+// The drawn land comes from the forest's view (forestView.drawn): the lab page holds no second copy of three.
+let drawnLand = () => null;
+const inForestSolid = (x, y, z) => {
+  if (TRUNKS.some(t => (x - t.x) ** 2 + (z - t.z) ** 2 < t.r * t.r)) return true;
+  if (!(x >= FOREST_BOX.x0 && x <= FOREST_BOX.x1 && z >= FOREST_BOX.z0 && z <= -160)) return false;
+  if (y < (drawnLand(x, z) ?? -Infinity)) return true;
+  const top = rampAt(x, z);
+  return top !== null && y < top && y > top - 3.2;
+};
 
 function screenOf(game) {
   const boss = document.getElementById('boss'), fill = boss?.querySelector('#boss-fill');
@@ -341,6 +357,58 @@ export function createLab(game) {
     },
     /** The meadow's court on the isle with one of its fights: 'watcher', 'wave-1' or 'wave-2' (as src/lab/fights.js);
      *  'won' (the Watcher just beaten), 'bowl', 'memory', 'flight', 'hearth' (landed, before the square's end). */
+    /** The forest after the meadow's fire, spear in hand (isle-forest): 'entry' (the Hearth's edge), 'hall', 'riddle',
+     *  'ember' (the ring burnt open), 'glade' (flame held), 'rise' (three torches lit, on his back by the fourth),
+     *  'fight' (his first part, on his back). */
+    forest(kind = 'hall') {
+      const run = game.run;
+      if (!run || run.level !== 'isle') throw new Error('The forest is on the isle (?level=isle&lab).');
+      if (run.tale) run.tale.phase = 'isle';
+      run.lit = ['meadow'];
+      if (run.part !== 'forest') LEVELS.isle.goTo(run, 'forest', []);
+      run.enemies = [];
+      run.marks = [];
+      // Each scene starts from a fresh forest: its notes new, its lasting things whole, its fires out.
+      run.story = forestScript.story(run);
+      const w = run.world;
+      if (w) {
+        for (const id of Object.keys(w.fallen)) if (id >= 2000 && id < 3000) delete w.fallen[id];
+        w.broken = w.broken.filter(id => id < 2000 || id >= 3000);
+        w.cells = { burning: [], spent: {}, wet: {} };
+        for (const id of Object.keys(w.toys)) if (id >= 2000 && id < 3000) delete w.toys[id];
+        w.rev++;
+      }
+      run.stepName = 'wood';
+      // 'lit': the hall after the forest's fire, in its colours (for pictures of the place as it lives).
+      if (kind === 'lit') { run.lit = ['meadow', 'forest']; kind = 'hall'; }
+      const spots = { entry: [-90, -217], hall: [-122, -222], riddle: [-117, -203.5], ember: [EMBER.x + 6, EMBER.z], glade: [-168, -226], river: [-136, -262],
+        // isle-wood: the riddle's bank by the torch, 06's frame (the water, the dead tree, the burning tree, the root mass).
+        bank: [-127, -203.5] };
+      const s = run.story, powers = ['spear', ...['glade', 'rise', 'fight'].includes(kind) ? ['flame'] : []];
+      if (['ember', 'glade', 'rise', 'fight'].includes(kind)) {
+        s.ring = true;
+        // The ring of thorns burnt open, as the riddle leaves it.
+        if (run.world) { for (let id = 2060; id <= 2071; id++) if (!run.world.broken.includes(id)) run.world.broken.push(id); run.world.rev++; }
+      }
+      if (['glade', 'rise', 'fight'].includes(kind)) s.flame = 'taken';
+      // 'healed': after his fight, lying in his bed with the forest's fire on his back, his moss warm.
+      if (kind === 'healed') {
+        Object.assign(s, { ring: true, flame: 'taken', torches: [true, true, true, true], fight: { won: true } });
+        Object.assign(s.antler, { mode: 'rest', clip: 'Rest', since: run.tick });
+        s.board.fixed = true;
+        run.lit = ['meadow', 'forest'];
+        const p = s.board.pose;
+        return place(run, { at: { x: p.x + 14, z: p.z + 6 }, face: { fx: -1, fz: -.4 }, powers: ['spear', 'flame'] });
+      }
+      if (kind === 'rise' || kind === 'fight') {
+        s.torches = [true, true, true, kind === 'fight'];
+        const p = s.board.pose;
+        const r = place(run, { at: { x: p.x - Math.cos(p.yaw) * 5, z: p.z - Math.sin(p.yaw) * 5 }, face: { fx: Math.cos(p.yaw), fz: Math.sin(p.yaw) }, powers });
+        return r;
+      }
+      const [x, z] = spots[kind] ?? spots.hall;
+      return place(run, { at: { x, z }, face: { fx: -1, fz: 0 }, powers });
+    },
     court(kind = 'watcher') {
       const run = game.run;
       if (!run || run.level !== 'isle') throw new Error('The court is on the isle (?level=isle&lab).');
@@ -478,6 +546,38 @@ export function createLab(game) {
       game.view.setHourOverride(n, game.run);
       game.advance(0);
       return n;
+    },
+    /**
+     * Where the eye stands against the forest, now: the camera and the hero, whether the forest's own eye rule
+     * (forestView.eyeBlock) holds the camera's point, and whether the line from the camera to his chest (1.2 m up)
+     * passes through a trunk or under the drawn land; whether his chest is in the frame and the ground under his feet is
+     * seen (framed, nothing between); the eye's `near` and the guardian in his fight. `film`: a scene's eye, not play's.
+     */
+    sight() {
+      const run = game.run, c = game.rig.camera.position, h = run?.hero;
+      if (!h) return null;
+      const forest = game.view?.stage?.parts?.find(v => v.name === 'forest');
+      if (forest?.drawn) drawnLand = forest.drawn;
+      const chest = { x: h.x, y: h.y + 1.2, z: h.z }, d = Math.hypot(chest.x - c.x, chest.y - c.y, chest.z - c.z);
+      const blocked = to => {
+        const d = Math.hypot(to.x - c.x, to.y - c.y, to.z - c.z);
+        for (let s = .2; s < d - .3; s += .2) {
+          const f = s / d;
+          if (inForestSolid(c.x + (to.x - c.x) * f, c.y + (to.y - c.y) * f, c.z + (to.z - c.z) * f)) return true;
+        }
+        return false;
+      };
+      // In the picture: in front of the eye and inside the frame (a little margin for the HUD's edges).
+      const framed = to => { const p = c.clone().set(to.x, to.y, to.z).project(game.rig.camera); return p.z < 1 && Math.abs(p.x) < .96 && Math.abs(p.y) < .96; };
+      const hidden = blocked(chest);
+      // The ground under his feet, where a foe's mark under him lands: seen when framed and no trunk or land between.
+      const feet = { x: h.x, y: h.y + .1, z: h.z };
+      const r = n => Math.round(n * 100) / 100;
+      const foe = run.enemies?.find(e => e.guardian && !['sleep', 'awake'].includes(e.state));
+      return { tick: run.tick, part: run.part, status: run.status, state: game.state, film: !!(run.film || game.scene),
+        eye: [r(c.x), r(c.y), r(c.z)], hero: [r(h.x), r(h.y), r(h.z)], inside: !!forest?.eyeBlock(c.x, c.y, c.z), hidden,
+        framed: framed(chest), feetSeen: framed(feet) && !blocked(feet), near: r(game.rig.near ?? 0),
+        foe: foe ? { gap: r(Math.hypot(foe.x - h.x, foe.z - h.z) - foe.radius), state: foe.state, part: foe.part } : null };
     },
     /** Tavi stands at `at` {x, z} of any level of parts (the meadow's tower, the crag), as the yard command puts him. */
     stand(options = {}) {

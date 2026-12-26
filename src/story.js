@@ -12,6 +12,10 @@ import { keep as toyKeep, restore as toyRestore } from './toys.js';
 export const POWER_OF = { meadow: 'spear', forest: 'flame', cave: 'hammer', shore: 'dawn' };
 /** The parts with a fire, in no order: the player chooses the order of the last three. */
 export const FIRES = Object.keys(POWER_OF);
+/** The fires that can be lit in this build, in no order: a place adds its own when its fire can be lit. The chapter's
+ *  card ("The isle goes this far, for now") comes once all of them burn (`chapterOver`), not after the first. */
+export const LIGHTABLE = ['meadow', 'forest'];
+export const chapterOver = run => LIGHTABLE.every(part => run.lit?.includes(part));
 /** What memory n teaches: M1 the counter, M2 the plunge, M3 the finish, M4 nothing but knowing. */
 export const MEMORY_ART = [null, 'counter', 'plunge', 'finish', null];
 export const PHASES = ['shore', 'isle', 'bridge', 'temple', 'over'];
@@ -260,8 +264,9 @@ export function talePhase(run, events) {
   if (tale.hunt === 'pending' && run.part !== tale.huntFrom) startHunt(run, events);
   // The stand-in of the hunt: it is over when the hero stands in the Hearth.
   if (tale.hunt === 'active' && run.part === 'hearth' && !run.hero.air && !levelOf(run).hunt) endHunt(run, events);
-  // The memory owed: a place without its scene ends it as a skip would; a scene the controller begins itself (`begin`)
-  // starts once the hero stands calm in the part of that fire (memory 1 is begun by the meadow's own film).
+  // The memory owed: a place without its scene (by number: `level.memory[n]`) ends it as a skip would; a scene the
+  // controller begins itself (`begin`) starts once the hero stands calm in the part of that fire (memory 1 is begun by
+  // the meadow's own film).
   const scene = owed && tale.memory === owed ? levelOf(run).memory?.[owed] : null;
   if (owed && tale.memory === owed && !scene) endMemory(run, events, { skipped: true });
   else if (scene?.begin && !run.memoryBack && mayBeginMemory(run, owed)) scene.begin(run, events);

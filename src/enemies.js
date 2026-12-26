@@ -11,6 +11,14 @@ import { afterBlow, aim, floor, newShadow, offStair, overHole, refused, specOf, 
 import * as colossus from './colossus.js';
 
 export const radians = degrees => degrees * Math.PI / 180;
+
+/**
+ * A kind of foe with a way of its own (the forest's thornling and pretender): `step(run, e, events)` takes its tick
+ * before the crowd's (true: it moved itself), `hurt(run, e, amount)` changes what a blow does to it. Kept on a function,
+ * so a place may make its kind known while the modules are still being loaded.
+ */
+export function ownWay(type, way) { (ownWay.of ??= {})[type] = way; }
+const ownOf = e => ownWay.of?.[e.type];
 export const distance = (a, b) => Math.hypot(b.x - a.x, b.z - a.z);
 export const position = ({ x, z }) => ({ x, z });
 export const facing = ({ fx, fz }) => ({ fx, fz });
@@ -128,6 +136,7 @@ const FOE_SALT = 0x78f5bd19;
 
 export function damage(run, e, amount, events, fire) {
   if (e.state === 'catch' || e.state === 'caught' || e.state === 'still' || e.state === 'finish' || e.type === 'shadow' && run.level === 'vigil' && e.state === 'roar') return 0;
+  amount = ownOf(e)?.hurt?.(run, e, amount) ?? amount;
   const hit = e.type === 'colossus' && events.findLast(h => h.type === 'hit' && h.id === e.id && h.damage === undefined);
   const scale = e.type === 'colossus' ? colossus.vulnerability(run, e, events) : e.state === 'tired' ? run.tuning[e.type].vulnerable : 1;
   const damage = amount * scale * (hit ? colossus.hitPart(run, e, hit, amount, events) : 1);
@@ -549,6 +558,7 @@ export function moveEnemies(run, events) {
     if (e.type === 'colossus') colossus.recover(run, e, events);
     if (e.ring !== undefined && e.state === 'tell') crowdTravel(run, e);
     if (e.ring !== undefined) e.circling = false;
+    if (ownOf(e)?.step?.(run, e, events)) continue;
     if (e.state !== 'move') continue;
     if (e.type === 'colossus') {
       if (colossus.stalk(run, e, events)) { e.request ??= run.tick; requests.push(e); }
