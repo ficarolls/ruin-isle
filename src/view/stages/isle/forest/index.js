@@ -13,6 +13,7 @@ import { BOUNDS, BROOK, ELDER, EMBER, FIXED, FLOOR, GIANTS, GLADE, PIP, POOL, RO
 import { FIELDS, ROAD, RIDDLE } from '../../../../levels/isle/forest/toys.js';
 import { ROOTS, TORCHES, points } from '../../../../levels/isle/forest/antler.js';
 import { sample } from '../../../../levels/isle/forest/antlerPath.js';
+import { ANTLER_PROPS, flameHeroPose, flameShot, makeAntler, makePip } from './beings.js';
 
 const STEP = 2;
 const hash = (x, z) => { const v = Math.sin(x * 12.9898 + z * 78.233) * 43758.5453; return v - Math.floor(v); };
@@ -167,21 +168,6 @@ const WATER_LOOK = `
 float flow = vnoise(vec2(vAt.x * .7, vAt.z * .22 + uTime * .5)) * .6 + vnoise(vec2(vAt.x * 2.1 - uTime * .2, vAt.z * .9 + uTime * 1.1)) * .4;
 diffuseColor.rgb = mix(vec3(.004, .035, .045), vec3(.03, .17, .18), flow);
 glow += vec3(.10, .22, .20) * smoothstep(.78, .95, flow);`;
-const ANTLER_PROPS = {
-  head: 'varying float vSick; varying float vEyes; varying float vPiece; uniform float uSick; uniform vec3 uBurnt;\n',
-  vertexHead: 'attribute float _sick; attribute float _eyes; attribute float _piece;\n',
-  vertex: 'vSick = _sick; vEyes = _eyes; vPiece = _piece;\n',
-  albedo: `
-float pk = floor(vPiece + .5);
-if (pk > .5 && pk < 3.5 && uBurnt[int(pk) - 1] > .5) discard;
-if (pk < -.5 && pk > -3.5 && uBurnt[int(-pk) - 1] < .5) discard;
-diffuseColor.rgb = vStone.rgb; ao = 1.;
-glow += smoothstep(.7, 1., vSick) * vec3(.8, .35, 1.6) * .5 * uSick;
-glow += vEyes * vec3(1.9, 1.3, .4) * (1. - uSick);`
-};
-
-// ---------------------------------------------------------------- the view
-
 export const forestView = {
   name: 'forest',
   // The forest's foes, the most that stand at once (one group awake at a time; soldiers from two fires).
@@ -217,33 +203,9 @@ export const forestView = {
     }
     return out;
   },
-  /** The scene of the power: the eye turns from behind the hero to the burning tree, follows the spark down, and ends
-   *  on the hero from the side with the sword held up. */
-  shot(run, rig, at, real, calm) {
-    const s = run.part === 'forest' ? run.story : null;
-    if (s?.flame !== 'scene') {
-      if (rig.shot.forest) { rig.shot.on = 0; rig.shot.free = false; rig.shot.forest = false; }
-      return;
-    }
-    const t = s.flameTick / 60, h = run.hero, side = { x: -h.fz, z: h.fx };
-    const tree = new THREE.Vector3(EMBER.x, FLOOR + 6, EMBER.z), chest = new THREE.Vector3(h.x, h.y + 1.6, h.z);
-    const wide = new THREE.Vector3(h.x - h.fx * 4 + side.x * 4, h.y + 3, h.z - h.fz * 4 + side.z * 4);
-    const close = new THREE.Vector3(h.x + side.x * 3.4 + h.fx * .6, h.y + 1.7, h.z + side.z * 3.4 + h.fz * .6);
-    const k = calm ? (t < 3 ? 0 : 1) : Math.min(1, Math.max(0, (t - 2.6) / 1.4));
-    rig.shot.at.copy(wide).lerp(close, k * k * (3 - 2 * k));
-    rig.shot.to.copy(tree).lerp(chest, k);
-    rig.shot.lens = 40;
-    rig.shot.on = Math.min(1, t / .5, Math.max(0, (5 - t) / .5));
-    rig.shot.free = true;
-    rig.shot.forest = true;
-  },
-  /** Tavi in the scene of the power: he watches, then lifts the sword as the spark goes into it. */
-  heroPose(run, at, mix) {
-    const s = run.part === 'forest' ? run.story : null;
-    if (s?.flame !== 'scene') return null;
-    const t = (s.flameTick + mix) / 60;
-    return t < 3.6 ? { clip: 'Idle', moment: (t / 2) % 1 } : { clip: 'Cheer', moment: Math.min(.999, (t - 3.6) / 1.2) };
-  },
+  // The scene of the power and the hero in it (beings.js, isle-forest's).
+  shot: flameShot,
+  heroPose: flameHeroPose,
   build({ toon }, files) {
     const group = new THREE.Group();
     const wood = toon({ key: 'forest-wood', vertexColors: true, albedo: WOOD });
@@ -332,77 +294,3 @@ export const forestView = {
   }
 };
 
-// ---------------------------------------------------------------- Old Antler and Pip from their files
-
-function toonFor(o, toon, uniforms, key) {
-  const name = o.material.name;
-  if (name === 'Turf') return toon({ key: `${key}-turf`, map: o.material.map, uniforms, head: 'varying float vAshes; uniform float uSick;\n',
-    vertexHead: 'attribute float _ash;\n', vertex: 'vAshes = _ash;\n',
-    albedo: 'diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.62, .60, .63) * (.8 + .4 * diffuseColor.g), vAshes * .8 * uSick);' });
-  if (name === 'Props') return toon({ key: `${key}-props`, vertexColors: true, uniforms, ...ANTLER_PROPS });
-  return toon({ key: `${key}-${o.name}`, map: o.material.map, color: o.material.map ? 0xffffff : o.material.color, uniforms });
-}
-
-const LOOPS = new Set(['Sleep', 'Idle', 'Walk', 'Run', 'Rest', 'Tired', 'Kneel', 'Charge']);
-
-/** Old Antler: his model at his root, playing the clip the rules play, at the rules' time (antler.js). */
-function makeAntler(gltf, toon) {
-  const uniforms = { uSick: { value: 1 }, uBurnt: { value: new THREE.Vector3() } };
-  const model = cloneSkinned(gltf.scene), spin = new THREE.Group(), group = new THREE.Group();
-  model.traverse(o => {
-    if (!o.isMesh) return;
-    o.material = toonFor(o, toon, uniforms, 'forest-antler');
-    o.castShadow = o.receiveShadow = true;
-    o.frustumCulled = false;
-  });
-  spin.add(model);
-  spin.scale.setScalar(gltf.scene.userData?.antler?.tall ?? 16.343);
-  group.add(spin);
-  group.name = 'forest-antler';
-  const mixer = new THREE.AnimationMixer(model), clips = Object.fromEntries(gltf.animations.map(c => [c.name, c]));
-  let action = null, playing = null;
-  return {
-    group,
-    update(run, s) {
-      const st = s.antler, root = st.root;
-      group.position.set(root.x, root.y, root.z);
-      group.rotation.y = root.yaw;
-      const clip = clips[st.clip] ?? clips.Idle;
-      if (playing !== clip) {
-        action?.stop();
-        action = mixer.clipAction(clip);
-        action.play();
-        playing = clip;
-      }
-      const t = Math.max(0, (run.tick - st.since) / 60);
-      action.time = LOOPS.has(clip.name) ? t % clip.duration : Math.min(t, clip.duration - 1e-4);
-      mixer.update(0);
-      const healed = ['healed', 'home', 'lying', 'rest'].includes(st.mode);
-      uniforms.uSick.value = healed ? Math.max(0, uniforms.uSick.value - .01) : 1;
-      uniforms.uBurnt.value.set(...ROOTS.map(r => s.roots[r] >= 3 || healed ? 1 : 0));
-    }
-  };
-}
-
-/** Pip at his stump: a grey statue before the forest's fire, then a child at play. */
-function makePip(gltf, toon) {
-  const model = cloneSkinned(gltf.scene), spin = new THREE.Group(), group = new THREE.Group();
-  model.traverse(o => { if (o.isMesh) { o.material = toonFor(o, toon, {}, 'forest-pip'); o.castShadow = true; o.frustumCulled = false; } });
-  spin.add(model);
-  spin.scale.setScalar(gltf.scene.userData?.pip?.tall ?? 1.05);
-  group.add(spin);
-  group.position.set(PIP.x + 2.1, land(PIP.x + 2.1, PIP.z) ?? FLOOR, PIP.z);
-  group.rotation.y = Math.PI * .75;
-  group.name = 'forest-pip';
-  const mixer = new THREE.AnimationMixer(model), clips = Object.fromEntries(gltf.animations.map(c => [c.name, c]));
-  let action = null, playing = null;
-  return {
-    group,
-    update(run) {
-      const clip = run.lit?.includes('forest') ? clips.Idle : clips.Statue ?? clips.Idle;
-      if (playing !== clip) { action?.stop(); action = mixer.clipAction(clip); action.play(); playing = clip; }
-      action.time = (run.tick / 60) % clip.duration;
-      mixer.update(0);
-    }
-  };
-}
