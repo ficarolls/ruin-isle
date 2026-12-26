@@ -93,10 +93,12 @@ for (const [name, want] of Object.entries(CAST)) {
     mixer.clipAction(gltf.animations.find(a => a.name === (want.rest ?? 'Idle'))).play();
     mixer.update(0);
     root.updateMatrixWorld(true);
-    let body;
-    root.traverse(o => { if (o.isSkinnedMesh) body = o; });
+    const bodies = [];
+    root.traverse(o => { if (o.isSkinnedMesh) bodies.push(o); });   // every skinned body (the Listener's parts are a second)
     const box = new THREE.Box3(), at = new THREE.Vector3();
-    for (let i = 0; i < body.geometry.attributes.position.count; i += 3) box.expandByPoint(body.getVertexPosition(i, at).applyMatrix4(body.matrixWorld));
+    for (const body of bodies) {
+      for (let i = 0; i < body.geometry.attributes.position.count; i += 3) box.expandByPoint(body.getVertexPosition(i, at).applyMatrix4(body.matrixWorld));
+    }
     assert.ok(Math.abs(box.min.y) < .05, `feet at ${box.min.y}`);
     assert.ok(box.max.y > .8 && box.max.y < (want.top ?? 1.15), `top at ${box.max.y}`);   // top: what stands over her (the Listener's ears)
     if (want.rig === 'none') return;                     // four legs, no arms to tell left from right
