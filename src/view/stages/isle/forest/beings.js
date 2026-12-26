@@ -39,7 +39,7 @@ function hollowOf(run) {
 function flameAt(run, t) {
   const h = run.hero, o = hollowOf(run), side = { x: -h.fz, z: h.fx };
   const lantern = { x: h.x + side.x * .35 + h.fx * .25, y: h.y + 1.05, z: h.z + side.z * .35 + h.fz * .25 };
-  const hover = { x: lantern.x + (o.x - lantern.x) * .45, y: lantern.y + .55, z: lantern.z + (o.z - lantern.z) * .45 };
+  const hover = { x: lantern.x + (o.x - lantern.x) * .45, y: lantern.y + .2, z: lantern.z + (o.z - lantern.z) * .45 };
   const blade = { x: h.x + h.fx * .3, y: h.y + 2.35, z: h.z + h.fz * .3 };
   const ease = k => { k = Math.max(0, Math.min(1, k)); return k * k * (3 - 2 * k); };
   const lerp = (a, b, k) => ({ x: a.x + (b.x - a.x) * k, y: a.y + (b.y - a.y) * k, z: a.z + (b.z - a.z) * k });
@@ -76,7 +76,7 @@ export function flameShot(run, rig, at, real, calm, blocked = () => false) {
     const free = side => [3.2, 4.2, 5].every(k => !blocked(mid.x + across.x * k * side, y, mid.z + across.z * k * side));
     rig.shot.flameSide = free(1) ? 1 : free(-1) ? -1 : 1;
   }
-  const side = rig.shot.flameSide, far = 4.6 - .9 * Math.min(1, Math.max(0, (t - SCENE.out) / 2));
+  const side = rig.shot.flameSide, far = 4.8 - .5 * Math.min(1, Math.max(0, (t - SCENE.out) / 2));
   rig.shot.at.set(mid.x + across.x * far * side - dx / d * .6, y, mid.z + across.z * far * side - dz / d * .6);
   // The eye looks at the hollow first, then at the flame, then at the lifted blade.
   const f = flameAt(run, Math.min(t, SCENE.blade - .01));
