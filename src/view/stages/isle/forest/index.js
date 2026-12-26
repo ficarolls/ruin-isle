@@ -141,7 +141,18 @@ function antlerMeshes(material) {
  *  player saw a grey wall five times); it comes nearer and higher between them. */
 const EYE_TRUNKS = [...GIANTS.map(([x, z, r]) => ({ x, z, r: r + .45, high: (land(x, z) ?? 14) + 40 })),
   { x: ROOT_MASS.x, z: ROOT_MASS.z, r: ROOT_MASS.r + .45, high: 60 }, { x: ELDER.x, z: ELDER.z, r: ELDER.r + .6, high: 58 }];
-const eyeInTrunk = (x, y, z) => EYE_TRUNKS.some(t => y < t.high && (x - t.x) ** 2 + (z - t.z) ** 2 < t.r * t.r);
+/** The land as it is drawn: the grid's triangle (2 m, split as the mesh is) the point lies in; null over the sea. */
+function drawnLand(x, z) {
+  const u = (x - BOUNDS.x0) / STEP, v = (z - BOUNDS.z0) / STEP, i = Math.floor(u), j = Math.floor(v), fu = u - i, fv = v - j;
+  const at = (a, b) => land(BOUNDS.x0 + a * STEP, BOUNDS.z0 + b * STEP);
+  const h00 = at(i, j), h10 = at(i + 1, j), h01 = at(i, j + 1), h11 = at(i + 1, j + 1);
+  if ([h00, h10, h01, h11].includes(null)) return null;
+  return fu + fv <= 1 ? h00 + (h10 - h00) * fu + (h01 - h00) * fv : h11 + (h01 - h11) * (1 - fu) + (h10 - h11) * (1 - fv);
+}
+const inBox = (x, z) => x >= BOUNDS.x0 && x <= BOUNDS.x1 && z >= BOUNDS.z0 && z <= -160;
+const eyeInTrunk = (x, y, z) => EYE_TRUNKS.some(t => y < t.high && (x - t.x) ** 2 + (z - t.z) ** 2 < t.r * t.r) ||
+  // Never under the drawn ground of a hollow (the rules' land is smoother than the grid that draws it).
+  inBox(x, z) && y < (drawnLand(x, z) ?? -Infinity) + .4;
 
 export const forestView = {
   name: 'forest',
