@@ -27,6 +27,7 @@ const CAST = {
   dorn: { kind: 'person', clips: ['Statue', 'Wake', 'Idle', 'Talk', 'Salute', 'Laugh', 'Walk'], tall: [1.5, 1.7] },
   ringer: { kind: 'small', clips: ['Idle', 'Fly', 'Cry', 'Dive', 'Hurt', 'Thrown', 'Death'], tall: [.7, 1.1], rig: 'none', blows: ['Cry', 'Dive'], ownBody: true },
   digger: { kind: 'big', clips: ['Idle', 'Walk', 'Dive', 'Rise', 'Swipe', 'Slam', 'Hurt', 'Thrown', 'Death'], tall: [1.2, 1.6], rig: 'none', eyes: true, blows: ['Swipe', 'Slam'], ownBody: true },
+  tide: { kind: 'guardian', bodies: 2, materials: 2, clips: ['Swim', 'Coil', 'BurstUp', 'MouthOpen', 'Bite', 'Hurt', 'Lift', 'Healed'], tall: [8, 14], rig: 'none', rest: 'Coil', top: 1.2, eyes: true, blows: ['BurstUp', 'Bite'] },
   tusker: { kind: 'big', triangles: 6000, clips: ['Idle', 'Walk', 'Run', 'Charge', 'Gore', 'Hurt', 'Thrown', 'Death'], tall: [1.2, 1.8], rig: 'none', blows: ['Charge', 'Gore'] }
 };
 const LIMITS = { flick: { bytes: 700e3, triangles: 8000 }, person: { bytes: 700e3, triangles: 8000 }, small: { bytes: 300e3, triangles: 1500 }, villager: { bytes: 500e3, triangles: 4000, bones: 40 }, guardian: { bytes: 1.6e6, triangles: 15000 }, big: { bytes: 300e3, triangles: 3000 } };
