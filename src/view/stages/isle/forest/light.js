@@ -9,9 +9,9 @@ import { sample } from '../../../../levels/isle/forest/antlerPath.js';
 // The air under the roof (concept 06): what is near keeps its warm colour, the middle goes teal, the far pale teal;
 // darkness is a colour here, never black. Looking toward the sun the air turns gold, as if lit through the crowns.
 const AIR = {
-  horizonAway: [.10, .36, .34], horizonSun: [.42, .46, .24], horizonCurve: [.55, 1, 5],
-  middleAway: [.05, .22, .22], middleSun: [.20, .30, .18], skyTop: [.03, .13, .14], skyHeights: [0, .3, .2, .9],
-  airDensity: [.0105, 1.45, .82, 1], airHeight: [1, 0, 70, 0], airRay: [0, 1, 0, 0]
+  horizonAway: [.10, .36, .34], horizonSun: [.20, .42, .34], horizonCurve: [.55, 1, 5],
+  middleAway: [.05, .22, .22], middleSun: [.09, .27, .24], skyTop: [.03, .13, .14], skyHeights: [0, .3, .2, .9],
+  airDensity: [.016, 1.4, .9, 1], airHeight: [1, 0, 70, 0], airRay: [0, 1, 0, 0]
 };
 
 /** Under the roof the hour is bent: the sky's light comes down teal and dim, the sun through the holes amber, the air

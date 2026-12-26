@@ -6,7 +6,7 @@
 // its goal. Before its fire the stage's ash pales it all; its fire's wave brings the colours.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { BOUNDS, BROOK, ELDER, EMBER, FIXED, FLOOR, GIANTS, GLADE, POOL, ROOTS as ROOTWORK, ROOT_MASS, SPIT, WATER, brookX, land }
+import { BANK, BOUNDS, BROOK, ELDER, EMBER, FIXED, FLOOR, GIANTS, GLADE, POOL, ROOTS as ROOTWORK, ROOT_MASS, SPIT, WATER, brookX, land }
   from '../../../../levels/isle/forest/land.js';
 import { FIELDS, ROAD } from '../../../../levels/isle/forest/toys.js';
 import { makeShafts } from './light.js';
@@ -28,14 +28,22 @@ function toRoad(x, z) {
   }
   return best;
 }
+/** Smooth value noise in [0, 1]. */
+function smooth(x, z) {
+  const i = Math.floor(x), j = Math.floor(z), u = x - i, v = z - j, fu = u * u * (3 - 2 * u), fv = v * v * (3 - 2 * v);
+  const a = hash(i, j), b = hash(i + 1, j), c = hash(i, j + 1), d = hash(i + 1, j + 1);
+  return a + (b - a) * fu + (c - a) * fv + (a - b - c + d) * fu * fv;
+}
 const inField = (x, z) => FIELDS.some(f => x >= f.x0 && x <= f.x1 && z >= f.z0 && z <= f.z1);
 const mix3 = (a, b, k) => [a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k, a[2] + (b[2] - a[2]) * k];
 // Linear tones: moss floor, glade grass, trodden earth, dry gold, wet bank, the brook's stony bed.
-const GROUND = { moss: [.17, .30, .07], mossDeep: [.10, .20, .06], glade: [.26, .42, .09], path: [.44, .29, .14], gold: [.82, .56, .16],
+const GROUND = { moss: [.26, .44, .06], mossDeep: [.10, .24, .07], glade: [.30, .48, .08], path: [.34, .20, .09], gold: [.82, .56, .16],
   bank: [.18, .19, .11], bed: [.20, .19, .15] };
 
 function landColour(x, z) {
-  let c = mix3(GROUND.moss, GROUND.mossDeep, hash(Math.floor(x / 6), Math.floor(z / 6)) * .7);
+  // Moss in soft mounds and hollows (never one flat tone, never squares): two scales of smooth noise.
+  const mound = smooth(x * .16, z * .16) * .65 + smooth(x * .5 + 7, z * .5 - 3) * .35;
+  let c = mix3(GROUND.mossDeep, GROUND.moss, Math.min(1, Math.max(0, mound * 1.4 - .2)));
   if (Math.hypot(x - GLADE.x, z - GLADE.z) < GLADE.r) c = mix3(c, GROUND.glade, .8);
   if (inField(x, z)) c = GROUND.gold;
   const b = Math.abs(x - brookX(z));
@@ -45,19 +53,34 @@ function landColour(x, z) {
   return c;
 }
 
-/** The forest's land: a grid over its box, each corner coloured by its place; cells over the sea left out. */
-function landGeometry() {
-  const nx = Math.round((BOUNDS.x1 - BOUNDS.x0) / STEP), nz = Math.round((-160 - BOUNDS.z0) / STEP), row = nx + 1;
-  const pos = [], col = [], index = [], ys = [];
+/** The riddle's bank and basin on a 1 m grid (its rise, soft banks and lip want it); the rest of the land on 2 m. Its
+ *  edge takes the coarse grid's heights, so the two meet without a crack. */
+const FINE = { x0: -150, x1: -114, z0: -222, z1: -184, step: 1 };
+const inFine = (x, z) => x >= FINE.x0 && x <= FINE.x1 && z >= FINE.z0 && z <= FINE.z1;
+
+/** The 2 m grid's surface: the triangle the point lies in (split as the mesh is); null over the sea. */
+function coarse(x, z) {
+  const u = (x - BOUNDS.x0) / STEP, v = (z - BOUNDS.z0) / STEP, i = Math.floor(u), j = Math.floor(v), fu = u - i, fv = v - j;
+  const at = (a, b) => land(BOUNDS.x0 + a * STEP, BOUNDS.z0 + b * STEP);
+  const h00 = at(i, j), h10 = at(i + 1, j), h01 = at(i, j + 1), h11 = at(i + 1, j + 1);
+  if ([h00, h10, h01, h11].includes(null)) return null;
+  return fu + fv <= 1 ? h00 + (h10 - h00) * fu + (h01 - h00) * fv : h11 + (h01 - h11) * (1 - fu) + (h10 - h11) * (1 - fv);
+}
+/** A corner of the fine grid: the land, or on the grid's edge the coarse surface it must meet. */
+const fineHeight = (x, z) => x === FINE.x0 || x === FINE.x1 || z === FINE.z0 || z === FINE.z1 ? coarse(x, z) : land(x, z);
+
+/** One grid over a box: each corner coloured by its place; cells over the sea, or `skip`ped, left out. */
+function gridGeometry(x0, z0, nx, nz, step, height, skip = () => false) {
+  const row = nx + 1, pos = [], col = [], index = [], ys = [];
   for (let j = 0; j <= nz; j++) for (let i = 0; i <= nx; i++) {
-    const x = BOUNDS.x0 + i * STEP, z = BOUNDS.z0 + j * STEP, y = land(x, z);
+    const x = x0 + i * step, z = z0 + j * step, y = height(x, z);
     ys.push(y);
     pos.push(x, y ?? -7, z);
     col.push(...(y === null ? GROUND.bed : landColour(x, z)));
   }
   for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) {
     const a = j * row + i;
-    if ([a, a + 1, a + row, a + row + 1].some(q => ys[q] === null)) continue;
+    if ([a, a + 1, a + row, a + row + 1].some(q => ys[q] === null) || skip(x0 + (i + .5) * step, z0 + (j + .5) * step)) continue;
     index.push(a, a + row, a + 1, a + 1, a + row, a + row + 1);
   }
   const g = new THREE.BufferGeometry();
@@ -65,7 +88,16 @@ function landGeometry() {
   g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
   g.setIndex(index);
   g.computeVertexNormals();
-  return g;
+  return g.toNonIndexed();
+}
+
+/** The forest's land: the 2 m grid over its box with the riddle's 1 m patch let in. */
+function landGeometry() {
+  const nx = Math.round((BOUNDS.x1 - BOUNDS.x0) / STEP), nz = Math.round((-160 - BOUNDS.z0) / STEP);
+  return mergeGeometries([
+    gridGeometry(BOUNDS.x0, BOUNDS.z0, nx, nz, STEP, land, inFine),
+    gridGeometry(FINE.x0, FINE.z0, (FINE.x1 - FINE.x0) / FINE.step, (FINE.z1 - FINE.z0) / FINE.step, FINE.step, fineHeight)
+  ]);
 }
 
 /** The decks of the way above and the Elder's crown floor: planks of the same wood. */
@@ -81,11 +113,20 @@ function deckGeometry() {
   }));
 }
 
+/** The water from the rules' slices, on a 1 m grid whose corners carry how deep the water is there (red: metres,
+ *  for the look's bright shallows and rims); corners over dry land sit just under it, the land hides them. */
 function waterGeometry() {
   return mergeGeometries(WATER.map(w => {
-    const g = new THREE.PlaneGeometry(w.x1 - w.x0, w.z1 - w.z0).rotateX(-Math.PI / 2).translate((w.x0 + w.x1) / 2, w.y + .02, (w.z0 + w.z1) / 2).toNonIndexed();
+    const nx = Math.max(1, Math.round(w.x1 - w.x0)), nz = Math.max(1, Math.round(w.z1 - w.z0));
+    const g = new THREE.PlaneGeometry(w.x1 - w.x0, w.z1 - w.z0, nx, nz).rotateX(-Math.PI / 2).translate((w.x0 + w.x1) / 2, w.y + .02, (w.z0 + w.z1) / 2);
     g.deleteAttribute('uv');
-    return g;
+    const pos = g.attributes.position, depth = new Float32Array(pos.count * 4);
+    for (let i = 0; i < pos.count; i++) {
+      const ground = land(pos.getX(i), pos.getZ(i));
+      depth.set([ground === null ? 2 : Math.max(0, w.y - ground), 0, 0, 1], i * 4);
+    }
+    g.setAttribute('color', new THREE.BufferAttribute(depth, 4));
+    return g.toNonIndexed();
   }));
 }
 
@@ -95,9 +136,11 @@ const m4 = (x, y, z, sx, sy, sz, yaw = 0) => new THREE.Matrix4().compose(new THR
   new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), yaw), new THREE.Vector3(sx, sy, sz));
 
 function placements() {
-  const trunks = [[], [], []], crowns = [[], [], []], lumps = [], walls = [], lamps = [], reeds = [], leaves = [], vines = [];
+  const trunks = [[], [], [], []], crowns = [[], [], []], lumps = [], walls = [], lamps = [], reeds = [], leaves = [], vines = [], stones = [];
   GIANTS.forEach(([x, z, r], i) => {
-    const y = (land(x, z) ?? FLOOR) - .3, k = i % 3, tall = knee(x, z) ? .09 : .95 + hash(x, z) * .2;
+    // The few giants that stand close by the road where one looks (the riddle's bank) get the finer foot (Trunk3).
+    const close = toRoad(x, z) - r < 4 && Math.hypot(x - BANK.x, z - BANK.z) < 30;
+    const y = (land(x, z) ?? FLOOR) - .3, k = close ? 3 : i % 3, tall = knee(x, z) ? .09 : .95 + hash(x, z) * .2;
     trunks[k].push(m4(x, y, z, r, tall, r, hash(z, x) * 6.28));
     if (!open(x, z) && !knee(x, z)) crowns[(i + 1) % 3].push(m4(x, y + 40 * tall + 3, z, .9 + r * .25, .9 + r * .2, .9 + r * .25, hash(x, z) * 6.28));
   });
@@ -134,7 +177,7 @@ function placements() {
   // Lamp mushrooms in pairs at every bend of the road, bigger toward its goal (the glade).
   ROAD.lines.forEach((line, n) => line.forEach(([x, z], i) => {
     if (i === 0) return;
-    const [px, pz] = line[i - 1], dx = x - px, dz = z - pz, d = Math.hypot(dx, dz) || 1, size = .9 + (n * line.length + i) * .05;
+    const [px, pz] = line[i - 1], dx = x - px, dz = z - pz, d = Math.hypot(dx, dz) || 1, size = .7 + (n * line.length + i) * .03;
     for (const side of [-1, 1]) {
       const lx = x - dz / d * 2.4 * side, lz = z + dx / d * 2.4 * side, ly = land(lx, lz);
       if (ly !== null) lamps.push(m4(lx, ly - .05, lz, size, size, size, hash(lx, lz) * 6.28));
@@ -158,15 +201,23 @@ function placements() {
       leaves.push(m4(lx, ly - .05, lz, size, size, size, hash(lx, lz) * 6.28));
     }
   }));
-  return { trunks, crowns, lumps, walls, lamps, reeds, leaves, vines };
+  // Round mossy stones in the shallows (06), their tops a hand over the water: the rules ignore them.
+  for (const w of WATER) for (let x = w.x0 + .5; x < w.x1; x += 1.3) {
+    const z = (w.z0 + w.z1) / 2 + (hash(x, w.z0) - .5) * 2, ground = land(x, z), d = ground === null ? 9 : w.y - ground;
+    if (d < .15 || d > .85 || hash(z * 1.7, x) < .55) continue;
+    const size = .45 + hash(x * 3, z) * .5;
+    stones.push(m4(x, w.y + .2 - size, z, size * (1 + hash(z, x * 2) * .5), size, size, hash(x, z * 3) * 6.28));
+  }
+  return { trunks, crowns, lumps, walls, lamps, reeds, leaves, vines, stones };
 }
 
 // ---------------------------------------------------------------- the eye against what is drawn
 
-/** The drawn land: the grid's triangle the point lies in (2 m, split as the mesh is); null over the sea. */
-function drawnLand(x, z) {
-  const u = (x - BOUNDS.x0) / STEP, v = (z - BOUNDS.z0) / STEP, i = Math.floor(u), j = Math.floor(v), fu = u - i, fv = v - j;
-  const at = (a, b) => land(BOUNDS.x0 + a * STEP, BOUNDS.z0 + b * STEP);
+/** The drawn land: the triangle of the grid the point lies in (1 m at the riddle, 2 m elsewhere); null over the sea. */
+export function drawnLand(x, z) {
+  if (!inFine(x, z)) return coarse(x, z);
+  const u = x - FINE.x0, v = z - FINE.z0, i = Math.min(Math.floor(u), FINE.x1 - FINE.x0 - 1), j = Math.min(Math.floor(v), FINE.z1 - FINE.z0 - 1);
+  const fu = u - i, fv = v - j, at = (a, b) => fineHeight(FINE.x0 + a, FINE.z0 + b);
   const h00 = at(i, j), h10 = at(i + 1, j), h01 = at(i, j + 1), h11 = at(i + 1, j + 1);
   if ([h00, h10, h01, h11].includes(null)) return null;
   return fu + fv <= 1 ? h00 + (h10 - h00) * fu + (h01 - h00) * fv : h11 + (h01 - h11) * (1 - fu) + (h10 - h11) * (1 - fv);
@@ -182,6 +233,11 @@ export const eyeInTrunk = (x, y, z) => EYE_TRUNKS.some(t => {
   const h = (y - t.y) / t.tall, r = t.r * trunkRadius(h) + .3;
   return h >= 0 && (x - t.x) ** 2 + (z - t.z) ** 2 < r * r;
 }) || inBox(x, z) && y < (drawnLand(x, z) ?? -Infinity) + .4;
+
+/** The burning tree's branch tips, where its flames grow as leaves (beings.js): tools/forest.py ember_trunk prints them
+ *  (EMBER_TIPS, about the tree's foot), placed as the tree is (EMBER, FLOOR - .2). */
+export const EMBER_TIPS = [[2.2, 8.96, .8], [.13, 7.85, 1.37], [-2.11, 7.84, 1.43], [-2.91, 8.42, -1.01], [-.41, 9.39, -1.89], [1.07, 8.63, -1.87]]
+  .map(([x, y, z]) => ({ x: EMBER.x + x, y: FLOOR - .2 + y, z: EMBER.z + z }));
 
 // ---------------------------------------------------------------- materials
 
@@ -200,10 +256,10 @@ glow += lamp * vec3(1.6, .75, .2) * (.8 + .2 * sin(uTime * 1.7 + vAt.x));`;
 // Clear turquoise water (06): deep teal in the middle, bright shallows at its rims, gold glints that run with it.
 const WATER_LOOK = `
 float flow = vnoise(vec2(vAt.x * .7, vAt.z * .22 + uTime * .5)) * .6 + vnoise(vec2(vAt.x * 2.1 - uTime * .2, vAt.z * .9 + uTime * 1.1)) * .4;
-float side = abs(vAt.x - (-143. + 2.5 * sin((vAt.z + 200.) * .06)));
-float rim = smoothstep(1.4, 3.1, side);
-diffuseColor.rgb = mix(mix(vec3(.010, .13, .15), vec3(.035, .30, .30), flow), vec3(.10, .52, .46), rim);
-glow += vec3(.05, .20, .18) * rim + vec3(.55, .48, .28) * smoothstep(.80, .97, flow) * (.4 + .6 * rim);`;
+float shallow = 1. - smoothstep(.15, 1.3, vStone.r), rim = 1. - smoothstep(.0, .22, vStone.r);
+ao = 1.;
+diffuseColor.rgb = mix(mix(vec3(.008, .11, .13), vec3(.03, .26, .27), flow), vec3(.09, .50, .44), shallow);
+glow += vec3(.04, .16, .14) * shallow + vec3(.50, .62, .50) * rim * (.6 + .4 * flow) + vec3(.55, .48, .28) * smoothstep(.80, .97, flow) * (.35 + .65 * shallow);`;
 
 /** The land and its big forms into `group`. */
 export function buildLand(group, toon, files) {
@@ -232,7 +288,7 @@ export function buildLand(group, toon, files) {
   const decks = new THREE.Mesh(deckGeometry(), wood);
   decks.castShadow = decks.receiveShadow = true;
   decks.name = 'forest-decks';
-  const water = new THREE.Mesh(waterGeometry(), toon({ key: 'forest-water', albedo: WATER_LOOK }));
+  const water = new THREE.Mesh(waterGeometry(), toon({ key: 'forest-water', vertexColors: true, albedo: WATER_LOOK }));
   water.receiveShadow = true;
   water.name = 'forest-water';
   group.add(ground, decks, water);
@@ -245,17 +301,22 @@ export function buildLand(group, toon, files) {
   instanced(geo('Reed'), wood, at.reeds, 'forest-reeds', false);
   instanced(geo('Leaves'), wood, at.leaves, 'forest-leaves', false);
   instanced(geo('Vine'), wood, at.vines, 'forest-vines', false);
+  instanced(geo('Stone'), wood, at.stones, 'forest-stones', false);
   // The great things, one each: the root mass, the Elder with its shelves and crown, the burning tree.
   const ones = [
     [geo('RootMass'), m4(ROOT_MASS.x, (land(ROOT_MASS.x, ROOT_MASS.z) ?? FLOOR) - .3, ROOT_MASS.z, ROOT_MASS.r, 1, ROOT_MASS.r)],
     [geo('Elder'), m4(ELDER.x, (land(ELDER.x + ELDER.r + 2, ELDER.z) ?? FLOOR) - .3, ELDER.z, ELDER.r, 1, ELDER.r)],
     [geo('ElderCrown'), m4(ELDER.x, 74, ELDER.z, 1, 1, 1)],
-    [geo('EmberTrunk'), m4(EMBER.x, FLOOR - .2, EMBER.z, 1, 1, 1)],
     ...FIXED.filter(p => p.id >= 2930 && p.id <= 2932).map(p => [geo('ElderShelf'), m4((p.x0 + p.x1) / 2, p.top - .35, (p.z0 + p.z1) / 2, 1.1, 1, 1.1)])
   ].map(([g, mat]) => g.applyMatrix4(mat));
   const great = new THREE.Mesh(mergeGeometries(ones), wood);
   great.castShadow = great.receiveShadow = true;
   great.name = 'forest-great';
   group.add(great);
+  // The burning tree on its own, in the lamp look: its seams glow.
+  const ember = new THREE.Mesh(geo('EmberTrunk').applyMatrix4(m4(EMBER.x, FLOOR - .2, EMBER.z, 1, 1, 1)), lampLook);
+  ember.castShadow = ember.receiveShadow = true;
+  ember.name = 'forest-ember-tree';
+  group.add(ember);
   group.add(makeShafts());
 }
