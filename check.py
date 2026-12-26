@@ -1308,7 +1308,8 @@ def check_shaders(browser, url, out):
     assert not late, f'{len(late)} programs stopped play of the vigil: ' + '; '.join(map(link_line, late[:8]))
     assert not page.problems, f'shaders vigil: console {page.problems[:5]}'
     page.context.close()
-    page = open_page(browser, url + '?step=grass&seed=7', size=(1440, 810), init=LINKS)
+    # The old meadow by name: a bare step opens HOME, the isle, whose court ends at the spear (no big chest to walk to).
+    page = open_page(browser, url + '?level=meadow&step=grass&seed=7', size=(1440, 810), init=LINKS)
     meadow = len(page.evaluate('() => __links'))
     Player(page, 'keys').play(limit=300)
     late = played_links(page)
