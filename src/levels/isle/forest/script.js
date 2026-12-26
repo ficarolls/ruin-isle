@@ -591,7 +591,7 @@ function lapTrees(run, e, events) {
   if (!lap) return;
   const ahead = lapAt(lap, run.tick + run.tuning.toys.tree.warn + run.tuning.toys.tree.ticks);
   for (const t of GLADE_TREES) {
-    if (!whole(run, t) || Math.hypot(t.x - ahead.x, t.z - ahead.z) > 10.5) continue;
+    if (!whole(run, t) || Math.hypot(t.x - ahead.x, t.z - ahead.z) > 7.5) continue;
     // Toward the middle of the glade, across his way.
     fell(run, t, dirIndex(GLADE.x - t.x, GLADE.z - t.z), { by: null, x: t.x, z: t.z }, events);
   }
