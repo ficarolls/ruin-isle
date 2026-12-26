@@ -489,8 +489,8 @@ export function createLab(game) {
         w.rev++;
       }
       run.stepName = 'dark';
-      const spots = { mouth: [[98, -201.5], [.73, -.68]], gallery: [[146, -214], [1, 0]], crater: [[176, -225.5], [0, -1]], tunnel: [[168, -238], [-1, -.5]],
-        lake: [[154, -251.5], [-.4, -1]], beam: [[154, -251.5], [-.4, -1]], ring: [[146, -211], [-.6, .8]], door: [[136, -292.5], [0, -1]], hall: [[134, -300], [-.3, -1]], mine: [[192, -218], [0, 1]] };
+      const spots = { mouth: [[98, -201.5], [.73, -.68]], gallery: [[146, -214], [1, 0]], crater: [[176, -231], [-.3, 1]], tunnel: [[168, -238], [-1, -.5]],
+        lake: [[139, -246], [.15, -1]], beam: [[139, -246], [.15, -1]], ring: [[146, -211], [-.6, .8]], door: [[136, -292.5], [0, -1]], hall: [[134, -300], [-.3, -1]], mine: [[192, -218], [0, 1]] };
       if (!spots[kind]) throw new Error(`Unknown place of the cave "${kind}". Known: ${Object.keys(spots).join(', ')}.`);
       const won = !['mouth', 'gallery', 'crater'].includes(kind);
       if (won) run.story.hammer = 'taken';

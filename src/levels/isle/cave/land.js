@@ -52,7 +52,9 @@ export const SONG = {
 /** The hall of the lake. Its south shore, its deep water, the fords and islands, the north shelf. */
 export const LAKE = { x0: 116, x1: 176, z0: -290, z1: -256, y: 10, water: 9.6, ceiling: 40 };
 /** A bay of the south shore: the standing place from which one sees the whole riddle (A, the water, B, D, the seal). */
-export const BAY = { x0: 145, x1: 161, z0: -256.5, z1: -248, y: 10 };
+export const BAY = { x0: 130, x1: 145, z0: -256.5, z1: -236, y: 10 };
+/** The bay's mouth opens east toward prism A, so the bay sees it. */
+export const BAY_MOUTH = { x0: 144, x1: 148, z0: -256.5, z1: -249.5, y: 10 };
 export const DEEP = { x0: 116, x1: 176, z0: -284, z1: -262 };
 export const ISLE_B = { x: 150, z: -276, r: 4, y: 10 };
 export const ISLE_C = { x: 166, z: -276, r: 3, y: 10 };
@@ -111,7 +113,7 @@ export function roomFloor(x, z) {
   if (inRect(MINE, x, z)) take(MINE.y);
   take(onPath(TUNNEL, x, z));
   if (inRect(SONG, x, z)) take(SONG.y);
-  if (inRect(BAY, x, z)) take(BAY.y);
+  if (inRect(BAY, x, z) || inRect(BAY_MOUTH, x, z)) take(BAY.y);
   if (inRect(LAKE, x, z)) {
     if (inRect(FORD_1, x, z) || inRect(FORD_2, x, z)) take(FORD_1.y);
     else if (!inDeep(x, z)) take(LAKE.y);
@@ -195,7 +197,7 @@ export const FIXED = [
 export const CEILINGS = [
   { rect: BORE, y: 17 }, { rect: GALLERY, y: 22 }, { rect: LINK, y: 22 }, { rect: NICHE, y: 16 },
   { disc: { x: CRATER.x, z: CRATER.z, r: CRATER.r }, y: 24 }, { rect: STAIR, y: 24 }, { rect: SHELF, y: 24 }, { rect: MINE, y: 29 },
-  { path: TUNNEL, y: 15.5 }, { rect: SONG, y: 14 }, { rect: LAKE, y: 40 }, { rect: BAY, y: 30 }, { rect: ANTE, y: 18 }, { disc: HALL, y: 42 }
+  { path: TUNNEL, y: 15.5 }, { rect: SONG, y: 14 }, { rect: LAKE, y: 40 }, { rect: BAY, y: 30 }, { rect: BAY_MOUTH, y: 30 }, { rect: ANTE, y: 18 }, { disc: HALL, y: 42 }
 ];
 /** The ceiling over (x, z): the lowest of the rooms' there, or null out of every room (out of doors, the trail). */
 export function ceilingAt(x, z) {
@@ -214,7 +216,7 @@ export const ROOMS = [
   { name: 'crater', y0: 4, y1: 20, has: (x, z) => craterFloor(x, z) !== null || inRect(LINK, x, z) || inRect(STAIR, x, z) || inRect(SHELF, x, z) },
   { name: 'mine', y0: 20, y1: 30, has: (x, z) => inRect(MINE, x, z) },
   // The lake's hall before the tunnel: where the tunnel's mouth opens onto the shore, the shore is the lake's room.
-  { name: 'lake', y0: 4, y1: 40, has: (x, z) => inRect(LAKE, x, z) || inRect(BAY, x, z) },
+  { name: 'lake', y0: 4, y1: 40, has: (x, z) => inRect(LAKE, x, z) || inRect(BAY, x, z) || inRect(BAY_MOUTH, x, z) },
   { name: 'tunnel', y0: 5, y1: 16, has: (x, z) => onPath(TUNNEL, x, z) !== null || inRect(SONG, x, z) },
   { name: 'ante', y0: 6, y1: 20, has: (x, z) => inRect(ANTE, x, z) && !inDisc(HALL, x, z) },
   { name: 'hall', y0: 6, y1: 44, has: (x, z) => inDisc(HALL, x, z) }

@@ -6,7 +6,7 @@
 // the rings, the beam and the seal stay.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { BOUNDS, CEILINGS, DEEP, HALL, LAKE, LEDGE, ceilingAt, inMountain, land, roomAt } from '../../../../levels/isle/cave/land.js';
+import { BOUNDS, CEILINGS, CRATER, DEEP, HALL, LAKE, LEDGE, ceilingAt, inMountain, land, roomAt } from '../../../../levels/isle/cave/land.js';
 import { BEAM, THINGS } from '../../../../levels/isle/cave/toys.js';
 
 /** The height field of the blocks: 1 m cells over what the cave owns of the drawing (the mountain, the trail). */
@@ -34,6 +34,8 @@ function fieldGeometry() {
   for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) {
     const cx = x0 + (i + .5) * step, cz = z0 + (j + .5) * step;
     if (!drawnByCave(cx, cz)) continue;
+    // The crater's terraces are drawn as they are (craterGeometry): a grid over steps of half a metre would lean them.
+    if (Math.hypot(cx - CRATER.x, cz - CRATER.z) < CRATER.r - .75) continue;
     const a = j * row + i;
     index.push(a, a + row, a + 1, a + 1, a + row, a + row + 1);
   }
@@ -66,7 +68,31 @@ function ceilingGeometry() {
   return mergeGeometries(parts);
 }
 
-let field = null, ceilings = null;
+/** The crater as the rules have it: a flat floor, terraces of half a metre up to the rim, the rock wall round them. */
+function craterGeometry() {
+  const { x, z, r, flat, floor } = CRATER, parts = [];
+  const tint = (g, colour) => {
+    g = g.index ? g.toNonIndexed() : g;
+    const n = g.attributes.position.count, t = new Float32Array(n * 3);
+    for (let i = 0; i < n; i++) t.set(colour, i * 3);
+    for (const name of Object.keys(g.attributes)) if (!['position', 'normal'].includes(name)) g.deleteAttribute(name);
+    g.setAttribute('_tint', new THREE.BufferAttribute(t, 3));
+    return g;
+  };
+  parts.push(tint(new THREE.CircleGeometry(flat, 48).rotateX(-Math.PI / 2).translate(x, floor, z), TINT.floor));
+  for (let k = 0; flat + .5 * k < r; k++) {
+    const r0 = flat + .5 * k, r1 = r0 + .5, y = floor + .5 * (k + 1);
+    parts.push(tint(new THREE.RingGeometry(r0, r1, 64).rotateX(-Math.PI / 2).translate(x, y, z), TINT.floor));
+    // The step's face, looking in toward the middle.
+    parts.push(tint(new THREE.CylinderGeometry(r0, r0, .5, 64, 1, true).scale(-1, 1, 1).translate(x, y - .25, z), TINT.rock));
+  }
+  // The rock round the rim, up to the ceiling, its face inward.
+  parts.push(tint(new THREE.CylinderGeometry(r + .1, r + .1, 13, 64, 1, true).scale(-1, 1, 1).translate(x, floor + 4 + 6.5, z), TINT.rock));
+  return mergeGeometries(parts);
+}
+
+let field = null, ceilings = null, crater = null;
+const craterOnce = () => (crater ??= craterGeometry());
 const fieldOnce = () => (field ??= fieldGeometry());
 const ceilingsOnce = () => (ceilings ??= ceilingGeometry());
 
@@ -92,6 +118,7 @@ export const caveView = {
   shapes: () => [
     { geometry: fieldOnce() },
     { geometry: ceilingsOnce() },
+    { geometry: craterOnce() },
     // The lake's water, its surface where the rules put it.
     { role: 'pool', x0: DEEP.x0, x1: DEEP.x1, y0: LAKE.water - .3, y1: LAKE.water - .05, z0: DEEP.z0, z1: DEEP.z1 },
     { role: 'deck', x0: LEDGE.x0, x1: LEDGE.x1, y0: LEDGE.low, y1: LEDGE.top, z0: LEDGE.z0, z1: LEDGE.z1 }
@@ -109,7 +136,7 @@ export const caveView = {
     return {
       sunlight: [.03, .03, .05], skylight: [.11, .13, .26], bounce: [.05, .055, .11], side: [.2, .2, .4],
       horizonAway: ink, horizonSun: ink, middleAway: [.03, .035, .09], middleSun: [.03, .035, .09], skyTop: [.01, .012, .04],
-      airDensity: [.018, 1.6, .55, 1], airHeight: [.6, 0, 70, 0], night: [0, 0, 1, 0]
+      airDensity: [.009, 1.6, .55, 1], airHeight: [.6, 0, 70, 0], night: [0, 0, 1, 0]
     };
   },
   /** The lantern's warm pool round the hero, and the crystals that ring: the nearest of them throw their colour. */
