@@ -24,6 +24,7 @@ export const CAST = {
   mimic: { tall: 6.4, rest: 'Tree', glow: 'lilac' },
   pip: { tall: 1.05, rest: 'Idle' },
   whiteflame: { tall: .5, rest: 'Idle', glow: 'flame' },
+  listener: { tall: 5.11, rest: 'Rest' },
   'villager-heart': { tall: 1.8, rest: 'wait' },
   'villager-warmer': { tall: 1.65, rest: 'warm' },
   'villager-child': { tall: 1.1, rest: 'look' }
@@ -83,6 +84,12 @@ export async function makeCast(name, { plain = false } = {}) {
       o.material = toon({ key: `cast-${name}-turf`, map: o.material.map, uniforms, head: 'varying float vAshes; uniform float uSick;\n',
         vertexHead: 'attribute float _ash;\n', vertex: 'vAshes = _ash;\n',
         albedo: 'diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.62, .60, .63) * (.8 + .4 * diffuseColor.g), vAshes * .8 * uSick);' });
+      o.castShadow = o.receiveShadow = true;
+      o.frustumCulled = false;
+      return;
+    }
+    if (o.material.name === 'Parts') {                  // the Listener's ears, petals, crystals and cracks: vertex colours
+      o.material = toon({ key: `cast-${name}-parts`, vertexColors: true, uniforms });
       o.castShadow = o.receiveShadow = true;
       o.frustumCulled = false;
       return;

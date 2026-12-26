@@ -23,9 +23,10 @@ const CAST = {
   'villager-heart': { kind: 'villager', key: 'heart', tool: 'heart', rest: 'wait', clips: ['stone', 'wait', 'greet'], tall: [1.7, 1.9] },
   'villager-warmer': { kind: 'villager', key: 'warmer', tool: 'warmer', rest: 'warm', clips: ['stone', 'warm', 'greet'], tall: [1.55, 1.75] },
   'villager-child': { kind: 'villager', key: 'child', tool: 'child', rest: 'look', clips: ['stone', 'look', 'run', 'roll'], tall: [1, 1.2] },
+  listener: { kind: 'guardian', bodies: 2, materials: 2, clips: ['Sleep', 'Rest', 'Wake', 'WalkSoft', 'Charge', 'Sweep', 'Beam', 'Hurt', 'Tired', 'Knee', 'Healed'], tall: [4.6, 5.6], rig: 'none', rest: 'Rest', top: 1.9, blows: ['Sweep', 'Beam'] },
   tusker: { kind: 'big', triangles: 6000, clips: ['Idle', 'Walk', 'Run', 'Charge', 'Gore', 'Hurt', 'Thrown', 'Death'], tall: [1.2, 1.8], rig: 'none', blows: ['Charge', 'Gore'] }
 };
-const LIMITS = { flick: { bytes: 700e3, triangles: 8000 }, person: { bytes: 700e3, triangles: 8000 }, small: { bytes: 300e3, triangles: 1500 }, villager: { bytes: 500e3, triangles: 4000, bones: 40 }, big: { bytes: 300e3, triangles: 3000 } };
+const LIMITS = { flick: { bytes: 700e3, triangles: 8000 }, person: { bytes: 700e3, triangles: 8000 }, small: { bytes: 300e3, triangles: 1500 }, villager: { bytes: 500e3, triangles: 4000, bones: 40 }, guardian: { bytes: 1.6e6, triangles: 15000 }, big: { bytes: 300e3, triangles: 3000 } };
 
 /** A file without its picture: Node has nothing to decode one with. */
 async function load(name) {
@@ -97,7 +98,7 @@ for (const [name, want] of Object.entries(CAST)) {
     const box = new THREE.Box3(), at = new THREE.Vector3();
     for (let i = 0; i < body.geometry.attributes.position.count; i += 3) box.expandByPoint(body.getVertexPosition(i, at).applyMatrix4(body.matrixWorld));
     assert.ok(Math.abs(box.min.y) < .05, `feet at ${box.min.y}`);
-    assert.ok(box.max.y > .8 && box.max.y < 1.15, `top at ${box.max.y}`);
+    assert.ok(box.max.y > .8 && box.max.y < (want.top ?? 1.15), `top at ${box.max.y}`);   // top: what stands over her (the Listener's ears)
     if (want.rig === 'none') return;                     // four legs, no arms to tell left from right
     const left = root.getObjectByName(want.rig === 'own' ? 'ArmL' : 'mixamorigLeftArm').getWorldPosition(new THREE.Vector3());
     assert.ok(left.z < 0, 'its left arm is on its left: glTF +Z is the figure\'s right when it looks down +X');
