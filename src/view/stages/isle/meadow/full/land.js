@@ -127,6 +127,23 @@ export async function makeWorldTexture(breathe) {
     if (low[k] >= lift(data[k * 4]) - .01) continue;
     for (let dj = -1; dj <= 1; dj++) for (let di = -1; di <= 1; di++) { const ii = i + di, jj = j + dj; if (ii >= 0 && jj >= 0 && ii < w && jj < h) data[(jj * w + ii) * 4 + 1] = half(0); }
   }
+  // Shallows only round coasts: the sea floor falls away from the nearest land, .3 m a metre, so the water is turquoise
+  // in a soft band along the shore and deep in open sea. (The land's flat plates under the sea drew shoals with straight
+  // edges far out, slabs a player took for a path, and the sunrise film's straight edge and box of shallow water.)
+  const far = new Float32Array(w * h).fill(1e9), D = STEP, DD = STEP * Math.SQRT2;
+  for (let k = 0; k < w * h; k++) if (low[k] > -.2) far[k] = 0;
+  const relax = (k, kk, d) => { if (far[kk] + d < far[k]) far[k] = far[kk] + d; };
+  for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) {
+    const k = j * w + i;
+    if (i > 0) relax(k, k - 1, D);
+    if (j > 0) { relax(k, k - w, D); if (i > 0) relax(k, k - w - 1, DD); if (i < w - 1) relax(k, k - w + 1, DD); }
+  }
+  for (let j = h - 1; j >= 0; j--) for (let i = w - 1; i >= 0; i--) {
+    const k = j * w + i;
+    if (i < w - 1) relax(k, k + 1, D);
+    if (j < h - 1) { relax(k, k + w, D); if (i < w - 1) relax(k, k + w + 1, DD); if (i > 0) relax(k, k + w - 1, DD); }
+  }
+  for (let k = 0; k < w * h; k++) if (far[k] > 0) low[k] = Math.min(low[k], -.2 - far[k] * .3);
   for (let k = 0; k < w * h; k++) data[k * 4] = half(low[k]);
   const cover = new Float32Array(w * h);
   for (let i = 0; i < cover.length; i++) cover[i] = THREE.DataUtils.fromHalfFloat(data[i * 4 + 1]);

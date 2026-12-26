@@ -36,10 +36,12 @@ void main() {
   // two straight seams on the water (the glide to the Hearth, the sunrise film's high shot).
   vec2 edge = min(uv, 1. - uv) * uArea.zw;
   float inside = smoothstep(0., 40., min(edge.x, edge.y));
-  vec4 w = mix(vec4(-5., 0., 0., 30.), texture2D(uWorld, uv), inside);
-  float depth = max(-w.r, 0.);
-  vec3 c = mix(uSeaClear, uSeaShoal, smoothstep(.0, .55, depth));
-  c = mix(c, uSeaDeep, smoothstep(.3, 3.4, depth + (h - 1.2) * .25));
+  // The colours fade, not the depth: water is shoal from .55 m, so a depth faded toward the open sea's 5 m still drew
+  // the area's edge as a line within its first metres (the strip south of the Hearth, seen from it).
+  float near = max(-texture2D(uWorld, uv).r, 0.), depth = mix(5., near, inside);
+  vec3 c = mix(uSeaClear, uSeaShoal, smoothstep(.0, .55, near));
+  c = mix(c, uSeaDeep, smoothstep(.3, 3.4, near + (h - 1.2) * .25));
+  c = mix(mix(uSeaShoal, uSeaDeep, smoothstep(.3, 3.4, 5. + (h - 1.2) * .25)), c, inside);
   c *= .72 + .42 * smoothstep(.6, 2.1, h);
   vec3 r = reflect(-v, n); r.y = abs(r.y);
   float fres = .04 + .86 * pow(1. - max(dot(n, v), 0.), 4.2);
