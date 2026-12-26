@@ -1,5 +1,5 @@
 import { inPrologue } from './flow.js';
-import { arsenalOn, dawnReady, has } from '../arsenal.js';
+import { arsenalOn, dawnReady, has, taviOn } from '../arsenal.js';
 import { movesFor, sprite } from './moves.js';
 import { isIsle, levelOf } from '../levels/index.js';
 import { BOWL } from '../levels/isle/meadow/land.js';
@@ -78,7 +78,8 @@ export function pressSigns(press, device) {
   return out;
 }
 // The hero whose moves the page shows: the Keeper in a place of his arsenal; elsewhere none yet.
-const heroOf = run => run && arsenalOn(run) ? 'keeper' : null;
+// The Moves table is the Keeper's: Tavi on the isle has one button and no table (his lessons teach his blows).
+const heroOf = run => run && arsenalOn(run) && !taviOn(run) ? 'keeper' : null;
 
 /** The throw's hint shows while the place's script asks for it (`story.throwHint`) and the Keeper still has the spear. */
 export const throwHintOn = run => Boolean(run) && arsenalOn(run) && Boolean(run.story?.throwHint) && has(run, 'spear');
