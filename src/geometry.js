@@ -41,13 +41,13 @@ export const stops = (c, p) => !above(c, p);
 export function inBoxFrame(c, x, z) {
   const dx = x - c.x, dz = z - c.z;
   if (!c.turn) return [dx, dz];
-  const cs = Math.cos(c.turn), sn = Math.sin(c.turn);
+  const cs = c.cs ?? Math.cos(c.turn), sn = c.sn ?? Math.sin(c.turn);
   return [dx * cs - dz * sn, dx * sn + dz * cs];
 }
 /** The world point of (lx, lz) in a box's own frame. */
 export function fromBoxFrame(c, lx, lz) {
   if (!c.turn) return [c.x + lx, c.z + lz];
-  const cs = Math.cos(c.turn), sn = Math.sin(c.turn);
+  const cs = c.cs ?? Math.cos(c.turn), sn = c.sn ?? Math.sin(c.turn);
   return [c.x + lx * cs + lz * sn, c.z - lx * sn + lz * cs];
 }
 /** A direction in a box's own frame. */

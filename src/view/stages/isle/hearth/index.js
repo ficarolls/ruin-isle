@@ -8,6 +8,7 @@ import { BACK_TREES, FIGURES, FIRE_PLACE, TOWER, TREE, WAKE } from '../../../../
 import { BOARDS, FIRE_LIGHT } from '../../../../levels/isle/hearth/shell.js';
 import { topOf } from '../../../../board.js';
 import { MAP_QUARTERS, blockMaterial, doorBlocks, staticBlocks } from './blocks.js';
+import { makePeople } from './people.js';
 import { makeHearthMist } from './mist.js';
 import { makePoolMap, poolUniforms, POOL_HEAD, POOL_LIGHT } from './pools.js';
 
@@ -121,18 +122,20 @@ const inVillageCrown = (x, y, z) => VILLAGE_TREES.some(({ crown, y: base = GROUN
 // The Hearth's own living circle round its camp fire: from the first rest by the lit fire, wider with every fire lit
 // (to the houses' doors, behind the houses, to the fields, to the shore). The isle's colour wave draws it (make.js).
 const LIVING = [0, 24, 36, 62, 120];
-const hearthStory = run => (run.part === 'hearth' ? run.story : run.parts?.hearth?.story) ?? {};
+const hearthStory = run => run.part === 'hearth' ? run.story : run.parts?.hearth?.story;
 const lookOf = run => Math.min(4, run.lit?.length ?? 0);
 const flameScale = look => .5 + FIRE_LIGHT[look] / FIRE_LIGHT.at(-1) * 1.1;
+const fireBox = { x0: -72, x1: 72, z0: -334, z1: -150 };
+const fires = LIVING.map(reach => ({ x: FIRE_PLACE.x, z: FIRE_PLACE.z, reach, box: fireBox }));
+const dark = [], lights = FIRE_LIGHT.map((size, look) => [{
+  x: FIRE_PLACE.x, y: FIRE_PLACE.high + flameScale(look), z: FIRE_PLACE.z,
+  r: Math.min(LIVING[look] || 8, 8 + size * 1.45), strength: 1.15 + size * .17
+}]);
+
 export const hearthView = {
   name: 'hearth',
-  fire: run => hearthStory(run).kindled ? { x: FIRE_PLACE.x, z: FIRE_PLACE.z, reach: LIVING[lookOf(run)], box: { x0: -72, x1: 72, z0: -334, z1: -150 } } : null,
-  lights(run) {
-    if (!hearthStory(run).kindled) return [];
-    const look = lookOf(run), size = FIRE_LIGHT[look];
-    return [{ x: FIRE_PLACE.x, y: FIRE_PLACE.high + flameScale(look), z: FIRE_PLACE.z,
-      r: Math.min(LIVING[look] || 8, 8 + size * 1.45), strength: 1.15 + size * .17 }];
-  },
+  fire: run => hearthStory(run)?.kindled ? fires[lookOf(run)] : null,
+  lights: run => hearthStory(run)?.kindled ? lights[lookOf(run)] : dark,
   // the trees' crowns are no place for the eye (in one it saw only leaves)
   // nor a house under its roof (its rooms too: there the eye comes close to the hero instead of going over the roof)
   eyeBlock: (x, y, z) => inVillageCrown(x, y, z) || (x < -20 && inCrown(x, y, z)) || underRoof(x, y, z),
@@ -141,10 +144,12 @@ export const hearthView = {
   build({ toon, cue }) {
     const pools = poolUniforms();
     const land = makeBodyLand(toon, pools);
+    const greeted = new Set();
     let bellIn = 9, gullsIn = 14, seed = 3;
     const next = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
     return {
-      group: land.group, pools,
+      group: land.group, pools, greeted,
+      reset(run, fresh) { if (fresh) greeted.clear(); },
       update(run, { dt, camera }) {
         if (camera && run.hero) land.update(camera.position, run.hero);
         if (!(dt > 0) || run.status !== 'play') return;
@@ -156,7 +161,7 @@ export const hearthView = {
       }
     };
   },
-  async load({ toon, group: stage }, files, breathe, built) {
+  async load({ toon, group: stage, optionalModel, disposeModel }, files, breathe, built) {
     const group = new THREE.Group();
     const material = blockMaterial(toon, 'hearth-blocks');
     const add = (name, geometry, mat, cast = false, receive = true) => {
@@ -212,8 +217,11 @@ export const hearthView = {
         diffuseColor.rgb = mix(diffuseColor.rgb, gold * mix(.67, 1., vStone.g), uLit[int(vSlot + .5)] * .45);`
     }));
     // The grey people are stone stand-ins at every look, until their rigged models replace them.
-    const villagers = FIGURES.map((_, i) => atlasGeometry(node(`Villager${i}`)));
-    add('HearthVillagers', mergeBatch(villagers), villageMaterial('hearth'), true);
+    const stone = villageMaterial('hearth');
+    const villagers = FIGURES.map(figure => ({ figure,
+      stand: add(`HearthStone-${figure.name}`, atlasGeometry(node(`Villager${figure.slot}`)), stone, true)
+    }));
+    const people = makePeople(group, villagers, optionalModel, disposeModel, built?.greeted ?? new Set());
     add('TreeCrown', atlasGeometry(node('TreeCrown'), true), villageMaterial('hearth-crown', {
       vertexColors: true, albedo: 'diffuseColor.rgb *= vStone.rgb;\n' + VILLAGE_COLD
     }), true);
@@ -245,13 +253,15 @@ export const hearthView = {
     group.add(mist.mesh);
     group.visible = false;
     stage.add(group);
-    return { group, doors: doors.map(d => d.name), doorMesh, uOpen, looks, uLit, texture, flame, column, mist };
+    return { group, doors: doors.map(d => d.name), doorMesh, uOpen, looks, uLit, texture, flame, column, mist, people };
   },
-  show({ group, looks, texture }, on) {
+  show({ group, looks, texture, people }, on) {
     group.visible = on;
+    if (on) people.start();
     if (on || looks.uPoolMap.value === texture) looks.uPoolMap.value = on ? texture : null;
   },
-  drop({ group, looks, texture }) {
+  drop({ group, looks, texture, people }) {
+    people.dispose();
     group.removeFromParent();
     if (looks.uPoolMap.value === texture) looks.uPoolMap.value = null;
     texture.dispose();
@@ -261,11 +271,15 @@ export const hearthView = {
     }
   },
   reset(full, run) { hearthView.update(full, run); },
-  update({ doors, doorMesh, uOpen, looks, uLit, flame, column, mist }, run, frame) {
+  event(full, e, run) {
+    if (e.type === 'dash' && run.part === 'hearth' && run.hero.roll) full.people.roll(e, lookOf(run));
+  },
+  update({ doors, doorMesh, uOpen, looks, uLit, flame, column, mist, people }, run, frame) {
     const hearth = run.part === 'hearth' ? run : run.parts?.hearth;
     for (const [i, name] of doors.entries()) uOpen.value[i] = Number(hearth?.gates?.[`door-${name}`] === 'open');
     doorMesh.visible = uOpen.value.includes(0);
-    const look = lookOf(run), lit = !!hearth?.story?.kindled;
+    const look = lookOf(run), lit = !!hearthStory(run)?.kindled;
+    people.update(run, look, frame?.dt);
     flame.visible = column.visible = lit;
     looks.uLook.value = look;
     mist.update(look, frame);

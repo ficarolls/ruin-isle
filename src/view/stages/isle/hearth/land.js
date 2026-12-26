@@ -4,20 +4,13 @@
 import * as THREE from 'three';
 import { BODY_GRID, body, bodyCorner, drawnBody } from '../../../../levels/isle/body.js';
 import { MEADOW } from '../meadow/full/land.js';
-import { HEARTH } from '../../../../levels/isle/hearth/land.js';
-import { HOUSES, PAVING, SQUARE } from '../../../../levels/isle/hearth/village.js';
-import { SHELLS, into } from '../../../../levels/isle/hearth/shell.js';
+import { HEARTH, built } from '../../../../levels/isle/hearth/land.js';
+import { PAVING, SQUARE } from '../../../../levels/isle/hearth/village.js';
 import { POOL_HEAD, POOL_LIGHT } from './pools.js';
 
 // The grid the rules read the Hearth's floor from (levels/isle/body.js): the same corners and triangles; what grows on
 // it stands on the drawn height.
 const onBody = (x, z) => body(x, z) === null ? null : drawnBody(x, z);
-const GRASS_MARGIN = .6;
-const HOUSE_RECTS = SHELLS.map(({ plinth, stairs }, i) => ({ frame: HOUSES[i], rects: [plinth, ...stairs].filter(Boolean) }));
-const nearHouse = (x, z) => HOUSE_RECTS.some(({ frame, rects }) => {
-  const { a, f } = into(frame, x, z);
-  return rects.some(r => a >= r.a0 - GRASS_MARGIN && a <= r.a1 + GRASS_MARGIN && f >= r.f0 - GRASS_MARGIN && f <= r.f1 + GRASS_MARGIN);
-});
 const AREA = BODY_GRID, STEP = BODY_GRID.step;
 // What an eye is too far to see is not drawn (the crag's top looks over all of it): tufts only within TUFT_NEAR metres
 // of the eye, trees past TREE_NEAR as one plain crown, trees and rocks throw shadows only when one stands near the
@@ -29,6 +22,8 @@ export const CROWNS = [];
 export const inCrown = (x, y, z) => CROWNS.some(([cx, cz, lo, hi, r]) => y > lo && y < hi && (x - cx) ** 2 + (z - cz) ** 2 < r * r);
 const rand = seed => () => (seed = (seed * 1664525 + 1013904223) >>> 0) / 4294967296;
 const heightAt = (x, z) => drawnBody(x, z);
+// Tufts keep this far off the square's paving (and, through built(), off the plinths and stairs).
+const GRASS_MARGIN = .6;
 
 /** The ground: a grid over the body, cells of open sea left out. */
 function groundGeometry() {
@@ -176,7 +171,7 @@ export function makeBodyLand(toon, pools) {
     const yaw = next() * 6.28, height = k * (.8 + next() * .5);
     n++;
     // Keep the rest of the seeded scatter, including the trees and rocks that use this generator.
-    if (nearHouse(x, z)) continue;
+    if (built(x, z, true, .6) !== null) continue;
     tufts.setMatrixAt(kept++, m.compose(p.set(x, y - .02, z), q.setFromAxisAngle(Y, yaw), s.set(k, height, k)));
   }
   tufts.count = kept;

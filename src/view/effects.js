@@ -722,6 +722,7 @@ export function makeEffects() {
     const s = rand(.3, 1) * fast;
     bits.add('spark', x, y, z, { vx: Math.cos(a) * s + fx * fast * .6, vy: rand(-.2, .9) * fast * .7, vz: Math.sin(a) * s + fz * fast * .6, size: rand(.08, .2), life: rand(.16, .42), color, fall: 9, drag: 3 });
   });
+  const way = { age: 2 }, wayGold = [1.6, 1.05, .36];
   const dust = (x, y, z, n, spread, size = .5, color = DUST) => burst(n, a => {
     const s = rand(.5, 1) * spread;
     bits.add('dust', x + Math.cos(a) * spread * .12, y + rand(.05, .25), z + Math.sin(a) * spread * .12, { vx: Math.cos(a) * s, vy: rand(.3, 1.1), vz: Math.sin(a) * s, size: size * rand(.5, 1), grow: size * 1.1, life: rand(.45, .95), color, alpha: .55, drag: 3.2 });
@@ -798,6 +799,12 @@ export function makeEffects() {
   }
   const effects = {
     group, bits, sparks, dust, dustRing, motes, slash, makeShaft,
+    wayHint(hero, target) {
+      const dx = target.x - hero.x, dz = target.z - hero.z, gap = Math.hypot(dx, dz);
+      if (gap < .01) return;
+      Object.assign(way, { x: hero.x, y: hero.y + 1.35, z: hero.z, fx: dx / gap, fz: dz / gap,
+        reach: Math.min(gap, 5), age: 0, beat: 0 });
+    },
     place(place) { stage = place; },
     /** No dust veils the Keeper standing at `p` ({ x, y, z }) while it is given; null lets dust over him again. */
     // It holds for the picture it is given in: a picture without a call lets the dust back.
@@ -805,6 +812,7 @@ export function makeEffects() {
     reset() {
       bits.reset();
       bits.clear.w = 0; clearLease = 0;
+      way.age = 2;
       shadowGlow.smoky = false;
       ember = 0;
       landing.visible = false; landingId = null; trembleTick = -Infinity;
@@ -1682,6 +1690,15 @@ export function makeEffects() {
     },
     update(run, { mix, hero, dt, tall: height, calm }) {
       if (clearLease > 0 && --clearLease === 0) bits.clear.w = 0;
+      if (way.age < 1.2 && dt > 0) {
+        way.age += dt;
+        while (way.beat <= Math.min(way.age, 1.2)) {
+          const t = way.beat / 1.2, d = way.reach * t;
+          sparks(way.x + way.fx * d, way.y + .55 * Math.sin(t * Math.PI), way.z + way.fz * d,
+            2, wayGold, 1.25, way.fx, way.fz);
+          way.beat += .085;
+        }
+      }
       this.keeperTrails(run, hero, dt, calm, mix);
       // A place whose blows are read from the foes' bodies (`rules.tells: 'body'`) draws no warning on the ground.
       const onGround = levelOf(run)?.rules.tells !== 'body';

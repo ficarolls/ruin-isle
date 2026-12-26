@@ -6,7 +6,7 @@ import { doors } from '../make.js';
 import { breakThing, dirIndex, fell, indexOf, standAgain, whole } from '../../../toys.js';
 import { CLUBS } from './watcher.js';
 import { beginMemory } from '../terrace/index.js';
-import { changeStep, gate as setGate, dropHeart, heal, offer } from '../../../script.js';
+import { chestPool, changeStep, gate as setGate, dropHeart, heal, offer } from '../../../script.js';
 import { ASIDE, BOWL, BREACH, FLOOR, HEAP, LEDGE, PLACES, SECRET_CHESTS, SPOTS, SWEEP, land } from './land.js';
 import { STACKS, rampAt } from './crag.js';
 import { stairWatch } from './stair.js';
@@ -236,9 +236,7 @@ function openChest(run, which, point, events) {
 }
 
 function giftsFor(run, chest) {
-  const closed = SECRET_CHESTS.some(c => c.name !== chest && !run.story.found.includes(c.name));
-  const pool = closed ? run.gifts : run.gifts.filter(id => id !== 'seeker');
-  return pool.some(id => !run.cards.includes(id)) ? pool : run.gifts;
+  return chestPool(run, SECRET_CHESTS.some(c => c.name !== chest && !run.story.found.includes(c.name)));
 }
 
 /** A secret chest opens to a hero who stands by it on its own floor: not from below, not in a jump, not in a fall. */

@@ -4,9 +4,18 @@ const FIRES = ['meadow', 'forest', 'cave', 'shore'];
 
 /** One draw of soft gold columns, independent of which part is streamed in. */
 export function makePillars(isle, views, shared) {
-  const places = FIRES.map(name => ({
-    name, view: views.find(view => view.name === name), part: isle.parts.find(part => part.name === name)
-  }));
+  const places = FIRES.flatMap(name => {
+    const view = views.find(view => view.name === name);
+    const fallback = isle.parts.find(part => part.name === name)?.fire ?? view?.pillar;
+    if (typeof view?.fire === 'function') return [{ name, getFire: run => point(view.fire(run) ?? fallback) }];
+    const fire = point(view?.fire ?? fallback);
+    return fire ? [{ name, fire }] : [];
+  });
+  function point(fire) {
+    if (!fire) return null;
+    const { x, z } = fire;
+    return { x: Math.fround(x), z: Math.fround(z), y: Math.fround(fire.y ?? (isle.floor(x, z, Infinity, null)?.y ?? 0) + .5) };
+  }
   const vertices = new THREE.PlaneGeometry(2, 1).translate(0, .5, 0);
   const geometry = new THREE.InstancedBufferGeometry();
   geometry.setIndex(vertices.index);
@@ -51,22 +60,26 @@ void main() {
   mesh.frustumCulled = false;
   mesh.visible = false;
   mesh.renderOrder = 7;
+  geometry.instanceCount = 0;
   return {
     mesh,
     update(run, { calm }) {
       mesh.visible = false;
       if (shared.uNight.value.x <= 0 || !run.lit?.length) return;
-      let count = 0;
-      for (const { name, view, part } of places) {
-        if (!run.lit.includes(name)) continue;
-        const ownFire = typeof view?.fire === 'function' ? view.fire(run) : view?.fire;
-        const fire = ownFire ?? part?.fire ?? view?.pillar;
+      let count = 0, changed = false;
+      for (const place of places) {
+        if (!run.lit.includes(place.name)) continue;
+        const fire = place.getFire ? place.getFire(run) : place.fire;
         if (!fire) continue;
-        const y = fire.y ?? (isle.floor(fire.x, fire.z, Infinity, null)?.y ?? 0) + .5;
-        feet.setXYZ(count++, fire.x, y, fire.z);
+        const { x, y, z } = fire;
+        if (feet.getX(count) !== x || feet.getY(count) !== y || feet.getZ(count) !== z) {
+          feet.setXYZ(count, x, y, z);
+          changed = true;
+        }
+        count++;
       }
       geometry.instanceCount = count;
-      feet.needsUpdate = true;
+      if (changed) feet.needsUpdate = true;
       motion.value = calm ? 0 : 1;
       mesh.visible = count > 0;
     },

@@ -111,7 +111,6 @@ function shapeOf(thing) {
     }
     // A cracked stone filling a gap in a wall to its top; a plain wooden door (the road check's planted fault).
     case 'wallstone': return [shaped(wobble(box(1.5, 2.4, .66, 0, 0, 0).rotateY(thing.turn ?? 0), s, .06), STONE, CRACK)];
-    case 'door': return [shaped(box(1.4, 2.2, .14), WOOD, CHAR), ...[.5, 1.7].map(y => shaped(box(1.44, .1, .16, 0, y), IRON))];
     case 'crystal': return [0, 1, 2].map(i => shaped(new THREE.OctahedronGeometry(.3 - i * .06, 0).scale(1, 3.4 - i * .6, 1)
       .rotateZ((i - 1) * .32).rotateY(s + i * 2).translate((i - 1) * .22, .9 - i * .12, (i % 2) * .15), CRYSTAL, SHINE));
     case 'gourd': return [shaped(wobble(lathe([[0, 0], [.32, .06], [.46, .3], [.44, .52], [.28, .74], [.05, .8]], 12), s, .05), GOURD, SEAM),
