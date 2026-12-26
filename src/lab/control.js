@@ -462,7 +462,8 @@ export function createLab(game) {
       // where his body (a capsule along his length, the story's board) crosses the line from the eye to the hero.
       let through = 0, between = false;
       const w = game.rig.under ?? 0, board = run.story?.board;
-      if (foe) {
+      // On the ground only: on his back the hero stands on him, not behind him.
+      if (foe && h.y - (foe.y ?? 0) < (foe.tall ?? 6) * .4) {
         const yaw = board?.pose?.yaw ?? 0, half = board?.hl ?? foe.radius, ax = Math.cos(yaw), az = Math.sin(yaw);
         const a = { x: (board?.pose?.x ?? foe.x) - ax * half, z: (board?.pose?.z ?? foe.z) - az * half }, b = { x: a.x + ax * 2 * half, z: a.z + az * 2 * half };
         // Nearest approach of the two segments in the ground plane, sampled (the eye's line ends a step short of the hero).
