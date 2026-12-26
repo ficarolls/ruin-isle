@@ -16,6 +16,15 @@ export const FLOOR = 14;
 // ---------------------------------------------------------------- places
 /** The road up from the Hearth: its middle line, and how wide it is walked. */
 export const ROAD_IN = [[-72, -214], [-90, -217], [-108, -220], [-122, -222]];
+/**
+ * The road of the story (toys.js ROAD, the bots' ways): up from the Hearth into the hall, round north-east and in to the
+ * riddle's bank heading west (the frame of postcard 06), over the brook north of the pool, round the ring of thorns to
+ * the burning tree; from it north to the thicket, then south past the root mass to the glade.
+ */
+export const ROAD_LINES = [
+  [[-72, -214], [-108, -220], [-122, -222], [-112, -213], [-114, -204], [-128, -203.5], [-131, -196], [-138, -190], [-150, -192], [-157, -197]],
+  [[-164, -196], [-167, -188], [-167, -198], [-168, -210], [-170, -224], [-182, -232]]
+];
 /** The hall of lanterns: the first view. */
 export const HALL = { x: -122, z: -222, r: 14 };
 /** The brook: its middle by z, its bed and water, how far it runs. */
@@ -27,8 +36,12 @@ export const POOL = { x0: -147, x1: -140, z0: -206, z1: -196 };
 export const SPIT = { x0: -140, x1: -136, z0: -203, z1: -199 };
 /** The burning tree in its ring of thorns, west of the brook. */
 export const EMBER = { x: -160, z: -201, ring: 4.5 };
-/** The dry thicket where the flame is tried first: within 20 m of the burning tree. */
-export const THICKET = { x: -176, z: -200, r: 9 };
+/** The dry thicket where the flame is tried first: within 20 m of the burning tree, north of it. */
+export const THICKET = { x: -170, z: -186, r: 7 };
+/** The great mass of roots behind the burning tree (postcard 06): rock, the foot of something huge. */
+export const ROOT_MASS = { x: -181, z: -201, r: 5 };
+/** The riddle's bank by the torch, where the road arrives heading west and the whole riddle stands in one frame. */
+export const BANK = { x: -128, z: -203.5 };
 /** Old Antler's glade by the western cliff: flat, 62 m across. He sleeps in his bed in its middle, head to the sea. */
 export const GLADE = { x: -196, z: -232, r: 31 };
 /** His bed: the board's footprint asleep, 4.4 m deep, with a ramp up at its east (tail) end. */
@@ -64,7 +77,11 @@ function floorAt(x, z) {
   if (b === null) return null;
   // South of z -160 the isle's west arm round the meadow stays as the meadow draws it (meadow/index.js arms).
   const south = smoothstep(-172, -160, z);
-  const swell = (fbm(x * .018 + 3, z * .018 - 5) - .5) * 2.2;
+  // Rooms: the floor goes up and down by some 3-6 m from one room of trunks to the next, gently enough to walk.
+  // The road keeps near the floor's height: the rooms rise and fall beside it.
+  let near = Infinity;
+  for (const line of ROAD_LINES) near = Math.min(near, toLine(line, x, z).d);
+  const swell = (fbm(x * .02 + 3, z * .02 - 5) - .5) * 16 * mix(.25, 1, smoothstep(3, 14, near));
   const high = mix(b, FLOOR + swell, smoothstep(4, 10, b));
   return mix(high, b, south);
 }
@@ -81,8 +98,10 @@ export function land(x, z) {
     const on = mix(from, FLOOR, smoothstep(.05, .95, road.along));
     y = mix(on, y, smoothstep(5, 10, road.d));
   }
-  // Flat where things happen: the hall, the glade, round the burning tree, the thicket, the Elder's foot.
-  for (const [p, r, soft] of [[HALL, HALL.r, 6], [GLADE, GLADE.r, 3], [EMBER, 9, 4], [THICKET, THICKET.r, 4], [ELDER, ELDER.r + 10, 6]]) {
+  // Flat where things happen: the hall, the glade, round the burning tree, the riddle's bank and the brook's crossing,
+  // the thicket, the Elder's foot, the felling wood, the well, Pip's stump.
+  for (const [p, r, soft] of [[HALL, HALL.r, 6], [GLADE, GLADE.r, 3], [EMBER, 9, 4], [{ x: -134, z: -201 }, 9, 5], [{ x: -141, z: -190 }, 9, 5],
+    [THICKET, THICKET.r, 4], [ELDER, ELDER.r + 10, 6], [{ x: -138, z: -234 }, 11, 5], [WELL, WELL.r + 4, 4], [{ x: -118, z: -248 }, 5, 4]]) {
     const d = Math.hypot(x - p.x, z - p.z);
     if (d < r + soft) y = mix(FLOOR, y, smoothstep(r, r + soft, d));
   }
@@ -127,17 +146,84 @@ export const WATER = [
 ];
 
 // ---------------------------------------------------------------- rock
-// The trunks as wide as houses stand in the way at every height; the Elder's trunk ends under its crown.
-/** Trunks of the giants: x, z, r. Two root knees close the spit at north and south. */
-export const GIANTS = [
-  [-110, -230, 2.6], [-132, -214, 2.4], [-128, -232, 2.8], [-150, -220, 3], [-116, -206, 2.2],
+// The trunks as wide as houses stand in the way at every height; the Elder's trunk ends under its crown. Placed by hand
+// where the story wants them (two root knees close the spit at north and south; the decks' giants), and in second and
+// third rows by a seeded list that keeps every way, place and deck clear: one is inside a forest, not in a park.
+const PLACED = [
+  [-110, -230, 2.6], [-132, -214, 2.4], [-128, -232, 2.8], [-150, -220, 3],
   [-138.6, -204.2, 1.3], [-138.6, -197.8, 1.3],
-  [-120, -210, 2], [-143, -210, 1.6], [-155, -210, 1.8],
-  [-170, -214, 2.6], [-184, -190, 2.8], [-150, -246, 3], [-112, -256, 2.4], [-142, -280, 2.6], [-190, -270, 2.8]
+  [-120, -210, 2], [-143, -213, 1.4], [-155, -212.5, 1.6],
+  [-184, -186, 2.8], [-150, -246, 3], [-112, -256, 2.4], [-142, -280, 2.6], [-190, -270, 2.8]
 ];
+/** The road and the bots' ways: nothing grows on them. */
+const WAYS = [...ROAD_LINES, ROAD_IN, [[-130, -196], [-138, -190], [-142, -190], [-147, -190], [-152, -193], [-157, -199]],
+  [[-164, -195], [-167, -188], [-167, -198], [-168, -210], [-170, -224], [-182, -232]]];
+/** Places kept open, x z r: the hall, the felling wood, the thicket, the well, Pip, the Elder, the burning tree, the glade. */
+const OPEN = [[HALL.x, HALL.z, 10], [-138, -234, 11], [THICKET.x, THICKET.z, THICKET.r + 2], [WELL.x, WELL.z, WELL.r + 3],
+  [PIP.x, PIP.z, 4], [ELDER.x, ELDER.z, ELDER.r + 6], [EMBER.x, EMBER.z, 8], [GLADE.x, GLADE.z, GLADE.r + 2]];
+/** The decks of the way above and the Elder's shelves, x0 x1 z0 z1: no trunk through them. */
+const DECKS = [[-124, -116, -214, -206], [-140, -124, -211, -209], [-146, -140, -214, -206], [-158, -152, -214, -206],
+  [-183, -158, -212, -208], [-160, -150, -278, -254], [-184, -156, -286, -258]];
+const seeded = seed => () => (seed = (seed * 1664525 + 1013904223) >>> 0) / 4294967296;
+function clearOf(x, z, r) {
+  for (const way of WAYS) if (toLine(way, x, z).d < r + 3) return false;
+  for (const [cx, cz, cr] of OPEN) if (Math.hypot(x - cx, z - cz) < cr + r) return false;
+  for (const [x0, x1, z0, z1] of DECKS) if (x > x0 - r - 2 && x < x1 + r + 2 && z > z0 - r - 2 && z < z1 + r + 2) return false;
+  // The riddle: from the bank to the root mass, nothing in the frame of postcard 06 but what belongs to it.
+  if (x > -186 && x < -124 && z > -212 && z < -191) return false;
+  if (Math.hypot(x - ROOT_MASS.x, z - ROOT_MASS.z) < ROOT_MASS.r + r + 2) return false;
+  if (z > BROOK.z0 - 6 && z < BROOK.z1 + 6 && Math.abs(x - brookX(z)) < BROOK.half + BROOK.bank + r + 1) return false;
+  // Not in the fog of the way in: it is a passage, its trunks stand back.
+  if (x > -96) return false;
+  const y = land(x, z);
+  return y !== null && y > 9 && !inBed(x, z);
+}
+function rows() {
+  const out = PLACED.map(g => [...g]), next = seeded(0x5f0e2a17);
+  for (let tries = 0; tries < 30000 && out.length < 320; tries++) {
+    const x = BOUNDS.x0 + 8 + next() * (BOUNDS.x1 - BOUNDS.x0 - 8), z = BOUNDS.z0 + 6 + next() * (-162 - BOUNDS.z0 - 6), r = 1.6 + next() * 1.8;
+    if (!clearOf(x, z, r) || out.some(([ox, oz, or]) => Math.hypot(x - ox, z - oz) < or + r + 2.2)) continue;
+    out.push([+x.toFixed(2), +z.toFixed(2), +r.toFixed(2)]);
+  }
+  return out;
+}
+/** Trunks of the giants: x, z, r. */
+export const GIANTS = rows();
+
+/**
+ * Walls of root along the edges of rooms (low: a jump of 1.25 m goes over), between two giants 6-13 m apart where no
+ * way passes: turned boxes `{ x, z, hx, hz, turn, low, high }`. Arches: two giants either side of a way with a root
+ * drawn over it, walked under (picture only).
+ */
+function roots() {
+  const walls = [], arches = [];
+  for (let i = 0; i < GIANTS.length; i++) for (let j = i + 1; j < GIANTS.length; j++) {
+    const [ax, az, ar] = GIANTS[i], [bx, bz, br] = GIANTS[j], d = Math.hypot(bx - ax, bz - az);
+    const mx = (ax + bx) / 2, mz = (az + bz) / 2;
+    let crossing = false;
+    for (const way of WAYS) for (let t = .1; t <= .9; t += .05) if (toLine(way, ax + (bx - ax) * t, az + (bz - az) * t).d < 3) crossing = true;
+    if (crossing) {
+      if (d > 5 && d < 15 && arches.length < 10 && !arches.some(a => a.a === i || a.b === i || a.a === j || a.b === j)) arches.push({ a: i, b: j });
+      continue;
+    }
+    if (d < 6 || d > 13 || walls.length >= 40 || (i * 7 + j) % 3) continue;
+    if (OPEN.some(([cx, cz, cr]) => Math.hypot(mx - cx, mz - cz) < cr + 2)) continue;
+    const hx = (d - ar - br) / 2 + .3;
+    if (hx < 1.5) continue;
+    let lo = Infinity, hi = -Infinity;
+    for (let t = 0; t <= 1; t += .1) { const y = land(ax + (bx - ax) * t, az + (bz - az) * t); if (y !== null) { lo = Math.min(lo, y); hi = Math.max(hi, y); } }
+    if (!Number.isFinite(lo) || hi - lo > 2) continue;
+    walls.push({ box: true, x: mx, z: mz, hx, hz: .7, turn: Math.atan2(-(bz - az), bx - ax), low: lo - 2, high: hi + 1.1, name: 'root' });
+  }
+  return { walls, arches };
+}
+export const ROOTS = roots();
+
 const trunk = ([x, z, r], high) => ({ x, z, r, high, name: 'trunk' });
 export const EDGES = [
   ...GIANTS.map(g => trunk(g)),
+  ...ROOTS.walls,
+  { x: ROOT_MASS.x, z: ROOT_MASS.z, r: ROOT_MASS.r, name: 'trunk' },
   { x: ELDER.x, z: ELDER.z, r: ELDER.r, high: ELDER.top ?? 55.5, name: 'elder' },
   // Pip's stump stands as a low wall.
   { x: PIP.x, z: PIP.z, r: 1.6, high: FLOOR + 1.4, name: 'stump' }
@@ -171,7 +257,7 @@ export const SPOTS = {
   hall: spot(-122, -222, undefined, -1, 0),
   riddle: spot(-130, -205, undefined, -1, 0),
   ember: spot(-152, -201, undefined, -1, 0),
-  thicket: spot(-176, -200, undefined, 0, -1),
+  thicket: spot(-170, -186, undefined, 0, -1),
   glade: spot(-168, -226, undefined, -1, 0),
   door: spot(-166, -232, undefined, -1, 0),
   elder: spot(-152, -262, undefined, -1, 0),

@@ -5,7 +5,7 @@
 // tufts of wet moss (the fire stops there until they are cut), the dead tree on its spit (struck from the east it falls
 // over the deep pool, the way it leans; burning, it falls the same way), the dry grass beyond, the ring of thorns round
 // the burning tree. From the embers to the ring 22 m: under the fire's reach of 30.
-import { ELDER, EMBER, FLOOR, GLADE, POOL, SHELVES, UPPER, WATER, WELL, land } from './land.js';
+import { ELDER, EMBER, FLOOR, GLADE, POOL, ROAD_LINES, SHELVES, UPPER, WATER, WELL, land } from './land.js';
 import { STATIONS } from './antler.js';
 
 const on = (x, z) => land(x, z) ?? FLOOR;
@@ -57,23 +57,18 @@ export const THINGS = [
   ...Object.values(MUSHROOMS)
 ];
 
-/** Dry grass: the felling wood, the riddle's two stretches (a puzzle's cells are never put out to keep the count), the
- *  thicket, the glade (Old Antler fears a fire under him). */
+/** Dry grass, pale gold (`dry`: what burns looks it): the felling wood, the riddle's two stretches (a puzzle's cells are
+ *  never put out to keep the count), the thicket, the glade (Old Antler fears a fire under him). */
 export const FIELDS = [
-  { x0: -142, x1: -132, z0: -238, z1: -228 },
-  { x0: -140, x1: -132, z0: -202, z1: -200, puzzle: true },
-  { x0: -166, x1: -147, z0: -207, z1: -195, puzzle: true },
-  { x0: -185, x1: -168, z0: -208, z1: -192 },
-  { x0: GLADE.x - 24, x1: GLADE.x + 24, z0: GLADE.z - 24, z1: GLADE.z + 24 }
+  { x0: -142, x1: -132, z0: -238, z1: -228, dry: true },
+  { x0: -140, x1: -132, z0: -202, z1: -200, puzzle: true, dry: true },
+  { x0: -166, x1: -147, z0: -207, z1: -195, puzzle: true, dry: true },
+  { x0: -178, x1: -162, z0: -191, z1: -181, dry: true },
+  { x0: GLADE.x - 24, x1: GLADE.x + 24, z0: GLADE.z - 24, z1: GLADE.z + 24, dry: true }
 ];
 
-/** The road of the story: up from the Hearth, through the hall and the felling wood, over the brook north of the pool,
- *  round the ring of thorns, through the thicket to the glade. What falls on it crumbles into rubble. */
-export const ROAD = {
-  width: 3,
-  lines: [[[-72, -214], [-108, -220], [-122, -222], [-134, -230], [-132, -208], [-138, -190], [-150, -192], [-157, -197]],
-    [[-164, -196], [-176, -200], [-174, -214], [-168, -226]]]
-};
+/** The road of the story (land.js ROAD_LINES): what falls on it crumbles into rubble. */
+export const ROAD = { width: 3, lines: ROAD_LINES };
 
 export const forestToys = { things: THINGS, fields: FIELDS, water: WATER, road: ROAD, bounds: { x0: -240, x1: -72, z0: -334, z1: -120 } };
 

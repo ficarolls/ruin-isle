@@ -1,17 +1,21 @@
 // The forest's picture, step B (blocks): its true shapes in a few flat tones, read from the rules alone. The land as a
-// grid of 2 m over its box, the giants' trunks and the Elder as plain columns with a disc of crown, the decks of the
-// way above and the Elder's shelves, the brook's water, and Old Antler as a stand-in: his board where the rules have it,
-// a body under it, his head and antlers, the torches, roots and bowl at their points. The full picture (traced from
-// the concepts 05 and 06, modelled in Blender) replaces this in step C.
+// grid of 2 m over its box; the giants in their rows, the walls and arches of root, the root mass behind the burning
+// tree and the Elder as plain columns; a roof of crowns over all of it with a few holes for the light (open over the
+// glade, the Elder's own crown above the roof); the decks of the way above; the brook and its deep pool; Old Antler as
+// a stand-in posed from the rules. Unlit, the forest is ash-pale like the meadow before its fire: only what burns
+// keeps its dry gold (the grass of view/toys.js). The full picture (traced from the concepts 05 and 06, modelled in
+// Blender) replaces this in step C.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { BOUNDS, BROOK, EDGES, ELDER, FIXED, GIANTS, POOL, SHELVES, WATER, land } from '../../../../levels/isle/forest/land.js';
+import { BOUNDS, BROOK, ELDER, EMBER, FIXED, FLOOR, GIANTS, GLADE, POOL, ROOTS as ROOTWORK, ROOT_MASS, WATER, land } from '../../../../levels/isle/forest/land.js';
 import { ROOTS, TORCHES, fromRoot, points } from '../../../../levels/isle/forest/antler.js';
 import { sample } from '../../../../levels/isle/forest/antlerPath.js';
 
 const STEP = 2;
-const TONES = { ground: [.33, .36, .29], rock: [.3, .29, .3], trunk: [.33, .26, .21], crown: [.27, .36, .27], deck: [.45, .38, .3],
-  water: [.2, .38, .42], board: [.36, .44, .27], body: [.36, .27, .2], antler: [.5, .4, .3], torch: [.52, .5, .46], root: [.32, .18, .34] };
+// Ash-pale before its fire: grey-green floor, pale bark, the crowns a cool grey green; the water still reads as water.
+const TONES = { ground: [.5, .52, .47], rock: [.34, .33, .34], trunk: [.47, .43, .39], crown: [.42, .47, .43], deck: [.52, .46, .39],
+  water: [.26, .55, .58], board: [.46, .5, .4], body: [.44, .36, .3], antler: [.56, .48, .4], torch: [.56, .54, .5], root: [.36, .22, .38],
+  rootwood: [.43, .38, .34], ember: [.95, .7, .3] };
 
 /** A geometry tinted in one tone (the stage's plain material reads `_tint`). */
 function tinted(g, tone) {
@@ -44,26 +48,73 @@ function landGeometry() {
   return tinted(g, 'ground');
 }
 
+const hash = (x, z) => { const v = Math.sin(x * 12.9898 + z * 78.233) * 43758.5453; return v - Math.floor(v); };
+/** A root as a tube along a bow from `a` to `b` (each { x, y, z }), `lift` m high in its middle. */
+const bow = (a, b, lift, r) => new THREE.TubeGeometry(new THREE.QuadraticBezierCurve3(new THREE.Vector3(a.x, a.y, a.z),
+  new THREE.Vector3((a.x + b.x) / 2, Math.max(a.y, b.y) + lift, (a.z + b.z) / 2), new THREE.Vector3(b.x, b.y, b.z)), 10, r, 6);
+
 function staticGeometry() {
   const parts = [landGeometry()];
-  for (const [x, z, r] of GIANTS) {
-    const y = land(x, z) ?? 14;
-    parts.push(tinted(new THREE.CylinderGeometry(r * .8, r * 1.15, 34, 10).translate(x, y + 17, z), 'trunk'));
-    parts.push(tinted(new THREE.SphereGeometry(r * 3.4, 10, 6).scale(1, .5, 1).translate(x, y + 36, z), 'crown'));
+  const giant = (x, z, r, tall = 26) => {
+    const y = land(x, z) ?? FLOOR;
+    parts.push(tinted(new THREE.CylinderGeometry(r * .78, r * 1.2, tall, 9).translate(x, y + tall / 2 - .5, z), 'trunk'));
+    // Feet: three flared roots into the ground round each trunk.
+    for (let k = 0; k < 3; k++) {
+      const a = hash(x, z) * 6.28 + k * 2.09, out = { x: x + Math.cos(a) * r * 2.1, y: (land(x + Math.cos(a) * r * 2.1, z + Math.sin(a) * r * 2.1) ?? y) - .3, z: z + Math.sin(a) * r * 2.1 };
+      parts.push(tinted(bow({ x: x + Math.cos(a) * r * .7, y: y + r * 1.4, z: z + Math.sin(a) * r * .7 }, out, .2, r * .32), 'rootwood'));
+    }
+  };
+  for (const [x, z, r] of GIANTS) giant(x, z, r);
+  // The root mass behind the burning tree: the foot of something huge, its trunk lost in the roof.
+  giant(ROOT_MASS.x, ROOT_MASS.z, ROOT_MASS.r, 44);
+  for (let k = 0; k < 6; k++) {
+    const a = k * 1.05 + .3, y = land(ROOT_MASS.x, ROOT_MASS.z) ?? FLOOR;
+    const out = { x: ROOT_MASS.x + Math.cos(a) * 11, z: ROOT_MASS.z + Math.sin(a) * 11 };
+    out.y = (land(out.x, out.z) ?? y) - .5;
+    parts.push(tinted(bow({ x: ROOT_MASS.x + Math.cos(a) * 3, y: y + 6, z: ROOT_MASS.z + Math.sin(a) * 3 }, out, 1.5, 1.4), 'rootwood'));
   }
-  const ey = land(ELDER.x + ELDER.r + 2, ELDER.z) ?? 14;
+  // Walls of root along the rooms' edges, as the rules have them (low: a jump goes over), and arches over the ways.
+  for (const w of ROOTWORK.walls) {
+    const h = w.high - w.low;
+    parts.push(tinted(new THREE.BoxGeometry(w.hx * 2, h, w.hz * 2, 1, 1, 1).rotateY(w.turn).translate(w.x, w.low + h / 2, w.z), 'rootwood'));
+  }
+  for (const { a, b } of ROOTWORK.arches) {
+    const [ax, az, ar] = GIANTS[a], [bx, bz, br] = GIANTS[b];
+    const ya = (land(ax, az) ?? FLOOR) + 4, yb = (land(bx, bz) ?? FLOOR) + 4;
+    parts.push(tinted(bow({ x: ax, y: ya, z: az }, { x: bx, y: yb, z: bz }, 4 + (ar + br) * .3, .9), 'rootwood'));
+  }
+  const ey = land(ELDER.x + ELDER.r + 2, ELDER.z) ?? FLOOR;
   parts.push(tinted(new THREE.CylinderGeometry(ELDER.r * .7, ELDER.r * 1.15, 56 - ey, 18).translate(ELDER.x, (56 + ey) / 2, ELDER.z), 'trunk'));
-  parts.push(tinted(new THREE.SphereGeometry(30, 16, 10).scale(1, .45, 1).translate(ELDER.x, 72, ELDER.z), 'crown'));
   for (const p of FIXED) {
     const w = p.x1 - p.x0, d = p.z1 - p.z0, h = Math.max(.3, p.top - (p.low ?? p.top - .6));
     parts.push(tinted(new THREE.BoxGeometry(w, h, d).translate((p.x0 + p.x1) / 2, p.top - h / 2, (p.z0 + p.z1) / 2), 'deck'));
   }
-  for (const w of WATER) {
-    parts.push(tinted(new THREE.PlaneGeometry(w.x1 - w.x0, w.z1 - w.z0).rotateX(-Math.PI / 2).translate((w.x0 + w.x1) / 2, w.y, (w.z0 + w.z1) / 2), 'water'));
+  // The pool reads deep: dark rock walls down from the brook's water to the sea floor under it.
+  parts.push(tinted(new THREE.BoxGeometry(POOL.x1 - POOL.x0, BROOK.water + 7, POOL.z1 - POOL.z0).translate((POOL.x0 + POOL.x1) / 2, (BROOK.water - 7) / 2 - .3, (POOL.z0 + POOL.z1) / 2), 'rock'));
+  return mergeGeometries(parts);
+}
+
+/** The water of the brook and the pool: its own bright tone, so it reads as water from the bank. */
+function waterGeometry() {
+  return mergeGeometries(WATER.map(w => tinted(new THREE.PlaneGeometry(w.x1 - w.x0, w.z1 - w.z0).rotateX(-Math.PI / 2)
+    .translate((w.x0 + w.x1) / 2, w.y + .02, (w.z0 + w.z1) / 2), 'water')));
+}
+
+/**
+ * The roof: one big crown over each giant and over every 12 m of forest between, closed shapes with a few holes for
+ * the shafts of light. None over the glade (it opens to the sea) or the fog of the way in; the Elder's crown stands
+ * above the roof, its own.
+ */
+function roofGeometry() {
+  const parts = [], lump = (x, y, z, r) => parts.push(tinted(new THREE.IcosahedronGeometry(r, 1).scale(1, .62, 1).translate(x, y, z), 'crown'));
+  const open = (x, z) => Math.hypot(x - GLADE.x, z - GLADE.z) < GLADE.r + 3 || x > -94;
+  for (const [x, z, r] of GIANTS) if (!open(x, z)) lump(x, (land(x, z) ?? FLOOR) + 21, z, 8 + r * 2);
+  for (let z = BOUNDS.z0 + 4; z < -164; z += 10) for (let x = BOUNDS.x0 + 4; x < BOUNDS.x1; x += 10) {
+    const jx = x + (hash(x, z) - .5) * 7, jz = z + (hash(z, x) - .5) * 7, y = land(jx, jz);
+    if (y === null || open(jx, jz) || hash(jx * .3, jz * .7) < .08) continue;
+    lump(jx, Math.max(y, FLOOR) + 19 + hash(jx, jz * 2) * 4, jz, 11 + hash(jz, jx * 3) * 3);
   }
-  // The pool reads deep: its water sits at the brook's, its sides dark rock down to the sea's floor.
-  parts.push(tinted(new THREE.BoxGeometry(POOL.x1 - POOL.x0, BROOK.water + 7, POOL.z1 - POOL.z0).translate((POOL.x0 + POOL.x1) / 2, (BROOK.water - 7) / 2 - .05, (POOL.z0 + POOL.z1) / 2), 'rock'));
-  void EDGES; void SHELVES;
+  lump(ELDER.x, 72, ELDER.z, 30);
   return mergeGeometries(parts);
 }
 
@@ -89,7 +140,18 @@ export const forestView = {
     const land = new THREE.Mesh(staticGeometry(), material);
     land.castShadow = land.receiveShadow = true;
     land.name = 'forest-blocks';
-    group.add(land);
+    const water = new THREE.Mesh(waterGeometry(), material);
+    water.receiveShadow = true;
+    water.name = 'forest-water';
+    const roof = new THREE.Mesh(roofGeometry(), material);
+    roof.castShadow = roof.receiveShadow = true;
+    roof.name = 'forest-roof';
+    // The burning tree that never burns down: a trunk, and a crown of gold that glows.
+    const ey = FLOOR;
+    const ember = new THREE.Mesh(mergeGeometries([tinted(new THREE.CylinderGeometry(.5, .9, 7, 8).translate(EMBER.x, ey + 3.5, EMBER.z), 'trunk')]), material);
+    const flame = new THREE.Mesh(new THREE.IcosahedronGeometry(2.6, 1).scale(1, 1.3, 1).translate(EMBER.x, ey + 8, EMBER.z), new THREE.MeshBasicMaterial({ color: 0xffb648 }));
+    ember.castShadow = true;
+    group.add(land, water, roof, ember, flame);
     const a = antlerMeshes(material);
     group.add(...a.all);
     return {

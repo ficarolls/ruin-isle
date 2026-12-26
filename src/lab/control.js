@@ -262,7 +262,7 @@ export function createLab(game) {
         w.rev++;
       }
       run.stepName = 'wood';
-      const spots = { entry: [-90, -217], hall: [-122, -222], riddle: [-130, -205], ember: [-152, -201], glade: [-168, -226] };
+      const spots = { entry: [-90, -217], hall: [-122, -222], riddle: [-117, -203.5], ember: [-152, -201], glade: [-168, -226] };
       const s = run.story, powers = ['spear', ...['glade', 'rise', 'fight'].includes(kind) ? ['flame'] : []];
       if (['ember', 'glade', 'rise', 'fight'].includes(kind)) s.ring = true;
       if (['glade', 'rise', 'fight'].includes(kind)) s.flame = 'taken';

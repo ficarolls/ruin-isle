@@ -40,7 +40,7 @@ export const BOWL = { near: 2.2 };
 export const GROUPS = {
   felling: { x: -138, z: -234, y: FLOOR, r: 12, spots: [[-142, -228], [-134, -238], [-146, -236], [-138, -226]],
     roster: [['thornling', 'thornling'], ['thornling', 'thornling', 'thornling'], ['thornling', 'thornling', 'soldier']] },
-  thicket: { x: THICKET.x, z: THICKET.z, y: FLOOR, r: 11, spots: [[-180, -196], [-172, -204], [-182, -204], [-176, -192]],
+  thicket: { x: THICKET.x, z: THICKET.z, y: FLOOR, r: 10, spots: [[-174, -184], [-166, -189], [-172, -190], [-168, -183]],
     roster: [['thornling', 'thornling', 'thornling'], ['thornling', 'thornling', 'pretender', 'soldier'], ['thornling', 'thornling', 'pretender', 'soldier']] },
   rim: { x: -172, z: -222, y: FLOOR, r: 9, spots: [[-176, -218], [-170, -228], [-178, -226]],
     roster: [['pretender'], ['pretender', 'thornling'], ['pretender', 'pretender']] },

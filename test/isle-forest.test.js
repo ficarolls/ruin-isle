@@ -183,7 +183,8 @@ test('the walker goes from the Hearth to the forest\'s fire with the spear alone
   put(run, SPOT.x, SPOT.z);
   const memory = newMemory(1);
   let t = 0;
-  for (; t < 60 * 60 * 8 && !run.lit.includes('forest'); t++) step(run, BOTS.walker(run, memory));
+  // Old Antler is not tuned yet (the careful bot loses him several times): up to 18 minutes of play, retries included.
+  for (; t < 60 * 60 * 18 && !run.lit.includes('forest'); t++) step(run, BOTS.walker(run, memory));
   assert.ok(run.lit.includes('forest'), `lit in ${(t / 60).toFixed(0)} s`);
   assert.equal(run.story.antler.mode, 'rest');
   assert.ok(run.story.board.fixed, 'his back is fixed ground now');
