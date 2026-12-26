@@ -202,8 +202,9 @@ def local_runs(devices):
     from playwright.sync_api import Error, sync_playwright
 
     sys.path.insert(0, str(HERE))
-    from check import FLAGS
+    from check import FLAGS, normal_priority
 
+    normal_priority()
     results = []
     with bench_slot(), site(HERE / 'dist') as url, sync_playwright() as playwright:
         wait_for_checks()
