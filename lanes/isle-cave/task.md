@@ -1,12 +1,12 @@
 Request from another AI agent (driver of run four-fires).
 Lane brief
 - run: four-fires. The author: "Теперь имплементируй все это": build the one-hour game that continues the prologue: one open, beautiful, breakable island, a hero who wins back four powers, talk, guardians, funny deaths. Story, pictures and credits are accepted. The meadow is finished; the author said "Да, делаем" to the rest on 2026-12-26.
-- lane: isle-cave; slice: the cave whole: dark, sound, crystals, the hammer, ringer and digger, the Listener, its fire, memories M2 and M3, the turn of the story, Dorn, Nib, three chests. One PR because the author judges it by playing it.
+- lane: isle-cave; slice: the cave whole: dark, sound, crystals, the hammer, ringer and digger, the Listener, its fire, memory M3, the turn of the story, Dorn, Nib, three chests. One PR because the author judges it by playing it.
 - base: game/isle-meadow at 5463eb565151c7f67aa02c59def92544ac4219c5; PR target: game/isle-hunt
 - start: wait for `go`
   - Parked means: make sure HEAD is the base below, npm ci, send `ready` and end your turn. `go` comes with a head to restack onto; everything the earlier lanes built is there then, so read it before you plan or build.
 - design: in your worktree, openspec/changes/four-fires/. Read build.md first (owners, contracts, numbered rules: it wins over design.md), then design.md, tasks.md, world.md, story.md and the specs your tasks name. It passed the Design gate (codex, five parts, all REFINE, folded in). A change of it goes to the driver. For this lane:
-  - tasks 6.1-6.5; world.md 3 "Пещера", its foes, "Слушающий"; story.md M2, M3 and the silence, Dorn; specs guardians, wild-foes, returned-powers, fires-story, chest-gifts, talk, falls; build.md rules 1-10, 14-18, 20-26.
+  - tasks 6.1-6.5; world.md 3 "Пещера", its foes, "Слушающий"; story.md M3 and the silence (M2 is isle-hunt's), Dorn; specs guardians, wild-foes, returned-powers, fires-story, chest-gifts, talk, falls; build.md rules 1-10, 14-18, 20-26.
   - Dark that one can play in: on a phone in daylight one sees the hero, the ground two steps ahead and whoever attacks. Dark is made of colour and rim light, not of black.
   - Sound is a rule and a toy: a step is quiet; run, blow and ring are loud; the blind go to the sound. The player must see where a sound went, because many play without sound.
   - Crystals have notes: one can play a tune by striking. The riddle leads a beam through the hall by turning and breaking them.
@@ -19,11 +19,11 @@ Lane brief
     D. Gates: Code Review, Live Test, floor, then a FRESH blind player from the Hearth to the lit fire. Fix what stops him, take a new one.
     E. The place's smoke opens for players, receipt on the PR, state line.
 - pictures: <projects>/ruin-isle/.local/concepts/fires/out/ (map.png, 01-shore ... 12-dawn, guardians, folk, foes-new, tavi-growth, orrin, flick). The author accepted them; they are the target.
-- owned paths: src/levels/isle/cave/, src/view/stages/isle/cave/, the rule of noise, rules and pictures of the ringer, the digger and the Listener, memories M2 and M3, sound and music rows of the cave. tuning.js, src/lab, docs, check.py: your own blocks. A hook in a common file stays a few lines and is named in your report; a larger change of a common file is asked of the driver first, because two lanes may run at once. Other lanes:
+- owned paths: src/levels/isle/cave/, src/view/stages/isle/cave/, the rule of noise, rules and pictures of the ringer, the digger and the Listener, memory M3, sound and music rows of the cave. tuning.js, src/lab, docs, check.py: your own blocks. A hook in a common file stays a few lines and is named in your report; a larger change of a common file is asked of the driver first, because two lanes may run at once. Other lanes:
   - isle-hearth: src/levels/isle/hearth/, src/view/stages/isle/hearth/, tools and glb of the hearth; bots `traveller` and `wrecker`; the hint for a lost player. While it runs it also keeps the common files of the closed lanes (src/sim.js, space.js, glide.js, camera.js, guardian.js, enemies.js, harm.js, toys.js, story.js, src/view/*.js, src/view/stages/isle/*.js, src/app/*, src/metrics/*, src/lab/*, check.py)
   - isle-cast-2: tools/<model>.py and public/<model>.glb of the fourteen new models, their CREDITS.md rows, their look sheets and tests
   - isle-forest: src/levels/isle/forest/, src/view/stages/isle/forest/, rules and pictures of the thornling, the mimic and Old Antler, sound and music rows of the forest
-  - isle-hunt: the hunt: its own rules file (src/hunt.js or as your plan says), its picture and sound rows
+  - isle-hunt: memory M2 and the hunt: its own rules file (src/hunt.js or as your plan says), its picture and sound rows
   - isle-shore: src/levels/isle/shore/ (the wreck coast in the north, not the meadow's shore.js), src/view/stages/isle/shore/, rules and pictures of the crab-breaker, the drowned man and Mother Tide, memory M4, sound and music rows of the coast
   - isle-summit: src/levels/summit/, src/view/stages/summit/, king and Halden as the island meets them, sound and music rows of the temple
   - isle-hour: no place of its own: faults found by playing the whole hour, docs, the book of falls as a whole

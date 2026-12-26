@@ -17,8 +17,8 @@ Lane brief
 - owned paths: tools/<model>.py and public/<model>.glb of the fourteen new models, their CREDITS.md rows, their look sheets and tests. tuning.js, src/lab, docs, check.py: your own blocks. A hook in a common file stays a few lines and is named in your report; a larger change of a common file is asked of the driver first, because two lanes may run at once. Other lanes:
   - isle-hearth: src/levels/isle/hearth/, src/view/stages/isle/hearth/, tools and glb of the hearth; bots `traveller` and `wrecker`; the hint for a lost player. While it runs it also keeps the common files of the closed lanes (src/sim.js, space.js, glide.js, camera.js, guardian.js, enemies.js, harm.js, toys.js, story.js, src/view/*.js, src/view/stages/isle/*.js, src/app/*, src/metrics/*, src/lab/*, check.py)
   - isle-forest: src/levels/isle/forest/, src/view/stages/isle/forest/, rules and pictures of the thornling, the mimic and Old Antler, sound and music rows of the forest
-  - isle-hunt: the hunt: its own rules file (src/hunt.js or as your plan says), its picture and sound rows
-  - isle-cave: src/levels/isle/cave/, src/view/stages/isle/cave/, the rule of noise, rules and pictures of the ringer, the digger and the Listener, memories M2 and M3, sound and music rows of the cave
+  - isle-hunt: memory M2 and the hunt: its own rules file (src/hunt.js or as your plan says), its picture and sound rows
+  - isle-cave: src/levels/isle/cave/, src/view/stages/isle/cave/, the rule of noise, rules and pictures of the ringer, the digger and the Listener, memory M3, sound and music rows of the cave
   - isle-shore: src/levels/isle/shore/ (the wreck coast in the north, not the meadow's shore.js), src/view/stages/isle/shore/, rules and pictures of the crab-breaker, the drowned man and Mother Tide, memory M4, sound and music rows of the coast
   - isle-summit: src/levels/summit/, src/view/stages/summit/, king and Halden as the island meets them, sound and music rows of the temple
   - isle-hour: no place of its own: faults found by playing the whole hour, docs, the book of falls as a whole

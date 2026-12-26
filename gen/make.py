@@ -8,8 +8,8 @@ OWN={
 'isle-hearth':'src/levels/isle/hearth/, src/view/stages/isle/hearth/, tools and glb of the hearth; bots `traveller` and `wrecker`; the hint for a lost player. While it runs it also keeps the common files of the closed lanes (src/sim.js, space.js, glide.js, camera.js, guardian.js, enemies.js, harm.js, toys.js, story.js, src/view/*.js, src/view/stages/isle/*.js, src/app/*, src/metrics/*, src/lab/*, check.py)',
 'isle-cast-2':'tools/<model>.py and public/<model>.glb of the fourteen new models, their CREDITS.md rows, their look sheets and tests',
 'isle-forest':'src/levels/isle/forest/, src/view/stages/isle/forest/, rules and pictures of the thornling, the mimic and Old Antler, sound and music rows of the forest',
-'isle-hunt':'the hunt: its own rules file (src/hunt.js or as your plan says), its picture and sound rows',
-'isle-cave':'src/levels/isle/cave/, src/view/stages/isle/cave/, the rule of noise, rules and pictures of the ringer, the digger and the Listener, memories M2 and M3, sound and music rows of the cave',
+'isle-hunt':'memory M2 and the hunt: its own rules file (src/hunt.js or as your plan says), its picture and sound rows',
+'isle-cave':'src/levels/isle/cave/, src/view/stages/isle/cave/, the rule of noise, rules and pictures of the ringer, the digger and the Listener, memory M3, sound and music rows of the cave',
 'isle-shore':'src/levels/isle/shore/ (the wreck coast in the north, not the meadow\'s shore.js), src/view/stages/isle/shore/, rules and pictures of the crab-breaker, the drowned man and Mother Tide, memory M4, sound and music rows of the coast',
 'isle-summit':'src/levels/summit/, src/view/stages/summit/, king and Halden as the island meets them, sound and music rows of the temple',
 'isle-hour':'no place of its own: faults found by playing the whole hour, docs, the book of falls as a whole',
@@ -52,17 +52,17 @@ proof='tasks above with checks; limits of spec guardians on 100 seeds; the phone
 tests='about 20, named in your plan')
 L['isle-hunt']=dict(
 branch='game/isle-hunt', target='game/isle-forest', start='wait for `go`',
-slice='the hunt after the second memory: noon goes dark, the king\'s hand comes out of the eye of the storm and chases the hero to the Hearth. One PR because it is one minute and a half that must work from every place.',
-design='''  - tasks 5.1, 5.2; story.md scene 4; spec fires-story; build.md rules 23, 25, 27, 28. The hand is made from models that exist (the king of the prologue), no credits.
+slice='the second memory ("Four winters", the plunge) and the hunt after it: noon goes dark, the king\'s hand comes out of the eye of the storm and chases the hero to the Hearth. One PR because the one follows the other and both must work from every place.',
+design='''  - tasks 5.1, 5.2 and M2 of 6.5 (story.md M2; the terrace of M1 is the pattern); story.md scene 4; spec fires-story; build.md rules 23, 25, 27, 28. The hand is made from models that exist (the king of the prologue), no credits.
   - It begins from every place that stands when you build it, and a new place joins with one entry. In the air the hand beats him to the ground first. What one breaks behind oneself holds it up, and one must see that it does. It ends at the circle of light of the Hearth's fire.
   - It must be frightening and fair: who runs and breaks things gets away at the first or second try; who stands is caught and is running again within 3 s.
   - The third bowl does not take fire until it is over ("Not while he's looking.").''',
 proof='tasks above; a blind player runs it twice from different places; a strip of a whole run; the phone line in the worst frame.',
-tests='about 9: the bot gets away from every place; idle is caught and runs again under 3 s; once a game; survives a reload; starts in the air; three kinds of things broken behind him hold it up; the third bowl refuses; death by the hand is in the book; silence of banter')
+tests='about 11: M2 with misses and with skip teaches the plunge; the bot gets away from every place; idle is caught and runs again under 3 s; once a game; survives a reload; starts in the air; three kinds of things broken behind him hold it up; the third bowl refuses; death by the hand is in the book; silence of banter')
 L['isle-cave']=dict(
 branch='game/isle-cave', target='game/isle-hunt', start='wait for `go`',
-slice='the cave whole: dark, sound, crystals, the hammer, ringer and digger, the Listener, its fire, memories M2 and M3, the turn of the story, Dorn, Nib, three chests. One PR because the author judges it by playing it.',
-design='''  - tasks 6.1-6.5; world.md 3 "Пещера", its foes, "Слушающий"; story.md M2, M3 and the silence, Dorn; specs guardians, wild-foes, returned-powers, fires-story, chest-gifts, talk, falls; build.md rules 1-10, 14-18, 20-26.
+slice='the cave whole: dark, sound, crystals, the hammer, ringer and digger, the Listener, its fire, memory M3, the turn of the story, Dorn, Nib, three chests. One PR because the author judges it by playing it.',
+design='''  - tasks 6.1-6.5; world.md 3 "Пещера", its foes, "Слушающий"; story.md M3 and the silence (M2 is isle-hunt's), Dorn; specs guardians, wild-foes, returned-powers, fires-story, chest-gifts, talk, falls; build.md rules 1-10, 14-18, 20-26.
   - Dark that one can play in: on a phone in daylight one sees the hero, the ground two steps ahead and whoever attacks. Dark is made of colour and rim light, not of black.
   - Sound is a rule and a toy: a step is quiet; run, blow and ring are loud; the blind go to the sound. The player must see where a sound went, because many play without sound.
   - Crystals have notes: one can play a tune by striking. The riddle leads a beam through the hall by turning and breaking them.

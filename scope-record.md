@@ -10,3 +10,4 @@ Scope record (append-only)
 - reason for the stack: every slice builds on the isle level and shares sim.js, view.js and enemies.js with the one before it.
 - 2026-12-23 the author played the prologue (words in last-keeper's scope record). Taken over for the island as checks, not as new scope: speed of running, a great foe that moves and shows its life, camera in the duel, powers seen on the screen (design for a bar of four fires asked of isle-talk; needs a spec delta), words noticed. Open: up to 80 Tripo credits for the fire crag (asked, not answered); the six voices (sent, no word).
 - answer 2026-12-26 (author): "Да, делаем" = the rest of the isle is built: hearth, cast-2, forest, hunt, cave, shore, summit, hour. The pause after the meadow is over. Still their word only: merge, publish, spending beyond 2070 Tripo credits, new songs.
+- answer 2026-12-26 (author): "Делай жителей в Tripo" = three villagers beyond the list of 24, up to 180 credits, inside the 2070.
