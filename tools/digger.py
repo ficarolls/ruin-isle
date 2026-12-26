@@ -113,13 +113,14 @@ PROFILE = [(0, .1), (.15, .32), (.4, .5), (.65, .56), (.85, .5), (1.0, .32), (1.
 L = (SHOULDER - TAIL).length
 tag(lathe(TAIL, SPINE, [(t * L, r) for t, r in PROFILE], n=12, squash=.85), 'Body', SKIN)
 # The shell: four rows of slate roof tiles over the back, each row overlapping the one behind it.
-for row, t in enumerate((.25, .45, .65, .85)):
+# The tiles grow from the rump to the shoulders and lie tight, overlapping like a roof.
+for row, (t, k_size, count) in enumerate(((.2, .55, 6), (.34, .68, 6), (.49, .8, 5), (.65, .92, 5), (.82, 1.0, 4))):
     r = float(np.interp(t, [p[0] for p in PROFILE], [p[1] for p in PROFILE]))
     c0 = TAIL.lerp(SHOULDER, t)
-    for k, ang in enumerate(np.linspace(-1.1, 1.1, 4 if row % 2 else 5)):
+    for k, ang in enumerate(np.linspace(-1.15, 1.15, count) + (.1 if row % 2 else 0)):
         normal = Vector((0, math.sin(ang), math.cos(ang) * .85))
-        c = c0 + normal.normalized() * (r * .98) + SPINE * .02
-        tag(slab(c, (.32, .34 * r / .5 + .05), normal + SPINE * .35, SPINE, thick=.06, n=6, bend=.02), 'Body', TILE[(row + k) % 2])
+        c = c0 + normal.normalized() * (r * .99) + SPINE * .02
+        tag(slab(c, (.34 * k_size, (.36 * r / .5 + .05) * k_size), normal + SPINE * .45, SPINE, thick=.05, n=6, bend=.015), 'Body', TILE[(row + k) % 2])
 # The head, low and forward, a pale bony snout like a beak, two small violet eyes.
 HEAD = Vector((.48, 0, .72))
 tag(lathe(HEAD - Vector((.16, 0, 0)), Vector((1, 0, -.25)), [(0, .1), (.08, .26), (.2, .27), (.3, .2), (.36, .08)], n=10), 'Head', SKIN_DARK)
@@ -242,4 +243,4 @@ fig.clip('Thrown', 1.2, [(0, pose()), (.3, pose(pitch=-70, roll=40, at=(-.3, 0, 
                          (1, pose(pitch=-180, roll=180, at=(-.8, 0, .9)))])
 fig.clip('Death', 1.6, [(0, pose()), (.4, pose(pitch=25, roll=15, nod=25, arms=((-10, 30), (-10, 30)), at=(0, 0, -.1))),
                         (1, pose(pitch=30, roll=20, nod=30, size=.1, at=(0, 0, -.15)))])
-fig.write(OUT, 'digger', {'tall': TALL}, texture=256, quality=80)
+fig.write(OUT, 'digger', {'tall': TALL}, texture=256, quality=80, quantize=True)
