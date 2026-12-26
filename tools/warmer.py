@@ -57,7 +57,7 @@ fig = Figure(SOURCE, 'Warmer', triangles=99999, prepare=prepare)
 wrap(fig)
 STAND = dict(lean=3, neck=-2, left=(6, -30, 4), right=(6, -30, 4), elbows=(-16, -16), curl=(16, 16))
 # Bent to the fire, both hands held out to it, palms to the flames, fingers a little spread.
-FIRE = dict(lean=20, neck=6, nod=-6, left=(56, -6, 22), right=(56, -6, 22), elbows=(-36, -36), wrists=(34, 34), roll=(-20, -20),
+FIRE = dict(lean=20, neck=6, nod=-6, left=(52, -10, 44), right=(52, -10, 44), elbows=(-44, -44), wrists=(34, 34), roll=(-20, -20),
             curl=(6, 6), drop=.02, knees=(4, 4))
 # Rubbing: the hands come together in front of her.
 RUB = but(FIRE, left=(54, -10, 40), right=(54, -10, 40), elbows=(-60, -60), wrists=(0, 0), roll=(30, 30), curl=(20, 20))

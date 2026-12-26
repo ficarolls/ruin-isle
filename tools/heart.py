@@ -14,6 +14,7 @@ eyes of her own (tools/folk.py: LeftEye, RightEye and Lids, which the game may a
 motions: stone (one frame: a hand on her heart, her face lifted to the bridge; the game greys her), wait (she breathes,
 looks up at the bridge and blinks), greet (her hand opens toward him). Her height is in the scene's extras `heart`.
 """
+import os
 import sys
 from pathlib import Path
 
@@ -41,57 +42,69 @@ def prepare(fig):
         hi, lo = rgb.max(-1), rgb.min(-1)
         return (hi > .1) & (hi < .42) & ((hi - lo) < .15 * hi + .01)
     lift(fig, coat, 1.3)
+    # The shawl's front hangs from her shoulders, not from her arms: where the hand comes to rest on it, the arms'
+    # pull tore little triangles. Its points in front of her chest follow the chest alone.
+    names = {g.index: g.name for g in fig.body.vertex_groups}
+    chest = fig.body.vertex_groups['mixamorig:Spine2']
+    freed = 0
+    for v in fig.body.data.vertices:
+        if v.co.x > .045 and abs(v.co.y) < .075 and .5 < v.co.z < .82:
+            arm = [e for e in v.groups if 'Arm' in names[e.group] or 'Hand' in names[e.group] or 'Shoulder' in names[e.group]]
+            moved = sum(e.weight for e in arm)
+            if moved > 0:
+                for e in arm:
+                    e.weight = 0
+                chest.add([v.index], moved, 'ADD')
+                freed += 1
+    print('SHAWL freed from the arms at', freed, 'points')
 
 
 fig = Figure(SOURCE, 'Heart', triangles=99999, prepare=prepare)
 wrap(fig)
+
+
+def hand_on_heart():
+    """Her right hand flat on her heart, by IK: the forearm reaches the wrist's place on her breast (the elbow out to
+    her side and down), the hand points up to her left shoulder. Its pull is keyed: 1 while the hand is there."""
+    import bpy
+    from mathutils import Vector
+    from mathutils.bvhtree import BVHTree
+    tree = BVHTree.FromObject(fig.body, bpy.context.evaluated_depsgraph_get())
+    breast = Vector(tree.ray_cast(Vector((2, .012, .665)), Vector((-1, 0, 0)), 4)[0])
+    marks = {}
+    for name, at in (('Wrist', breast + Vector((.028, -.034, -.022))), ('Elbow', Vector((.03, -.2, .58))),
+                     ('Shoulder', Vector((breast.x, .085, .76)))):
+        e = bpy.data.objects.new('Heart' + name, None)
+        fig.scene.collection.objects.link(e)
+        e.location = at
+        marks[name] = e
+    ik = fig.pose['mixamorig:RightForeArm'].constraints.new('IK')
+    ik.target, ik.pole_target, ik.chain_count, ik.pole_angle = marks['Wrist'], marks['Elbow'], 2, -1.5708
+    aim = fig.pose['mixamorig:RightHand'].constraints.new('DAMPED_TRACK')
+    aim.target, aim.track_axis = marks['Shoulder'], 'TRACK_Y'
+    fig.movers_extra = list(marks.values())
+    return ik, aim
+
+
+IK, AIM = hand_on_heart()
+_key = fig.key
+
+
+def key(frame, onheart=0, **pose):
+    _key(frame, **pose)
+    for c in (IK, AIM):
+        c.influence = onheart
+        c.keyframe_insert('influence', frame=frame)
+
+
+fig.key = key
 # Waiting: a little stooped, arms loose, face lifted toward the bridge.
 STAND = dict(lean=5, neck=-8, left=(4, -30, 4), right=(4, -30, 4), elbows=(-14, -14), curl=(18, 18))
 # Her right hand flat on her heart (her chest's left), the left hanging; face lifted higher.
-HEART = but(STAND, neck=-10, nod=0, right=(26, -49, 116), elbows=(-14, -125), roll=(0, 60), wrists=(0, -36), curl=(18, 6), thumbs=(0, 10))
+HEART = but(STAND, neck=-10, nod=0, right=(30, -20, 80), elbows=(-14, -120), curl=(18, 4), thumbs=(0, 10), onheart=1)
 # Greeting: head and eyes down to him, her right hand opened toward him, palm up.
 GREET = but(STAND, neck=6, nod=4, lean=8, right=(48, -14, 8), elbows=(-14, -34), roll=(0, 70), curl=(18, 0))
 
-import os  # noqa: E402
-import bpy  # noqa: E402
-if 'HEART_PROBE' in os.environ:                          # fit the arm so the hand lies flat on her heart
-    from mathutils import Vector
-    from mathutils.bvhtree import BVHTree
-    fig.key(0, **STAND)
-    tree = BVHTree.FromObject(fig.body, bpy.context.evaluated_depsgraph_get())
-    hit = tree.ray_cast(Vector((2, .014, .68)), Vector((-1, 0, 0)), 4)[0]
-    knuckle = hit + Vector((.018, .014, .012))
-    wrist = knuckle + Vector((.012, -.06, -.06))
-    index = knuckle + Vector((0, 0, .013))                # the palm flat on her: thumb side up, fingers to her left
-    print('HEART at', [round(x, 3) for x in hit])
-
-    def cost(x):
-        fig.key(0, **but(STAND, right=(x[0], x[1], x[2]), elbows=(-14, x[3]), roll=(0, x[4]), wrists=(0, x[5])))
-        m = fig.rig.matrix_world
-        at = lambda n: m @ fig.pose['mixamorig:' + n].head
-        return (at('RightHandMiddle1') - knuckle).length + (at('RightHand') - wrist).length + 2 * (at('RightHandIndex1') - index).length
-    for start in ([26, -31, 74, -125, 96, -24], [20, -25, 90, -130, 96, -24], [30, -35, 80, -120, 60, 0]):
-      x = start
-      best = cost(x)
-      for step in (24, 12, 6, 3, 1):
-        better = True
-        while better:
-            better = False
-            for i in range(6):
-                for d in (step, -step):
-                    y = list(x)
-                    y[i] += d
-                    c = cost(y)
-                    if c < best - 1e-5:
-                        x, best, better = y, c, True
-      print('FIT', x, 'miss', round(best, 4))
-      cost(x)
-      m = fig.rig.matrix_world
-      for n in ('RightArm', 'RightForeArm', 'RightHand', 'RightHandMiddle1', 'RightHandIndex1'):
-          print('  ', n, [round(v, 3) for v in m @ fig.pose['mixamorig:' + n].head])
-      print('   targets', [round(v, 3) for v in wrist], [round(v, 3) for v in knuckle], [round(v, 3) for v in index])
-      break
-    raise SystemExit
 fig.clip('stone', 1 / 30, [(0, HEART)])
 fig.clip('wait', 6.0, [
     (0, HEART),
