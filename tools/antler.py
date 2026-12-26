@@ -274,6 +274,25 @@ def seat_antlers():
 ROOTS_AT = seat_antlers()
 
 
+def measure():
+    """Where his feet, chest, head and muzzle are: tools/antler_motion.py's skeleton is set from these."""
+    co = coords(body)
+    low = co[co[:, 2] < .4]
+    split = (low[:, 0].max() + low[:, 0].min()) / 2
+    for sx, end in ((1, 'F'), (-1, 'H')):
+        for sy, side in ((1, 'L'), (-1, 'R')):
+            f = low[(np.sign(low[:, 0] - split) == sx) & (np.sign(low[:, 1]) == sy)]
+            print('FOOT', end + side, f[:, 0].mean().round(2), f[:, 1].mean().round(2), 'radius', np.hypot(f[:, 0] - f[:, 0].mean(), f[:, 1] - f[:, 1].mean()).max().round(2))
+    front = co[co[:, 0] > co[:, 0].max() - .5]
+    print('MUZZLE', front.mean(0).round(2), 'HEAD top', co[co[:, 0] > co[:, 0].max() - 3.5][:, 2].max().round(2))
+    for x in (4, 5, 6, 7, 8, 9, 10):
+        sl = co[np.abs(co[:, 0] - x) < .3]
+        print('SLICE x', x, 'z', sl[:, 2].min().round(2), sl[:, 2].max().round(2))
+
+
+measure()
+
+
 # --- the scan thinned -------------------------------------------------------------------------------------------------
 def thin(obj, triangles):
     # Tripo splits its points along the texture's seams; joined first, thinning cannot open the seams into cracks.
@@ -532,7 +551,7 @@ turf.data.materials.append(material('Turf', turf_image()))
 STONE = (.66, .64, .61)          # the pale cool stone of the ruins
 STONE_DARK = (.46, .44, .43)
 GOLD = (.86, .64, .24)           # sacred fire's metal: the ring on each torch, the bowl's rim
-BARK = (.36, .22, .14)
+BARK = (.42, .26, .16)          # his wood, as the texture's middle tone
 SICK = (.17, .10, .22)           # the sickness: black-violet thorn wood
 SICK_GLOW = (.55, .32, .85)
 FRESH = (.86, .74, .52)          # fresh wood inside a stump
@@ -602,34 +621,47 @@ def ring(centre, radius, n, twist=0.0, squash=1.0, z_axis=(0, 0, 1)):
 
 
 def torch_pillar(props, u, w, rng):
-    """A short square stone pillar, 1.8 m, with a gold ring carved on its face and a shallow fire cup on top."""
+    """A short stone pillar, 1.8 m: a plinth, a shaft with cut corners and one recessed band, an overhanging cap with a
+    shallow fire cup where the flame stands (motion.TORCHES), a gold ring carved on the face toward his head. Its
+    stone is lighter on top and darker toward the moss, as the ruins are."""
     base = ground_at(u, w) - (0, 0, .25)
-    lean = rng.normal(0, .02, 2)
-    rings = []
-    for z, half, t in ((0, .62, 0), (.3, .55, .04), (1.45, .48, .0), (1.6, .58, .0), (1.8, .58, .0)):
-        c = base + (lean[0] * z, lean[1] * z, z + .25 * (z > 0))
-        rings.append(ring(c, half * 1.41, 4, twist=math.pi / 4 + t))
-    props.solid(rings, [STONE_DARK, STONE, STONE, STONE], top_colour=STONE_DARK)
-    # The cup: a dark hollow ring set into the top, where the flame stands (motion.TORCHES).
-    top = base + (lean[0] * 1.8, lean[1] * 1.8, 2.06)
-    props.solid([ring(top, .42, 6), ring(top + (0, 0, .08), .38, 6)], [(.12, .10, .09)], top_colour=(.08, .07, .06))
-    # The gold ring on the face toward his head.
-    face = base + (.58 * 1.0 + lean[0], 0, 1.0)
-    for a in range(8):
-        a0, a1 = 2 * math.pi * a / 8, 2 * math.pi * (a + 1) / 8
-        p = [face + (0.01, .22 * math.cos(t), .22 * math.sin(t)) for t in (a0, a1)]
-        q = [face + (0.01, .14 * math.cos(t), .14 * math.sin(t)) for t in (a1, a0)]
+    lean = rng.normal(0, .015, 2)
+    tone = lambda z: tuple(np.array(STONE_DARK) + (np.array(STONE) - np.array(STONE_DARK)) * min(1, z / 1.6))
+
+    def at(z):
+        return base + (lean[0] * z, lean[1] * z, z)
+    profile = [(0, .78), (.22, .78), (.30, .6), (.85, .56), (.9, .5), (1.05, .5), (1.1, .56), (1.62, .54),
+               (1.68, .7), (1.92, .7), (1.98, .62)]
+    rings = [ring(at(z + .25 * (z > 0)), r, 8, twist=math.pi / 8) for z, r in profile]
+    props.solid(rings, [tone(z) for z, _ in profile], top_colour=STONE)
+    cup = at(2.25)
+    props.solid([ring(cup - (0, 0, .02), .44, 8, twist=math.pi / 8), ring(cup - (0, 0, .16), .3, 8, twist=math.pi / 8)],
+                [(.22, .20, .18)], cap_low=False, top_colour=(.30, .26, .22))
+    face = at(1.35) + (.56, 0, 0)
+    for a in range(10):
+        a0, a1 = 2 * math.pi * a / 10, 2 * math.pi * (a + 1) / 10
+        p = [face + (.015, .2 * math.cos(t), .2 * math.sin(t)) for t in (a0, a1)]
+        q = [face + (.015, .12 * math.cos(t), .12 * math.sin(t)) for t in (a1, a0)]
         props.face([p[0], p[1], q[0], q[1]], GOLD)
 
 
 def fire_bowl(props, rng):
-    """The forest's own fire bowl in the middle of the glade: a wide stone dish on a short foot, cold."""
+    """The forest's own fire bowl in the middle of the glade: a wide stone dish on a short foot, its rim gold, cold
+    pale ash inside, so from close by it reads as a bowl and never as a hole."""
     c = ground_at(*motion.BOWL[:2]) - (0, 0, .2)
-    profile = [(.55, 0), (.45, .25), (.95, .45), (1.15, .7), (1.05, .74)]
-    rings = [ring(c + (0, 0, z), r, 10) for r, z in profile]
+    profile = [(.6, 0), (.5, .3), (1.0, .5), (1.2, .78), (1.16, .86)]
+    rings = [ring(c + (0, 0, z), r, 12) for r, z in profile]
     props.solid(rings, [STONE_DARK, STONE, STONE, GOLD], cap_top=False)
-    inner = [ring(c + (0, 0, .74), 1.05, 10), ring(c + (0, 0, .5), .7, 10)]
-    props.solid(inner, [(.20, .18, .17)], cap_low=False, top_colour=(.10, .09, .08))
+    inner = [ring(c + (0, 0, .86), 1.16, 12), ring(c + (0, 0, .7), .8, 12)]
+    props.solid(inner, [(.52, .49, .46)], cap_low=False, top_colour=(.6, .57, .53))
+
+
+def burl(props, centre, radius, rng):
+    """A knot of wood where an antler grows out of his brow: it closes the blade's open foot."""
+    rings = []
+    for k, (z, r) in enumerate(((-.6, .7), (-.2, 1.0), (.25, .95), (.6, .55))):
+        rings.append(ring(np.asarray(centre) + (0, 0, z * radius), r * radius * (1 + .08 * rng.standard_normal()), 7, twist=k * .6))
+    props.solid(rings, [BARK, (.44, .28, .17), (.48, .31, .19)], top_colour=(.48, .31, .19))
 
 
 def root_spine(props, k, u, w, rng):
@@ -714,6 +746,8 @@ def make_props():
     for name, (u, w, _) in motion.TORCHES.items():
         torch_pillar(props, u, w, rng)
     fire_bowl(props, rng)
+    for side, root in ROOTS_AT:
+        burl(props, root + (0, 0, .2), 1.1, rng)
     for k, (name, (u, w, _)) in enumerate(motion.ROOTS.items(), 1):
         root_spine(props, k, u, w, rng)
     dress_edges(props, rng)
@@ -733,3 +767,181 @@ if STAGE == 'shape':
     bpy.ops.export_scene.gltf(filepath=OUT, export_format='GLB', use_selection=True, export_apply=True, export_yup=True)
     print('WROTE shape', OUT)
     sys.exit(0)
+
+
+# --- the skeleton -----------------------------------------------------------------------------------------------------
+# His bones are tools/antler_motion.py's: `Root` is the torso block (everything on his back rides it rigidly, so the
+# board is one bone's), the neck and head, and per leg a thigh, a shin and a hoof.
+REST = motion.solve(motion.STAND)
+
+
+def antler_measures():
+    """The antler points the rules read, from the built blades: each tip (highest point) and the lower edge, from the
+    root to the farthest point out."""
+    a = coords(antlers)
+    for side, key in ((1, 'L'), (-1, 'R')):
+        mine = a[a[:, 1] * side > 0]
+        tip = mine[np.argmax(mine[:, 2])]
+        out = mine[np.argmax(mine[:, 1] * side)]
+        root = dict(ROOTS_AT)[side]
+        motion.ANTLERS[key] = dict(root=tuple(root), tip=tuple(tip), low=(tuple(root + (0, 0, .3)), tuple(out)))
+    print('ANTLER points', {k: (np.round(v['tip'], 2).tolist(), np.round(v['low'][1], 2).tolist()) for k, v in motion.ANTLERS.items()})
+
+
+antler_measures()
+BONES = [('Root', tuple(motion.PIVOT), tuple(motion.PIVOT + (3, 0, 0)), None),
+         ('Neck', tuple(motion.NECK), tuple(motion.HEAD), 'Root'),
+         ('Head', tuple(motion.HEAD), tuple(motion.MUZZLE), 'Neck')]
+for k, leg in REST['legs'].items():
+    BONES += [(f'Thigh{k}', tuple(leg['hip']), tuple(leg['knee']), 'Root'),
+              (f'Shin{k}', tuple(leg['knee']), tuple(leg['ankle']), f'Thigh{k}'),
+              (f'Hoof{k}', tuple(leg['ankle']), tuple(leg['sole']), f'Shin{k}')]
+
+
+def weigh_body(co):
+    """Weights of the scan's points: legs by height along each leg's column, head and neck by how far ahead they lie,
+    the rest the torso's. Soft edges a metre wide, so the roots bend as one braid."""
+    n = len(co)
+    w = {name: np.zeros(n) for name, *_ in BONES}
+    x, y, z = co.T
+    taken = np.zeros(n)
+    for k, leg in REST['legs'].items():
+        fx, fy, _ = leg['sole']
+        d = np.hypot(x - fx, y - fy)
+        mine = smooth((2.7 - d) / .7) * smooth((7.6 - z) / 1.2)
+        if k[0] == 'F':
+            mine *= smooth((motion.NECK[0] + 1.6 - x) / 1.0)   # the jaw hangs near the front legs: never theirs
+        knee = leg['knee'][2]
+        hoof = smooth((1.2 - z) / .5)
+        shin = smooth((knee + .5 - z) / 1.0) - hoof
+        thigh = 1 - hoof - shin
+        top = smooth((z - 5.6) / 1.6)                 # the thigh gives way to the torso at the top
+        w[f'Hoof{k}'] += mine * hoof
+        w[f'Shin{k}'] += mine * shin
+        w[f'Thigh{k}'] += mine * thigh * (1 - top)
+        w['Root'] += mine * thigh * top
+        taken += mine
+    rest = np.clip(1 - taken, 0, 1)
+    head = smooth((x - (motion.HEAD[0] - .9)) / 1.8)
+    neck = smooth((x - (motion.NECK[0] - 1.2)) / 2.4) * (1 - head)
+    w['Head'] += rest * head
+    w['Neck'] += rest * neck
+    w['Root'] += rest * (1 - head - neck)
+    return w
+
+
+def skin(obj, weights):
+    for name, values in weights.items():
+        g = obj.vertex_groups.get(name) or obj.vertex_groups.new(name=name)
+        for i in np.nonzero(values > .004)[0]:
+            g.add([int(i)], float(values[i]), 'REPLACE')
+
+
+def one_bone(obj, name):
+    g = obj.vertex_groups.new(name=name)
+    g.add(list(range(len(obj.data.vertices))), 1.0, 'REPLACE')
+
+
+# One mesh, three materials: the scan's (body and antlers), the turf's, the props'.
+skin(body, weigh_body(coords(body)))
+one_bone(antlers, 'Head')
+one_bone(turf, 'Root')
+pc = coords(props)
+skin(props, {'Root': (pc[:, 0] <= motion.BOARD['centre'][0] + motion.BOARD['half'][0] + 1.0).astype(float),
+             'Head': (pc[:, 0] > motion.BOARD['centre'][0] + motion.BOARD['half'][0] + 1.0).astype(float)})
+
+
+def measured_gap():
+    """How far the turf's top strays from the board's plane over the walkable rounded rectangle (rest pose; the turf
+    rides one bone, so every frame is the same)."""
+    co = coords(turf)
+    u, w = co[:, 0] - CX, co[:, 1]
+    hu, hw, r = HU, HW, motion.BOARD['corner']
+    qu, qw = np.abs(u) - (hu - r), np.abs(w) - (hw - r)
+    inside = np.hypot(np.maximum(qu, 0), np.maximum(qw, 0)) + np.minimum(np.maximum(qu, qw), 0) - r <= 0
+    top = co[inside & (co[:, 2] > CZ - .5)]
+    gap = float(np.abs(top[:, 2] - CZ).max())
+    print('GAP drawn turf to board', round(gap, 3), 'm over', len(top), 'points')
+    return gap
+
+
+GAP = measured_gap()
+assert GAP <= motion.BOARD_GAP, f'the turf strays {GAP:.3f} m from the board'
+
+for o in (antlers, turf, props):
+    o.select_set(True)
+body.select_set(True)
+bpy.context.view_layer.objects.active = body
+bpy.ops.object.join()
+for p in body.data.polygons:
+    p.use_smooth = p.material_index == 0
+
+arm = bpy.data.armatures.new('Antler')
+rig = bpy.data.objects.new('Antler', arm)
+scene.collection.objects.link(rig)
+bpy.context.view_layer.objects.active = rig
+bpy.ops.object.mode_set(mode='EDIT')
+for name, head, tail, parent in BONES:
+    b = arm.edit_bones.new(name)
+    b.head, b.tail = Vector(head), Vector(tail)
+    if parent:
+        b.parent = arm.edit_bones[parent]
+bpy.ops.object.mode_set(mode='OBJECT')
+body.parent = rig
+body.modifiers.new('Skin', 'ARMATURE').object = rig
+for pb in rig.pose.bones:
+    pb.rotation_mode = 'QUATERNION'
+rig.animation_data_create()
+
+
+# --- the clips: tools/antler_motion.py's poses on these bones -----------------------------------------------------------
+def aligned(rest_dir, posed_dir, base):
+    """A turn that takes base's turn of rest_dir onto posed_dir by the shortest way, after base."""
+    a = base @ rest_dir
+    a /= np.linalg.norm(a)
+    b = posed_dir / np.linalg.norm(posed_dir)
+    v, c = np.cross(a, b), float(a @ b)
+    if np.linalg.norm(v) < 1e-8:
+        return base
+    k = np.array(((0, -v[2], v[1]), (v[2], 0, -v[0]), (-v[1], v[0], 0)))
+    return (np.eye(3) + k + k @ k / (1 + c)) @ base
+
+
+def deltas(s):
+    """Each bone's move from its rest place, as a 4x4, for solved skeleton s."""
+    out = {'Root': s['body'], 'Neck': s['neck'], 'Head': s['head']}
+    base = s['body'][:3, :3]
+    for k, leg in s['legs'].items():
+        rest = REST['legs'][k]
+        for bone, (a0, b0), (a, b) in ((f'Thigh{k}', (rest['hip'], rest['knee']), (leg['hip'], leg['knee'])),
+                                       (f'Shin{k}', (rest['knee'], rest['ankle']), (leg['knee'], leg['ankle']))):
+            r = aligned(np.asarray(b0) - a0, np.asarray(b) - a, base)
+            out[bone] = motion.frame(r, np.asarray(a) - r @ a0)
+        yaw = motion.rot('z', math.degrees(math.atan2(base[1, 0], base[0, 0])))
+        out[f'Hoof{k}'] = motion.frame(yaw, leg['ankle'] - yaw @ rest['ankle'])
+    return out
+
+
+made = []
+for name in motion.CLIPS:
+    rows = []
+    for p in motion.frames_of(name):
+        d = deltas(motion.solve(p))
+        rows.append({b.name: Matrix(d[b.name].tolist()) @ b.matrix_local for b in rig.data.bones})
+    made.append((name, rows))
+print('CLIPS', len(made), sum(len(r) for _, r in made), 'frames')
+
+# Written as the cast's other figures are (tools/castkit.py), 1 tall: the game scales him by `tall`.
+TALL = float(max(v.co.z for v in body.data.vertices))
+rig.scale = (1 / TALL,) * 3
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import castkit  # noqa: E402
+
+fig = castkit.Figure.__new__(castkit.Figure)
+fig.rig, fig.body, fig.bones, fig.pose = rig, body, rig.data.bones, rig.pose.bones
+fig.made, fig.table, fig.goals, fig.scaled = made, {}, {}, set()
+blows = {name: {'hit': round(a, 4), 'done': round(b, 4)} for name, (a, b) in motion.BLOWS.items()}
+fig.write(OUT, 'antler', {'tall': round(TALL, 3), 'blows': blows, 'gap': round(GAP, 3),
+                          'pieces': {'roots': list(motion.ROOTS), 'stumps': [-1, -2, -3]}}, texture=2048, quality=84, quantize=True)
+motion.write_js(str(Path(__file__).resolve().parent.parent / 'src/levels/isle/forest/antlerPath.js'), gap=round(GAP + .005, 2),
+                source='tools/antler.py with tools/antler_motion.py')
