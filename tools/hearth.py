@@ -29,7 +29,7 @@ rng = random.Random(30)
 
 # sRGB swatches. The glass has its own two tones in the same atlas.
 COLOURS = {
-    'wash': '#dcc6a4', 'roomwash': '#a28b75', 'chimney': '#d2b998',
+    'wash': '#aa9f8b', 'roomwash': '#a28b75', 'chimney': '#a39380',
     'sandstone': '#aa9183', 'sandstone2': '#bba18c', 'sandstone3': '#9d897d',
     'plinth': '#938077', 'limestone': '#c5ae91', 'room': '#826652',
     'oak': '#824b31', 'oak2': '#965d3c', 'oak3': '#a56a43', 'endgrain': '#b58255',
@@ -524,7 +524,12 @@ def inlay(kit, part, m):
         right.append(p-across*w)
     for i in range(len(points)-1):
         a, b, c, d = left[i], right[i], right[i+1], left[i+1]
-        inset_face(kit, [(p.x,y,p.y) for p in (a,b,c,d)], 'inlay2' if i%5==2 else 'inlay', m)
+        inset_face(kit, [(p.x,y+.004,p.y) for p in (a,b,c,d)], 'inlay2', m)
+    # The land itself in pale stone, from the coast in to the fire's rim: a broad shape that reads from the glide.
+    for i in range(len(points)-1):
+        a, b = points[i], points[i+1]
+        inner = [Vector((q.x, q.y)) * (2.9 / max(q.length, 1e-6)) for q in (a, b)]
+        inset_face(kit, [(p.x,y,p.y) for p in (a, b, inner[1], inner[0])], 'inlay', m)
     islets = {
         'shore': [(-.75,-5.98,.34,.20),(.22,-5.76,.48,.31),(1.1,-6.32,.27,.18)],
         'meadow': [(1.97,7.29,.29,.16),(-2.1,7.08,.17,.12)],
@@ -638,7 +643,7 @@ def main():
         inlay(kit, part, square)
         paving_triangles += len(kit.finish(mat).data.polygons)
     print(f'House with glass: {house_triangles} triangles. Paving with inlay: {paving_triangles} triangles.', flush=True)
-    assert house_triangles <= 4000 and paving_triangles <= 3000
+    assert house_triangles <= 4000 and paving_triangles <= 3300
     bpy.ops.export_scene.gltf(filepath=str(OUT), export_format='GLB', export_yup=True)
     assert OUT.stat().st_size < 1_000_000
     print(f'Wrote {OUT.name} ({OUT.stat().st_size:,} bytes)', flush=True)

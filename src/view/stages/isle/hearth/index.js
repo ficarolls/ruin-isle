@@ -86,7 +86,7 @@ export const hearthView = {
     files.hearth.scene.traverse(o => {
       if (!o.isMesh) return;
       const part = MAP_NODES[o.name];
-      const mat = part ? toon({ key: 'hearth-map', map: atlas, ash: false, uniforms: { uMapLit: mapLit[part] }, head: 'uniform float uMapLit;\n',
+      const mat = part ? toon({ key: `hearth-map-${part}`, map: atlas, ash: false, uniforms: { uMapLit: mapLit[part] }, head: 'uniform float uMapLit;\n',
         albedo: 'diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.86, .62, .26), uMapLit * .91);' })
         : o.name === 'House3Glass' ? glass : village;
       const mesh = add(o.name, o.geometry, mat, !part && mat !== glass);

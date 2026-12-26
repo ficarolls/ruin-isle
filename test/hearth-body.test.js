@@ -16,11 +16,11 @@ function triangles(names) {
   }, 0);
 }
 
-test('hearth: cottage at most 4 000 triangles, paving with inlay 3 000, file under 1 MB', () => {
+test('hearth: cottage at most 4 000 triangles, paving with inlay 3 300, file under 1 MB', () => {
   const cottage = triangles(house), paving = triangles(square);
   console.log(`hearth.glb: ${(file.length / 1e3).toFixed(0)} KB, house ${cottage} triangles, paving ${paving}`);
   assert.ok(cottage <= 4000, `${cottage} house triangles`);
-  assert.ok(paving <= 3000, `${paving} paving triangles`);
+  assert.ok(paving <= 3300, `${paving} paving triangles`);
   assert.ok(file.length < 1e6, `${file.length} bytes`);
   assert.deepEqual(gltf.nodes.filter(n => Number.isInteger(n.mesh)).map(n => n.name).sort(), [...house, ...square].sort());
   assert.equal(gltf.materials.length, 1);
