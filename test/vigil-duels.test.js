@@ -1039,6 +1039,48 @@ test('with reduced motion the end holds the close shot and cuts once to the wide
   }
 });
 
+// Review gw-r2 Low 8 (26 Dec): 40 ticks after the film the rules drop the corpse and the stage's ruin (another id)
+// took a body from the pool: reset, its broken stones dropped again from the kneel. The corpse's body now goes on.
+test('when the corpse becomes the ruin, the standing forearm and the cape\'s slabs stay where they lie', async () => {
+  const guardian = await loadGuardian();
+  const view = await makeFoes({ kinds: { colossus: 1 }, parts: {}, files: { 'guardian-body': guardian }, ground: () => 0,
+    stage: { guardian: { ...GUARDIAN, ruin: makeRuin() } } }, async () => {});
+  const run = make('colossus'), story = run.story.guardian;
+  run.enemies = run.enemies.filter(e => e.type === 'colossus');
+  const e = run.enemies[0];
+  Object.assign(e, { state: 'move', stateTick: 0, stateTicks: 0, x: 1, z: 2, px: 1, pz: 2, fx: 0, fz: 1, avoidUntil: Infinity });
+  const frame = (n = 1) => { for (let i = 0; i < n; i++) { run.tick++; e.stateTick++; story.x = e.x; story.z = e.z; story.facing = { fx: e.fx, fz: e.fz }; view.update(run, 1, 1 / 60, 1 / 60); } };
+  frame();
+  const body = view.live.get(e.id);
+  assert.ok(body, 'the guardian has his body');
+  // The cape breaks and its slabs fall and settle; then the forearm breaks in a stuck smash and stays standing.
+  story.shed = true; story.greatAt = run.tick;
+  view.event({ type: 'shed', id: e.id, enemyType: 'colossus', x: e.x, z: e.z }, run);
+  frame(400);
+  Object.assign(e, { state: 'stuck', move: 'smash', stateTick: 0, stateTicks: 60, cast: 5, castPhase: { shed: true, armLost: false }, from: { x: 1, z: 2 }, to: { x: 1, z: 2 } });
+  frame(6);
+  Object.assign(story, { armLost: true, armSide: 'l', armAt: run.tick, armPlanted: { x: 2.4, z: 4.6, yaw: 0 } });
+  view.event({ type: 'armLost', id: e.id, enemyType: 'colossus', side: 'l', planted: story.armPlanted, x: e.x, z: e.z }, run);
+  frame(40);
+  // Finished: the corpse lies 40 ticks, then the rules let it go and the stage's ruin stands in its place.
+  Object.assign(e, { state: 'dead', stateTick: 0, stateTicks: run.tuning.enemy.corpse });
+  frame(run.tuning.enemy.corpse);
+  const stones = body.world.children.filter(o => /^Guardian break [12] /.test(o.name) && o.visible);
+  assert.ok(stones.some(o => o.name.startsWith('Guardian break 2 ')) && stones.some(o => o.name.startsWith('Guardian break 1 ')), 'the forearm and the slabs lie there');
+  const before = stones.map(o => o.getWorldPosition(new THREE.Vector3()));
+  run.enemies = [];
+  for (let i = 0; i < 120; i++) {
+    run.tick++;
+    view.update(run, 1, 1 / 60, 1 / 60);
+    assert.equal(view.live.get(-1), body, 'the ruin is the corpse\'s own body');
+    stones.forEach((o, k) => {
+      assert.ok(o.visible, `${o.name} vanished ${i} ticks after the corpse went`);
+      const moved = o.getWorldPosition(new THREE.Vector3()).distanceTo(before[k]);
+      assert.ok(moved < .01, `${o.name} jumped ${moved.toFixed(2)} m ${i} ticks after the corpse went`);
+    });
+  }
+});
+
 test('the end\'s low eye stands square on to the giant\'s face and holds his head, chest and sky and the Keeper on both screens', () => {
   // Where fights end: the middle of the square, near the east rim (the Keeper's back to the parapet), near the west.
   for (const [gx, gz, lx, lz] of [[0, 0, 3.2, 0], [7.67, 1.74, 10.87, 1.63], [4.4, .09, 7.6, .03], [-7, 3, -9.8, 4.5], [2, -8, 2.5, -11.1]]) {
