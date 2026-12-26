@@ -47,7 +47,7 @@ C = {'bark': (.36, .18, .08), 'barkDark': (.18, .09, .05), 'barkLight': (.50, .2
      'mossDark': (.18, .32, .07), 'crown': (.62, .44, .05), 'crownLight': (1.0, .70, .14), 'crownDark': (.10, .20, .12),
      'gold': (.80, .46, .06), 'goldLight': (1.0, .68, .16), 'fungus': (.62, .34, .12), 'gill': (.95, .62, .25),
      'lamp': (1.0, .52, .12), 'stem': (.62, .56, .42), 'reed': (.20, .30, .10), 'reedTip': (.38, .32, .12),
-     'ember': (.05, .03, .02), 'emberGlow': (1.0, .32, .04), 'stone': (.30, .27, .22), 'barkTrunk': (.48, .18, .08), 'hollow': (.025, .09, .10), 'silhouette': (.06, .16, .17), 'leaf': (.12, .36, .06), 'leafLight': (.34, .58, .10)}
+     'ember': (.05, .03, .02), 'emberGlow': (1.0, .32, .04), 'stone': (.30, .27, .22), 'barkTrunk': (.30, .13, .056), 'hollow': (.025, .09, .10), 'silhouette': (.06, .16, .17), 'leaf': (.08, .26, .05), 'leafLight': (.30, .52, .10)}
 
 
 def game(x, y, z):
@@ -570,7 +570,7 @@ def lamp():
     return part.finish()
 
 
-def leaf_blade(bm, base, yaw, lift, length, width, rng):
+def leaf_blade(bm, base, yaw, lift, length, width, rng, cols=(0, 4)):
     """One broad leaf (06's big near leaves): a stalk up and out, a round blade cupped along its middle and bending over
     and down at its tip. A strip of 10 rows across 4 columns."""
     c, s = math.cos(yaw), math.sin(yaw)
@@ -586,7 +586,7 @@ def leaf_blade(bm, base, yaw, lift, length, width, rng):
             x, z = out, k * w
             row.append(bm.verts.new(game(base[0] + x * c - z * s, base[1] + up + cup, base[2] + x * s + z * c)))
         rows.append(row)
-    front = [bm.faces.new((r0[k], r0[k + 1], r1[k + 1], r1[k])) for r0, r1 in zip(rows, rows[1:]) for k in range(4)]
+    front = [bm.faces.new((r0[k], r0[k + 1], r1[k + 1], r1[k])) for r0, r1 in zip(rows, rows[1:]) for k in range(*cols)]
     # Its back on verts of its own, or the smooth normals of the two sides would cancel.
     back = [g for g in bmesh.ops.duplicate(bm, geom=front)['geom'] if isinstance(g, bmesh.types.BMFace)]
     bmesh.ops.reverse_faces(bm, faces=back)
@@ -596,9 +596,12 @@ def leaves():
     """A clump of big leaves near the road (about 1.4 m): five broad blades, bright green, lighter at their tips."""
     rng, part = random.Random(9), Part('Leaves', smooth=True, orient=False)
     for k in range(4):
-        bm = bmesh.new()
-        leaf_blade(bm, (0, 0, 0), k / 4 * math.tau + rng.random() * .6, .7 + rng.random() * .5, 1.2 + rng.random() * .5, .42 + rng.random() * .12, rng)
-        part.add(bm, lambda f: C['leafLight'] if f.calc_center_median().length > 1.0 else C['leaf'])
+        shape = (k / 4 * math.tau + rng.random() * .6, .7 + rng.random() * .5, 1.2 + rng.random() * .5, .42 + rng.random() * .12)
+        # Its middle darker along the rib, its edges lighter where the light catches the rim.
+        for cols, tone in (((1, 3), 'leaf'), ((0, 1), 'leafLight'), ((3, 4), 'leafLight')):
+            bm = bmesh.new()
+            leaf_blade(bm, (0, 0, 0), *shape, rng, cols=cols)
+            part.add(bm, tone)
     return part.finish()
 
 

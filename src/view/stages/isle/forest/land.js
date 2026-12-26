@@ -131,7 +131,7 @@ function rampGeometry() {
       const [r, d] = section[k];
       pos.push(RAMP.x + Math.cos(a) * r, top - d, RAMP.z + Math.sin(a) * r);
       uv.push(k / n * 3, 2 + i * .2);
-      col.push(.48, .18, .08, 1);
+      col.push(.30, .13, .056, 1);
     }
   }
   for (let i = 0; i < steps; i++) for (let k = 0; k < n; k++) {
@@ -148,16 +148,50 @@ function rampGeometry() {
 }
 
 /** The decks of the way above and the Elder's crown floor: planks of the same wood. */
+const isBridge = p => Math.min(p.x1 - p.x0, p.z1 - p.z0) <= 2.5 && Math.max(p.x1 - p.x0, p.z1 - p.z0) >= 8;
+const paint = (g, rgb) => {
+  g = g.index ? g.toNonIndexed() : g;
+  const n = g.attributes.position.count, c = new Float32Array(n * 3);
+  for (let i = 0; i < n; i++) c.set(rgb, i * 3);
+  g.setAttribute('color', new THREE.BufferAttribute(c, 3));
+  if (g.attributes.uv) g.deleteAttribute('uv');
+  return g;
+};
+/** A rope between two points, sagging by `sag` in its middle: a thin tube of short straight pieces. */
+function rope(a, b, sag, r = .05) {
+  const pts = Array.from({ length: 9 }, (_, i) => {
+    const t = i / 8;
+    return new THREE.Vector3(a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t - sag * 4 * t * (1 - t), a.z + (b.z - a.z) * t);
+  });
+  return new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 16, r, 5, false);
+}
+
+/** The decks of the way above as plank floors, and its bridges as rope bridges (06): slats across, two hand ropes on
+ *  posts, the slats' top the rules' top (the rules do not sag: the picture sags its ropes only). */
 function deckGeometry() {
-  return mergeGeometries(FIXED.map(p => {
-    const w = p.x1 - p.x0, d = p.z1 - p.z0, h = Math.max(.3, p.top - (p.low ?? p.top - .6));
-    const g = new THREE.BoxGeometry(w, h, d).translate((p.x0 + p.x1) / 2, p.top - h / 2, (p.z0 + p.z1) / 2).toNonIndexed();
-    const n = g.attributes.position.count, c = new Float32Array(n * 3);
-    for (let i = 0; i < n; i++) c.set([.40, .23, .10], i * 3);
-    g.setAttribute('color', new THREE.BufferAttribute(c, 3));
-    g.deleteAttribute('uv');
-    return g;
-  }));
+  const parts = [];
+  for (const p of FIXED) {
+    if (!isBridge(p)) {
+      const w = p.x1 - p.x0, d = p.z1 - p.z0, h = Math.max(.3, p.top - (p.low ?? p.top - .6));
+      parts.push(paint(new THREE.BoxGeometry(w, h, d).translate((p.x0 + p.x1) / 2, p.top - h / 2, (p.z0 + p.z1) / 2), [.40, .23, .10]));
+      continue;
+    }
+    const alongX = p.x1 - p.x0 > p.z1 - p.z0, len = alongX ? p.x1 - p.x0 : p.z1 - p.z0, wide = alongX ? p.z1 - p.z0 : p.x1 - p.x0;
+    const at = (t, side) => alongX ? new THREE.Vector3(p.x0 + len * t, p.top, (p.z0 + p.z1) / 2 + side * wide / 2)
+      : new THREE.Vector3((p.x0 + p.x1) / 2 + side * wide / 2, p.top, p.z0 + len * t);
+    for (let x = .25; x < len; x += .55) {
+      const c = at(x / len, 0), tone = .85 + .3 * hash(x, p.id);
+      const slat = alongX ? new THREE.BoxGeometry(.42, .1, wide * 1.06) : new THREE.BoxGeometry(wide * 1.06, .1, .42);
+      parts.push(paint(slat.rotateY((hash(p.id, x) - .5) * .06).translate(c.x, p.top - .05, c.z), [.42 * tone, .25 * tone, .11 * tone]));
+    }
+    for (const side of [-1, 1]) {
+      const a = at(0, side), b = at(1, side);
+      for (const q of [a, b]) parts.push(paint(new THREE.CylinderGeometry(.09, .11, 1.4, 6).translate(q.x, p.top + .6, q.z), [.30, .17, .08]));
+      parts.push(paint(rope(a.clone().setY(p.top + 1.15), b.clone().setY(p.top + 1.15), .5), [.55, .44, .26]));
+      parts.push(paint(rope(a.clone().setY(p.top - .02), b.clone().setY(p.top - .02), .02, .04), [.50, .40, .24]));
+    }
+  }
+  return mergeGeometries(parts);
 }
 
 /** The water from the rules' slices, on a 1 m grid whose corners carry how deep the water is there (red: metres,
@@ -258,10 +292,10 @@ function placements() {
     const [px, pz] = line[i - 1], dx = x - px, dz = z - pz, d = Math.hypot(dx, dz) || 1;
     for (let t = 0; t < d; t += 2.6) for (const side of [-1, 1]) {
       const k = hash(px + t * 3.1, pz + side * 7.7), off = 2.8 + k * 2.4;
-      if (k < .55) continue;
+      if (k < .35) continue;
       const lx = px + dx / d * t - dz / d * off * side, lz = pz + dz / d * t + dx / d * off * side, ly = land(lx, lz);
       if (ly === null || clear(lx, lz) || toRoad(lx, lz) < 2.4 || Math.abs(lx - brookX(lz)) < BROOK.half + 1 && lz > BROOK.z0 && lz < BROOK.z1) continue;
-      const size = .8 + hash(lz, lx) * .7;
+      const size = .5 + hash(lz, lx) * .4;
       leaves.push(m4(lx, ly - .05, lz, size, size, size, hash(lx, lz) * 6.28));
     }
   }));
@@ -271,8 +305,8 @@ function placements() {
     // At the water's edges (the first and last metre of a slice) nearly always a stone; in the shallows now and then.
     const edge = x < w.x0 + 1.4 || x > w.x1 - 1.4;
     if (d < .05 || d > .9 || hash(z * 1.7, x) < (edge ? .15 : .55)) continue;
-    const size = .45 + hash(x * 3, z) * .5;
-    stones.push(m4(x, w.y + .2 - size, z, size * (1 + hash(z, x * 2) * .5), size, size, hash(x, z * 3) * 6.28));
+    const size = .55 + hash(x * 3, z) * .55;
+    stones.push(m4(x, w.y + .38 - size, z, size * (1 + hash(z, x * 2) * .5), size, size, hash(x, z * 3) * 6.28));
   }
   // Gold at eye level (06): a low limb with cushions out of three real giants by the bank, toward the riddle.
   for (const [x, z, r] of GIANTS.filter((g, i) => REAL.has(i)).sort((a, b) => Math.hypot(a[0] - BANK.x, a[1] - BANK.z) - Math.hypot(b[0] - BANK.x, b[1] - BANK.z)).slice(0, 3)) {
@@ -285,6 +319,21 @@ function placements() {
   // A wall of silhouettes along the forest's far edges: the sky never shows between the trunks at the ground line.
   for (let z = BOUNDS.z0 + 6; z < -160; z += 6.5) far.push(m4(BOUNDS.x0 + 7 + hash(z, 1) * 4, FLOOR - 1, z, 2.2, 1.1, 2.2, hash(1, z) * 6.28));
   for (let x = BOUNDS.x0 + 6; x < BOUNDS.x1 - 20; x += 6.5) far.push(m4(x, FLOOR - 1, BOUNDS.z0 + 7 + hash(x, 2) * 4, 2.2, 1.1, 2.2, hash(2, x) * 6.28));
+  // And two from the great tree, reaching over the bank into the top of the riddle's frame.
+  for (const [tx, tz, up] of [[-124, -205, 9.5], [-129, -201, 11.5]]) {
+    const [gx, gz] = GREAT >= 0 ? GIANTS[GREAT] : [-132, -214], dx = tx - gx, dz = tz - gz, d = Math.hypot(dx, dz);
+    low.push(m4(gx + dx / d * 2.2, (land(gx, gz) ?? FLOOR) + up, gz + dz / d * 2.2, 1.1, 1.1, 1.1, Math.atan2(-dz, dx)));
+  }
+  // Two lanterns on each rope bridge, on its first and last post (06).
+  for (const p of FIXED) if (isBridge(p)) {
+    const alongX = p.x1 - p.x0 > p.z1 - p.z0;
+    for (const [x, z] of alongX ? [[p.x0 + .2, p.z1], [p.x1 - .2, p.z0]] : [[p.x0, p.z0 + .2], [p.x1, p.z1 - .2]]) lamps.push(m4(x, p.top + 1.25, z, .32, .32, .32, 0));
+  }
+  // A banister of small lamp mushrooms along the walk-up root's outer lip: it reads as a way up.
+  if (RAMP) for (let deg = RAMP.a0 * 180 / Math.PI + 6; deg < RAMP.a1 * 180 / Math.PI - 4; deg += 11) {
+    const a = deg * Math.PI / 180, top = rampTop(deg);
+    if (top !== null) lamps.push(m4(RAMP.x + Math.cos(a) * (RAMP.r1 - .25), top - .05, RAMP.z + Math.sin(a) * (RAMP.r1 - .25), .38, .38, .38, a));
+  }
   return { trunks, far, low, crowns, lumps, walls, lamps, reeds, leaves, vines, stones };
 }
 
@@ -335,10 +384,10 @@ glow += vStone.rgb * vec3(.42, .32, .10) * (.55 + .45 * vnoise(vAt.xz * .12 + vA
 const BARK = `
 vec2 uv = vMapUv;
 vec3 wood;
-if (uv.y < 1.5) wood = texture2D(map, uv).rgb * vStone.rgb * 1.1;
+if (uv.y < 1.5) wood = texture2D(map, uv).rgb * vStone.rgb * vec3(.82, .9, 1.0);
 else {
   float g = vnoise(vec2(uv.x * 9., uv.y * 1.7)) * .6 + vnoise(vec2(uv.x * 26., uv.y * 4.5)) * .4;
-  wood = vStone.rgb * (.55 + .75 * g) * vec3(1.25, 1.05, .95);
+  wood = vStone.rgb * (.55 + .75 * g) * vec3(.95, .95, .95);
 }
 float fine = vnoise(vAt.xz * 1.3 + vAt.y * .9) * .5 + vnoise(vAt.xz * 4.1 - vAt.y * 2.3) * .5;
 // A painted key (06): warm from the upper left as one looks into the forest, the side away from it toward teal; under
@@ -346,12 +395,12 @@ float fine = vnoise(vAt.xz * 1.3 + vAt.y * .9) * .5 + vnoise(vAt.xz * 4.1 - vAt.
 float key = smoothstep(-.25, .85, dot(n, normalize(vec3(.35, .8, .5))));
 // Moss: a soft-edged cushion on what looks up (its edge broken by noise), olive in the shade, fresh green in the light.
 float up = n.y + (fine - .5) * .7 + (vnoise(vAt.xz * .35) - .5) * .3;
-vec3 moss = mix(vec3(.10, .15, .04), vec3(.34, .50, .08), key) * (.8 + .4 * vnoise(vAt.xz * 2.3 + vAt.y));
+vec3 moss = mix(vec3(.06, .10, .03), vec3(.30, .44, .07), key * key) * (.8 + .4 * vnoise(vAt.xz * 2.3 + vAt.y));
 diffuseColor.rgb = mix(wood * (.85 + .3 * fine), moss, smoothstep(.38, .9, up));
 ao = mix(.35, 1., min(1., vStone.r * 2.5));
 float warm = 1. - clamp(uAsh.x, 0., 1.);
-diffuseColor.rgb *= mix(vec3(.50, .70, .74), vec3(1.), key);
-glow += diffuseColor.rgb * (vec3(1.0, .66, .36) * key * .9 + vec3(.95, .58, .26) * pow(1. - max(dot(n, v), 0.), 3.) * .35) * warm;`;
+diffuseColor.rgb *= mix(vec3(.42, .60, .66), vec3(1.), key);
+glow += diffuseColor.rgb * (vec3(1.0, .70, .34) * key * key * 1.2 + vec3(.95, .58, .26) * pow(1. - max(dot(n, v), 0.), 3.) * .35) * warm;`;
 const LAMP = `diffuseColor.rgb = vStone.rgb;
 float lamp = step(.85, vStone.r) * step(vStone.b, .3);
 glow += lamp * vec3(1.6, .75, .2) * (.8 + .2 * sin(uTime * 1.7 + vAt.x));`;

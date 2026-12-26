@@ -11,7 +11,9 @@ import { sample } from '../../../../levels/isle/forest/antlerPath.js';
 const AIR = {
   horizonAway: [.10, .36, .34], horizonSun: [.20, .42, .34], horizonCurve: [.55, 1, 5],
   middleAway: [.05, .22, .22], middleSun: [.09, .27, .24], skyTop: [.03, .13, .14], skyHeights: [0, .3, .2, .9],
-  airDensity: [.016, 1.4, .9, 1], airHeight: [1, 0, 70, 0], airRay: [0, 1, 0, 0]
+  airDensity: [.022, 2.4, .9, 1], airHeight: [1, 0, 70, 0], airRay: [0, 1, 0, 0],
+  // No crimson band of the open sky's sunset in the air under the roof.
+  sunsetBands: 0
 };
 
 /** Under the roof the hour is bent: the sky's light comes down teal and dim, the sun through the holes amber, the air
@@ -22,8 +24,8 @@ export function bend(run, hour) {
   if (Math.hypot(h.x - GLADE.x, h.z - GLADE.z) < GLADE.r - 4 || h.y > 50) return null;
   const night = hour.sun?.[1] < .02;
   return {
-    skylight: night ? [hour.skylight[0] * .8, hour.skylight[1] * .9, hour.skylight[2] * .9] : [.32, .38, .32],
-    bounce: night ? hour.bounce : [.30, .24, .12],
+    skylight: night ? [hour.skylight[0] * .8, hour.skylight[1] * .9, hour.skylight[2] * .9] : [.20, .27, .26],
+    bounce: night ? hour.bounce : [.18, .14, .07],
     sunlight: night ? hour.sunlight : [hour.sunlight[0] * 1.1, hour.sunlight[1] * .9, hour.sunlight[2] * .5],
     ...(night ? { airDensity: [hour.airDensity[0] * 1.6, hour.airDensity[1], hour.airDensity[2], hour.airDensity[3]] } : AIR)
   };
@@ -88,7 +90,7 @@ void main() {
   float x = abs(vCard.x), y = vCard.y;
   float body = (1. - smoothstep(.1, 1., x)) * smoothstep(0., .22, y) * (1. - smoothstep(.55, 1., y));
   float streak = .55 + .45 * n1(vCard.x * 4. + vSeed + uTime * .04);
-  float a = body * streak * smoothstep(2.5, 14., vNear) * .2;
+  float a = body * streak * smoothstep(9., 26., vNear) * .13;
   vec3 c = mix(vec3(1.0, .74, .36), vec3(.78, .80, .74), clamp(uAsh.x, 0., 1.));
   gl_FragColor = vec4(c * a, 1.);
 }`
