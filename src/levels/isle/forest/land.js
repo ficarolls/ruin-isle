@@ -48,6 +48,17 @@ export const EMBER = { x: -158, z: -193.5, ring: 4.5 };
 export const THICKET = { x: -170, z: -186, r: 7 };
 /** The great mass of roots behind the burning tree (postcard 06): rock, the foot of something huge. */
 export const ROOT_MASS = { x: -176, z: -212, r: 6.5 };
+/** The root mass's five outer roots, as isle-wood's sculpt lays them (3.4x): each a wall on the ground from (x0, z0)
+ *  to (x1, z1), `w` wide, up to `top`. The picture reads this list; the rules decide. */
+export const ROOT_MASS_ROOTS = [
+  { x0: -179.1, z0: -212.3, x1: -185.7, z1: -212.9, w: 1.9, top: 17.7 },
+  { x0: -178.4, z0: -210.2, x1: -183.8, z1: -206.3, w: 3.4, top: 19.7 },
+  { x0: -173.5, z0: -210.2, x1: -171.6, z1: -208.9, w: 1.7, top: 17.7 },
+  { x0: -172.9, z0: -212.2, x1: -166.3, z1: -212.6, w: 2.0, top: 18.7 },
+  { x0: -177.6, z0: -214.6, x1: -181.3, z1: -220.9, w: 3.7, top: 19.7 }
+];
+const rootWall = ({ x0, z0, x1, z1, w, top }) => ({ box: true, x: (x0 + x1) / 2, z: (z0 + z1) / 2, hx: Math.hypot(x1 - x0, z1 - z0) / 2, hz: w / 2,
+  turn: Math.atan2(-(z1 - z0), x1 - x0), high: top, name: 'root' });
 /** The riddle's bank by the torch, where the road arrives heading west and the whole riddle stands in one frame. */
 export const BANK = { x: -128, z: -203.5 };
 /** Old Antler's glade by the western cliff: flat, 62 m across. He sleeps in his bed in its middle, head to the sea. */
@@ -263,6 +274,7 @@ export const EDGES = [
   ...GIANTS.map(g => trunk(g)),
   ...ROOTS.walls,
   { x: ROOT_MASS.x, z: ROOT_MASS.z, r: ROOT_MASS.r, name: 'trunk' },
+  ...ROOT_MASS_ROOTS.map(rootWall),
   { x: ELDER.x, z: ELDER.z, r: ELDER.r, high: ELDER.top ?? 55.5, name: 'elder' },
   // Pip's stump stands as a low wall.
   { x: PIP.x, z: PIP.z, r: 1.6, high: FLOOR + 1.4, name: 'stump' }
