@@ -87,7 +87,7 @@ if STAGE == 'shape':
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from castkit import Rigged  # noqa: E402
 
-TRIANGLES = 10600                                        # the body; ears, crystals and cracks bring the rest
+TRIANGLES = 10050                                        # the body; ears, crystals and cracks bring the rest
 P = np.array([v.co for v in body.data.vertices])
 
 
@@ -208,12 +208,14 @@ for side, s in (('L', 1), ('R', -1)):
     rise = .2
 
     def vein_r(i, t):
+        if i < 0:
+            return .02                                   # the wing's foot, where it grows out of the stalk
         return min(.985, RIBS[i] + rise * abs(t)) if i < len(RIBS) else .985
     def bone_of(r):
         return f'Ear{side}2' if r < .5 else f'Ear{side}3'
     # Panes: between the midrib, the rim and two side veins, on each side; each a thin closed plate of its own colour.
     colour = 0
-    for i in range(len(RIBS)):
+    for i in range(-1, len(RIBS)):
         for sgn in (1, -1):
             rows = []
             for u in np.linspace(.04, .96, 5):
@@ -222,7 +224,7 @@ for side, s in (('L', 1), ('R', -1)):
                 rows.append([wing(t, r) for r in np.linspace(lo + .012, hi - .012, 4)])
             front = [[p + normal * .03 for p in row] for row in rows]
             back = [[p - normal * .03 for p in row] for row in rows]
-            mid_r = (RIBS[i] + vein_r(i + 1, .5)) / 2
+            mid_r = (vein_r(i, .5) + vein_r(i + 1, .5)) / 2
             part(grid([f + list(reversed(b)) for f, b in zip(front, back)], closed=True), PANES[colour % 3], bone_of(mid_r), glass=1.0)
             colour += 1
     # The midrib, the side veins branching up and out, and the thick rim that the stalk swells into.
@@ -232,13 +234,14 @@ for side, s in (('L', 1), ('R', -1)):
         for sgn in (1, -1):
             path = [wing(sgn * u, vein_r(i, sgn * u)) for u in np.linspace(0, 1, 6)]
             part(tube(path, list(np.linspace(.09, .05, 6)), n=5), VEIN, bone_of(r0))
-    rim_l = [wing(-1, r) for r in np.linspace(.03, .97, 12)]
-    rim_r = [wing(1, r) for r in np.linspace(.97, .03, 12)]
-    top = [wing(t, .992) for t in np.linspace(-.7, .7, 5)]
-    low = [p for p in rim_l if (p - tip).dot(up) < EAR_LONG * .5]
-    part(tube(rim_l[:6], [.15] * 6, n=6), VEIN, f'Ear{side}2')
-    part(tube(rim_l[5:] + top + rim_r[:7], [.13] * (len(rim_l[5:]) + len(top) + 7), n=6), VEIN, f'Ear{side}3')
-    part(tube(rim_r[6:], [.15] * 6, n=6), VEIN, f'Ear{side}2')
+    # The rim: one closed curve from the stalk's swelling up one side, over the top and down the other back into it.
+    half = [wing(-1, r) for r in np.linspace(0, .97, 14)]
+    loop = [wing(0, .0)] + half + [wing(t, .992) for t in np.linspace(-.7, .7, 5)] + [wing(1, r) for r in np.linspace(.97, 0, 14)] + [wing(0, .0)]
+    cut = [i for i, p in enumerate(loop) if (p - tip).dot(up) >= EAR_LONG * .5]
+    a_, b_ = cut[0], cut[-1]
+    part(tube(loop[:a_ + 1], [.15] * (a_ + 1), n=6), VEIN, f'Ear{side}2')
+    part(tube(loop[a_:b_ + 1], [.13] * (b_ - a_ + 1), n=6), VEIN, f'Ear{side}3')
+    part(tube(loop[b_:], [.15] * (len(loop) - b_), n=6), VEIN, f'Ear{side}2')
 # Her face is the smooth shield alone; `_shield` (0 at its middle, 1 at its rim, -1 elsewhere) lets the game open a slow
 # violet ring on it when she beams.
 FACE_C, FACE_N = Vector((4.25, 0, 1.55)), Vector((1, 0, -.5)).normalized()
