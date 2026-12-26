@@ -746,7 +746,7 @@ export async function createView(canvas, rig, { quality = null, picture = 'auto'
         for (let p = o; p; p = p.parent) shown &&= p.visible;
         const g = o.geometry;
         if (g && !g.boundingSphere) g.computeBoundingSphere();
-        out.push({ visible: o.visible, shown, inScene: !!o.parent, frustumCulled: o.frustumCulled, count: g?.attributes.position?.count ?? 0, sphere: g?.boundingSphere ? [...g.boundingSphere.center.toArray(), g.boundingSphere.radius].map(v => Math.round(v)) : null });
+        out.push({ visible: o.visible, shown, inScene: !!o.parent, frustumCulled: o.frustumCulled, castShadow: o.castShadow, twin: !!o.userData.shadowTwin?.isMesh, depth: o.customDepthMaterial?.customProgramCacheKey?.().split('|')[1] ?? (o.customDepthMaterial ? 'plain' : null), count: g?.attributes.position?.count ?? 0, sphere: g?.boundingSphere ? [...g.boundingSphere.center.toArray(), g.boundingSphere.radius].map(v => Math.round(v)) : null });
       });
       return out;
     },

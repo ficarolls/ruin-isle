@@ -73,7 +73,9 @@ export function makeWarmUp({ renderer, scene, eye, target, wait = tick }) {
       // A shadow camera that sees a layer of its own (the isle's lighter shadow bodies, view/twins.js) is tested by its
       // own layers, not the eye's: for the warm-up it too sees only the batch.
       for (const [o] of lights) if (o.shadow?.camera) { shadowEyes.push([o.shadow.camera.layers, o.shadow.camera.layers.mask]); o.shadow.camera.layers.set(WARM); }
-      for (const mesh of list) {
+      // A body's lighter shadow twin (view/shadows.js) is drawn with it: it may have come after the list was taken, and
+      // then the body casts no shadow of its own and the twin's depth program would first be made in play.
+      for (const mesh of list.flatMap(m => m.userData?.shadowTwin?.isMesh ? [m, m.userData.shadowTwin] : [m])) {
         for (let o = mesh; o && o !== scene; o = o.parent) if (!o.visible) { o.visible = true; shown.push(o); }
         const g = mesh.geometry;
         saved.push([mesh, mesh.layers.mask, mesh.frustumCulled, mesh.count]);

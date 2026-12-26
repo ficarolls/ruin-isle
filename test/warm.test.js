@@ -71,6 +71,19 @@ test('a warm-up draws the hidden meshes in the scene target and puts back what i
   for (const mesh of meshes) assert.equal(mesh.layers.mask, 1);
 });
 
+test('a body\'s shadow twin that came after the list was taken is drawn with it, and goes back to its own layer', async () => {
+  const { scene, eye, meshes } = place(1), renderer = fakeRenderer(), body = meshes[0];
+  // As view/shadows.js leaves it: the twin a child of the body on the shadow layer alone, the body no longer casting.
+  const twin = new THREE.Mesh(body.geometry, body.material);
+  twin.layers.set(5);
+  body.add(twin);
+  Object.assign(body.userData, { shadowTwin: twin });
+  body.castShadow = false;
+  assert.equal(await makeWarmUp({ renderer, scene, eye, target: () => ({}), wait: async () => {} })(meshes, async () => {}, { live: true, uploaded: new Set() }), true);
+  assert.ok(renderer.drawn.includes(twin), 'the twin is drawn in the warm-up');
+  assert.equal(twin.layers.mask, 1 << 5, 'the twin is back on the shadow layer alone');
+});
+
 test('a part shown by play during a pause of the warm-up stays shown', async () => {
   const { scene, eye, parent, meshes } = place(40), renderer = fakeRenderer();
   const warmUp = makeWarmUp({ renderer, scene, eye, target: () => null, wait: async () => {} });
