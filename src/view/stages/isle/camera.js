@@ -73,7 +73,11 @@ export function eyeFor(level, views = []) {
       frame.steady = !!way;
       if (way) { frame.aim = way.aim; frame.aimRate = 1.6; } else frame.aimRate = undefined;
       // A guardian in his fight (the Stone Watcher): the eye keeps him in the picture, slowly, as the old bosses.
-      frame.foe = run.enemies.find(e => e.guardian && !['sleep', 'awake'].includes(e.state)) ?? null;
+      // A long one (Old Antler) is placed by his part's picture: the middle of his body and the hero's gap to it.
+      const foe = run.enemies.find(e => e.guardian && !['sleep', 'awake'].includes(e.state)) ?? null;
+      let body = null;
+      if (foe) for (const view of views) if ((body = view.foeBody?.(run, foe))) break;
+      frame.foe = body ? { ...foe, x: body.x, z: body.z, gap: body.gap } : foe;
       return frame;
     },
     room,

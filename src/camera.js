@@ -142,7 +142,7 @@ export function createCamera() {
       vista = ease(vista, far ? 1 : 0, h.cloak > 0 ? 5 : 1.1, dt);
       foe = ease(foe, boss ? 1 : 0, 1.4, dt);
       // On within NEAR m of his body, off past NEAR + 2: a step back and forth at the edge does not rock the eye.
-      const gap = boss && (boss.tall ?? 0) >= GREAT ? Math.hypot(boss.x - x, boss.z - z) - (boss.radius ?? 0) : Infinity;
+      const gap = boss && (boss.tall ?? 0) >= GREAT ? boss.gap ?? Math.hypot(boss.x - x, boss.z - z) - (boss.radius ?? 0) : Infinity;
       close = gap < (close ? NEAR + 2 : NEAR) && !aimOnly;
       near = ease(near, close ? 1 : 0, 1.6, dt);
       under = ease(under, gap < UNDER ? 1 : 0, 4, dt);
@@ -244,10 +244,11 @@ export function createCamera() {
       look.copy(pivot);
       // A wide picture of a glide looks a little lower, so the whole flier sits in its lower third, his head near the middle.
       look.y += (.25 + .45 * (1 - spread)) * tall + foe * .75 + vista * 1.6 - glide * (portrait ? 0 : .85);
-      // In the duel: toward a point between the hero and the foe's head, so he towers over the hero in the picture.
+      // In the duel: a little past the hero toward the foe, at the hero's height: the foe towers in the upper picture,
+      // the hero's feet and the ground of the marks stay in its lower part (looking up at the head lost the feet).
       if (boss && near > .001) {
-        const k = .3 * near, head = (boss.y ?? foot) + (boss.tall ?? 6) * .75;
-        look.set(look.x + (boss.x - look.x) * k, look.y + (head - look.y) * k * .8, look.z + (boss.z - look.z) * k);
+        const k = .25 * near;
+        look.set(look.x + (boss.x - look.x) * k, look.y, look.z + (boss.z - look.z) * k);
       }
       let lens = (portrait ? place.portrait.lens : place.lens) + vista * 10 + glide * 2 + rush * 7 + fast * (place.sprint?.lens ?? 0) + near * (portrait ? WIDER.tall : WIDER.wide);
       if (place.follow) {

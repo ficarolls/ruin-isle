@@ -19,6 +19,16 @@ function forestFire(run) {
   return s?.torches?.every(Boolean) ? { x: GLADE.x, y: FLOOR + 4, z: GLADE.z, reach: ARENA, box: BOX } : null;
 }
 
+/** Old Antler for the eye: the middle of his body (his board's, not his root's) and the hero's gap to it, measured to
+ *  the line along his length (a capsule as long as his back, as wide as his body). */
+function foeBody(run, e) {
+  const s = run.part === 'forest' ? run.story : null, b = s?.board;
+  if (e.guard !== 'antler' || !b?.pose) return null;
+  const { x, z, yaw } = b.pose, ax = Math.cos(yaw), az = Math.sin(yaw), h = run.hero;
+  const u = Math.max(-b.hl, Math.min(b.hl, (h.x - x) * ax + (h.z - z) * az));
+  return { x, z, gap: Math.hypot(h.x - (x + ax * u), h.z - (z + az * u)) - e.radius };
+}
+
 export const forestView = {
   name: 'forest',
   // The forest's foes, the most that stand at once (one group awake at a time; soldiers from two fires).
@@ -29,6 +39,7 @@ export const forestView = {
   drawn: drawnLand,
   // Its fire on Old Antler's back in his glade: the colour wave runs from there over the whole forest.
   fire: forestFire,
+  foeBody,
   bend,
   lights,
   // The scene of the power and the hero in it (beings.js, isle-forest's).
