@@ -102,12 +102,13 @@ function gridGeometry(x0, z0, nx, nz, step, height, skip = () => false) {
   for (let j = 0; j <= nz; j++) for (let i = 0; i <= nx; i++) {
     const x = x0 + i * step, z = z0 + j * step, y = height(x, z);
     ys.push(y);
-    pos.push(x, y ?? -7, z);
+    pos.push(x, y ?? -4, z);
     col.push(...(y === null ? GROUND.bed : landColour(x, z)));
   }
   for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) {
     const a = j * row + i;
-    if ([a, a + 1, a + row, a + row + 1].some(q => ys[q] === null) || skip(x0 + (i + .5) * step, z0 + (j + .5) * step)) continue;
+    // A cell wholly over the sea is left out; one half over it slopes down into the water (a shore, not a saw).
+    if ([a, a + 1, a + row, a + row + 1].every(q => ys[q] === null) || skip(x0 + (i + .5) * step, z0 + (j + .5) * step)) continue;
     index.push(a, a + row, a + 1, a + 1, a + row, a + row + 1);
   }
   const g = new THREE.BufferGeometry();
@@ -362,13 +363,13 @@ const GREAT = GIANTS.findIndex(([x, z]) => Math.hypot(x + 132, z + 214) < 1);
 // Its roots are walls in the rules (levels/isle/forest/land.js ROOT_MASS_ROOTS), measured from this sculpt at this scale.
 
 function placements() {
-  const trunks = [[], [], []], mid = [], far = [], low = [], crowns = [[], [], []], lumps = [], walls = [], lamps = [], reeds = [], leaves = [], vines = [], stones = [];
+  const trunks = [[], [], []], mid = [], far = [], tufts = [], low = [], crowns = [[], [], []], lumps = [], walls = [], lamps = [], reeds = [], leaves = [], vines = [], stones = [];
   GIANTS.forEach(([x, z, r], i) => {
     const y = (land(x, z) ?? FLOOR) - .3, tall = knee(x, z) ? .09 : .95 + hash(x, z) * .2;
     const matrix = m4(x, y, z, r, tall, r, hash(z, x) * 6.28);
     if (i === GREAT) return;
     if (REAL.has(i)) trunks[i % 3].push(matrix);
-    else if (toRoad(x, z) - r < 18) mid.push(matrix);
+    else if (toRoad(x, z) - r < 18 || Math.hypot(x - GLADE.x, z - GLADE.z) < GLADE.r + 30) mid.push(matrix);
     else far.push(matrix);
     if (REAL.has(i) && !open(x, z) && !knee(x, z)) crowns[0].push(m4(x, y + 40 * tall + 3, z, .9 + r * .25, .9 + r * .2, .9 + r * .25, hash(x, z) * 6.28));
   });
@@ -458,6 +459,22 @@ function placements() {
     const y = land(x, z), sz = .5 + hash(k, 25) * .7;
     if (y !== null && Math.hypot(Math.max(BED.x0 - x, 0, x - BED.x1), Math.max(BED.z0 - z, 0, z - BED.z1)) > 2) stones.push(m4(x, y - sz * .62, z, sz * 1.6, sz * .7, sz * 1.3, hash(k, 27) * 6));
   }
+  // The glade's shore at the gap to the sea: round stones half in the water and roots over the edge, where the land
+  // ends (the last point before the sea along each row).
+  for (let z = GLADE.z - 26; z < GLADE.z + 26; z += 2.2) {
+    let edge = null;
+    for (let x = GLADE.x - 10; x > GLADE.x - 50; x -= .5) if (land(x, z) === null) { edge = x + .5; break; }
+    if (edge === null) continue;
+    const y = land(edge, z) ?? FLOOR, k = hash(edge, z), sz = 1 + k * 1.1;
+    stones.push(m4(edge - .6 - k, Math.min(y, 1.5) - sz * .5, z + (k - .5), sz * 1.3, sz, sz * 1.2, k * 6));
+    if (k > .55) walls.push(m4(edge + .8, y - .9, z, 1.6, .7, .55, Math.PI / 2 + (k - .5)));
+  }
+  for (let k = 0; k < 220; k++) {
+    const a = hash(k, 51) * Math.PI * 2, rr = Math.sqrt(hash(k, 53)) * (GLADE.r - 2), x = GLADE.x + Math.cos(a) * rr, z = GLADE.z + Math.sin(a) * rr;
+    if (smooth(x * .12, z * .12) < .5) continue;
+    const y = land(x, z), sz = .7 + hash(k, 55) * .6;
+    if (y !== null) tufts.push(m4(x, y - .05, z, sz, sz * (.8 + hash(k, 57) * .5), sz, hash(k, 59) * 6.28));
+  }
   // A wall of silhouettes along the forest's far edges: the sky never shows between the trunks at the ground line.
   for (let z = BOUNDS.z0 + 6; z < -160; z += 6.5) far.push(m4(BOUNDS.x0 + 7 + hash(z, 1) * 4, FLOOR - 1, z, 2.2, 1.1, 2.2, hash(1, z) * 6.28));
   for (let x = BOUNDS.x0 + 6; x < BOUNDS.x1 - 20; x += 6.5) far.push(m4(x, FLOOR - 1, BOUNDS.z0 + 7 + hash(x, 2) * 4, 2.2, 1.1, 2.2, hash(2, x) * 6.28));
@@ -486,7 +503,7 @@ function placements() {
   // The way in: its first pair of lamps before the gate, and one gold crown high over a hole in the roof past it.
   for (const side of [-1, 1]) lamps.push(m4(-88, (land(-88, -215.5 + side * 2.4) ?? FLOOR) - .05, -215.5 + side * 2.4, .8, .8, .8, side));
   crowns[0].push(m4(-108, FLOOR + 30, -219, 1.6, 1.3, 1.6, .7));
-  return { trunks, mid, far, low, crowns, lumps, walls, lamps, reeds, leaves, vines, stones };
+  return { trunks, mid, far, tufts, low, crowns, lumps, walls, lamps, reeds, leaves, vines, stones };
 }
 
 // ---------------------------------------------------------------- the eye against what is drawn
@@ -635,6 +652,19 @@ export async function buildLand(group, toon, files, phone = false) {
   if (casters) casters.receiveShadow = false;
   const silhouette = toon({ key: 'forest-silhouette', vertexColors: true, albedo: 'diffuseColor.rgb = vStone.rgb; ao = 1.;' });
   const far = instanced(geo('TrunkFar'), silhouette, at.far, 'forest-trunks-far', false);
+  // Behind the glade's rings a dense dark teal wall of the far wood (no white sky between trunks but at the sea gap):
+  // a band round the glade, open to the sea, in the silhouette look.
+  const wallGeo = new THREE.CylinderGeometry(GLADE.r + 44, GLADE.r + 44, 70, 48, 1, true, Math.PI * 1.725, Math.PI * 1.55)
+    .translate(GLADE.x, FLOOR + 22, GLADE.z);
+  {
+    const n = wallGeo.attributes.position.count, c = new Float32Array(n * 3);
+    for (let i = 0; i < n; i++) c.set([.05, .13, .14], i * 3);
+    wallGeo.setAttribute('color', new THREE.BufferAttribute(c, 3));
+    wallGeo.deleteAttribute('uv');
+  }
+  const wall = new THREE.Mesh(wallGeo, toon({ key: 'forest-glade-wall', vertexColors: true, side: THREE.BackSide, albedo: 'diffuseColor.rgb = vStone.rgb; ao = 1.;' }));
+  wall.name = 'forest-glade-wall';
+  group.add(wall);
   if (far) far.receiveShadow = false;
   instanced(geo('TrunkMid', true), bark, at.mid, 'forest-trunks-mid', false);
   // The gold: the low limbs, the crowns over the whole giants and the roof's masses, still, in one draw.
@@ -654,7 +684,7 @@ export async function buildLand(group, toon, files, phone = false) {
   instanced(geo('RootWall', true), bark, at.walls, 'forest-roots');
   // The small things of the floor in one draw (still: their places never change): reeds, leaves, vines, stones.
   const baked = (name, list) => list.map(mat => geo(name).applyMatrix4(mat));
-  const smallParts = [...baked('Reed', at.reeds), ...baked('Leaves', at.leaves), ...baked('Vine', at.vines), ...baked('Stone', at.stones)];
+  const smallParts = [...baked('Reed', at.reeds), ...baked('Leaves', at.leaves), ...baked('Vine', at.vines), ...baked('Stone', at.stones), ...baked('Tuft', at.tufts)];
   smallParts.push(fallenLeaves(smallParts[0].attributes.color.itemSize));
   const small = new THREE.Mesh(mergeGeometries(smallParts), wood);
   small.receiveShadow = true;

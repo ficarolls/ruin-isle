@@ -47,7 +47,7 @@ C = {'bark': (.36, .18, .08), 'barkDark': (.18, .09, .05), 'barkLight': (.50, .2
      'mossDark': (.18, .32, .07), 'crown': (.62, .44, .05), 'crownLight': (1.0, .70, .14), 'crownDark': (.42, .20, .04),
      'gold': (.80, .46, .06), 'goldLight': (1.0, .68, .16), 'fungus': (.62, .34, .12), 'gill': (.95, .62, .25),
      'lamp': (1.0, .52, .12), 'stem': (.62, .56, .42), 'reed': (.20, .30, .10), 'reedTip': (.38, .32, .12),
-     'ember': (.05, .03, .02), 'emberGlow': (1.0, .32, .04), 'stone': (.30, .27, .22), 'goldUnder': (.62, .30, .05), 'barkTrunk': (.30, .13, .056), 'hollow': (.025, .09, .10), 'silhouette': (.06, .16, .17), 'leaf': (.08, .26, .05), 'leafLight': (.30, .52, .10)}
+     'ember': (.05, .03, .02), 'emberGlow': (1.0, .32, .04), 'stone': (.30, .27, .22), 'tuft': (.16, .32, .06), 'tuftTip': (.36, .52, .12), 'goldUnder': (.62, .30, .05), 'barkTrunk': (.30, .13, .056), 'hollow': (.025, .09, .10), 'silhouette': (.06, .16, .17), 'leaf': (.08, .26, .05), 'leafLight': (.30, .52, .10)}
 
 
 def game(x, y, z):
@@ -636,6 +636,18 @@ def stone():
     return part.finish()
 
 
+def tuft():
+    """A tuft of short grass (about 0.5 m), a dozen soft blades leaning out, green at the root, lighter at the tip."""
+    rng, part = random.Random(15), Part('Tuft')
+    for k in range(12):
+        a, d = rng.random() * math.tau, rng.random() * .18
+        x, z, h = math.cos(a) * d, math.sin(a) * d, .35 + rng.random() * .25
+        lean = .12 + rng.random() * .15
+        part.add(tube([[x, 0, z], [x + math.cos(a) * lean * .5, h * .6, z + math.sin(a) * lean * .5], [x + math.cos(a) * lean, h, z + math.sin(a) * lean]],
+                      [.03, .02, .005], sides=3, cap=False), lambda f: C['tuftTip'] if f.calc_center_median().z > .2 else C['tuft'])
+    return part.finish()
+
+
 def reed():
     """A tuft of nine reeds, about 1.4 m."""
     rng, part = random.Random(5), Part('Reed')
@@ -703,6 +715,7 @@ lamp()
 leaves()
 vine()
 stone()
+tuft()
 reed()
 total = sum(len(o.data.polygons) for o in bpy.data.objects if o.type == 'MESH')
 print('FOREST', total, 'triangles')
