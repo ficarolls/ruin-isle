@@ -6,7 +6,7 @@
 // its goal. Before its fire the stage's ash pales it all; its fire's wave brings the colours.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { BANK, BOUNDS, BROOK, ELDER, EMBER, FIXED, FLOOR, GIANTS, GLADE, POOL, RAMP, ROOTS as ROOTWORK, ROOT_MASS, SPIT, WATER, brookX, land as ruleLand, rampAt, rampTop }
+import { BANK, BOUNDS, BROOK, ELDER, EMBER, FIXED, FLOOR, GIANTS, GLADE, HALL, POOL, RAMP, ROOTS as ROOTWORK, ROOT_MASS, SPIT, WATER, brookX, land as ruleLand, rampAt, rampTop }
   from '../../../../levels/isle/forest/land.js';
 import { FIELDS, ROAD } from '../../../../levels/isle/forest/toys.js';
 import { makeShafts } from './light.js';
@@ -515,9 +515,18 @@ export async function buildLand(group, toon, files, phone = false) {
   if (far) far.receiveShadow = false;
   instanced(geo('TrunkMid', true), bark, at.mid, 'forest-trunks-mid', false);
   // The gold: the low limbs, the crowns over the whole giants and the roof's masses, still, in one draw.
-  const gold = new THREE.Mesh(mergeGeometries([...at.low.map(m => geo('LowCrown').applyMatrix4(m)), ...at.crowns[0].map(m => geo('Crown0').applyMatrix4(m)),
-    ...at.lumps.map(m => geo('Lump').applyMatrix4(m))]), crownLook);
+  // The hall's roof is a draw of its own (the hunt's hand tears it open on the way back: forest-hall-roof can go).
+  const overHall = m => { const e = m.elements; return e[12] > HALL.x - HALL.r && e[12] < HALL.x + HALL.r && e[14] > HALL.z - HALL.r && e[14] < HALL.z + HALL.r; };
+  const crowned = [...at.crowns[0].map(m => [geo('Crown0'), m]), ...at.lumps.map(m => [geo('Lump'), m])];
+  const gold = new THREE.Mesh(mergeGeometries([...at.low.map(m => geo('LowCrown').applyMatrix4(m)),
+    ...crowned.filter(([, m]) => !overHall(m)).map(([g, m]) => g.applyMatrix4(m))]), crownLook);
   gold.name = 'forest-gold';
+  const hallRoof = crowned.filter(([, m]) => overHall(m));
+  if (hallRoof.length) {
+    const roof = new THREE.Mesh(mergeGeometries(hallRoof.map(([g, m]) => g.applyMatrix4(m))), crownLook);
+    roof.name = 'forest-hall-roof';
+    group.add(roof);
+  }
   group.add(gold);
   instanced(geo('RootWall', true), bark, at.walls, 'forest-roots');
   // The small things of the floor in one draw (still: their places never change): reeds, leaves, vines, stones.
