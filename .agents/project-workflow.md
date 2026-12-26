@@ -21,7 +21,7 @@
 | Speed | `npm run bench` on this computer and on the user's Mac (Apple M1), Chrome and WebKit; `/?lab=bench` on any other device. No iPhone is measured by an agent |
 | Docs only | Read the result. Runtime smoke not applicable |
 
-Clean state: a fresh browser context. There is no sign-in. CI: `.github/workflows/check.yml` runs tests, fights, build and a browser smoke on every pull request. `.github/workflows/pages.yml` runs the tests and the build on every game change in `main` and publishes `dist/` to https://ficarolls.github.io/ruin-isle/. The repository is public: no private data in files or commits.
+Clean state: a fresh browser context. There is no sign-in. Checks run on this computer, then `gh signoff` marks the pushed commit. `.github/workflows/check.yml` holds the same tests, fights, build and browser smoke and starts only by hand. `.github/workflows/pages.yml` runs the tests and the build on every game change in `main` and publishes `dist/` to https://ficarolls.github.io/ruin-isle/. The repository is public: no private data in files or commits.
 
 ## Lanes and consent
 
