@@ -30,9 +30,9 @@ function groundGeometry() {
   const nx = (AREA.x1 - AREA.x0) / STEP, nz = (AREA.z1 - AREA.z0) / STEP, row = nx + 1, positions = [], index = [];
   for (let j = 0; j <= nz; j++) for (let i = 0; i <= nx; i++) {
     const x = AREA.x0 + i * STEP, z = AREA.z0 + j * STEP;
-    // Under the square's paving and its steps down the drawn ground keeps below them.
-    const y = bodyCorner(i, j), inSquare = Math.hypot(x - SQUARE.x, z - SQUARE.z) < SQUARE.r + STEP;
-    positions.push(x, inSquare ? Math.min(y, PAVING.steps.at(-1).y - .6) : y, z);
+    // The drawn ground stays where the rules have it (outside the square the feet stand on it); under the square's
+    // paving it is not drawn at all (the shader leaves it out), so nothing of it shows through the steps down.
+    positions.push(x, bodyCorner(i, j), z);
   }
   for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) {
     const a = j * row + i, ys = [a, a + 1, a + row, a + row + 1].map(k => positions[k * 3 + 1]);
@@ -68,6 +68,8 @@ n = normalize(mix(n, facet, steep * .8));
 vec3 c = mix(grass, sand, smoothstep(1.4, .9, vAt.y + (g1 - .5) * .6));
 c = mix(c, rock, steep);
 c *= mix(.55, 1., smoothstep(-.2, .3, vAt.y));
+// Under the square's own paving (the village's model) the ground is not drawn.
+if (length(vAt.xz - vec2(${SQUARE.x.toFixed(1)}, ${SQUARE.z.toFixed(1)})) < ${(SQUARE.r - .15).toFixed(2)}) discard;
 // The square: rings of old paving round the fire, worn at the edge into the grass.
 vec2 q = vAt.xz - vec2(${HEARTH.x.toFixed(1)}, ${HEARTH.z.toFixed(1)});
 float r = length(q), a = atan(q.y, q.x), ring = floor(r / 1.3), slab = floor(a / 6.2832 * (10. + ring * 5.));
