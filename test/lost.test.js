@@ -2,12 +2,14 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { LEVELS } from '../src/levels/index.js';
 import { ROAD } from '../src/levels/isle/hearth/toys.js';
+import { DOORS, DOOR_W, SHELLS, into, out } from '../src/levels/isle/hearth/shell.js';
+import { HOUSES } from '../src/levels/isle/hearth/village.js';
 import { createRun, step } from '../src/sim.js';
-import { lostPhase, WAY_HINT_BUDGET } from '../src/lost.js';
+import { lostPhase } from '../src/lost.js';
 import { grounds } from '../src/levels/ground.js';
 import { endMemory } from '../src/story.js';
 
-const WAIT = 5400, bench = ROAD.to.find(p => p.name === 'bench');
+const WAIT = 5400;
 
 function at(x, z) {
   const run = createRun({ level: 'isle' });
@@ -41,7 +43,11 @@ test('circling takes exactly 5400 eligible sim ticks to draw the first hint', ()
     const hints = step(run, { x: Math.cos(turn) * .25, z: Math.sin(turn) * .25 }).filter(e => e.type === 'wayHint');
     if (hints.length) events.push([run.tick, ...hints]);
   }
-  assert.deepEqual(events, [[WAIT, { type: 'wayHint', x: bench.x, z: bench.z, silent: false }]]);
+  assert.equal(events.length, 1);
+  const [[tick, hint]] = events;
+  assert.equal(tick, WAIT);
+  assert.equal(hint.silent, false);
+  assert.ok(Math.abs(hint.x) < 1e-8 && Math.abs(hint.z - (ROAD.from.z - 6)) < .5, hint);
   assert.deepEqual(JSON.parse(JSON.stringify(run.lost)), run.lost);
 });
 
@@ -86,26 +92,47 @@ test('after M3 the lantern still gets three hints without Flick', () => {
   assert.equal(run.lost.count.hearth, 3);
 });
 
-test('one hint tick has bounded road sampling and waits for the field, even across world revisions', t => {
+test('an expiring hint samples no floor, even across world revisions', t => {
   const run = at(ROAD.from.x, ROAD.from.z);
-  const ground = grounds.isle, original = ground.floor, cells = new Set();
-  t.mock.method(ground, 'floor', function (x, z, y, check) {
-    if (check !== run) cells.add(`${x},${z}`);
-    return original.call(this, x, z, y, check);
-  });
-  run.lost = { goal: 'hearth:bench', count: {}, ticks: WAIT - 1, best: null };
-  assert.deepEqual(wait(run, 1), []);
-  assert.equal(run.lost.ticks, WAIT);
-  assert.ok(cells.size > 0 && cells.size <= 4 * WAY_HINT_BUDGET + 10, cells.size);
-  let hints = [];
-  for (let tick = 0; tick < 120 && !hints.length; tick++) {
-    run.world.rev++;
-    cells.clear();
-    hints = wait(run, 1);
-    assert.ok(cells.size <= 4 * WAY_HINT_BUDGET + 10, cells.size);
+  const floor = t.mock.method(grounds.isle, 'floor');
+  wait(run, WAIT - 1);
+  run.world.rev++;
+  assert.deepEqual(wait(run, 1), [{ type: 'wayHint', x: 0, z: ROAD.from.z - 6, silent: false }]);
+  assert.equal(floor.mock.callCount(), 0);
+});
+
+test('a JSON copy at 5399 eligible ticks gives the same hints on the same ticks', () => {
+  const run = at(ROAD.from.x, ROAD.from.z);
+  assert.deepEqual(wait(run, WAIT - 1), []);
+  const copy = JSON.parse(JSON.stringify(run));
+  const ticks = [];
+  for (let i = 0; i <= WAIT * 2 + 1; i++) {
+    const events = wait(run, 1);
+    assert.deepEqual(wait(copy, 1), events);
+    assert.equal(copy.tick, run.tick);
+    assert.deepEqual(copy.lost, run.lost);
+    if (events.length) ticks.push(run.tick);
   }
-  assert.equal(hints.length, 1);
-  assert.equal(hints[0].type, 'wayHint');
+  assert.deepEqual(ticks, [WAIT, WAIT * 2, WAIT * 3]);
+});
+
+test('the lectern hint points six metres through the book house doorway', () => {
+  const { house } = DOORS.find(d => d.name === 'book'), frame = HOUSES[house], door = SHELLS[house].door;
+  const start = out(frame, door.a, door.f + 5), run = at(start.x, start.z);
+  run.story.kindled = true;
+  const [hint] = wait(run, WAIT);
+  const target = into(frame, hint.x, hint.z);
+  assert.equal(run.lost.goal, 'hearth:lectern');
+  assert.ok(Math.abs(target.a - door.a) < 1e-8, target.a);
+  assert.ok(Math.abs(target.f - (door.f - 1)) < 1e-8, target.f);
+  for (const gap of [.5, 1, 1.5, 2, 3, 4]) {
+    const p = out(frame, door.a, door.f + gap);
+    put(run, p.x, p.z);
+    run.lost = { goal: 'hearth:lectern', best: null, ticks: WAIT - 1, count: {} };
+    const [event] = wait(run, 1), to = into(frame, event.x, event.z);
+    const atDoor = Math.abs(to.a - door.a) * gap / (door.f + gap - to.f);
+    assert.ok(to.f < door.f && atDoor < DOOR_W / 2 - run.tuning.hero.radius, `${gap} m out: ${atDoor} m off-centre`);
+  }
 });
 
 test('after the book, crossing between the nearest road ends keeps the chosen goal and the wait', () => {

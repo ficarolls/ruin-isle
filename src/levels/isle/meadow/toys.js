@@ -61,6 +61,9 @@ export const ROAD = {
     [[0, -10], [0, -23], [-12.6, -23]],
     [[-12.6, -23], [-26, -23]],
     ...RAMPS.map(r => line(r.points)),
+    // Short links across the ledge and rests between the ramp centre lines.
+    line([[-26, -23], RAMPS[1].points[0]]),
+    ...[[0, 2], [2, 3], [3, 4]].map(([a, b]) => line([RAMPS[a].points.at(-1), RAMPS[b].points[0]])),
     [[0, -23], [0, -44], [gorgeX(-52), -52], [gorgeX(-64), -64]]
   ],
   from: { x: -12.6, z: 92 },

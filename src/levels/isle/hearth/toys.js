@@ -56,13 +56,26 @@ NAMES.push('garden-stone-1');
  */
 // On a plinth's landing before its door.
 const onPlinth = (h, s) => ({ ...out(h, s.stairs.length ? (s.stairs[0].a0 + s.stairs[0].a1) / 2 : 0, s.plinth.f1 - .5), y: s.plinth.top });
+const landing = { x: 0, z: -162 }, bench = { x: BENCH.x + .8, z: BENCH.z + .4 };
+const bookDoor = SHELLS[DOORS.find(d => d.name === 'book').house].door;
+const bookHouse = HOUSES[bookDoor.house];
+const xz = ({ x, z }) => [x, z];
+const byBook = forward => xz(out(bookHouse, bookDoor.a, bookDoor.f + forward));
+const squareSouth = [0, -173], squareEast = byBook(8);
 export const ROAD = {
   width: 3,
-  lines: ROADS.map(r => r.points),
-  from: { x: 0, z: -162 },
+  lines: [
+    [xz(landing), squareSouth, [-5, -175], xz(bench), ROADS[0].points[0]],
+    [squareSouth, squareEast, ROADS[1].points[0]],
+    [squareEast, [5, -179], [4, -187], ROADS[2].points[0]],
+    // Turn toward the lectern deep enough inside that the hint clears the jambs.
+    [squareEast, byBook(-3.5), xz(LECTERN)],
+    ...ROADS.map(r => r.points)
+  ],
+  from: landing,
   to: [
     { name: 'fire', x: 0, z: -176.5 },
-    { name: 'bench', x: BENCH.x + .8, z: BENCH.z + .4 },
+    { name: 'bench', ...bench },
     ...HOUSES.flatMap((h, i) => SHELLS[i].plinth ? [{ name: `plinth-${i}`, ...onPlinth(h, SHELLS[i]) }] : []),
     ...DOORS.map(d => ({ name: `room-${d.name}`, ...out(HOUSES[d.house], 0, 0), y: SHELLS[d.house].door.base })),
     { name: 'lectern', x: LECTERN.x, z: LECTERN.z, y: LECTERN.y },
