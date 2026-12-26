@@ -1,8 +1,8 @@
-// Bake the guardian's travel table from the clips in public/guardian-body.glb (or guardian.glb).
+// Bake the guardian's travel table from the clips in public/guardian-body.glb (the rig and its clips live only there).
 // The rules move the body by this table and the view plays the same clips, so planted feet stay planted.
 //   node tools/guardian_gait.mjs           write src/levels/vigil/gait.js
 //   node tools/guardian_gait.mjs --check   exit 1 when the file is not what the clips give
-import { readFile, writeFile, access } from 'node:fs/promises';
+import { readFile, writeFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import * as THREE from 'three';
@@ -19,9 +19,10 @@ const TRAVEL = /^(Walk|Turn|Limp|Smash$|Backhand$|Charge$)/;
 const IMPACT = { Smash: 54, Backhand: 36, Charge: 86 };
 const round = (v, d = 1000) => Math.round(v * d) / d || 0;
 
-export async function loadBody() {
-  const name = await access(new URL('../public/guardian-body.glb', import.meta.url)).then(() => 'guardian-body', () => 'guardian');
-  const file = await readFile(new URL(`../public/${name}.glb`, import.meta.url)), size = file.readUInt32LE(12);
+export async function loadBody(path = new URL('../public/guardian-body.glb', import.meta.url)) {
+  // No fallback: public/guardian.glb holds only the still statues, so without the body file there is nothing to bake.
+  const file = await readFile(path).catch(error => { throw new Error(`guardian_gait needs ${fileURLToPath(path)} (the rig and its clips): ${error.code ?? error.message}`); });
+  const size = file.readUInt32LE(12);
   const json = JSON.parse(file.toString('utf8', 20, size + 20));
   delete json.images; delete json.textures; delete json.samplers;
   json.materials = json.materials?.map(({ name }) => ({ name }));
@@ -56,6 +57,7 @@ function travel(z, before = [], after = [], w = 6) {
 
 export function bake(source) {
   const rig = source.scene.getObjectByName('guardian_rig'), bones = {};
+  if (!rig) throw new Error('guardian_gait: no guardian_rig in the body file');
   rig.traverse(o => { if (o.isBone) bones[o.name.replace(/^mixamorig[:]?/, '')] = o; });
   const mixer = new THREE.AnimationMixer(rig), table = {};
   const world = name => bones[name].getWorldPosition(new THREE.Vector3());

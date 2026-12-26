@@ -1733,6 +1733,9 @@ void main() {
       let power = story.shed ? 1.8 : .85, cracks = 1, action = null;
       // Swapped in for the kneeling statue in its pale look, he takes his own darker carved stone as he rises.
       uniforms.uWhole.value = state === 'wake' ? progress(guardian.stillUntil ?? WAKE_SWAP, WAKE_BURST + 56, t) : 1;
+      // The fill of his down-turned stone belongs to the lying corpse only, written every frame: a still picture of
+      // his corpse (the Picture setting's preview) never leaves the living guardian lit like it.
+      uniforms.uFloorLight.value = 0;
       if (state === 'wake') {
         pose(stand);
         body.visible = model.visible;

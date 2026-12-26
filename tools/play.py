@@ -716,8 +716,9 @@ def browser_session(url, options):
     from playwright.sync_api import Error, sync_playwright
 
     sys.path.insert(0, str(ROOT))
-    from check import FLAGS, PAD
+    from check import FLAGS, PAD, normal_priority
 
+    normal_priority()
     device = options['device']
     touch = device.startswith('phone')
     width, height = {'phone': (390, 844), 'phone-wide': (844, 390)}.get(device, (1280, 720))

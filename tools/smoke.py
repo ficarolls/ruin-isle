@@ -25,7 +25,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 from check import Player, SECOND_LAUNCH, sprint_keys, touch_ring, right_rolls
 
-from check import FLAGS
+from check import FLAGS, normal_priority
 from bench import wait_for_checks
 
 # In software only where no card can be had: CI (bundled Chromium) or off Windows.
@@ -430,6 +430,8 @@ def main():
     if not (ROOT / 'dist' / 'index.html').is_file():
         parser.error('dist/index.html is missing. Run npm run build first.')
     code = 0
+    # Its browsers at Normal priority, not the agent shell's below-normal (check.py normal_priority).
+    normal_priority()
     with site(ROOT / 'dist') as url, sync_playwright() as p:
         for kind in (args.browser,) if args.browser else ('chromium', 'webkit'):
             try:

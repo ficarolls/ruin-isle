@@ -6,7 +6,7 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { POWERS, greatMoment, record } from '../src/arsenal.js';
 import { damage, distance, enemyImpacts, GLINT, hittable, moveEnemies, position } from '../src/enemies.js';
-import { END, PARTS, SLOW_PACE, warning } from '../src/colossus.js';
+import { END, PARTS, SLOW_PACE, lyingBody, warning } from '../src/colossus.js';
 import { guardianMoments } from '../src/levels/vigil/script.js';
 import { LEVELS } from '../src/levels/index.js';
 import { createRun, step } from '../src/sim.js';
@@ -28,8 +28,8 @@ import { makeEffects } from '../src/view/effects.js';
 import { awake, BRAZIERS, COURT, GUARDIAN, STATUES, SQUARE, STAIR, PILLARS, ground } from '../src/levels/vigil/land.js';
 import { easePillars, layStatues, makeFightCracks, makeRuin } from '../src/view/stages/vigil/state.js';
 import { createCamera } from '../src/camera.js';
-import { camera as vigilCamera, finishPose, heroPose, vigilShot } from '../src/view/stages/vigil/camera.js';
-import { spearCatchPoint } from '../src/view/stages/vigil/scene.js';
+import { CALM_CUT, camera as vigilCamera, finishPose, heroPose, vigilShot } from '../src/view/stages/vigil/camera.js';
+import { setFallenHead, spearCatchPoint } from '../src/view/stages/vigil/scene.js';
 
 const make = name => createRun({ level: 'vigil', step: name, seed: 7 });
 const update = (run, events = []) => { LEVELS.vigil.update(run, events); return events; };
@@ -1008,6 +1008,94 @@ test('the great breaks keep the guardian index, show in his shader and persist w
   assert.equal(g.index, index);
   // Lying in his parts the cape is whole stone under him again (its slabs sank in the dust); the forearm stays lost.
   assert.equal(view.uniforms.uBrokenBits.value, 1 << 2);
+});
+
+// Review gw-r2 M8 (26 Dec): with reduced motion the end still played the four-second crane. Calm: the close shot
+// holds, then one cut to the wide one.
+test('with reduced motion the end holds the close shot and cuts once to the wide one: no crane', () => {
+  for (const [width, height] of [[1280, 720], [390, 844]]) {
+    const run = make('colossus'), e = run.enemies[0], a = 77 * Math.PI / 180;
+    Object.assign(e, { x: 5, z: 3, px: 5, pz: 3, fx: Math.sin(a), fz: Math.cos(a), rooted: false, state: 'move', stateTick: 0, stateTicks: 0, hp: 1 });
+    Object.assign(run.hero, { x: 5 + Math.sin(a + .8) * 4.6, z: 3 + Math.cos(a + .8) * 4.6, y: 0, py: 0 });
+    Object.assign(run.hero, { px: run.hero.x, pz: run.hero.z, safe: { x: run.hero.x, z: run.hero.z } });
+    update(run); update(run, [{ type: 'hit', id: e.id }]);
+    const body = lyingBody(e, run.story.guardian.collapse.side), ux = (body.b.x - body.a.x) / 6.73, uz = (body.b.z - body.a.z) / 6.73;
+    setFallenHead(run, { x: body.b.x + ux * .6, y: 2.6, z: body.b.z + uz * .6 });
+    const shots = calm => {
+      const rig = createCamera(); rig.place(vigilCamera, ground.height); rig.resize(width, height); rig.reset(run.hero);
+      const out = [];
+      for (let t = END.keeper; t < END.total - 1; t++) {
+        e.stateTick = t; vigilShot(run, rig, run.hero, 1 / 60, calm);
+        out.push({ t, at: rig.shot.at.clone(), to: rig.shot.to.clone(), lens: rig.shot.lens });
+      }
+      return out;
+    };
+    const calm = shots(true), full = shots(false), where = `${width}x${height}`;
+    const jumps = calm.slice(1).filter((s, i) => s.at.distanceTo(calm[i].at) > 1e-6 || s.to.distanceTo(calm[i].to) > 1e-6 || Math.abs(s.lens - calm[i].lens) > 1e-6);
+    assert.deepEqual(jumps.map(s => s.t), [CALM_CUT], `${where}: the calm end moves at ${jumps.slice(0, 6).map(s => s.t)}`);
+    const first = full.find(s => s.t === END.rest), last = full.at(-1);
+    assert.ok(calm[0].at.distanceTo(first.at) < .5, `${where}: the calm end starts in the close shot`);
+    assert.ok(calm.at(-1).at.distanceTo(last.at) < .3 && Math.abs(calm.at(-1).lens - last.lens) < .5, `${where}: the calm end cuts to the wide one`);
+  }
+});
+
+// Review gw-r2 Low 11 (26 Dec): the Picture setting draws a still of his corpse (picture('king')); the fill of his
+// down-turned stone was written only while he lay, so the living guardian kept it after that still.
+test('a still of his corpse leaves no corpse light on the living guardian', async () => {
+  const view = makeColossus(await loadGuardian()), run = make('colossus'), enemy = foe(run);
+  Object.assign(enemy, { state: 'dead', stateTick: 150, stateTicks: 150, x: 1, z: 2, px: 1, pz: 2 });
+  view.update(enemy, 0, 150, run);
+  assert.equal(view.uniforms.uFloorLight.value, 1, 'the lying corpse has its fill');
+  for (const reset of [false, true]) {
+    view.update(enemy, 0, 150, run);
+    if (reset) view.reset();
+    Object.assign(enemy, { state: 'move', stateTick: 0, stateTicks: 0 });
+    view.update(enemy, 1 / 60, 0, run);
+    assert.equal(view.uniforms.uFloorLight.value, 0, `standing again${reset ? ' after a reset' : ''}, he is lit like his corpse`);
+    Object.assign(enemy, { state: 'dead', stateTick: 150, stateTicks: 150 });
+  }
+});
+
+// Review gw-r2 Low 8 (26 Dec): 40 ticks after the film the rules drop the corpse and the stage's ruin (another id)
+// took a body from the pool: reset, its broken stones dropped again from the kneel. The corpse's body now goes on.
+test('when the corpse becomes the ruin, the standing forearm and the cape\'s slabs stay where they lie', async () => {
+  const guardian = await loadGuardian();
+  const view = await makeFoes({ kinds: { colossus: 1 }, parts: {}, files: { 'guardian-body': guardian }, ground: () => 0,
+    stage: { guardian: { ...GUARDIAN, ruin: makeRuin() } } }, async () => {});
+  const run = make('colossus'), story = run.story.guardian;
+  run.enemies = run.enemies.filter(e => e.type === 'colossus');
+  const e = run.enemies[0];
+  Object.assign(e, { state: 'move', stateTick: 0, stateTicks: 0, x: 1, z: 2, px: 1, pz: 2, fx: 0, fz: 1, avoidUntil: Infinity });
+  const frame = (n = 1) => { for (let i = 0; i < n; i++) { run.tick++; e.stateTick++; story.x = e.x; story.z = e.z; story.facing = { fx: e.fx, fz: e.fz }; view.update(run, 1, 1 / 60, 1 / 60); } };
+  frame();
+  const body = view.live.get(e.id);
+  assert.ok(body, 'the guardian has his body');
+  // The cape breaks and its slabs fall and settle; then the forearm breaks in a stuck smash and stays standing.
+  story.shed = true; story.greatAt = run.tick;
+  view.event({ type: 'shed', id: e.id, enemyType: 'colossus', x: e.x, z: e.z }, run);
+  frame(400);
+  Object.assign(e, { state: 'stuck', move: 'smash', stateTick: 0, stateTicks: 60, cast: 5, castPhase: { shed: true, armLost: false }, from: { x: 1, z: 2 }, to: { x: 1, z: 2 } });
+  frame(6);
+  Object.assign(story, { armLost: true, armSide: 'l', armAt: run.tick, armPlanted: { x: 2.4, z: 4.6, yaw: 0 } });
+  view.event({ type: 'armLost', id: e.id, enemyType: 'colossus', side: 'l', planted: story.armPlanted, x: e.x, z: e.z }, run);
+  frame(40);
+  // Finished: the corpse lies 40 ticks, then the rules let it go and the stage's ruin stands in its place.
+  Object.assign(e, { state: 'dead', stateTick: 0, stateTicks: run.tuning.enemy.corpse });
+  frame(run.tuning.enemy.corpse);
+  const stones = body.world.children.filter(o => /^Guardian break [12] /.test(o.name) && o.visible);
+  assert.ok(stones.some(o => o.name.startsWith('Guardian break 2 ')) && stones.some(o => o.name.startsWith('Guardian break 1 ')), 'the forearm and the slabs lie there');
+  const before = stones.map(o => o.getWorldPosition(new THREE.Vector3()));
+  run.enemies = [];
+  for (let i = 0; i < 120; i++) {
+    run.tick++;
+    view.update(run, 1, 1 / 60, 1 / 60);
+    assert.equal(view.live.get(-1), body, 'the ruin is the corpse\'s own body');
+    stones.forEach((o, k) => {
+      assert.ok(o.visible, `${o.name} vanished ${i} ticks after the corpse went`);
+      const moved = o.getWorldPosition(new THREE.Vector3()).distanceTo(before[k]);
+      assert.ok(moved < .01, `${o.name} jumped ${moved.toFixed(2)} m ${i} ticks after the corpse went`);
+    });
+  }
 });
 
 test('the end\'s low eye stands square on to the giant\'s face and holds his head, chest and sky and the Keeper on both screens', () => {

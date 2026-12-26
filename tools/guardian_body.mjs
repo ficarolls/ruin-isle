@@ -157,9 +157,10 @@ function spliceBody({ gltf, bin }, DIR) {
     const w = [0, 1, 2, 3].map(s => weightsIn[i * 4 + s]), q = w.map(v => Math.round(v * 255));
     q[0] += 255 - q.reduce((a, b) => a + b, 0);
     for (let s = 0; s < 4; s++) {
-      const name = names[jointsIn[i * 4 + s]];
-      jnt[k * 4 + s] = q[s] > 0 ? jointIndex.get(name) : 0;
-      if (q[s] > 0 && jnt[k * 4 + s] === undefined) throw new Error('no joint ' + name);
+      const name = names[jointsIn[i * 4 + s]], joint = q[s] > 0 ? jointIndex.get(name) : 0;
+      // Checked before the typed array, which would quietly store a missing joint as joint 0.
+      if (joint === undefined) throw new Error(`no joint ${name} in the rig (weighted on point ${i})`);
+      jnt[k * 4 + s] = joint;
       wgt[k * 4 + s] = q[s];
     }
     pce[k * 4] = pieceIn[i];

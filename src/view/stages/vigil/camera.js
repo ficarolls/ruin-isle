@@ -651,6 +651,8 @@ function lowEye(run, foe, landing, portrait, aspect) {
 // the rim's statues), the eye over the square. A tall screen ends looking down his length from beyond the crown (he runs
 // up the picture); a wide one across it.
 export const CRANE = { end: 11, near: 5.8, lean: .2, square: .8, margin: 1.22 };
+// With reduced motion the crane is one cut, halfway through its pull, from the close shot to the wide one.
+export const CALM_CUT = Math.round((END.rest + END.crane) / 2);
 const cranes = new WeakMap();
 const craneDir = new THREE.Vector3(), craneRight = new THREE.Vector3(), craneUp = new THREE.Vector3();
 /** The lens and the aim that hold `points` ([x, y, z]) from `eye` with a margin, around the reference aim `to`. */
@@ -855,7 +857,9 @@ export function vigilShot(run, rig, hero, real, calm) {
         if (head && keeperEnd && t >= END.head) {
           // The whole statue: the crane (CRANE). Held still on the face while the Keeper walks into the picture and
           // stands; from his line it rises, slowly in and out, until the whole of him lies in the picture.
-          const c = crane(run, foe, head, keeperEnd, portrait, rig.camera.aspect), k = glide(END.rest, END.crane, t);
+          // With reduced motion (calm) there is no crane: the close shot holds, then one cut to the wide one halfway.
+          const c = crane(run, foe, head, keeperEnd, portrait, rig.camera.aspect);
+          const k = calm ? (t >= CALM_CUT ? 1 : 0) : glide(END.rest, END.crane, t);
           shot.at.lerpVectors(c.at0, c.at1, k);
           shot.to.lerpVectors(c.to0, c.to1, k);
           shot.lens = c.lens0 + (c.lens1 - c.lens0) * k;
@@ -863,7 +867,7 @@ export function vigilShot(run, rig, hero, real, calm) {
           if (t >= END.keeper) shot.lens = Math.min(portrait ? 84 : 66, Math.max(shot.lens, aroundLens(shot.at, shot.to,
             [[keeperEnd.x, head.y - 2.7, keeperEnd.z], [keeperEnd.x, head.y - .6, keeperEnd.z]], rig.camera.aspect, 1.08)));
           // A breath of a push in while it holds on the face.
-          shot.at.lerp(shot.to, .04 * smoothstep(END.head, END.rest, t) * (1 - k));
+          if (!calm) shot.at.lerp(shot.to, .04 * smoothstep(END.head, END.rest, t) * (1 - k));
           // The way back to play: a clean cut on the scene's last tick to the play's eye behind the Keeper, toward the
           // stair, over clear ground; it is set there (settled) while the crane still hides it, never flown down through him.
           want = t >= END.total - 1 ? 0 : 1;

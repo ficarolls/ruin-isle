@@ -455,7 +455,8 @@ export async function makeFoes({ kinds, parts, files, ground, cue, stage, effect
       spare[type].push(f);
     }
   }
-  const seen = new Set();
+  // The run each body was last drawn for: only the same run's corpse hands its body to the ruin.
+  const seen = new Set(), drewRun = new WeakMap();
   function park(id, f) {
     f.group.visible = false;
     f.reset?.();
@@ -543,6 +544,9 @@ export async function makeFoes({ kinds, parts, files, ground, cue, stage, effect
       const ruin = stage.guardian?.ruin?.(run);
       for (const e of run.enemies) seen.add(e.id);
       if (ruin) seen.add(ruin.id);
+      // The rules' corpse becomes the ruin: its body goes on as it is, never reset, so the stones broken off him (the
+      // forearm left standing in the floor, the slabs) stay where they lie instead of falling again from his kneel.
+      if (ruin && !live.has(ruin.id)) for (const [id, f] of live) if (f.type === ruin.type && !seen.has(id) && drewRun.get(f) === run) { live.delete(id); live.set(ruin.id, f); break; }
       for (const [id, f] of live) if (!seen.has(id)) park(id, f);
       horde?.update(run, mix, dt);
       for (let i = 0; i < run.enemies.length + Number(!!ruin); i++) {
@@ -573,6 +577,7 @@ export async function makeFoes({ kinds, parts, files, ground, cue, stage, effect
         f.group.rotation.y = f.yaw;
         f.x = x; f.z = z;
         f.updateMaps?.(real);
+        drewRun.set(f, run);
         f.update(e, dt, e.stateTick + mix, run, camera);
         if (e.type === 'colossus') continue; // its own struck piece lights, never the shared stone
         if (e.type === 'shadow') { flashOf(f, e, real); continue; }
