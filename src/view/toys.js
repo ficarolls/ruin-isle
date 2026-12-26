@@ -139,7 +139,7 @@ function shapeOf(thing) {
     }
     // A mushroom must be seen before it throws (the first blind player never saw one): a wide bright cap with pale spots.
     case 'mushroom': return [shaped(cyl(.4, .32, .3, 8), PALE_STONE), shaped(wobble(blob(1.15, 0, .3, 0).scale(1, .34, 1), s, .06), [.92, .42, .12], SHINE),
-      ...[0, 1, 2, 3, 4].map(i => shaped(blob(.13, Math.cos(i * 1.26 + s) * .62, .47, Math.sin(i * 1.26 + s) * .62, 1), [.98, .9, .74]))];
+      ...[0, 1, 2, 3, 4].map(i => shaped(wobble(blob(.13, Math.cos(i * 1.26 + s) * .62, .47, Math.sin(i * 1.26 + s) * .62, 1), s + i, .01), [.98, .9, .74]))];
     // Wet moss is dark green and stands up in a soft hump: what stops the fire reads at once.
     case 'moss': return [0, 1, 2].map(i => shaped(wobble(blob(.62 - i * .1, Math.cos(i * 2.3 + s) * .35, .22 + i * .08, Math.sin(i * 2.3 + s) * .35), s + i, .14), i % 2 ? [.05, .2, .09] : [.08, .26, .12]));
     // Thorns: dark, spiky, dry: what burns.
