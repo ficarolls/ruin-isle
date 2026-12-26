@@ -801,6 +801,39 @@ test('with the Keeper on the stair or in the court he throws about every three a
   }
 });
 
+// Review gw-r2 M6 (26 Dec): with the cape broken a Keeper up the stair drew charges that ended at the rim, and at the
+// stair's foot or the bridge's end he stood up to 16 s between blows (the walk to the middle, close blows that could
+// not reach, a throw refused for its band). Off the square he now has his own choice (offSquareChoices).
+test('with the Keeper off the square, before and after each great break, no more than 6 s from one blow to the next, and every blow reaches him', () => {
+  const places = { foot: [0, STAIR.from - .5], 'foot, aside': [2, STAIR.from - 3], stair: [0, STAIR.from - 9], court: [4, COURT.south - 9], 'bridge end': [0, SQUARE.r + 1.5], 'bridge stub': [0, SQUARE.r + 3] };
+  const faults = [];
+  for (const phase of ['whole', 'shed', 'arm', 'limp']) for (const [where, [x, z]] of Object.entries(places)) {
+    const run = createRun({ level: 'vigil', step: 'colossus', seed: 1 }), e = run.enemies.find(en => en.type === 'colossus');
+    for (let i = 0; i < 300; i++) step(run, {});
+    const g = run.story.guardian;
+    if (phase !== 'whole') e.hp = e.maxHp * .55;
+    if (phase === 'arm' || phase === 'limp') Object.assign(g, { armLost: true, armSide: 'l', armDue: run.tick });
+    if (phase === 'limp') Object.assign(g, { limp: true, limpLeg: 'r' });
+    let wait = 0, worst = 0, told = 0;
+    for (let i = 0; i < 2400; i++) {
+      place(run, x, z);
+      run.hero.immune = run.tick + 99;
+      run.story.life = 1;
+      if (phase !== 'whole') g.greatAt = -1e9;
+      for (const ev of step(run, {})) if (ev.type === 'tell' && ev.id === e.id) {
+        told++;
+        const marks = run.marks.filter(m => !m.done && m.cast === ev.cast);
+        if (!marks.some(m => touches(m, run.hero, run.tuning.hero.radius))) faults.push(`${phase} ${where}: a ${ev.move} that cannot reach him`);
+      }
+      if (['tell', 'strike', 'stuck'].includes(e.state)) wait = 0;
+      else if (told) worst = Math.max(worst, ++wait);
+    }
+    if (told < 6) faults.push(`${phase} ${where}: only ${told} blows in 40 s`);
+    if (worst > 360) faults.push(`${phase} ${where}: ${(worst / 60).toFixed(1)} s without a blow`);
+  }
+  assert.deepEqual(faults, []);
+});
+
 test('a target just past the twist turns the feet once, never back again', () => {
   const { run, e } = duel();
   const yaw = 29 * Math.PI / 180;

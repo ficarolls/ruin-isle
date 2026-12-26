@@ -220,7 +220,8 @@ export function keeps(e, names) {
  * smash or backhand gets its turn among the quick close blows.
  */
 export function pick(run, e, names) {
-  const recent = e.recent ?? [], twice = twiceTold(e);
+  // Off the square the throw is the blow for range: it does not wait for another (offSquareChoices).
+  const recent = e.recent ?? [], twice = offSquare(run) && twiceTold(e) === 'throw' ? null : twiceTold(e);
   // A blow told twice running waits: with nothing else in his band he walks a whole walk nearer, where another is.
   // Only where no whole walk is left (the Keeper stands just outside the close blows) does he tell it a third time.
   const open = names.filter(name => name !== twice);
@@ -234,6 +235,22 @@ export function pick(run, e, names) {
 // From the stair or the court, a thrown block about every three and a half seconds (from one cast to the next).
 export const THROW_GAP = 210;
 
+/** Whether the Keeper stands off the square: on the stair, in the court, on the bridge's end. */
+export const offSquare = run => distance(run.hero, SQUARE) > SQUARE.r;
+
+/**
+ * His own choice for a Keeper off the square, where his body stops at the rim: only the blows whose marks reach the
+ * Keeper where he stands (so no charge or smash that ends short of him), and the throw at any range once THROW_GAP has
+ * gone by since the last one, whatever came between. Far up the stair that is the throw alone, a block every THROW_GAP
+ * ticks; at the stair's foot a refused close blow gives way to another, or to the throw.
+ */
+export function offSquareChoices(run, e, all) {
+  const { hero } = run, radius = run.tuning.hero.radius, yaw = direction(e, hero);
+  const probe = { ...e, fx: Math.sin(yaw), fz: Math.cos(yaw) };
+  const names = all.filter(name => name !== 'throw' && warning(run, { ...probe, move: name }).some(m => touches(m, hero, radius)));
+  return run.tick - e.thrownAt >= THROW_GAP ? [...names, 'throw'] : names;
+}
+
 // Where he walks to: the Keeper, or the stair mouth while the Keeper is on the stair; and how near he stops.
 const goal = (run, e) => run.hero.z < STAIR.from ? { to: { x: 0, z: -SQUARE.r + e.radius + .15 }, stop: .15 }
   : { to: run.hero, stop: e.radius + run.tuning.hero.radius + .25 };
@@ -244,10 +261,9 @@ export function stalk(run, e, events) {
   const { hero } = run;
   if (e.middle != null && walkMiddle(run, e, events)) return false;
   const target = hero.z < STAIR.from ? { x: 0, z: -SQUARE.r + e.radius + .15 } : hero;
-  // A throw waits for two other blows; but with the Keeper on the stair or the court only the throw reaches him, and then
-  // he keeps throwing, a block every THROW_GAP ticks (each with its full warning; refused unless the Keeper can get out).
-  const all = choices(run, e), throwOnly = hero.z < STAIR.from && all.length === 1 && all[0] === 'throw';
-  let names = all.filter(name => name !== 'throw' || e.sinceThrow >= 2 || throwOnly && run.tick - e.thrownAt >= THROW_GAP);
+  // A throw waits for two other blows; with the Keeper off the square he has his own choice (offSquareChoices).
+  const all = choices(run, e);
+  let names = offSquare(run) ? offSquareChoices(run, e, all) : all.filter(name => name !== 'throw' || e.sinceThrow >= 2);
   // A forearm due to break (phases) for ARM_WAIT ticks without a smash: the smash is his next blow, as soon as his band allows it.
   const story = run.story.guardian;
   if (!story.armLost && story.armDue != null && run.tick - story.armDue >= ARM_WAIT && names.includes('smash')) names = ['smash'];
@@ -313,8 +329,11 @@ export function warning(run, e) {
 }
 
 export function prepare(run, e) {
-  if (!choices(run, e).includes(e.move)) return null;
+  // Off the square the throw goes at any range (offSquareChoices).
+  if (!choices(run, e).includes(e.move) && !(e.move === 'throw' && offSquare(run))) return null;
   const marks = warning(run, e), to = marks[0].to ?? point(e);
+  // Off the square a close blow is told only if it reaches the Keeper as he now faces him; else he picks another.
+  if (offSquare(run) && e.move !== 'throw' && !marks.some(m => touches(m, run.hero, run.tuning.hero.radius))) return null;
   return { marks, to };
 }
 

@@ -187,7 +187,9 @@ function guardianFight(run, events) {
     say(run, events, 'moving');
   }
   colossus.remember(run, enemy);
-  if (enemy.state !== 'wake' && distance(run.hero, SQUARE) >= SQUARE.r - 3 &&
+  // Both at the rim of the square for a while: he walks to the middle to make room. Not for a Keeper off the square
+  // (the stair's foot, the bridge's end): he does not follow, and the walk would only leave him blowless (colossus.offSquare).
+  if (enemy.state !== 'wake' && distance(run.hero, SQUARE) >= SQUARE.r - 3 && !colossus.offSquare(run) &&
       distance(enemy, SQUARE) >= SQUARE.r - 3 - enemy.radius && distance(run.hero, enemy) <= 8.5) {
     guardian.rim = (guardian.rim ?? 0) + 1;
     if (guardian.rim >= 300 && enemy.middle == null) {
