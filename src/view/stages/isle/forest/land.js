@@ -41,7 +41,7 @@ const inField = (x, z) => FIELDS.some(f => x >= f.x0 && x <= f.x1 && z >= f.z0 &
 const mix3 = (a, b, k) => [a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k, a[2] + (b[2] - a[2]) * k];
 // Linear tones: moss floor, glade grass, trodden earth, dry gold, wet bank, the brook's stony bed.
 const GROUND = { moss: [.26, .44, .06], mossDeep: [.10, .24, .07], glade: [.30, .48, .08], path: [.34, .20, .09], gold: [.82, .56, .16],
-  cushion: [.34, .52, .07], bank: [.18, .19, .11], bed: [.20, .19, .15] };
+  cushion: [.34, .52, .07], bank: [.13, .24, .07], bed: [.20, .19, .15] };
 
 function landColour(x, z) {
   // Moss in soft mounds and hollows (never one flat tone, never squares): two scales of smooth noise.
@@ -112,7 +112,7 @@ function deckGeometry() {
     const w = p.x1 - p.x0, d = p.z1 - p.z0, h = Math.max(.3, p.top - (p.low ?? p.top - .6));
     const g = new THREE.BoxGeometry(w, h, d).translate((p.x0 + p.x1) / 2, p.top - h / 2, (p.z0 + p.z1) / 2).toNonIndexed();
     const n = g.attributes.position.count, c = new Float32Array(n * 3);
-    for (let i = 0; i < n; i++) c.set([.18, .10, .05], i * 3);
+    for (let i = 0; i < n; i++) c.set([.40, .23, .10], i * 3);
     g.setAttribute('color', new THREE.BufferAttribute(c, 3));
     g.deleteAttribute('uv');
     return g;
@@ -212,7 +212,7 @@ function placements() {
     const [px, pz] = line[i - 1], dx = x - px, dz = z - pz, d = Math.hypot(dx, dz) || 1;
     for (let t = 0; t < d; t += 2.6) for (const side of [-1, 1]) {
       const k = hash(px + t * 3.1, pz + side * 7.7), off = 2.8 + k * 2.4;
-      if (k < .3) continue;
+      if (k < .55) continue;
       const lx = px + dx / d * t - dz / d * off * side, lz = pz + dz / d * t + dx / d * off * side, ly = land(lx, lz);
       if (ly === null || clear(lx, lz) || toRoad(lx, lz) < 2.4 || Math.abs(lx - brookX(lz)) < BROOK.half + 1 && lz > BROOK.z0 && lz < BROOK.z1) continue;
       const size = .8 + hash(lz, lx) * .7;
@@ -222,7 +222,9 @@ function placements() {
   // Round mossy stones in the shallows (06), their tops a hand over the water: the rules ignore them.
   for (const w of WATER) for (let x = w.x0 + .5; x < w.x1; x += 1.3) {
     const z = (w.z0 + w.z1) / 2 + (hash(x, w.z0) - .5) * 2, ground = land(x, z), d = ground === null ? 9 : w.y - ground;
-    if (d < .15 || d > .85 || hash(z * 1.7, x) < .55) continue;
+    // At the water's edges (the first and last metre of a slice) nearly always a stone; in the shallows now and then.
+    const edge = x < w.x0 + 1.4 || x > w.x1 - 1.4;
+    if (d < .05 || d > .9 || hash(z * 1.7, x) < (edge ? .15 : .55)) continue;
     const size = .45 + hash(x * 3, z) * .5;
     stones.push(m4(x, w.y + .2 - size, z, size * (1 + hash(z, x * 2) * .5), size, size, hash(x, z * 3) * 6.28));
   }
@@ -234,6 +236,9 @@ function placements() {
   // The bank's near frame (06): three big leaves and two mossy stones by his feet, in the picture's lower corners.
   for (const [x, z, k] of [[-123.6, -202.2, 1.7], [-124.4, -209, 1.5], [-125.8, -201.2, 1.3]]) leaves.push(m4(x, (land(x, z) ?? FLOOR) - .05, z, k, k, k, hash(x, z) * 6.28));
   for (const [x, z, k] of [[-125.2, -207.6, .55], [-124.1, -200.6, .4]]) stones.push(m4(x, (land(x, z) ?? FLOOR) - k * .45, z, k * 1.3, k, k, hash(z, x) * 6.28));
+  // A wall of silhouettes along the forest's far edges: the sky never shows between the trunks at the ground line.
+  for (let z = BOUNDS.z0 + 6; z < -160; z += 6.5) far.push(m4(BOUNDS.x0 + 7 + hash(z, 1) * 4, FLOOR - 1, z, 2.2, 1.1, 2.2, hash(1, z) * 6.28));
+  for (let x = BOUNDS.x0 + 6; x < BOUNDS.x1 - 20; x += 6.5) far.push(m4(x, FLOOR - 1, BOUNDS.z0 + 7 + hash(x, 2) * 4, 2.2, 1.1, 2.2, hash(2, x) * 6.28));
   return { trunks, far, low, crowns, lumps, walls, lamps, reeds, leaves, vines, stones };
 }
 
@@ -288,12 +293,17 @@ else {
   wood = vStone.rgb * (.55 + .75 * g) * vec3(1.25, 1.05, .95);
 }
 float fine = vnoise(vAt.xz * 1.3 + vAt.y * .9) * .5 + vnoise(vAt.xz * 4.1 - vAt.y * 2.3) * .5;
-float up = n.y + (fine - .5) * .45;
-vec3 moss = mix(vec3(.16, .32, .04), vec3(.42, .60, .09), vnoise(vAt.xz * .9 + vAt.y * .4));
-diffuseColor.rgb = mix(wood * (.85 + .3 * fine), moss, smoothstep(.42, .78, up));
+// A painted key (06): warm from the upper left as one looks into the forest, the side away from it toward teal; under
+// the roof the sun's own light hardly reaches, so this models the form.
+float key = smoothstep(-.25, .85, dot(n, normalize(vec3(.35, .8, .5))));
+// Moss: a soft-edged cushion on what looks up (its edge broken by noise), olive in the shade, fresh green in the light.
+float up = n.y + (fine - .5) * .7 + (vnoise(vAt.xz * .35) - .5) * .3;
+vec3 moss = mix(vec3(.10, .15, .04), vec3(.34, .50, .08), key) * (.8 + .4 * vnoise(vAt.xz * 2.3 + vAt.y));
+diffuseColor.rgb = mix(wood * (.85 + .3 * fine), moss, smoothstep(.38, .9, up));
 ao = mix(.35, 1., min(1., vStone.r * 2.5));
 float warm = 1. - clamp(uAsh.x, 0., 1.);
-glow += diffuseColor.rgb * vec3(.95, .58, .26) * (pow(max(dot(n, vec3(-.33, .9, -.26)), 0.), 1.6) * .45 + pow(1. - max(dot(n, v), 0.), 3.) * .35) * warm;`;
+diffuseColor.rgb *= mix(vec3(.50, .70, .74), vec3(1.), key);
+glow += diffuseColor.rgb * (vec3(1.0, .66, .36) * key * .9 + vec3(.95, .58, .26) * pow(1. - max(dot(n, v), 0.), 3.) * .35) * warm;`;
 const LAMP = `diffuseColor.rgb = vStone.rgb;
 float lamp = step(.85, vStone.r) * step(vStone.b, .3);
 glow += lamp * vec3(1.6, .75, .2) * (.8 + .2 * sin(uTime * 1.7 + vAt.x));`;

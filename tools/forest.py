@@ -19,6 +19,7 @@ reeds. Every vertex coloured by its role (glTF COLOR_0, linear), flat-faced: the
 - `Reed`: a tuft of reeds for the shallows.
 """
 import math
+import os
 import random
 from pathlib import Path
 
@@ -35,6 +36,10 @@ FOOT = ROOT / 'tools' / 'forest-foot.glb'
 # The same sculpt as it came, its roots not drawn in (about 7.8 across for trunk radius 1): the great root mass.
 FOOT_WIDE = ROOT / 'tools' / 'forest-elder.glb'
 FOOT_TOP = 3.9
+# The root mass's sculpt to metres (src/view/stages/isle/forest/land.js MASS_SCALE).
+MASS_SCALE = 3.4
+# Faces of a giant's foot (FOREST_FOOT_FACES: a proof of the look may ask for the whole sculpt).
+FOOT_FACES = int(os.environ.get('FOREST_FOOT_FACES', 5000))
 
 # Linear colours by role (concept 06: warm bark, yellow-green moss, teal shade, gold crowns of the Elder).
 C = {'bark': (.36, .18, .08), 'barkDark': (.18, .09, .05), 'barkLight': (.50, .28, .12), 'moss': (.40, .58, .08),
@@ -211,7 +216,7 @@ def foot_mesh(path=FOOT):
 HOLLOW_RAYS = [Vector((0, 0, 0))] + [Vector((math.cos(a) * .7, math.sin(a) * .7, .5)) for a in (0, 2.1, 4.2)]
 
 
-def foot(part, faces, top=FOOT_TOP, moss=.55, low=C['bark'], dark=C['barkDark'], turn=0.0, squash=1.0, path=FOOT, hollows=False, east=1.0):
+def foot(part, faces, top=FOOT_TOP, moss=.55, low=C['bark'], dark=C['barkDark'], turn=0.0, squash=1.0, path=FOOT, hollows=False, fence=None, grow=None):
     """The foot dressed: cut at `top`, turned, decimated to about `faces`, its corners given the fine sculpt's smooth
     normals (a light mesh that shades round), coloured per corner by its grain and the way it looks (moss thick on what
     looks up, the bark's grain on the sides, darker below)."""
@@ -223,10 +228,11 @@ def foot(part, faces, top=FOOT_TOP, moss=.55, low=C['bark'], dark=C['barkDark'],
         for v in bm.verts:
             x, y = v.co.x, v.co.y
             x, y = x * c - y * si, x * si + y * c
-            # `east` < 1 draws in what reaches east (+x), toward the trunk (the root mass's water side).
+            # `fence(x, y)`: how far from the axis the roots may reach that way; beyond 1 they are drawn in softly.
             r = math.hypot(x, y)
-            if east < 1 and r > 1 and x > 0:
-                k = (1 + (r - 1) * (1 - (1 - east) * x / r)) / r
+            if fence and r > 1:
+                lim = fence(x, y)
+                k = (1 + (lim - 1) * math.tanh((r - 1) / (lim - 1))) / r if lim > 1.01 else 1 / r
                 x, y = x * k, y * k
             v.co.x, v.co.y, v.co.z = x, y, v.co.z * squash
         bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
@@ -282,11 +288,51 @@ def foot(part, faces, top=FOOT_TOP, moss=.55, low=C['bark'], dark=C['barkDark'],
             colour = [c + (h - c) * min(1.0, shut * 1.4) for c, h in zip((1.0, 1.0, 1.0), C['hollow'])]
             loop[grain] = (*colour, 1)
     fine.free()
+    if fence:
+        # The root mass's roots for the rules (levels/isle/forest/land.js ROOT_MASS_ROOTS), measured as drawn.
+        print('ROOT_MASS_ROOTS', measure_roots(bm, MASS_SCALE))
+    if grow:
+        grow_trunk(bm, grow)
     mesh = bpy.data.meshes.new('tmp')
     bm.to_mesh(mesh)
     bm.free()
     part.bm.from_mesh(mesh)
     bpy.data.meshes.remove(mesh)
+
+
+def grow_trunk(bm, rings):
+    """One tree, one body: the sculpt's own top ring drawn on upward, ring by ring ((height, x, y, radius, turn) in
+    Blender's frame: centre, mean radius, twist), its cross-section kept, so the trunk has no lip and no joint. The new
+    faces get bark coordinates (u round, v = 2 + height / 4) and the bark's colour."""
+    edges = [e for e in bm.edges if e.is_boundary and min(v.co.z for v in e.verts) > max(v.co.z for v in bm.verts) - .08]
+    ring = list({v for e in edges for v in e.verts})
+    cx = sum(v.co.x for v in ring) / len(ring)
+    cy = sum(v.co.y for v in ring) / len(ring)
+    r0 = sum(math.hypot(v.co.x - cx, v.co.y - cy) for v in ring) / len(ring)
+    prev = (cx, cy, r0)
+    made = []
+    uv = bm.loops.layers.uv.get('UVMap') or bm.loops.layers.uv.new('UVMap')
+    col = bm.loops.layers.float_color.get('Col') or bm.loops.layers.float_color.new('Col')
+    for z, x, y, r, turn in rings:
+        out = bmesh.ops.extrude_edge_only(bm, edges=edges)['geom']
+        verts = [g for g in out if isinstance(g, bmesh.types.BMVert)]
+        edges = [g for g in out if isinstance(g, bmesh.types.BMEdge) and all(v in verts for v in g.verts)]
+        made += [g for g in out if isinstance(g, bmesh.types.BMFace)]
+        px, py, pr = prev
+        c, s_ = math.cos(turn), math.sin(turn)
+        for v in verts:
+            dx, dy = (v.co.x - px) * r / pr, (v.co.y - py) * r / pr
+            v.co.x, v.co.y, v.co.z = x + dx * c - dy * s_, y + dx * s_ + dy * c, z
+        prev = (x, y, r)
+    bm.normal_update()
+    turns = 6
+    for f in made:
+        us = [((math.atan2(l.vert.co.y - prev[1], l.vert.co.x - prev[0]) / math.tau) % 1) * turns for l in f.loops]
+        if max(us) - min(us) > turns / 2:
+            us = [u + turns if u < turns / 2 else u for u in us]
+        for l, u in zip(f.loops, us):
+            l[uv].uv = (u, 2 + l.vert.co.z / 4)
+            l[col] = (*blend(C['bark'], C['barkDark'], (-l.vert.normal.z - .2) / .4), 1)
 
 
 def fluted(points, radii, lobes=6, flute=.12, twist=.35, sides=20, phase=0.0):
@@ -322,42 +368,42 @@ def bark(moss_dir, high=18.0):
     return tint
 
 
-def trunk(name, seed, fork=False, faces=2500):
-    """A giant of foot radius 1: the sculpted foot of arched roots, a trunk with a belly, a lean and a twist, fluted bark
-    in big swellings, moss up one side; `fork`: it parts into two limbs at 12-18 m. Limbs go on into the roof."""
+def trunk(name, seed, fork=False, faces=FOOT_FACES):
+    """A giant of foot radius 1: the sculpted foot of arched roots drawn on upward as one body, with a belly, a lean and
+    a slow twist; `fork`: it parts into two limbs at 12-18 m. Limbs go on into the roof."""
     rng, part = random.Random(seed), Part(name, smooth=True)
     lean = [(rng.random() - .5) * 2.4, (rng.random() - .5) * 2.4]
     a = rng.random() * math.tau
     tint = bark((math.cos(a), math.sin(a)))
+    squash = 1.3 + rng.random() * .2
+    base = FOOT_TOP * squash
     top = 12 + rng.random() * 6 if fork else 40
-    rings = 12 if fork else 16
-    pts, rad, flu = [], [], []
-    for i in range(rings + 1):
-        t = i / rings
-        y = FOOT_TOP - .4 + (top - FOOT_TOP + .4) * t
+    rings, heights = [], [base + 2.5, base + 5.5, base + 9, 14.5, 19, 24.5, 31, 40]
+    heights = [h for h in heights if h < top - .5] + [top]
+    for y in heights:
         k = y / 40
-        pts.append([lean[0] * k ** 1.4 + math.sin(k * 6 + seed) * .35 * k, y, lean[1] * k ** 1.4 + math.cos(k * 5 + seed) * .35 * k])
-        belly = .16 * math.exp(-((y - 8.5) / 4.5) ** 2)
-        rad.append((1.04 - .30 * k ** .7 + belly) * (1 - .12 * t if fork else 1))
-        flu.append(.22 * (1 - k) + .06)
-    part.add(fluted(pts, rad, lobes=5 + seed % 3, flute=flu, twist=.28, phase=seed), tint)
-    foot(part, faces, turn=seed * .7, squash=1.3 + rng.random() * .2)
+        belly = .14 * math.exp(-((y - 8.5) / 4.5) ** 2)
+        # Game (x, z) to Blender (x, -z): the lean and its slow wander.
+        gx, gz = lean[0] * k ** 1.4 + math.sin(k * 6 + seed) * .35 * k, lean[1] * k ** 1.4 + math.cos(k * 5 + seed) * .35 * k
+        rings.append((y, gx, -gz, (1.0 - .32 * k ** .7 + belly) * (1 - .1 * (y / top) if fork else 1), .07))
+    foot(part, faces, turn=seed * .7, squash=squash, grow=rings)
+    t0 = [rings[-1][1], top, -rings[-1][2]]
+    r0 = rings[-1][3]
     if fork:
-        base, r0 = pts[-2], rad[-2]
         for k, sgn in enumerate((-1, 1)):
             b = a + sgn * (1.3 + rng.random() * .5)
             out = 3 + rng.random() * 2.5
-            limb = [[base[0] + math.cos(b) * out * (j / 6) ** 1.5, base[1] + (40 - base[1]) * j / 6, base[2] + math.sin(b) * out * (j / 6) ** 1.5] for j in range(7)]
-            part.add(fluted(limb, [r0 * (.74 - .3 * j / 6) for j in range(7)], lobes=4, flute=.1, twist=.3, sides=14, phase=seed + k), tint)
-        top_pts = [limb[-1]]
+            limb = [[t0[0] + math.cos(b) * out * (j / 6) ** 1.5, t0[1] + (40 - t0[1]) * j / 6, t0[2] + math.sin(b) * out * (j / 6) ** 1.5] for j in range(7)]
+            part.add(fluted([[t0[0], t0[1] - 1.5, t0[2]]] + limb[1:], [r0 * .8] + [r0 * (.72 - .3 * j / 6) for j in range(1, 7)], lobes=4, flute=.06, twist=.3, sides=16, phase=seed + k), tint)
+        tops = [limb[-1]]
     else:
-        top_pts = [pts[-1]]
-    for t0 in top_pts:
+        tops = [t0]
+    for t1 in tops:
         for k in range(3):
             b = k / 3 * math.tau + rng.random()
             far = 4 + rng.random() * 3
-            part.add(tube([t0, [t0[0] + math.cos(b) * far * .5, t0[1] + 4, t0[2] + math.sin(b) * far * .5],
-                           [t0[0] + math.cos(b) * far, t0[1] + 8, t0[2] + math.sin(b) * far]], [.5, .34, .18], sides=6, rng=rng), mossy(rng))
+            part.add(tube([t1, [t1[0] + math.cos(b) * far * .5, t1[1] + 4, t1[2] + math.sin(b) * far * .5],
+                           [t1[0] + math.cos(b) * far, t1[1] + 8, t1[2] + math.sin(b) * far]], [.5, .34, .18], sides=6, rng=rng), mossy(rng))
     return part.finish()
 
 
@@ -385,12 +431,59 @@ def root_wall():
     return part.finish()
 
 
+def mass_fence(x, y):
+    """Where the root mass's roots may reach (sculpt units, Blender x east and y north = game -z), as isle-forest's rules
+    leave room round ROOT_MASS (-147.5, -208.5) at 3.4 m a unit: east into the basin's shallow edge; nothing far south
+    (game +z: the log's landing and the fire's way past z -202), less to the south-west (the burning tree's ring), none
+    toward deck-2's trunk south-east-ward... north-east-ward (it stands at game (+4.5, -4.5))."""
+    a = math.atan2(y, x)
+    near = abs((a - math.atan2(4.5, 4.5) + math.pi) % math.tau - math.pi)
+    if near < .4:
+        return 1.0
+    if y < 0:
+        return 1.25 if x < 0 else 1.85
+    return 2.25 if x > 0 else 2.9
+
+
+def measure_roots(bm, scale, sides=36):
+    """The roots on the ground as segments, for the rules' walls: inner end at the trunk, outer end where a root dives
+    into the moss, its width and its top over the ground, in metres in the game's frame (x, z) about the axis."""
+    vs = [(v.co.x, v.co.y, v.co.z) for v in bm.verts]
+    ground = sorted([(math.atan2(y, x), math.hypot(x, y), x, y) for x, y, z in vs if z < .3 and math.hypot(x, y) > 1.3])
+    if not ground:
+        return []
+    groups, cur = [], [ground[0]]
+    for g in ground[1:]:
+        if g[0] - cur[-1][0] > .1:
+            groups.append(cur)
+            cur = [g]
+        else:
+            cur.append(g)
+    groups.append(cur)
+    if len(groups) > 1 and groups[0][0][0] + math.tau - groups[-1][-1][0] < .1:
+        groups[0] = groups.pop() + groups[0]
+    out = []
+    for g in groups:
+        if len(g) < 6:
+            continue
+        end = max(g, key=lambda q: q[1])
+        a = math.atan2(end[3], end[2])
+        ix, iy, ex, ey = math.cos(a) * .9, math.sin(a) * .9, end[2], end[3]
+        L = math.hypot(ex - ix, ey - iy)
+        ux, uy = (ex - ix) / L, (ey - iy) / L
+        perp = sorted(abs((q[2] - ix) * -uy + (q[3] - iy) * ux) for q in g)
+        w = max(.3, min(1.1, 2 * perp[int(len(perp) * .8)]))
+        top = max((z for x, y, z in vs if abs((x - ix) * -uy + (y - iy) * ux) < w / 2 and .3 < ((x - ix) * ux + (y - iy) * uy) / L <= 1), default=.5)
+        out.append([round(ix * scale, 2), round(-iy * scale, 2), round(ex * scale, 2), round(-ey * scale, 2), round(w * scale, 2), round(top * scale, 2)])
+    return out
+
+
 def root_mass():
-    """The great root mass (06's hero object): the sculpt as it came, wide arches one sees under, dark teal inside them,
-    moss on top; a fluted trunk going on into the roof. Radius 1 at the trunk; the view scales it (about 3.5)."""
-    rng, part = random.Random(11), Part('RootMass', smooth=True)
-    part.add(fluted([[0, FOOT_TOP - .3, 0], [.1, 8, .05], [.2, 14, 0], [.25, 20, .1]], [1, .9, .82, .74], lobes=7, flute=.12, sides=24), bark((-.7, .7)))
-    foot(part, 12000, top=4.3, path=FOOT_WIDE, turn=2.4, hollows=True, east=.12)
+    """The great root mass (06's hero object): the sculpt itself, wide arches one sees under, dark teal inside them,
+    moss on top, its own top ring drawn on upward into the roof. Radius 1 at the trunk; the view scales it (MASS_SCALE)."""
+    part = Part('RootMass', smooth=True)
+    rings = [(y, .04 * (y - 4.3), .02 * (y - 4.3), 1.0 - .016 * (y - 4.3), .06) for y in (5.2, 6.4, 8, 10.5, 14, 20)]
+    foot(part, int(os.environ.get('FOREST_MASS_FACES', 12000)), top=4.3, path=FOOT_WIDE, turn=2.4, hollows=True, fence=mass_fence, grow=rings)
     return part.finish()
 
 
@@ -403,7 +496,8 @@ def root_mass_lamps():
     spots = []
     for v in mesh.vertices:
         n = v.normal
-        if 1.6 < v.co.z < 3.6 and abs(n.z) < .35 and math.hypot(v.co.x, v.co.y) < 1.6:
+        rx, ry = v.co.x * math.cos(2.4) - v.co.y * math.sin(2.4), v.co.x * math.sin(2.4) + v.co.y * math.cos(2.4)
+        if 1.3 < v.co.z < 3.3 and abs(n.z) < .35 and math.hypot(v.co.x, v.co.y) < 1.6 and mass_fence(rx, ry) > 1.7:
             if all((v.co - q).length > .45 for q, _ in spots):
                 spots.append((v.co.copy(), n.copy()))
     rng.shuffle(spots)
@@ -455,23 +549,22 @@ def lamp():
 
 
 def leaf_blade(bm, base, yaw, lift, length, width, rng):
-    """One broad leaf (06's big near leaves): a stalk up and out, a wide blade curving over and down, a fold along its
-    middle. Built as a strip of quads: 7 rows across 3 columns."""
+    """One broad leaf (06's big near leaves): a stalk up and out, a round blade cupped along its middle and bending over
+    and down at its tip. A strip of 10 rows across 4 columns."""
     c, s = math.cos(yaw), math.sin(yaw)
     rows = []
-    for i in range(8):
-        t = i / 7
-        # The midrib: up along the stalk, then out and over.
+    for i in range(11):
+        t = i / 10
         out = length * t
-        up = lift * math.sin(min(1, t * 1.6) * math.pi * .5) - length * .55 * max(0, t - .45) ** 2
-        w = width * math.sin(math.pi * min(1, t * 1.05)) ** .8
+        up = lift * math.sin(min(1, t * 1.5) * math.pi * .5) - length * .7 * max(0, t - .4) ** 2
+        w = width * math.sin(math.pi * min(1, .08 + t * .95)) ** .55
         row = []
-        for k in (-1, 0, 1):
-            fold = .18 * w * (1 - abs(k)) if k == 0 else 0
+        for k in (-1, -.5, 0, .5, 1):
+            cup = .3 * w * (1 - k * k)
             x, z = out, k * w
-            row.append(bm.verts.new(game(base[0] + x * c - z * s, base[1] + up + fold, base[2] + x * s + z * c)))
+            row.append(bm.verts.new(game(base[0] + x * c - z * s, base[1] + up + cup, base[2] + x * s + z * c)))
         rows.append(row)
-    front = [bm.faces.new((r0[k], r0[k + 1], r1[k + 1], r1[k])) for r0, r1 in zip(rows, rows[1:]) for k in range(2)]
+    front = [bm.faces.new((r0[k], r0[k + 1], r1[k + 1], r1[k])) for r0, r1 in zip(rows, rows[1:]) for k in range(4)]
     # Its back on verts of its own, or the smooth normals of the two sides would cancel.
     back = [g for g in bmesh.ops.duplicate(bm, geom=front)['geom'] if isinstance(g, bmesh.types.BMFace)]
     bmesh.ops.reverse_faces(bm, faces=back)
@@ -480,9 +573,9 @@ def leaf_blade(bm, base, yaw, lift, length, width, rng):
 def leaves():
     """A clump of big leaves near the road (about 1.4 m): five broad blades, bright green, lighter at their tips."""
     rng, part = random.Random(9), Part('Leaves', smooth=True, orient=False)
-    for k in range(5):
+    for k in range(4):
         bm = bmesh.new()
-        leaf_blade(bm, (0, 0, 0), k / 5 * math.tau + rng.random() * .6, .7 + rng.random() * .5, 1.1 + rng.random() * .5, .32 + rng.random() * .1, rng)
+        leaf_blade(bm, (0, 0, 0), k / 4 * math.tau + rng.random() * .6, .7 + rng.random() * .5, 1.2 + rng.random() * .5, .42 + rng.random() * .12, rng)
         part.add(bm, lambda f: C['leafLight'] if f.calc_center_median().length > 1.0 else C['leaf'])
     return part.finish()
 
