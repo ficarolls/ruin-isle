@@ -29,7 +29,7 @@ rng = random.Random(30)
 
 # sRGB swatches. The glass has its own two tones in the same atlas.
 COLOURS = {
-    'wash': '#f0e0c9', 'roomwash': '#a28b75', 'chimney': '#e0cbb1',
+    'wash': '#dcc6a4', 'roomwash': '#a28b75', 'chimney': '#d2b998',
     'sandstone': '#aa9183', 'sandstone2': '#bba18c', 'sandstone3': '#9d897d',
     'plinth': '#938077', 'limestone': '#c5ae91', 'room': '#826652',
     'oak': '#824b31', 'oak2': '#965d3c', 'oak3': '#a56a43', 'endgrain': '#b58255',
@@ -336,24 +336,26 @@ def roofing(kit, m):
             kit.take(prism([(a, ridge-slope*abs(a)-.32, f) for a,f in corners],
                            [(a, max(ridge-slope*abs(a)-.087, y_at(a,f,-.005)), f) for a,f in corners]),
                      'underroof', matrix=m)
-        for row in range(4):
-            count = 6
+        # Five courses of chunky tiles: each course stands proud of the one above by a thick nose.
+        rows = 5
+        for row in range(rows):
+            count = 5
             cuts = [-reach, *(-reach+2*reach*i/count+(.17 if row%2 else -.13)+rng.uniform(-.12,.12)
                               for i in range(1,count)), reach]
             for i, (f0, f1) in enumerate(zip(cuts, cuts[1:])):
-                a0 = run*row/4
-                a1 = run*(row+1)/4 + rng.uniform(-.067, .076)
+                a0 = run*row/rows
+                a1 = run*(row+1)/rows + rng.uniform(-.067, .076)
                 tilt = rng.uniform(-.023, .023)
                 corners = [(side*a0, f0+.012), (side*a1, f0+.012),
                            (side*(a1+tilt), f1-.012), (side*a0, f1-.012)]
-                lift = rng.uniform(.042,.082)
-                bottom = [(a, y_at(a,f,lift)-(.245 if row==3 else .207), f) for a,f in corners]
+                lift = rng.uniform(.07,.12)
+                bottom = [(a, y_at(a,f,lift)-(.3 if row==rows-1 else .24), f) for a,f in corners]
                 face = [(a+side*(.024 if j in (0,3) else -.052), f+(.03 if j<2 else -.03))
                         for j,(a,f) in enumerate(corners)]
                 crown = [(a,y_at(a,f,lift),f) for a,f in face]
                 tile = prism(bottom, crown)
                 # Only the exposed top edge needs an extra facet on the bottom course.
-                if row == 3:
+                if row == rows - 1:
                     edge = [e for e in tile.edges if all(abs(v.co.x-side*a1)<.09 for v in e.verts)]
                     bmesh.ops.bevel(tile, geom=edge, offset=.028, segments=1, affect='EDGES', clamp_overlap=True)
                 kit.take(tile, rng.choice(('clay','clay2','clay2','clay3','clay4')), matrix=m)
