@@ -31,6 +31,7 @@
 | The Wrecker Crab: shield, bones and animations | `public/crab.glb` | Made for this game in `tools/crab.py` with `tools/castkit.py` | The author's |
 | The Drowned: body, rig | `public/drowned.glb` | Made for this game by the author in [Tripo Studio](https://studio.tripo3d.ai) on a paid (Pro) plan, from the game's own concept pictures | The author's |
 | The Drowned: helmet, lantern, anchor and animations | `public/drowned.glb` | Made for this game in `tools/drowned.py` with `tools/castkit.py` | The author's |
+| The wreck on the shore, whole and broken | `public/ship.glb` | Made for this game in `tools/ship.py` | The author's |
 | Captain Mirel: body, rig | `public/mirel.glb` | Made for this game by the author in [Tripo Studio](https://studio.tripo3d.ai) on a paid (Pro) plan, from the game's own concept pictures | The author's |
 | Captain Mirel: animations | `public/mirel.glb` | Made for this game in `tools/mirel.py` with `tools/castkit.py` | The author's |
 | The Listener: body | `public/listener.glb` | Made for this game by the author in [Tripo Studio](https://studio.tripo3d.ai) on a paid (Pro) plan, from the game's own concept pictures | The author's |
@@ -58,6 +59,7 @@
 | The Hearth's child: eyes, animations | `public/villager-child.glb` | Made for this game in `tools/child.py` with `tools/folk.py` and `tools/castkit.py` | The author's |
 | Tavi's lantern | `public/lantern.glb` | Made for this game in `tools/lantern.py` | The author's |
 | Flick's mood pictures | `public/flick/*.webp` | Drawn for this game with image generation (OpenAI, through Codex) as edits of the game's own accepted picture of Flick, cut out by `tools/flick_captions.py` | The author's |
+| Pip's, Dorn's and Captain Mirel's pictures beside their lines | `public/faces/*.webp` | Drawn for this game with image generation (OpenAI, through Codex) from the game's own models and accepted pictures, cut out by `tools/captions.py` | The author's |
 | Husk and soldier of the vigil: body, rig | `public/husk.glb` | Made for this game by the author in [Tripo Studio](https://studio.tripo3d.ai) on a paid (Pro) plan, from the game's own concept pictures | The author's |
 | Guardian statue of the vigil: body, rig | `public/guardian.glb` | Made for this game by the author in [Tripo Studio](https://studio.tripo3d.ai) on a paid (Pro) plan, from the game's own concept pictures; kneel and still copies made in `tools/vigil.py` | The author's |
 | Husk and soldier: animations and the soldier's blade (blade made in `tools/husk.py`) | `public/husk.glb` | [Universal Animation Library](https://quaternius.itch.io/universal-animation-library) and [Universal Animation Library 2](https://quaternius.itch.io/universal-animation-library-2), Standard, Quaternius | CC0 1.0 |

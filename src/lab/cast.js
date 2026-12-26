@@ -30,7 +30,7 @@ export const CAST = {
   digger: { tall: 1.4, rest: 'Idle', glow: 'lilac' },
   tide: { tall: 10.122, rest: 'Coil' },
   crab: { tall: 1.8, rest: 'Idle', glow: 'lilac' },
-  drowned: { tall: 2.1, rest: 'Idle' },
+  drowned: { tall: 2.1, rest: 'Idle', glow: 'lure' },
   mirel: { tall: 1.75, rest: 'Idle' },
   'villager-heart': { tall: 1.8, rest: 'wait' },
   'villager-warmer': { tall: 1.65, rest: 'warm' },
@@ -54,6 +54,17 @@ const GLOW_VIOLET = { albedo: `
 float violet = smoothstep(.1, .22, diffuseColor.b - diffuseColor.g) * smoothstep(.0, .06, diffuseColor.r - diffuseColor.g);
 glow += violet * vec3(.8, .35, 1.6) * 1.3;
 ` };
+// The Drowned's lure: the lantern's glass (`_sick`) the brightest thing about it, violet; a faint violet deep in the
+// holes of its bone face (`_eyes`).
+const GLOW_LURE = {
+  head: 'varying float vSick; varying float vEyes; uniform float uSick;\n',
+  vertexHead: 'attribute float _sick; attribute float _eyes;\n',
+  vertex: 'vSick = _sick; vEyes = _eyes;\n',
+  albedo: `
+glow += smoothstep(.3, 1., vSick) * vec3(.8, .35, 1.6) * 1.6;
+glow += vEyes * vec3(.55, .3, 1.) * .35;
+`
+};
 // Old Antler's things on his back (public/antler.glb, material Props) carry plain vertex colours; his root tangles
 // glow violet deep inside by `_sick` while he is sick; his eyes (`_eyes`) glow violet then and gold once he is healed.
 const GLOW_ANTLER_PROPS = {
@@ -66,7 +77,7 @@ glow += smoothstep(.7, 1., vSick) * vec3(.8, .35, 1.6) * .5 * uSick;
 glow += vEyes * vec3(1.9, 1.3, .4) * (1. - uSick);
 `
 };
-const GLOWS = { dark: GLOW_DARK, lilac: GLOW_LILAC, flame: GLOW_FLAME, violet: GLOW_VIOLET };
+const GLOWS = { dark: GLOW_DARK, lilac: GLOW_LILAC, flame: GLOW_FLAME, violet: GLOW_VIOLET, lure: GLOW_LURE };
 
 const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder), files = new Map();
 const load = name => files.get(name) ?? files.set(name, loader.loadAsync(`./${name}.glb`)).get(name);

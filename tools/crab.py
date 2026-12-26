@@ -75,20 +75,14 @@ for name in sorted(set(part)):
 print('PARTS', {n: part.count(n) for n in sorted(set(part))})
 M = lambda x, y, z: Vector((x * S, y * S, (z - low) * S))   # scan units to his frame in metres
 
-# His eyes, for the game (`_eyes`): the darkest points of his face, low under the brow.
+# His texture: from the scan's plum a step toward the sea's slate (the colours of the used texels only).
 image = next(n for n in me.materials[0].node_tree.nodes if n.type == 'TEX_IMAGE').image
 W, H = image.size
 px = np.array(image.pixels[:], dtype=np.float32).reshape(H, W, 4)
 uvl = me.uv_layers.active.data
-UV = np.zeros((len(P), 2))
-for loop in me.loops:
-    UV[loop.vertex_index] = uvl[loop.index].uv
-COL = px[(UV[:, 1] % 1 * (H - 1)).astype(int), (UV[:, 0] % 1 * (W - 1)).astype(int), :3]
-eyes = me.attributes.new('_eyes', 'FLOAT', 'POINT')
-face = (P[:, 0] > .1) & (np.abs(P[:, 1]) < .12) & (P[:, 2] > -.12) & (P[:, 2] < .05) & (COL.max(1) < .3)
-for i, f in enumerate(face):
-    eyes.data[i].value = float(f)
-print('EYES', int(face.sum()), 'points')
+lum = px[..., :3] @ np.array([.3, .55, .15], np.float32)
+slate = lum[..., None] * np.array([.84, .96, 1.06], np.float32)
+px[..., :3] = px[..., :3] * .3 + slate * .7
 
 # Colours for the shield, painted into free squares of his texture.
 taken = np.zeros((H, W), bool)
@@ -102,7 +96,7 @@ for y in range(0, H - 64, 32):
     for x in range(0, W - 64, 32):
         if not taken[y:y + 64, x:x + 64].any() and all(abs(y - a) >= 64 or abs(x - b) >= 64 for a, b in free):
             free.append((y, x))
-PATCH = {'wood': (.46, .31, .21), 'wood2': (.38, .25, .17), 'iron': (.25, .25, .28)}
+PATCH = {'wood': (.46, .31, .21), 'wood2': (.38, .25, .17), 'iron': (.25, .25, .28), 'eye': (.62, .36, .98)}
 assert len(free) >= len(PATCH), f'only {len(free)} free squares'
 spots = {}
 for (y, x), (name, rgb) in zip(free, PATCH.items()):
@@ -156,10 +150,28 @@ for z in (.25, eye_z - .25):
     corners = [SH + across * -.78 + facing * .08 + Vector((0, 0, z)), SH + across * .78 + facing * .08 + Vector((0, 0, z)),
                SH + across * .78 + facing * .08 + Vector((0, 0, z + .08)), SH + across * -.78 + facing * .08 + Vector((0, 0, z + .08))]
     slab(corners, 'iron')
+# His eyes: two small clean violet domes on stalks' ends low under the brow, the front of his face, seen through the
+# shield's hole; marked `_eyes` for the game.
+gb = body.vertex_groups['Body'].index
+front = [p for p, name in zip(P, part) if name == 'Body' and abs(p[1]) < .1 and -.12 < p[2] < .04]
+fx = max(p[0] for p in front)
+eye_mark = bm.verts.layers.float.new('_eyes')
+for side in (1, -1):
+    centre = M(fx - .01, side * .055, -.035)
+    made = bmesh.ops.create_icosphere(bm, subdivisions=2, radius=.055, matrix=Matrix.Translation(centre))
+    for v in made['verts']:
+        v.co.z = centre.z + (v.co.z - centre.z) * .85
+        v[deform][gb] = 1.0
+        v[eye_mark] = 1.0
+    for f in {f for v in made['verts'] for f in v.link_faces}:
+        for loop in f.loops:
+            loop[uv].uv = spots['eye']
+print('EYES at', tuple(round(c, 3) for c in M(fx, 0, -.035)))
 bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
 bmesh.ops.triangulate(bm, faces=bm.faces)
 bm.to_mesh(me)
 bm.free()
+print('EYE POINTS', sum(d.value > .5 for d in me.attributes['_eyes'].data))
 print('ALL TRIANGLES', len(me.polygons))
 
 # Bones, in the units Rigged gives the body (1 tall).
@@ -177,10 +189,10 @@ fig = Rigged(body, 'Crab', triangles=99999, bones=BONES, rigid='keep')
 TRIPOD = {'LegFL': 0, 'LegMR': 0, 'LegHL': 0, 'LegFR': .5, 'LegML': .5, 'LegHR': .5}
 
 
-def pose(pitch=0, roll=0, yaw=0, claw=(0, 0), small=(0, 0), legs=None, at=(0, 0, 0), size=1.0):
-    """claw: (raise, swing in) of the great claw; small: (raise, swing in) of the small claw and its shield;
+def pose(pitch=0, roll=0, yaw=0, claw=(0, 0, 0), small=(0, 0), legs=None, at=(0, 0, 0), size=1.0):
+    """claw: (out to his right, swing in, tip ahead and down) of the great claw; small: (raise, swing in) of the small claw and its shield;
     legs: {leg: (swing, lift)}; at in metres; size: all of him (death)."""
-    turns = {'Body': (roll, pitch, yaw), 'Claw': (claw[0], 0, claw[1]), 'SmallClaw': (0, -small[0], -small[1])}
+    turns = {'Body': (roll, pitch, yaw), 'Claw': (claw[0], claw[2] if len(claw) > 2 else 0, claw[1]), 'SmallClaw': (0, -small[0], -small[1])}
     for name in TRIPOD:
         sw, lift = (legs or {}).get(name, (0, 0))
         side = 1 if name.endswith('L') else -1
@@ -196,8 +208,8 @@ fig.clip('Idle', 2.0, [(0, pose()), (.5, pose(claw=(4, 0), small=(2, 0), pitch=-
 fig.clip('Walk', .8, [(s, pose(roll=3 * math.sin(2 * math.pi * s), legs=scuttle(s), at=(0, 0, .02 * abs(math.sin(4 * math.pi * s)))))
                       for s in np.linspace(0, 1, 8, endpoint=False)], loop=True)
 fig.clip('Guard', 1.0, [(0, pose()), (.4, pose(small=(16, 20), pitch=6)), (1, pose(small=(17, 22), pitch=6))])
-fig.clip('Smash', 1.6, [(0, pose()), (.15, pose(claw=(20, -10), pitch=-6)), (.5, pose(claw=(32, -18), pitch=-12, at=(0, 0, .06))),
-                        (.62, pose(claw=(-40, 10), pitch=16, at=(.12, 0, -.04))), (.75, pose(claw=(-38, 10), pitch=14)), (1, pose())],
+fig.clip('Smash', 1.6, [(0, pose()), (.15, pose(claw=(-24, 0, -8), pitch=-6)), (.5, pose(claw=(-34, 0, -16), pitch=-12, at=(0, 0, .06))),
+                        (.62, pose(claw=(-14, 0, 104), pitch=14, at=(.12, 0, -.04))), (.75, pose(claw=(-12, 0, 100), pitch=12)), (1, pose())],
          hit=.62, done=.75, end=.95)
 fig.clip('Snip', .9, [(0, pose()), (.3, pose(claw=(10, 25), yaw=12)), (.45, pose(claw=(-6, -30), yaw=-14, at=(.15, 0, 0))), (1, pose())],
          hit=.45, done=.55, end=.9)

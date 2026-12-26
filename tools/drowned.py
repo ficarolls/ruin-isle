@@ -33,7 +33,7 @@ from folk import free_squares  # noqa: E402
 
 SOURCE, OUT = sys.argv[sys.argv.index('--') + 1:][:2]
 TRIANGLES = 2100
-COLOURS = {'rust': (.5, .34, .22), 'brass': (.5, .42, .3), 'iron': (.26, .26, .29), 'wood': (.38, .27, .19), 'lure': (.7, .52, .98)}
+COLOURS = {'rust': (.34, .26, .21), 'brass': (.5, .42, .3), 'iron': (.26, .26, .29), 'wood': (.38, .27, .19), 'lure': (.7, .52, .98)}
 
 
 def parts(fig):
@@ -58,7 +58,8 @@ def parts(fig):
     sick = bm.verts.layers.float.new('_sick')
     gi = {g.name: g.index for g in body.vertex_groups}
 
-    def lathe(c, axis, profile, n, spot, bone, lure=0.0):
+    def lathe(c, axis, profile, n, spot, bone, lure=0.0, caps=(True, True), ring=False):
+        """caps: close its start and its end; ring: join its last row to its first (a ring), no caps."""
         axis = Vector(axis).normalized()
         a = axis.cross(Vector((0, 0, 1)) if abs(axis.z) < .9 else Vector((1, 0, 0))).normalized()
         b = axis.cross(a)
@@ -67,7 +68,12 @@ def parts(fig):
         for r0, r1 in zip(rows, rows[1:]):
             for k in range(n):
                 faces.append(bm.faces.new((r0[k], r0[(k + 1) % n], r1[(k + 1) % n], r1[k])))
-        faces += [bm.faces.new(list(reversed(rows[0]))), bm.faces.new(rows[-1])]
+        if ring:
+            for k in range(n):
+                faces.append(bm.faces.new((rows[-1][k], rows[-1][(k + 1) % n], rows[0][(k + 1) % n], rows[0][k])))
+        else:
+            faces += [bm.faces.new(list(reversed(rows[0])))] if caps[0] else []
+            faces += [bm.faces.new(rows[-1])] if caps[1] else []
         for f in faces:
             for loop in f.loops:
                 loop[uv].uv = spots[spot]
@@ -77,14 +83,14 @@ def parts(fig):
                 v[sick] = lure
 
     # The helmet: a rusty dome round the head, open at its front window (a brass ring), the bone face seen through it.
+    # The figure looks down +X here: F is ahead, X to its left.
+    F, X = Vector((1, 0, 0)), Vector((0, 1, 0))
     r = (top - head.z) * 1.05
-    hc = head + Vector((-.01, 0, (top - head.z) * .45))
-    for side in (1, -1):                                 # two half shells, left and right of the window
-        lathe(hc + Vector((0, side * r * .55, 0)), (0, side, 0), [(-r * .55, r * .5), (-r * .2, r * .98), (r * .15, r * .9), (r * .42, r * .45)], 10, 'rust', 'Head')
-    lathe(hc - Vector((r * .2, 0, 0)), (-1, 0, 0), [(0, r * .9), (r * .5, r * .75), (r * .75, r * .2)], 10, 'rust', 'Head')
-    lathe(hc + Vector((0, 0, r * .55)), (0, 0, 1), [(0, r * .7), (r * .3, r * .5), (r * .45, .01)], 10, 'rust', 'Head')
-    lathe(hc + Vector((r * .78, 0, 0)), (1, 0, 0), [(-.01, r * .62), (.012, r * .72), (.03, r * .66)], 12, 'brass', 'Head')
-    lathe(neck + Vector((0, 0, .02)), (0, 0, 1), [(0, r * 1.0), (.04, r * 1.15), (.08, r * .95)], 12, 'rust', 'Neck')
+    hc = head + Vector((0, 0, (top - head.z) * .2)) - F * .01
+    dome = [(r * t, r * math.sqrt(max(1 - t * t, 0)) * (1 + .06 * math.cos(9 * t))) for t in (-.98, -.8, -.5, -.15, .2, .5, .78)]
+    lathe(hc, F, dome, 12, 'rust', 'Head', caps=(True, False))   # one round dome, open at its front: the window
+    lathe(hc + F * r * .78, F, [(-.02, r * .58), (-.02, r * .72), (.03, r * .74), (.03, r * .6)], 12, 'brass', 'Head', ring=True)
+    lathe(neck - Vector((0, 0, .08)), (0, 0, 1), [(0, r * 1.0), (.04, r * 1.15), (.07, r * .95)], 12, 'rust', 'Neck', caps=(False, False))
     # The pole and the lantern (left hand).
     pole_top = lh + Vector((.18, .05, .95))
     lathe(lh - Vector((.05, 0, .35)), pole_top - (lh - Vector((.05, 0, .35))), [(0, .022), ((pole_top - lh).length + .35, .018)], 5, 'wood', 'LeftHand')
