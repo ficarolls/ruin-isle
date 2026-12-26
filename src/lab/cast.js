@@ -27,6 +27,7 @@ export const CAST = {
   listener: { tall: 5.11, rest: 'Rest' },
   dorn: { tall: 1.6, rest: 'Idle' },
   ringer: { tall: .9, rest: 'Idle' },
+  digger: { tall: 1.4, rest: 'Idle', glow: 'lilac' },
   'villager-heart': { tall: 1.8, rest: 'wait' },
   'villager-warmer': { tall: 1.65, rest: 'warm' },
   'villager-child': { tall: 1.1, rest: 'look' }

@@ -24,6 +24,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from castkit import Figure, but, gait  # noqa: E402
 from finish_glb import finish_glb  # noqa: E402
 from folk import reach  # noqa: E402
+from castkit import M  # noqa: E402
+import math  # noqa: E402
 
 SOURCE, OUT = sys.argv[sys.argv.index('--') + 1:][:2]
 TRIANGLES = 7200
@@ -37,6 +39,55 @@ def prepare(fig):
     bm.to_mesh(fig.body.data)
     bm.free()
     fig.thin(TRIANGLES)
+    candle(fig)
+
+
+def candle(fig):
+    """A small flame on his helmet's candle (`_flame` 1: the game lights it), on its own bone `Candle` under the head,
+    so it can be out while he sleeps (scale 0) and burn once he wakes. Its colour is a gold patch in a free square."""
+    import bmesh
+    import bpy
+    import numpy as np
+    from folk import free_squares
+    body, rig = fig.body, fig.rig
+    P = np.array([v.co for v in body.data.vertices])
+    wick = Vector(P[np.argmax(P[:, 2])])
+    image = fig.texture()
+    w, h = image.size
+    (y, x), = free_squares(body, image, 64, 1)
+    px = np.array(image.pixels[:], dtype=np.float32).reshape(h, w, 4)
+    px[y:y + 64, x:x + 64, :3] = (1.0, .82, .42)
+    image.pixels[:] = px.ravel()
+    image.update()
+    spot = ((x + 32) / w, (y + 32) / h)
+    bpy.context.view_layer.objects.active = rig
+    bpy.ops.object.mode_set(mode='EDIT')
+    b = rig.data.edit_bones.new(M + 'Candle')
+    b.head, b.tail, b.parent = wick, wick + Vector((0, 0, .05)), rig.data.edit_bones[M + 'Head']
+    bpy.ops.object.mode_set(mode='OBJECT')
+    group = body.vertex_groups.new(name=M + 'Candle')
+    bm = bmesh.new()
+    bm.from_mesh(body.data)
+    uv = bm.loops.layers.uv.active
+    deform = bm.verts.layers.deform.active
+    flame = bm.verts.layers.float.new('_flame')
+    rows = []
+    for t, r in ((0, .0), (.15, .012), (.4, .016), (.7, .011), (1, .0)):
+        rows.append([wick + Vector((r * math.cos(a), r * math.sin(a), .004 + t * .055)) for a in np.linspace(0, 2 * math.pi, 6, endpoint=False)])
+    vs = [[bm.verts.new(q) for q in row] for row in rows]
+    for a_, b_ in zip(vs, vs[1:]):
+        for i in range(6):
+            f = bm.faces.new((a_[i], a_[(i + 1) % 6], b_[(i + 1) % 6], b_[i]))
+            for loop in f.loops:
+                loop[uv].uv = spot
+    for row in vs:
+        for v in row:
+            v[deform][group.index] = 1.0
+            v[flame] = 1.0
+    bm.to_mesh(body.data)
+    bm.free()
+    fig.scaled = {M + 'Candle'}
+    print('CANDLE at', [round(c, 3) for c in wick])
 
 
 fig = Figure(SOURCE, 'Dorn', triangles=99999, prepare=prepare)
@@ -45,6 +96,18 @@ fig = Figure(SOURCE, 'Dorn', triangles=99999, prepare=prepare)
 head = fig.at('Head')
 reach(fig, 'Right', wrist=head + Vector((.05, -.135, .1)), elbow=head + Vector((0, -.3, -.06)),
       aim=head + Vector((.1, -.035, .135)), key='brim')
+_key = fig.key
+
+
+def key(frame, lit=1.0, **pose):
+    """lit: his candle's flame, 0 out .. 1 burning."""
+    _key(frame, **pose)
+    candle_bone = fig.pose[M + 'Candle']
+    candle_bone.scale = (max(lit, .001),) * 3
+    candle_bone.keyframe_insert('scale', frame=frame)
+
+
+fig.key = key
 # Standing: broad and planted, a little back on his heels, arms hanging out round his bulk.
 STAND = dict(lean=-2, neck=-2, left=(4, -16, 0), right=(4, -16, 0), elbows=(-18, -18), curl=(30, 30), knees=(6, 6))
 # His hand to his helmet: the right hand up at the brim, shading his eyes, the head a little turned (the folk's picture).
@@ -53,9 +116,10 @@ BRIM = but(STAND, right=(50, 10, 30), elbows=(-18, -110), curl=(30, 4), look=-10
 THUMBS = but(STAND, left=(30, -2, 34), right=(30, -2, 34), elbows=(-96, -96), curl=(60, 60), thumbs=(0, -20))
 LAUGH = but(STAND, lean=-14, neck=-16, left=(40, -4, 40), right=(40, -4, 40), elbows=(-80, -80), curl=(10, 10))
 
-fig.clip('Statue', 2.0, [(0, but(BRIM, lean=6, neck=4))], loop=True)
+fig.clip('Statue', 2.0, [(0, but(BRIM, lean=6, neck=4, lit=0))], loop=True)
 fig.clip('Wake', 2.6, [
-    (0, but(BRIM, lean=6, neck=4)),
+    (0, but(BRIM, lean=6, neck=4, lit=0)),
+    (.2, but(BRIM, lean=4, neck=2, lit=0)),
     (.3, but(STAND, lean=-12, neck=-14, left=(150, 20, 0), right=(150, 20, 0), elbows=(-30, -30), curl=(10, 10))),
     (.6, but(STAND, right=(70, 0, 60), elbows=(-18, -130), neck=10, look=-14)),
     (1, STAND),
