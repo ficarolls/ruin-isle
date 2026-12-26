@@ -1,6 +1,6 @@
 import { inPrologue } from './flow.js';
 import { arsenalOn, dawnReady, has } from '../arsenal.js';
-import { isIsle } from '../levels/index.js';
+import { isIsle, levelOf } from '../levels/index.js';
 import { BOWL } from '../levels/isle/meadow/land.js';
 
 /** Tavi by the meadow's cold bowl, his fight won: the power button lights the first fire (also on touch). */
@@ -195,13 +195,13 @@ export function createScreens(ui, { send, pick, guard, onHover, changeSettings, 
     ui.caption.classList.add('said');
   }
   // The power thumb or key cap, called each frame. On the isle (isle-meadow): it shows while the Dawn is full, while
-  // Flick offers help (the same key takes it), at the cold bowl, and on touch to hold a film or memory skipped. In the
+  // Flick offers help (the same key takes it), at the cold bowl, and on touch for nearby actions or skipping a film. In the
   // vigil (the prologue): on touch the Dawn's sign is always there while he owns it, dim until full, its ring filling;
   // with keys or a pad the sign is the fourth fire (src/app/fires.js), and this big prompt shows only when `prompt` says.
   function power(run, prompt = false) {
     if (run && isIsle(run.level)) {
       const skippable = device === 'touch' && (!!run.film || run.part === 'terrace');
-      const ready = dawnReady(run) || !!run.tale?.offer || atColdBowl(run) || skippable;
+      const ready = dawnReady(run) || !!run.tale?.offer || atColdBowl(run) || skippable || (device === 'touch' && levelOf(run).acts?.(run));
       hidden(ui.power, !ready);
       inert(ui.power, !ready);
       // The vigil's Dawn sign (taken, empty, its ring) is not Tavi's: none of it stays after the prologue.
