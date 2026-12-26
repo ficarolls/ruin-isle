@@ -146,8 +146,8 @@ export function createCamera() {
       foe = ease(foe, boss ? 1 : 0, 1.4, dt);
       // On within NEAR m of his body, off past NEAR + 2: a step back and forth at the edge does not rock the eye.
       // A duel on the ground only: riding his back (high over his feet) is no duel, the eye stays the hero's own.
-      const ground = !boss || y - (boss.y ?? y) < (boss.tall ?? 0) * .4;
-      const gap = boss && ground && (boss.tall ?? 0) >= GREAT ? boss.gap ?? Math.hypot(boss.x - x, boss.z - z) - (boss.radius ?? 0) : Infinity;
+      const afoot = !boss || y - (boss.y ?? y) < (boss.tall ?? 0) * .4;
+      const gap = boss && afoot && (boss.tall ?? 0) >= GREAT ? boss.gap ?? Math.hypot(boss.x - x, boss.z - z) - (boss.radius ?? 0) : Infinity;
       close = gap < (close ? NEAR + 2 : NEAR) && !aimOnly;
       near = ease(near, close ? 1 : 0, 1.6, dt);
       under = ease(under, gap < UNDER ? 1 : 0, 4, dt);
