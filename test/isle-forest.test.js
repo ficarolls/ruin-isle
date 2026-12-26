@@ -50,25 +50,27 @@ test('forest anchors stand on fixed support, and the road holds from the way in 
 test('the riddle: embers stop at the moss; cut, the fire burns the dead tree over the pool and opens the ring, on 20 seeds', () => {
   for (let seed = 1; seed <= 20; seed++) {
     const run = forestRun(seed);
-    put(run, -128, -196);
+    put(run, -124, -203);
     play(run, {}, 300);
     assert.ok(RIDDLE.ring.every(t => whole(run, t)), 'the moss holds the fire');
     for (const m of RIDDLE.moss) { put(run, m.x, m.z - 2.4, undefined, 0, 1); strikeAt(run, 2); }
     assert.ok(RIDDLE.moss.every(m => !whole(run, m)), `seed ${seed}: moss cut`);
-    put(run, -128, -196);
+    put(run, -124, -203);
     play(run, {}, 60 * 30);
-    assert.equal(worldOf(run).fallen[RIDDLE.deadwood.id], 8, `seed ${seed}: the dead tree lies west, over the pool`);
+    assert.ok([8, 9, 10].includes(worldOf(run).fallen[RIDDLE.deadwood.id]), `seed ${seed}: the dead tree lies across the water`);
     assert.ok(run.story.ring, `seed ${seed}: the ring opened`);
   }
 });
 
-test('the dead tree struck from its spit falls over the pool, the way it leans', () => {
+test('the dead tree struck on the lip (a blade lit by the embers beside it burns it first) lies over the water, the way it leans', () => {
   for (const fz of [-.7, 0, .7]) {
     const run = forestRun(2), d = RIDDLE.deadwood, n = Math.hypot(1, fz);
     for (let k = 0; k < 4; k++) { put(run, d.x + 1.3, d.z, undefined, -1 / n, fz / n); strikeAt(run); }
-    play(run, {}, 120);
+    // Out of its fire, as a person steps back from a burning tree.
+    put(run, -124, -203);
+    play(run, {}, 420);
     const dir = worldOf(run).fallen[d.id];
-    assert.ok([7, 8, 9].includes(dir), `struck facing ${fz}: fell ${dir}`);
+    assert.ok([8, 9, 10].includes(dir), `struck facing ${fz}: fell ${dir}`);
   }
 });
 

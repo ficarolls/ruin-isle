@@ -10,13 +10,14 @@ import { STATIONS } from './antler.js';
 
 const on = (x, z) => land(x, z) ?? FLOOR;
 const at = (id, kind, x, z, extra = {}) => ({ id, kind, x, z, y: extra.y ?? on(x, z), ...extra });
-const W = 8;                                  // the direction index of west (-x): a fall over the pool
+const ACROSS = 9;                             // west and a little north: the dead tree's fall over the water to the gold
 
 export const RIDDLE = {
-  torch: at(2003, 'brazier', -131.5, -203.5),
-  embers: at(2004, 'embers', -133.2, -201),
-  moss: [at(2040, 'moss', -135, -201), at(2041, 'moss', -137, -201)],
-  deadwood: at(2050, 'deadwood', -138.6, -201, { lean: W }),
+  // On the mossy rise: the torch by the road, its embers, one tuft of moss, the dead tree on the lip (06's frame).
+  torch: at(2003, 'brazier', -126.4, -199.2),
+  embers: at(2004, 'embers', -127.1, -197),
+  moss: [at(2040, 'moss', -128.6, -197)],
+  deadwood: at(2050, 'deadwood', -130.3, -196.5, { lean: ACROSS }),
   ring: Array.from({ length: 12 }, (_, i) => {
     const a = i * Math.PI / 6;
     return at(2060 + i, 'thorn', EMBER.x + Math.cos(a) * EMBER.ring, EMBER.z + Math.sin(a) * EMBER.ring);
@@ -63,8 +64,8 @@ export const THINGS = [
  *  never put out to keep the count), the thicket, the glade (Old Antler fears a fire under him). */
 export const FIELDS = [
   { x0: -142, x1: -132, z0: -238, z1: -228, dry: true },
-  { x0: -140, x1: -132, z0: -202, z1: -200, puzzle: true, dry: true },
-  { x0: -166, x1: -147, z0: -207, z1: -195, puzzle: true, dry: true },
+  { x0: -132, x1: -126, z0: -198, z1: -196, puzzle: true, dry: true },
+  { x0: -166, x1: -142.5, z0: -207, z1: -188, puzzle: true, dry: true },
   { x0: -178, x1: -162, z0: -191, z1: -181, dry: true },
   { x0: GLADE.x - 24, x1: GLADE.x + 24, z0: GLADE.z - 24, z1: GLADE.z + 24, dry: true }
 ];

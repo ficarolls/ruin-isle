@@ -1,157 +1,11 @@
 // The forest's beings in the picture (isle-forest's own file; the land and light are isle-wood's in index.js): Old
 // Antler and Pip from their files, the scene of the power (its eye and Tavi's pose).
 import * as THREE from 'three';
-import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { clone as cloneSkinned } from 'three/addons/utils/SkeletonUtils.js';
-import { BOUNDS, BROOK, ELDER, EMBER, FIXED, FLOOR, GIANTS, GLADE, PIP, POOL, ROOTS as ROOTWORK, ROOT_MASS, SPIT, WATER, brookX, land }
-  from '../../../../levels/isle/forest/land.js';
-import { FIELDS, ROAD, RIDDLE } from '../../../../levels/isle/forest/toys.js';
+import { EMBER, FLOOR, GLADE, PIP, land } from '../../../../levels/isle/forest/land.js';
 import { ROOTS, TORCHES, points } from '../../../../levels/isle/forest/antler.js';
 import { sample } from '../../../../levels/isle/forest/antlerPath.js';
-
-const STEP = 2;
-const hash = (x, z) => { const v = Math.sin(x * 12.9898 + z * 78.233) * 43758.5453; return v - Math.floor(v); };
-const open = (x, z) => Math.hypot(x - GLADE.x, z - GLADE.z) < GLADE.r - 7 || x > -94;
-const knee = (x, z) => x > SPIT.x0 - 1.5 && x < SPIT.x1 + 1.5 && z > SPIT.z0 - 2.5 && z < SPIT.z1 + 2.5;
-
-// ---------------------------------------------------------------- the land, coloured by place
-
-/** Distance from (x, z) to the road of the story (toys.js ROAD), the path one walks. */
-function toRoad(x, z) {
-  let best = Infinity;
-  for (const line of ROAD.lines) for (let i = 1; i < line.length; i++) {
-    const [ax, az] = line[i - 1], [bx, bz] = line[i], dx = bx - ax, dz = bz - az, l2 = dx * dx + dz * dz;
-    const t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / l2));
-    best = Math.min(best, Math.hypot(x - ax - dx * t, z - az - dz * t));
-  }
-  return best;
-}
-const inField = (x, z) => FIELDS.some(f => x >= f.x0 && x <= f.x1 && z >= f.z0 && z <= f.z1);
-const mix3 = (a, b, k) => [a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k, a[2] + (b[2] - a[2]) * k];
-// Linear tones: moss floor, glade grass, trodden earth, dry gold, wet bank, the brook's stony bed.
-const GROUND = { moss: [.17, .30, .07], mossDeep: [.10, .20, .06], glade: [.26, .42, .09], path: [.44, .29, .14], gold: [.82, .56, .16],
-  bank: [.18, .19, .11], bed: [.20, .19, .15] };
-
-function landColour(x, z) {
-  let c = mix3(GROUND.moss, GROUND.mossDeep, hash(Math.floor(x / 6), Math.floor(z / 6)) * .7);
-  if (Math.hypot(x - GLADE.x, z - GLADE.z) < GLADE.r) c = mix3(c, GROUND.glade, .8);
-  if (inField(x, z)) c = GROUND.gold;
-  const b = Math.abs(x - brookX(z));
-  if (z > BROOK.z0 - 4 && z < BROOK.z1 + 4 && b < BROOK.half + BROOK.bank) c = mix3(GROUND.bed, GROUND.bank, Math.min(1, b / (BROOK.half + BROOK.bank)));
-  const r = toRoad(x, z);
-  if (r < 2.4) c = mix3(GROUND.path, c, Math.max(0, (r - 1.2) / 1.2));
-  return c;
-}
-
-/** The forest's land: a grid over its box, each corner coloured by its place; cells over the sea left out. */
-function landGeometry() {
-  const nx = Math.round((BOUNDS.x1 - BOUNDS.x0) / STEP), nz = Math.round((-160 - BOUNDS.z0) / STEP), row = nx + 1;
-  const pos = [], col = [], index = [], ys = [];
-  for (let j = 0; j <= nz; j++) for (let i = 0; i <= nx; i++) {
-    const x = BOUNDS.x0 + i * STEP, z = BOUNDS.z0 + j * STEP, y = land(x, z);
-    ys.push(y);
-    pos.push(x, y ?? -7, z);
-    col.push(...(y === null ? GROUND.bed : landColour(x, z)));
-  }
-  for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) {
-    const a = j * row + i;
-    if ([a, a + 1, a + row, a + row + 1].some(q => ys[q] === null)) continue;
-    index.push(a, a + row, a + 1, a + 1, a + row, a + row + 1);
-  }
-  const g = new THREE.BufferGeometry();
-  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-  g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
-  g.setIndex(index);
-  g.computeVertexNormals();
-  return g;
-}
-
-/** The decks of the way above and the Elder's crown floor: planks of the same wood. */
-function deckGeometry() {
-  return mergeGeometries(FIXED.map(p => {
-    const w = p.x1 - p.x0, d = p.z1 - p.z0, h = Math.max(.3, p.top - (p.low ?? p.top - .6));
-    const g = new THREE.BoxGeometry(w, h, d).translate((p.x0 + p.x1) / 2, p.top - h / 2, (p.z0 + p.z1) / 2).toNonIndexed();
-    const n = g.attributes.position.count, c = new Float32Array(n * 3);
-    for (let i = 0; i < n; i++) c.set([.18, .10, .05], i * 3);
-    g.setAttribute('color', new THREE.BufferAttribute(c, 3));
-    g.deleteAttribute('uv');
-    return g;
-  }));
-}
-
-function waterGeometry() {
-  return mergeGeometries(WATER.map(w => {
-    const g = new THREE.PlaneGeometry(w.x1 - w.x0, w.z1 - w.z0).rotateX(-Math.PI / 2).translate((w.x0 + w.x1) / 2, w.y + .02, (w.z0 + w.z1) / 2).toNonIndexed();
-    g.deleteAttribute('uv');
-    return g;
-  }));
-}
-
-// ---------------------------------------------------------------- where the big forms stand (from the rules)
-
-const m4 = (x, y, z, sx, sy, sz, yaw = 0) => new THREE.Matrix4().compose(new THREE.Vector3(x, y, z),
-  new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), yaw), new THREE.Vector3(sx, sy, sz));
-
-function placements() {
-  const trunks = [[], [], []], crowns = [[], [], []], lumps = [], walls = [], lamps = [], reeds = [];
-  GIANTS.forEach(([x, z, r], i) => {
-    const y = (land(x, z) ?? FLOOR) - .3, k = i % 3, tall = knee(x, z) ? .09 : .95 + hash(x, z) * .2;
-    trunks[k].push(m4(x, y, z, r, tall, r, hash(z, x) * 6.28));
-    if (!open(x, z) && !knee(x, z)) crowns[(i + 1) % 3].push(m4(x, y + 40 * tall + 3, z, .9 + r * .25, .9 + r * .2, .9 + r * .25, hash(x, z) * 6.28));
-  });
-  for (let z = BOUNDS.z0 + 4; z < -164; z += 11) for (let x = BOUNDS.x0 + 4; x < BOUNDS.x1; x += 11) {
-    const jx = x + (hash(x, z) - .5) * 7, jz = z + (hash(z, x) - .5) * 7, y = land(jx, jz);
-    if (y === null || open(jx, jz) || hash(jx * .3, jz * .7) < .1) continue;
-    lumps.push(m4(jx, Math.max(y, FLOOR) + 40 + hash(jx, jz * 2) * 5, jz, 1, 1, 1, hash(jz, jx) * 6.28));
-  }
-  for (const w of ROOTWORK.walls) {
-    const h = w.high - w.low;
-    walls.push(m4(w.x, w.low + .4 * h / 1.4, w.z, w.hx, h / 1.4, w.hz * 1.6, w.turn));
-  }
-  // Arches of root over the ways (picture only: walked under): a wall-root stood up into a bow between two giants.
-  for (const { a, b } of ROOTWORK.arches) {
-    const [ax, az] = GIANTS[a], [bx, bz] = GIANTS[b], mx = (ax + bx) / 2, mz = (az + bz) / 2, d = Math.hypot(bx - ax, bz - az);
-    walls.push(m4(mx, (land(mx, mz) ?? FLOOR) + 4.5, mz, d / 2, 5, 1.2, Math.atan2(-(bz - az), bx - ax)));
-  }
-  // Lamp mushrooms in pairs at every bend of the road, bigger toward its goal (the glade).
-  ROAD.lines.forEach((line, n) => line.forEach(([x, z], i) => {
-    if (i === 0) return;
-    const [px, pz] = line[i - 1], dx = x - px, dz = z - pz, d = Math.hypot(dx, dz) || 1, size = .9 + (n * line.length + i) * .05;
-    for (const side of [-1, 1]) {
-      const lx = x - dz / d * 2.4 * side, lz = z + dx / d * 2.4 * side, ly = land(lx, lz);
-      if (ly !== null) lamps.push(m4(lx, ly - .05, lz, size, size, size, hash(lx, lz) * 6.28));
-    }
-  }));
-  // Reeds along the brook's banks where one may wade across.
-  for (let z = BROOK.z0 + 6; z < BROOK.z1 - 4; z += 7) for (const side of [-1, 1]) {
-    const x = brookX(z) + side * (BROOK.half + .6 + hash(z, side) * .8), y = land(x, z);
-    if (y !== null && !(z > POOL.z0 - 2 && z < POOL.z1 + 2)) reeds.push(m4(x, y - .1, z, 1, .8 + hash(x, z) * .5, 1, hash(z, x) * 6));
-  }
-  return { trunks, crowns, lumps, walls, lamps, reeds };
-}
-
-// ---------------------------------------------------------------- the eye against what is drawn
-
-/** The drawn land: the grid's triangle the point lies in (2 m, split as the mesh is); null over the sea. */
-function drawnLand(x, z) {
-  const u = (x - BOUNDS.x0) / STEP, v = (z - BOUNDS.z0) / STEP, i = Math.floor(u), j = Math.floor(v), fu = u - i, fv = v - j;
-  const at = (a, b) => land(BOUNDS.x0 + a * STEP, BOUNDS.z0 + b * STEP);
-  const h00 = at(i, j), h10 = at(i + 1, j), h01 = at(i, j + 1), h11 = at(i + 1, j + 1);
-  if ([h00, h10, h01, h11].includes(null)) return null;
-  return fu + fv <= 1 ? h00 + (h10 - h00) * fu + (h01 - h00) * fv : h11 + (h01 - h11) * (1 - fu) + (h10 - h11) * (1 - fv);
-}
-/** A drawn giant's radius at a height over its foot (tools/forest.py trunk: 1 at the foot to .68 at 40 m; its
- *  buttresses widen it toward the ground up to about 2.9 at the moss). */
-const trunkRadius = h => h < 0 || h > 44 ? 0 : (1 - .32 * Math.min(1, h / 40) ** .7) + Math.max(0, 1.2 * (1 - h / 5)) ** 1.3;
-const EYE_TRUNKS = [...GIANTS.map(([x, z, r]) => ({ x, z, r, y: (land(x, z) ?? FLOOR) - .3, tall: knee(x, z) ? .09 : 1.15 })),
-  { x: ROOT_MASS.x, z: ROOT_MASS.z, r: ROOT_MASS.r, y: (land(ROOT_MASS.x, ROOT_MASS.z) ?? FLOOR) - .3, tall: 1.2 },
-  { x: ELDER.x, z: ELDER.z, r: ELDER.r, y: (land(ELDER.x + ELDER.r + 2, ELDER.z) ?? FLOOR) - .3, tall: 1.5 }];
-const inBox = (x, z) => x >= BOUNDS.x0 && x <= BOUNDS.x1 && z >= BOUNDS.z0 && z <= -160;
-const eyeInTrunk = (x, y, z) => EYE_TRUNKS.some(t => {
-  const h = (y - t.y) / t.tall, r = t.r * trunkRadius(h) + .3;
-  return h >= 0 && (x - t.x) ** 2 + (z - t.z) ** 2 < r * r;
-}) || inBox(x, z) && y < (drawnLand(x, z) ?? -Infinity) + .4;
-
+import { GLOW_FLAME, auraMaterial } from '../../../flick.js';
 
 export const ANTLER_PROPS = {
   head: 'varying float vSick; varying float vEyes; varying float vPiece; uniform float uSick; uniform vec3 uBurnt;\n',
@@ -169,41 +23,282 @@ glow += vEyes * vec3(1.9, 1.3, .4) * (1. - uSick);`
 // ---------------------------------------------------------------- the view
 
 
-  /** The scene of the power: the eye turns from behind the hero to the burning tree, follows the spark down, and ends
-   *  on the hero from the side with the sword held up. */
-export function flameShot(run, rig, at, real, calm) {
-    const s = run.part === 'forest' ? run.story : null;
-    if (s?.flame !== 'scene') {
-      if (rig.shot.forest) { rig.shot.on = 0; rig.shot.free = false; rig.shot.forest = false; }
-      return;
-    }
-    const t = s.flameTick / 60, h = run.hero, side = { x: -h.fz, z: h.fx };
-    const tree = new THREE.Vector3(EMBER.x, FLOOR + 6, EMBER.z), chest = new THREE.Vector3(h.x, h.y + 1.6, h.z);
-    const wide = new THREE.Vector3(h.x - h.fx * 4 + side.x * 4, h.y + 3, h.z - h.fz * 4 + side.z * 4);
-    const close = new THREE.Vector3(h.x + side.x * 3.4 + h.fx * .6, h.y + 1.7, h.z + side.z * 3.4 + h.fz * .6);
-    const k = calm ? (t < 3 ? 0 : 1) : Math.min(1, Math.max(0, (t - 2.6) / 1.4));
-    rig.shot.at.copy(wide).lerp(close, k * k * (3 - 2 * k));
-    rig.shot.to.copy(tree).lerp(chest, k);
-    rig.shot.lens = 40;
-    rig.shot.on = Math.min(1, t / .5, Math.max(0, (5 - t) / .5));
-    rig.shot.free = true;
-    rig.shot.forest = true;
+// ---------------------------------------------------------------- the scene of the power
+
+/** Seconds of the scene of the power: the flame sits in the hollow, comes out to Flick, turns its back on him, goes
+ *  into the blade. The rules hold Tavi for script.js FLAME.ticks (340, under 6 s): `end` is the same. */
+export const SCENE = { sit: 1, out: 2.1, look: 2.6, turn: 3.4, blade: 4.2, gone: 5.2, end: 340 / 60 };
+const sceneTime = (s, mix = 0) => (s.flameTick + mix) / 60;
+/** Where the hollow of the burning tree faces: toward the hero in the scene, else east (the road comes from there). */
+function hollowOf(run) {
+  const h = run.hero, s = run.part === 'forest' ? run.story : null;
+  const dx = s?.flame === 'scene' ? h.x - EMBER.x : 1, dz = s?.flame === 'scene' ? h.z - EMBER.z : 0, d = Math.hypot(dx, dz) || 1;
+  return { fx: dx / d, fz: dz / d, x: EMBER.x + dx / d * .95, y: FLOOR + 1.7, z: EMBER.z + dz / d * .95 };
 }
-  /** Tavi in the scene of the power: he watches, then lifts the sword as the spark goes into it. */
+/** The flame's place and the way it faces at a time of the scene (the picture of the person of light). */
+function flameAt(run, t) {
+  const h = run.hero, o = hollowOf(run), side = { x: -h.fz, z: h.fx };
+  const lantern = { x: h.x + side.x * .35 + h.fx * .25, y: h.y + 1.05, z: h.z + side.z * .35 + h.fz * .25 };
+  const hover = { x: lantern.x + (o.x - lantern.x) * .45, y: lantern.y + .2, z: lantern.z + (o.z - lantern.z) * .45 };
+  const blade = { x: h.x + h.fx * .3, y: h.y + 2.35, z: h.z + h.fz * .3 };
+  const ease = k => { k = Math.max(0, Math.min(1, k)); return k * k * (3 - 2 * k); };
+  const lerp = (a, b, k) => ({ x: a.x + (b.x - a.x) * k, y: a.y + (b.y - a.y) * k, z: a.z + (b.z - a.z) * k });
+  const face = (from, to) => Math.atan2(to.x - from.x, to.z - from.z);
+  let p, yaw;
+  if (t < SCENE.sit) { p = { ...o, y: o.y - .25 + Math.sin(t * 4) * .04 }; yaw = face(o, h); }
+  else if (t < SCENE.out) { p = lerp({ ...o, y: o.y - .25 }, hover, ease((t - SCENE.sit) / (SCENE.out - SCENE.sit))); yaw = face(p, lantern); }
+  else if (t < SCENE.look) { p = hover; yaw = face(hover, lantern); }
+  else if (t < SCENE.turn) {
+    // It looks at Flick, says nothing, and turns its back on him, chin up.
+    p = hover;
+    yaw = face(hover, lantern) + Math.PI * ease((t - SCENE.look) / (SCENE.turn - SCENE.look));
+  } else { p = lerp(hover, blade, ease((t - SCENE.turn) / (SCENE.blade - SCENE.turn))); yaw = face(hover, lantern) + Math.PI; }
+  const size = t < SCENE.blade ? 1 : Math.max(0, 1 - (t - SCENE.blade) / .35);
+  return { ...p, yaw, size, proud: t >= SCENE.look && t < SCENE.blade };
+}
+
+/**
+ * The scene of the power, seen at the hero's height from the side: the tree's burning hollow in the middle, Tavi at
+ * the edge in profile, the person of light between them; no shot up into the crown. `blocked(x, y, z)`: the forest's
+ * eye rule, so the eye picks the side of the line where nothing stands.
+ */
+export function flameShot(run, rig, at, real, calm, blocked = () => false) {
+  const s = run.part === 'forest' ? run.story : null;
+  if (s?.flame !== 'scene') {
+    if (rig.shot.forest === 'flame') { rig.shot.on = 0; rig.shot.free = false; rig.shot.forest = false; }
+    return false;
+  }
+  const t = sceneTime(s), h = run.hero, o = hollowOf(run);
+  const mid = { x: (h.x + o.x) / 2, z: (h.z + o.z) / 2 }, dx = o.x - h.x, dz = o.z - h.z, d = Math.hypot(dx, dz) || 1;
+  const across = { x: -dz / d, z: dx / d }, y = h.y + 1.35;
+  // Of the two sides of the line hero-hollow, the one where the eye stands free; once chosen, kept for the scene.
+  if (rig.shot.forest !== 'flame') {
+    const free = side => [3.2, 4.2, 5].every(k => !blocked(mid.x + across.x * k * side, y, mid.z + across.z * k * side));
+    rig.shot.flameSide = free(1) ? 1 : free(-1) ? -1 : 1;
+  }
+  const side = rig.shot.flameSide, far = 4.8 - .5 * Math.min(1, Math.max(0, (t - SCENE.out) / 2));
+  rig.shot.at.set(mid.x + across.x * far * side - dx / d * .6, y, mid.z + across.z * far * side - dz / d * .6);
+  // The eye looks at the hollow first, then at the flame, then at the lifted blade.
+  const f = flameAt(run, Math.min(t, SCENE.blade - .01));
+  const look = t < SCENE.sit ? o : t < SCENE.turn ? f : { x: h.x + h.fx * .2, y: h.y + 1.9, z: h.z + h.fz * .2 };
+  // The hollow stays near the middle of the frame: the look leans toward it whatever else it follows.
+  rig.shot.to.set(o.x * .5 + look.x * .5, (look.y ?? y) * .5 + o.y * .5, o.z * .5 + look.z * .5);
+  rig.shot.lens = 38;
+  rig.shot.on = calm ? 1 : Math.min(1, t / .4, Math.max(0, (SCENE.end - t) / .4));
+  rig.shot.free = true;
+  rig.shot.forest = 'flame';
+  return true;
+}
+
+/** Tavi in the scene of the power: he turns to the tree, watches, and lifts the sword as the flame goes into it. */
 export function flameHeroPose(run, at, mix) {
-    const s = run.part === 'forest' ? run.story : null;
-    if (s?.flame !== 'scene') return null;
-    const t = (s.flameTick + mix) / 60;
-    return t < 3.6 ? { clip: 'Idle', moment: (t / 2) % 1 } : { clip: 'Cheer', moment: Math.min(.999, (t - 3.6) / 1.2) };
+  const s = run.part === 'forest' ? run.story : null;
+  if (s?.flame !== 'scene') return null;
+  const t = sceneTime(s, mix), h = run.hero, o = hollowOf(run), yaw = Math.atan2(o.x - h.x, o.z - h.z);
+  return t < SCENE.turn + .2 ? { yaw, clip: 'Idle', moment: (t / 2.4) % 1 } : { yaw, clip: 'Cheer', moment: Math.min(.999, (t - SCENE.turn - .2) / 1.4) };
+}
+
+// A white-gold fire: Flick's own shader with his palette moved toward white (the flame of the sword is not him).
+const WHITE_FLAME = { ...GLOW_FLAME, after: GLOW_FLAME.after
+  .replace('vec3 deep = vec3(1., .32, .04), gold = vec3(1., .72, .22), core = vec3(1., .96, .78);',
+    'vec3 deep = vec3(.95, .55, .16), gold = vec3(1., .82, .5), core = vec3(1., .97, .88);') };
+
+/**
+ * The burning tree's hollow and its fire, and the person of light of the power's scene: Flick's body (public/flick.glb)
+ * in a white-gold fire, about 60 cm, small and proud and silent. The tree's trunk is the land's (isle-wood's file).
+ */
+export function makeFlameScene(files, toon) {
+  const group = new THREE.Group();
+  group.name = 'forest-flame-scene';
+  // The hollow: a dark oval in the trunk's side with the fire inside it and tongues licking out of its rim.
+  const fu = { uCool: { value: 0 }, uAura: { value: .55 }, uNear: { value: 1 } };
+  const hollow = new THREE.Group();
+  const glowAt = (r, color, z, op) => new THREE.Mesh(new THREE.CircleGeometry(r, 24).scale(.78, 1.3, 1).translate(0, -.05, z),
+    new THREE.MeshBasicMaterial({ color, transparent: true, opacity: op, blending: THREE.AdditiveBlending, depthWrite: false }));
+  const dark = new THREE.Mesh(new THREE.CircleGeometry(.5, 24).scale(.78, 1.35, 1), new THREE.MeshBasicMaterial({ color: 0x0c0503 }));
+  const inner = new THREE.Group();
+  inner.add(glowAt(.42, 0x8a2a06, .01, .9), glowAt(.3, 0xd06010, .02, .9), glowAt(.18, 0xffc050, .03, .9));
+  const lick = new THREE.MeshBasicMaterial({ color: 0xff9a30, transparent: true, opacity: .8, blending: THREE.AdditiveBlending, depthWrite: false });
+  // Tongues inside the hollow, licking up from its floor: the fire lives in the tree.
+  const tongues = [[-.14, .42, .1], [.02, .55, .13], [.15, .38, .09]].map(([x, h, r]) => {
+    const m = new THREE.Mesh(new THREE.ConeGeometry(r, h, 7).translate(0, h / 2, 0), lick);
+    m.position.set(x, -.55, .04);
+    return m;
+  });
+  hollow.add(dark, inner, ...tongues);
+  group.add(hollow);
+  // The crown of the tree burns too, quietly: low tongues, not a cone one looks up into.
+  const crown = new THREE.Group();
+  for (let i = 0; i < 9; i++) {
+    const a = i / 9 * Math.PI * 2, r = 1.2 + (i % 3) * .5, h = 1.4 + (i % 4) * .5;
+    const m = new THREE.Mesh(new THREE.ConeGeometry(.45, h, 6).translate(0, h / 2, 0), lick);
+    m.position.set(EMBER.x + Math.cos(a) * r, FLOOR + 7.2 + (i % 2) * .4, EMBER.z + Math.sin(a) * r);
+    crown.add(m);
+  }
+  group.add(crown);
+  // The person of light.
+  const model = cloneSkinned(files.flick.scene), person = new THREE.Group(), spin = new THREE.Group();
+  model.traverse(o => {
+    if (!o.isMesh) return;
+    o.material = o.material.name === 'Aura' ? auraMaterial(fu)
+      : toon({ key: 'forest-flame-person', map: o.material.map, color: o.material.map ? 0xffffff : o.material.color, uniforms: fu, ash: false, ...WHITE_FLAME });
+    o.castShadow = o.receiveShadow = false;
+    o.frustumCulled = false;
+  });
+  model.rotation.y = -Math.PI / 2;                     // he looks down +X in his file
+  spin.add(model);
+  spin.scale.setScalar(.8);
+  person.add(spin);
+  person.visible = false;
+  group.add(person);
+  const mixer = new THREE.AnimationMixer(model), clips = Object.fromEntries(files.flick.animations.map(c => [c.name, c]));
+  let action = null, clip = null;
+  const play = name => {
+    if (clip === name || !clips[name]) return;
+    const next = mixer.clipAction(clips[name]);
+    next.reset().play();
+    if (action) next.crossFadeFrom(action, .3, false);
+    action = next;
+    clip = name;
+  };
+  play('Idle');
+  let last = null;
+  return {
+    group,
+    update(run, s) {
+      const o = hollowOf(run);
+      hollow.position.set(o.x, o.y - .55, o.z);
+      hollow.rotation.set(0, Math.atan2(o.fx, o.fz), 0);
+      const now = performance.now() / 1000, dt = last === null ? 0 : Math.min(.1, now - last);
+      last = now;
+      tongues.forEach((m, i) => m.scale.set(1, .8 + .35 * Math.abs(Math.sin(now * (5 + i) + i)), 1));
+      crown.children.forEach((m, i) => m.scale.set(1, .75 + .4 * Math.abs(Math.sin(now * (3 + i * .7) + i)), 1));
+      const scene = run.part === 'forest' && s.flame === 'scene';
+      // Before the scene the person sits in the hollow, seen as a brighter heart of the fire; after it, gone.
+      person.visible = s.flame !== 'taken';
+      if (!person.visible) return;
+      const t = scene ? sceneTime(s) : 0, f = flameAt(run, t);
+      person.position.set(f.x, f.y, f.z);
+      person.rotation.y = f.yaw;
+      person.scale.setScalar(Math.max(.001, f.size));
+      play(f.proud ? 'Proud' : 'Idle');
+      mixer.update(dt);
+    }
+  };
+}
+
+// ---------------------------------------------------------------- the rise
+
+/** Seconds into Old Antler's waking (his Wake clip, 5 s), or null. */
+function riseTime(run, s) {
+  const a = s?.antler;
+  return a?.mode === 'wake' ? (run.tick - a.since) / 60 : null;
+}
+
+/**
+ * The rise: the eye low at the hero's feet looking up along the antlers, then up and out over the glade to the sea;
+ * the ground shakes all through it. Control stays with the player (the rules lock nothing).
+ */
+export function riseShot(run, rig, at, real, calm) {
+  const s = run.part === 'forest' ? run.story : null, t = riseTime(run, s);
+  if (t === null || t > 5.2) {
+    if (rig.shot.forest === 'rise') { rig.shot.on = 0; rig.shot.free = false; rig.shot.forest = false; }
+    return false;
+  }
+  const a = s.antler, sm = sample(a.clip, Math.max(0, t)), h = run.hero, tips = points(a, sm).tips;
+  const tip = { x: (tips.L.x + tips.R.x) / 2, y: (tips.L.y + tips.R.y) / 2, z: (tips.L.z + tips.R.z) / 2 };
+  const ease = k => { k = Math.max(0, Math.min(1, k)); return k * k * (3 - 2 * k); };
+  const k = calm ? (t < 2 ? 0 : 1) : ease((t - 1.6) / 2.6);
+  // Low: a metre behind and beside his feet. Out: high over the glade's east rim, looking west to the sea past him.
+  const low = new THREE.Vector3(h.x - h.fx * 1.4 + h.fz * .8, h.y + .35, h.z - h.fz * 1.4 - h.fx * .8);
+  const out = new THREE.Vector3(GLADE.x + 30, FLOOR + 30, GLADE.z + 8);
+  rig.shot.at.copy(low).lerp(out, k);
+  const up = new THREE.Vector3(tip.x, tip.y, tip.z), sea = new THREE.Vector3(GLADE.x - 60, FLOOR + 4, GLADE.z - 6);
+  rig.shot.to.copy(up).lerp(sea, k);
+  rig.shot.lens = 30 + 10 * k;
+  rig.shot.on = Math.min(1, t / .3, Math.max(0, (5.2 - t) / .4));
+  rig.shot.free = true;
+  rig.shot.forest = 'rise';
+  if (!calm && t < 4.6) rig.shake?.(.06 + .1 * Math.sin(t * 2.3) ** 2);
+  return true;
+}
+
+/**
+ * What falls and flies while he rises: clods of earth and turf off his flanks, birds leaving the glade's trees. And
+ * the fire on the pillars of his back once lit. Plain meshes, few draws.
+ */
+export function makeRise(toon) {
+  const group = new THREE.Group();
+  group.name = 'forest-rise';
+  const CLODS = 40, BIRDS = 14;
+  const clods = new THREE.InstancedMesh(new THREE.DodecahedronGeometry(.35, 0), toon({ key: 'forest-clods', color: 0x4a3a26 }), CLODS);
+  const birds = new THREE.InstancedMesh(new THREE.ConeGeometry(.18, .7, 3).rotateX(Math.PI / 2).scale(2.4, .3, 1), new THREE.MeshBasicMaterial({ color: 0x1a1612 }), BIRDS);
+  clods.frustumCulled = birds.frustumCulled = false;
+  clods.castShadow = true;
+  group.add(clods, birds);
+  const flame = new THREE.MeshBasicMaterial({ color: 0xffb648, transparent: true, opacity: .9, blending: THREE.AdditiveBlending, depthWrite: false });
+  const fires = TORCHES.map(() => {
+    const g = new THREE.Group();
+    [[0, .9, .32], [.12, .62, .2], [-.12, .7, .22]].forEach(([x, h, r]) => {
+      const m = new THREE.Mesh(new THREE.ConeGeometry(r, h, 7).translate(0, h / 2, 0), flame);
+      m.position.x = x;
+      g.add(m);
+    });
+    g.visible = false;
+    group.add(g);
+    return g;
+  });
+  const m = new THREE.Matrix4(), q = new THREE.Quaternion(), v = new THREE.Vector3(), one = new THREE.Vector3(1, 1, 1), zero = new THREE.Vector3();
+  const rand = i => { const x = Math.sin(i * 91.17 + 3.3) * 43758.5; return x - Math.floor(x); };
+  return {
+    group,
+    update(run, s) {
+      const a = s.antler, sm = sample(a.clip, Math.max(0, (run.tick - a.since) / 60)), pts = points(a, sm), now = performance.now() / 1000;
+      TORCHES.forEach((k, i) => {
+        const p = pts.torches[k];
+        fires[i].visible = !!s.torches[i];
+        fires[i].position.set(p.x, p.y - .15, p.z);
+        fires[i].children.forEach((c, j) => c.scale.set(1, .8 + .3 * Math.abs(Math.sin(now * (6 + j) + i)), 1));
+      });
+      const t = riseTime(run, s);
+      clods.visible = birds.visible = t !== null && t < 7;
+      if (!clods.visible) return;
+      const b = s.board.pose;
+      for (let i = 0; i < CLODS; i++) {
+        // Each clod leaves a point of his board's rim at its own moment and falls with gravity, tumbling.
+        const born = rand(i) * 4, age = t - born, ang = rand(i + 7) * Math.PI * 2;
+        const rx = Math.cos(ang) * 8.5, rz = Math.sin(ang) * 5;
+        const c = Math.cos(b.yaw), sn = Math.sin(b.yaw), x0 = b.x + rx * c - rz * sn, z0 = b.z + rx * sn + rz * c;
+        const y = b.y - .3 + 1.2 * age - 11.25 * age * age, out = 1 + age * 1.6;
+        if (age < 0 || y < FLOOR - .5) { m.compose(zero, q, zero); clods.setMatrixAt(i, m); continue; }
+        q.setFromAxisAngle(v.set(rand(i + 1), rand(i + 2), rand(i + 3)).normalize(), age * 6);
+        m.compose(v.set(b.x + (x0 - b.x) * out, y, b.z + (z0 - b.z) * out), q, one.set(1, 1, 1).multiplyScalar(.6 + rand(i + 4)));
+        clods.setMatrixAt(i, m);
+      }
+      clods.instanceMatrix.needsUpdate = true;
+      for (let i = 0; i < BIRDS; i++) {
+        // Birds burst out of the trees at the glade's rim and fly up and away from him.
+        const ang = rand(i + 30) * Math.PI * 2, age = Math.max(0, t - .4 - rand(i + 31) * 1.2);
+        const r = 26 + age * 9, x = GLADE.x + Math.cos(ang) * r, z = GLADE.z + Math.sin(ang) * r, y = FLOOR + 18 + age * 6 + Math.sin(now * 14 + i) * .3;
+        q.setFromAxisAngle(v.set(0, 1, 0), -ang + Math.PI / 2);
+        m.compose(v.set(x, y, z), q, one.set(1, 1 + .5 * Math.sin(now * 18 + i), 1));
+        birds.setMatrixAt(i, m);
+      }
+      birds.instanceMatrix.needsUpdate = true;
+    }
+  };
 }
 
 // ---------------------------------------------------------------- Old Antler and Pip from their files
 
 function toonFor(o, toon, uniforms, key) {
   const name = o.material.name;
-  if (name === 'Turf') return toon({ key: `${key}-turf`, map: o.material.map, uniforms, head: 'varying float vAshes; uniform float uSick;\n',
+  // His moss keeps its own colour in the unlit forest (he is alive, not the land): the stain of ash round his wounds
+  // while he is sick, and a warm green once he is healed.
+  if (name === 'Turf') return toon({ key: `${key}-turf`, map: o.material.map, uniforms, ash: false, head: 'varying float vAshes; uniform float uSick;\n',
     vertexHead: 'attribute float _ash;\n', vertex: 'vAshes = _ash;\n',
-    albedo: 'diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.62, .60, .63) * (.8 + .4 * diffuseColor.g), vAshes * .8 * uSick);' });
+    albedo: `diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.62, .60, .63) * (.8 + .4 * diffuseColor.g), vAshes * .8 * uSick);
+diffuseColor.rgb *= mix(vec3(1.06, 1.04, .9), vec3(.92, .95, 1.), uSick);` });
   if (name === 'Props') return toon({ key: `${key}-props`, vertexColors: true, uniforms, ...ANTLER_PROPS });
   return toon({ key: `${key}-${o.name}`, map: o.material.map, color: o.material.map ? 0xffffff : o.material.color, uniforms });
 }

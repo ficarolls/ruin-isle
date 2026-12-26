@@ -22,7 +22,9 @@ const reached = (name, target) => steps.indexOf(name) >= steps.indexOf(target);
 
 // ---------------------------------------------------------------- numbers
 /** The burning tree's scene: how near, how long (at most 6 s), how long power is held to skip it. */
-export const FLAME = { near: 2.6, ticks: 300, skip: 30, hello: 30, rude: 150 };
+/** How near the way in the entrance's line is said. */
+export const ENTRANCE = 30;
+export const FLAME = { near: 2.6, ticks: 340, skip: 30, hello: 30, rude: 150 };
 /** Torches and roots on his back: how near a blow must come, how many burning blows a root takes. */
 export const BACK = { torch: 1.1, root: 1.3, burns: 3, breathe: 240, walk: 150, again: 12, stand: 120 };
 /** The glade turns asleep (a half turn round its board's middle) only from these hidden places, at most three times. */
@@ -241,7 +243,7 @@ function roomHearts(run, events) {
   }
   for (const h of ROOM_HEARTS) {
     if (s.heartsTaken.includes(h.id) || run.pickups.some(p => p.id === h.id)) continue;
-    run.pickups.push({ id: h.id, x: h.x, z: h.z, until: Infinity, kept: true });
+    run.pickups.push({ id: h.id, x: h.x, z: h.z, until: Number.MAX_SAFE_INTEGER, kept: true });
   }
 }
 
@@ -253,9 +255,11 @@ function update(run, events) {
   const s = run.story, { hero } = run;
   if (run.status !== 'play' && run.status !== undefined) return;
   s.events = events;
+  // The entrance's line belongs to the entrance: said once there, on the first steps in from the fog; one who comes
+  // in elsewhere (a lab start, a glide down onto the glade) never hears it later in another place.
   if (!s.entered) {
     s.entered = true;
-    events.push({ type: 'say', line: 'forestEnter' });
+    if (Math.hypot(hero.x - SPOTS.entry.x, hero.z - SPOTS.entry.z) < ENTRANCE) events.push({ type: 'say', line: 'forestEnter' });
   }
   for (const e of events) if (e.type === 'counter' && e.enemyType === 'thornling') {
     const foe = run.enemies.find(f => f.id === e.id);
