@@ -230,7 +230,20 @@ def blink(at, seconds, pose):
     return [(at - half, pose), (at, {**pose, 'blink': 1}), (at + half, pose)]
 
 
-def tint(fig, weight, colour, strength=1.0):
+def box_blur(rgb, r):
+    """A box blur of r texels each way (twice, close to a gaussian)."""
+    out = rgb
+    for _ in range(2):
+        for axis in (0, 1):
+            pad = np.pad(out, [(r + 1, r) if a == axis else (0, 0) for a in range(2)] + [(0, 0)], mode='edge')
+            c = np.cumsum(pad, axis=axis, dtype=np.float64)
+            hi = np.take(c, range(2 * r + 1, c.shape[axis]), axis=axis)
+            lo = np.take(c, range(0, c.shape[axis] - 2 * r - 1), axis=axis)
+            out = ((hi - lo) / (2 * r + 1)).astype(np.float32)
+    return out
+
+
+def tint(fig, weight, colour, strength=1.0, blur=0):
     """Blends colour into the texture by weight(point, bone weights) from 0 to 1, found at each corner of each
     triangle and spread smoothly across it (no blotches from face to face): a cold flush on a nose and fingers."""
     body = fig.body
@@ -240,6 +253,7 @@ def tint(fig, weight, colour, strength=1.0):
     uv = body.data.uv_layers.active.data
     names = {g.index: g.name for g in body.vertex_groups}
     col = np.array(colour, np.float32)
+    soft = box_blur(px[..., :3], blur) if blur else None   # blur: smooth the skin there instead of colouring it
     at = {}
     for v in body.data.vertices:
         at[v.index] = weight(body.matrix_world @ v.co, {names[e.group]: e.weight for e in v.groups}) * strength
@@ -264,7 +278,8 @@ def tint(fig, weight, colour, strength=1.0):
         inside = (l1 > -.08) & (l2 > -.08) & (l3 > -.08)
         k = np.clip(l1 * ks[0] + l2 * ks[1] + l3 * ks[2], 0, 1)[..., None]
         block = px[y0:y1 + 1, x0:x1 + 1, :3]
-        mixed = block * (1 - k) + block * col * k
+        target = soft[y0:y1 + 1, x0:x1 + 1] if blur else block * col
+        mixed = block * (1 - k) + target * k
         block[inside] = mixed[inside]
         done += 1
     image.pixels[:] = px.ravel()

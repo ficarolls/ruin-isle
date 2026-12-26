@@ -46,9 +46,11 @@ def prepare(fig):
     def cold(centre, groups):
         face = max(math.exp(-((centre - at).length / size) ** 2) for at, size in spots)
         hands = sum(w for n, w in groups.items() if 'HandIndex' in n or 'HandMiddle' in n or 'HandThumb' in n)
-        k = .3 * face + .45 * hands
-        return min(1.0, k) if k > .04 else 0.0
-    tint(fig, cold, (1.0, .6, .56))
+        return min(1.0, .26 * face + .45 * hands)
+    # The scan's cheeks carry scratches that a 1024 texture shows: smoothed first, then flushed.
+    skin = lambda centre, groups: .9 * max(math.exp(-((centre - at).length / (size * 1.6)) ** 2) for at, size in spots[1:])
+    tint(fig, skin, (1, 1, 1), blur=5)
+    tint(fig, cold, (1.0, .66, .62))
 
 
 fig = Figure(SOURCE, 'Warmer', triangles=99999, prepare=prepare)
