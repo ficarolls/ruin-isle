@@ -461,8 +461,10 @@ body:not([data-state="loading"]) #loading-screen { opacity: 0; visibility: hidde
 @media (prefers-reduced-motion: reduce) { #fires, #fires.show { transition: none; } #fires.show, #fires.show.loss { left: var(--left); bottom: var(--bottom); transform: none; } [data-device="touch"] #fires.show, [data-device="touch"] #fires.show.loss { left: var(--left); top: calc(var(--top) + 6px); bottom: auto; transform: none; } #fires.intro .fire, #fires.loss .fire { animation: none !important; } }
 /* Play begins: the HUD comes back with a clear stroke. */
 body.fight-in #hud > :not(#pause) { animation: hud-in 700ms cubic-bezier(.2, .8, .2, 1) both; }
-/* Only light and opacity: the HUD's own transforms (the boss bar's centring, the row of fires) stay theirs. */
-@keyframes hud-in { 0% { opacity: 0; filter: brightness(2.2); } 45% { opacity: 1; filter: brightness(1.6); } 100% { filter: none; } }
+/* Only opacity: the HUD's own transforms (the boss bar's centring, the row of fires) stay theirs. No filter: a
+   brightness flash put the HUD in an offscreen pass the card first built in the frame play came back (a 45-60 ms stop
+   as the King's duel began, Chrome trace 26 Dec). */
+@keyframes hud-in { 0% { opacity: 0; } 45% { opacity: 1; } }
 @media (prefers-reduced-motion: reduce) { body.fight-in #hud > :not(#pause) { animation: none; } }
 /* In play, past its first seconds, "Skip intro" steps aside: the pause menu keeps it. */
 body.skip-quiet #skip { opacity: 0; visibility: hidden; pointer-events: none; transition: opacity 600ms, visibility 0s 600ms; }
