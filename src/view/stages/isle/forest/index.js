@@ -13,7 +13,7 @@ import { BOUNDS, BROOK, ELDER, EMBER, FIXED, FLOOR, GIANTS, GLADE, PIP, POOL, RO
 import { FIELDS, ROAD, RIDDLE } from '../../../../levels/isle/forest/toys.js';
 import { ROOTS, TORCHES, points } from '../../../../levels/isle/forest/antler.js';
 import { sample } from '../../../../levels/isle/forest/antlerPath.js';
-import { ANTLER_PROPS, flameHeroPose, flameShot, makeAntler, makePip } from './beings.js';
+import { flameHeroPose, flameShot, makeAntler, makeFlameScene, makePip, makeRise, riseShot } from './beings.js';
 
 const STEP = 2;
 const hash = (x, z) => { const v = Math.sin(x * 12.9898 + z * 78.233) * 43758.5453; return v - Math.floor(v); };
@@ -172,7 +172,7 @@ export const forestView = {
   name: 'forest',
   // The forest's foes, the most that stand at once (one group awake at a time; soldiers from two fires).
   foes: { thornling: 4, pretender: 2, soldier: 2 },
-  files: ['husk', 'forest', 'antler', 'thornling', 'mimic', 'pip'],
+  files: ['husk', 'forest', 'antler', 'thornling', 'mimic', 'pip', 'flick'],
   eyeBlock: eyeInTrunk,
   // Its fire on Old Antler's back in his glade: the colour wave runs from there over the whole forest.
   fire: { x: GLADE.x, y: FLOOR + 4, z: GLADE.z, reach: 170, box: { x0: BOUNDS.x0, z0: BOUNDS.z0, x1: BOUNDS.x1, z1: -158 } },
@@ -204,7 +204,7 @@ export const forestView = {
     return out;
   },
   // The scene of the power and the hero in it (beings.js, isle-forest's).
-  shot: flameShot,
+  shot: (run, rig, at, real, calm) => { if (!flameShot(run, rig, at, real, calm, eyeInTrunk)) riseShot(run, rig, at, real, calm); },
   heroPose: flameHeroPose,
   build({ toon }, files) {
     const group = new THREE.Group();
@@ -255,18 +255,10 @@ export const forestView = {
     great.castShadow = great.receiveShadow = true;
     great.name = 'forest-great';
     group.add(great);
-    // The burning tree's crown of flame, and the small person of light of the power's scene (stand-in).
-    const tongues = [[0, 0, 2.2, 7], [1.2, .6, 1.3, 5], [-1.1, -.5, 1.4, 5.5], [.3, -1.2, 1.1, 4.4], [-.4, 1.1, 1, 4]]
-      .map(([dx, dz, r, h]) => new THREE.ConeGeometry(r, h, 7).translate(EMBER.x + dx, FLOOR + 6.5 + h / 2, EMBER.z + dz));
-    const flame = new THREE.Mesh(mergeGeometries(tongues), new THREE.MeshBasicMaterial({ color: 0xffb648 }));
-    flame.name = 'forest-flame';
-    const spark = new THREE.Group(), light = new THREE.MeshBasicMaterial({ color: 0xfff0c0 });
-    spark.add(new THREE.Mesh(new THREE.SphereGeometry(.22, 10, 8).translate(0, .62, 0), light),
-      new THREE.Mesh(new THREE.ConeGeometry(.2, .55, 8).translate(0, .27, 0), light),
-      new THREE.Mesh(new THREE.ConeGeometry(.06, .4, 5).rotateZ(1.1).translate(-.2, .38, 0), light),
-      new THREE.Mesh(new THREE.ConeGeometry(.06, .4, 5).rotateZ(-1.1).translate(.2, .38, 0), light));
-    spark.visible = false;
-    group.add(flame, spark);
+    // The burning tree's hollow and fire, the person of light of the power's scene, what falls and flies in the rise
+    // and the fire on his back's pillars (beings.js, isle-forest's).
+    const scene = makeFlameScene(files, toon), rise = makeRise(toon);
+    group.add(scene.group, rise.group);
     const antler = makeAntler(files.antler, toon);
     group.add(antler.group);
     const pip = makePip(files.pip, toon);
@@ -276,17 +268,8 @@ export const forestView = {
       update(run) {
         const s = run.parts?.forest && (run.part === 'forest' ? run.story : run.parts.forest.story);
         if (!s?.board) return;
-        spark.visible = run.part === 'forest' && s.flame === 'scene';
-        if (spark.visible) {
-          const t = s.flameTick / 60, h = run.hero, crown = { x: EMBER.x, y: FLOOR + 8, z: EMBER.z };
-          const lantern = { x: h.x + h.fz * .5, y: h.y + 1.4, z: h.z - h.fx * .5 }, blade = { x: h.x + h.fx * .6, y: h.y + 2.4, z: h.z + h.fz * .6 };
-          const lerp3 = (a, b, k) => ({ x: a.x + (b.x - a.x) * k, y: a.y + (b.y - a.y) * k, z: a.z + (b.z - a.z) * k });
-          const ease = k => k * k * (3 - 2 * k);
-          const p = t < 1.2 ? crown : t < 2.8 ? lerp3(crown, lantern, ease((t - 1.2) / 1.6)) : t < 3.8 ? lantern : lerp3(lantern, blade, ease(Math.min(1, (t - 3.8) / .8)));
-          spark.position.set(p.x, p.y + (t < 1.2 ? Math.sin(t * 5) * .15 : 0), p.z);
-          spark.lookAt(lantern.x, spark.position.y, lantern.z);
-          spark.scale.setScalar(t > 4.6 ? Math.max(.01, 1 - (t - 4.6) * 2.5) : 1);
-        }
+        scene.update(run, s);
+        rise.update(run, s);
         antler.update(run, s);
         pip.update(run);
       }
