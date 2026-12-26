@@ -88,6 +88,38 @@ def windows_processes():
     return processes
 
 
+BELOW_NORMAL_LINE = 'Chrome runs below normal priority: wall times of this run are not a measure; thread CPU is.'
+
+
+def chrome_below_normal():
+    """True when a chrome.exe started by this process runs below Normal priority (Windows). Only reads the class."""
+    if os.name != 'nt':
+        return False
+    import ctypes as c
+    HANDLE = c.c_void_p
+    api = c.WinDLL('kernel32', use_last_error=True)
+    api.OpenProcess.argtypes = (c.c_ulong, c.c_int, c.c_ulong)
+    api.OpenProcess.restype = HANDLE
+    api.GetPriorityClass.argtypes = (HANDLE,)
+    api.GetPriorityClass.restype = c.c_ulong
+    api.CloseHandle.argtypes = (HANDLE,)
+    api.CloseHandle.restype = c.c_int
+    table, mine, below = windows_processes(), {os.getpid()}, False
+    grew = True
+    while grew:
+        grew = False
+        for pid, (parent, name, _) in table.items():
+            if parent in mine and pid not in mine:
+                mine.add(pid)
+                grew = True
+                if name == 'chrome':
+                    process = api.OpenProcess(0x1000, False, pid)  # PROCESS_QUERY_LIMITED_INFORMATION
+                    if process:
+                        below |= api.GetPriorityClass(process) in (0x40, 0x4000)  # IDLE, BELOW_NORMAL
+                        api.CloseHandle(process)
+    return below
+
+
 def unix_processes():
     command = ['ps', '-axww', '-o', 'pid=', '-o', 'ppid=', '-o', 'ucomm=', '-o', 'args=']
     output = subprocess.check_output(command, text=True, errors='replace')
@@ -294,8 +326,14 @@ def run_browser(playwright, url, device, flags, result):
         page.wait_for_function("window.__speed?.state === 'done'", polling=500, timeout=DEVICE_TIMEOUT * 1000)
         result.update(page.evaluate('window.__speed.result'))
         result['browser'] = kind
+        if kind == 'chrome' and not run_browser.warned and chrome_below_normal():
+            run_browser.warned = True
+            print(BELOW_NORMAL_LINE, file=sys.stderr, flush=True)
     finally:
         browser.close()
+
+
+run_browser.warned = False
 
 
 def device_report(device):
@@ -308,9 +346,8 @@ def local_runs(devices):
     from playwright.sync_api import Error, sync_playwright
 
     sys.path.insert(0, str(HERE))
-    from check import FLAGS, normal_priority
+    from check import FLAGS
 
-    normal_priority()
     results = []
     with bench_slot(), site(HERE / 'dist') as url, sync_playwright() as playwright:
         wait_for_checks()

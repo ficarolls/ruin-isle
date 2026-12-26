@@ -29,18 +29,6 @@ AUDIO_LOCK = '''(() => {
     resume() { return free ? super.resume() : new Promise(() => {}); }
   };
 })();'''
-def normal_priority():
-    """On Windows a tool started from a below-normal shell (agents' shells are) passes that class on to Chrome, whose
-    page is then preempted by any normal work on the machine: 20-600 ms frames with 4 ms of our own work in them.
-    Raise this process to Normal before a browser starts; Chrome inherits it."""
-    if os.name != 'nt':
-        return
-    import ctypes
-    kernel = ctypes.windll.kernel32
-    if kernel.GetPriorityClass(kernel.GetCurrentProcess()) in (0x40, 0x4000):  # IDLE, BELOW_NORMAL
-        kernel.SetPriorityClass(kernel.GetCurrentProcess(), 0x20)  # NORMAL
-
-
 FLAGS = ['--use-angle=d3d11', '--enable-gpu', '--ignore-gpu-blocklist', '--mute-audio'] if os.name == 'nt' else ['--enable-gpu', '--mute-audio']
 # Every shader program the page links, named by three's SHADER_TYPE / SHADER_NAME lines, with its defines, its own
 # uniforms and how it writes colour (the variant), the game's state when it was linked and when it was first used, and
@@ -1342,7 +1330,6 @@ def main():
     server = subprocess.Popen(['node', str(HERE / 'serve.mjs')], env={**os.environ, 'PORT': str(port), 'HOST': '127.0.0.1'}, stdout=subprocess.DEVNULL)
     failed = 0
     try:
-        normal_priority()
         with sync_playwright() as p:
             browser = p.chromium.launch(channel='chrome', headless=True, args=FLAGS)
             for name in args.parts or ['keys', 'sprint', 'pad', 'touch', 'camera', 'focus', 'vigil', 'vigil_touch', 'ftue', 'begin', 'skip', 'second', 'menu', 'pause', 'lost', 'reloads', 'power', 'moves', 'shaders']:
