@@ -183,6 +183,16 @@ export async function createView(canvas, rig, { quality = null, picture = 'auto'
     return file;
   }
 
+  const optionalVillagers = globalThis.VILLAGER_FILES ?? [];
+  async function optionalModel(name, signal) {
+    if (!optionalVillagers.includes(name)) return null;
+    const response = await fetch(`./${name}.glb`, { signal });
+    if (!response.ok) return null;
+    const data = await response.arrayBuffer();
+    if (data.byteLength < 12 || new DataView(data).getUint32(0, true) !== 0x46546c67) return null;
+    return loader.parseAsync(data, './');
+  }
+
   async function fetchStage(name, progress) {
     const names = [...new Set([heroFile(name), ...bodyFiles(name), ...COMMON, ...STAGES[name].files])], files = names.map(asset);
     let last = 0;
@@ -268,7 +278,7 @@ export async function createView(canvas, rig, { quality = null, picture = 'auto'
       }
       const parts = {};
       files.kit.scene.traverse(o => { if (o.isMesh) parts[o.name] = o; });
-      const kit = { renderer, shared, toon, stone, effects, rig, parts, phone, cue: e => { if (show && !selecting) onCue?.(e); } };
+      const kit = { renderer, shared, toon, stone, effects, rig, parts, phone, optionalModel, disposeModel: model => dispose([model]), cue: e => { if (show && !selecting) onCue?.(e); } };
       const spec = STAGES[name], stageFiles = Object.fromEntries(spec.files.map(file => [file, files[file]]));
       report(.69);
       nextStage = await spec.build(kit, stageFiles, breathe);
@@ -864,6 +874,7 @@ export async function createView(canvas, rig, { quality = null, picture = 'auto'
       switch (e.type) {
         // The isle's first look at its mountain: the eye turns to the bowl's smoke and widens for a moment (calm
         // players too: it is slow and the keys keep their way).
+        case 'wayHint': effects.wayHint(run.hero, e); break;
         case 'firstLook': rig.glance(new THREE.Vector3(e.x, e.y, e.z)); break;
         // Back in the Hearth after another fire: the eye turns to the camp fire with the lit windows behind it.
         case 'hearthLook': rig.glance(new THREE.Vector3(e.x, e.y, e.z), { long: 3, back: 9, up: 3.4 }); break;

@@ -771,6 +771,7 @@ export const SOUNDS = {
   flare: fixed('burn', 3), // The statues' bowls burn the rest of a wave; its kills crackle with it.
   // The Keeper's arsenal. A spear's power speaks in its swing alone; a power the King takes goes out as a fire does.
   power: sound(e => keeperPower[e.name] ?? noSound, 3), dawnReady: fixed('dawnReady', 3), dawnDry: fixed('dawnDry', 1, 'menu'), lost: fixed('fireOut', 3),
+  wayHint: null, // The lantern points without the King's fire-out cue.
   dropped: null, // A blow cut short by a lost power: the King's grab speaks for it.
   waveClear: fixed('waveClear'), wind: fixed('gust'), windHit: fixed('gust'),
   // A sword or spear is heard from its swing; a hammer, a plunge and the Dawn already as they wind up.

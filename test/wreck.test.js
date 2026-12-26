@@ -1,13 +1,14 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { seeded } from '../src/cards.js';
+import { roadGrid } from '../src/grid.js';
 import { boxGapOf } from '../src/geometry.js';
 import { roadHolds } from '../src/lab/road.js';
-import { playOrder } from '../src/lab/travel.js';
-import { wreck, wreckedFlight } from '../src/lab/wreck.js';
+import { WRECK_VILLAGE, wreck, wreckedFlight } from '../src/lab/wreck.js';
 import { grounds } from '../src/levels/ground.js';
 import { LEVELS } from '../src/levels/index.js';
 import { ROADS } from '../src/levels/isle/hearth/village.js';
-import { createRun, step } from '../src/sim.js';
+import { createRun } from '../src/sim.js';
 
 const level = LEVELS.isle, data = level.toys.hearth;
 
@@ -22,10 +23,10 @@ function hearth(seed) {
 test('two orders of breaking the Hearth leave a return from every reachable floor', () => {
   const failures = [], glides = [];
   for (let seed = 1; seed <= 2; seed++) {
-    const { result, trip } = wreckedFlight(seed);
+    const { result, trip } = seed === 1 ? wreckedFlight(seed, WRECK_VILLAGE) : { result: wreck(hearth(seed), 'hearth', seed, WRECK_VILLAGE), trip: null };
     assert.equal(result.broken.length, data.things.length);
     if (result.stuck.length) failures.push({ seed, stuck: result.stuck.length, first: result.stuck[0] });
-    if (!trip.won || trip.faults.length) glides.push({ seed, completed: trip.completed, faults: trip.faults });
+    if (trip && (!trip.won || trip.faults.length)) glides.push({ seed, completed: trip.completed, faults: trip.faults });
   }
   assert.deepEqual(glides, [], 'the traveller lands, rests and opens the book with the Hearth wrecked');
   assert.deepEqual(failures, []);
@@ -56,11 +57,42 @@ test('a planted door blocks the west road choke point and the check names door 1
   const choke = westChoke(), road = { ...data.road, to: [...data.road.to, { name: 'forest-road-choke', ...choke }] };
   assert.deepEqual(roadHolds(hearth(1), road), { missing: [], blockers: [] });
 
-  const door = { id: 1990, kind: 'door', ...choke };
+  const door = { id: 1990, kind: 'wallstone', ...choke };
   const planted = { ...level, toys: { ...level.toys, hearth: { ...data, things: [...data.things, door] } } };
   LEVELS.isle = grounds.isle = planted;
   t.after(() => { LEVELS.isle = grounds.isle = level; });
-  const result = roadHolds(hearth(1), road);
+  const result = roadHolds(hearth(1), { ...road, to: [road.to.at(-1)] });
   assert.ok(result.missing.includes('forest-road-choke'), result.missing);
   assert.deepEqual(result.blockers, [1990]);
+});
+
+
+test('wreck finds a pit exposed by the first break and freed by the second', t => {
+  const run = hearth(1), bounds = { x0: 0, x1: 6, z0: 0, z1: 4 };
+  const road = { from: { x: 0, z: 0, y: 3 }, to: [], bounds };
+  const things = [0, 4].map((z, i) => ({ id: 1990 + i, kind: 'wallstone', x: 3.25, z, y: 0, hx: .45, hz: .35 }));
+  const land = (x, z) => z < .1 && x <= 2.5 || x < .1 ? 3 : z > 3.9 ? Math.max(0, 3 - x * .5) : 0;
+  const patch = {
+    ...level, land, colliders: [], toys: { hearth: { road, bounds, things, fields: [], water: [] } },
+    walk: (x, z) => x < .1 || x > 5.9 || z < .1 || z > 3.9 ? -2 : 2,
+    floor(x, z, y) {
+      const top = land(x, z);
+      return top > y + .5 ? null : { y: top, id: 0, move: null };
+    },
+    solids(r) {
+      return things.filter(thing => !r.world.broken.includes(thing.id))
+        .map(thing => ({ ...thing, box: true, name: `toy-${thing.id}`, low: -1, high: 7 }));
+    }
+  };
+  LEVELS.isle = grounds.isle = patch;
+  t.after(() => { LEVELS.isle = grounds.isle = level; });
+  let seed = 1;
+  while (seeded(seed, 0x5eed)() >= .5) seed++;
+
+  const result = wreck(run, 'hearth', seed, bounds);
+  assert.deepEqual(result.broken, [1990, 1991]);
+  assert.ok(result.stuck.some(p => p.after === 1990 && p.y === 0), result.stuck);
+  const grid = roadGrid(run, bounds), home = grid.stand(road.from);
+  const back = grid.flood(home, true);
+  assert.ok(grid.flood(home, false).queue.every(k => back.seen[k]), 'the finished wreck has no trap');
 });

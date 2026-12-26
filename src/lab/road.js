@@ -2,7 +2,7 @@
 // a grid, from a part's start to every place it names and back, with any set of broken and fallen things.
 // Other lanes run it on their parts: `node tools/road.mjs --part forest --sets 40`.
 import { groundOf } from '../levels/ground.js';
-import { roadGrid } from '../lost.js';
+import { roadGrid } from '../grid.js';
 import { KINDS } from '../toys.js';
 import { seeded } from '../cards.js';
 
@@ -10,30 +10,31 @@ const DEFAULT_BOUNDS = { x0: -40, x1: 40, z0: -40, z1: 40 };
 
 /** Which goal trips fail, and which single toy solids can be lifted to restore a failed trip. */
 export function roadHolds(run, road, bounds = road.bounds ?? DEFAULT_BOUNDS) {
-  function check(goals, options) {
-    const grid = roadGrid(run, bounds, options), home = grid.stand(road.from);
+  function check(grid, goals, jumps) {
+    const home = grid.stand(road.from);
     const ends = goals.map(goal => {
       const exact = grid.stand(goal);
       // A grid point can land against a turned jamb even when there is room to stand by the mark.
       return { goal, near: exact < 0 ? grid.near(goal) : [exact] };
     });
     const all = new Set(ends.flatMap(end => end.near));
-    const back = grid.flood(home, true, new Set(all)).seen;
+    const back = grid.flood(home, true, new Set(all), jumps).seen;
     const targets = new Set([...all].filter(k => back[k]));
-    const { seen } = grid.flood(home, false, targets);
+    const { seen } = grid.flood(home, false, targets, jumps);
     return { missing: ends.filter(end => !end.near.some(k => back[k] && seen[k])).map(end => end.goal), toyIds: grid.toyIds };
   }
 
   // Most trips only need walking. Look for jumps only on the trips walking could not finish.
-  const walking = check(road.to, { jumps: false });
+  const grid = roadGrid(run, bounds), walking = check(grid, road.to, false);
   if (!walking.missing.length) return { missing: [], blockers: [] };
-  const { missing } = check(walking.missing);
+  const { missing } = check(grid, walking.missing, true);
   const blockers = [];
   const things = groundOf(run).toys?.[run.part]?.things;
   const ids = things ? things.map(t => t.id).filter(id => walking.toyIds.has(id)) : walking.toyIds;
   if (missing.length) for (const id of ids) {
-    if (check(missing, { without: id, jumps: false }).missing.length < missing.length ||
-        check(missing, { without: id }).missing.length < missing.length) blockers.push(id);
+    const clear = roadGrid(run, bounds, { without: id });
+    if (check(clear, missing, false).missing.length < missing.length ||
+        check(clear, missing, true).missing.length < missing.length) blockers.push(id);
   }
   return { missing: missing.map(goal => goal.name), blockers: blockers.sort((a, b) => a - b) };
 }

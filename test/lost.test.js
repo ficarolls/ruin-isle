@@ -3,7 +3,8 @@ import test from 'node:test';
 import { LEVELS } from '../src/levels/index.js';
 import { ROAD } from '../src/levels/isle/hearth/toys.js';
 import { createRun, step } from '../src/sim.js';
-import { lostPhase } from '../src/lost.js';
+import { lostPhase, WAY_HINT_BUDGET } from '../src/lost.js';
+import { grounds } from '../src/levels/ground.js';
 import { endMemory } from '../src/story.js';
 
 const WAIT = 5400, bench = ROAD.to.find(p => p.name === 'bench');
@@ -34,12 +35,13 @@ function wait(run, ticks, move = () => {}) {
 
 test('circling takes exactly 5400 eligible sim ticks to draw the first hint', () => {
   const run = at(ROAD.from.x, ROAD.from.z), events = [];
-  for (let i = 0; i < WAIT; i++) {
+  assert.deepEqual(wait(run, WAIT - 240), []);
+  for (let i = 0; i < 240; i++) {
     const turn = i * Math.PI / 120;
-    const hints = step(run, { x: Math.cos(turn) * .4, z: Math.sin(turn) * .4 }).filter(e => e.type === 'lost');
+    const hints = step(run, { x: Math.cos(turn) * .25, z: Math.sin(turn) * .25 }).filter(e => e.type === 'wayHint');
     if (hints.length) events.push([run.tick, ...hints]);
   }
-  assert.deepEqual(events, [[WAIT, { type: 'lost', x: bench.x, z: bench.z, silent: false }]]);
+  assert.deepEqual(events, [[WAIT, { type: 'wayHint', x: bench.x, z: bench.z, silent: false }]]);
   assert.deepEqual(JSON.parse(JSON.stringify(run.lost)), run.lost);
 });
 
@@ -82,4 +84,38 @@ test('after M3 the lantern still gets three hints without Flick', () => {
   assert.equal(events.length, 3);
   assert.ok(events.every(e => e.silent));
   assert.equal(run.lost.count.hearth, 3);
+});
+
+test('one hint tick has bounded road sampling and waits for the field, even across world revisions', t => {
+  const run = at(ROAD.from.x, ROAD.from.z);
+  const ground = grounds.isle, original = ground.floor, cells = new Set();
+  t.mock.method(ground, 'floor', function (x, z, y, check) {
+    if (check !== run) cells.add(`${x},${z}`);
+    return original.call(this, x, z, y, check);
+  });
+  run.lost = { goal: 'hearth:bench', count: {}, ticks: WAIT - 1, best: null };
+  assert.deepEqual(wait(run, 1), []);
+  assert.equal(run.lost.ticks, WAIT);
+  assert.ok(cells.size > 0 && cells.size <= 4 * WAY_HINT_BUDGET + 10, cells.size);
+  let hints = [];
+  for (let tick = 0; tick < 120 && !hints.length; tick++) {
+    run.world.rev++;
+    cells.clear();
+    hints = wait(run, 1);
+    assert.ok(cells.size <= 4 * WAY_HINT_BUDGET + 10, cells.size);
+  }
+  assert.equal(hints.length, 1);
+  assert.equal(hints[0].type, 'wayHint');
+});
+
+test('after the book, crossing between the nearest road ends keeps the chosen goal and the wait', () => {
+  const west = ROAD.to.find(p => p.name === 'to-forest'), east = ROAD.to.find(p => p.name === 'to-cave');
+  const run = at(west.x, west.z);
+  run.story.kindled = run.story.book = true;
+  wait(run, 1);
+  assert.equal(run.lost.goal, 'hearth:to-forest');
+  put(run, east.x, east.z);
+  wait(run, 1);
+  assert.equal(run.lost.goal, 'hearth:to-forest');
+  assert.equal(run.lost.ticks, 2);
 });
