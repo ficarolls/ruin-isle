@@ -5,6 +5,7 @@
 import { STRIDE, box as boxGap, makeGround } from '../../geometry.js';
 import { STEP_UP } from '../../space.js';
 import { fixedToy, rest, toyFloor, toySolids, toysPhase } from '../../toys.js';
+import { carry as boardCarry, topOf } from '../../board.js';
 
 /**
  * What one part remembers while the hero is elsewhere: `run.parts[part]`.
@@ -42,6 +43,8 @@ const none = () => [];
  *   edges                     rock walls, `wall(...)` with `low`/`high` or none
  *   closed                    boxes of black wall at every height it adds itself (a ready part's own closed edge)
  *   fixed, moving(t), movingAt(t)   platforms: `{ id, x0, x1, z0, z1, top, low }`
+ *   boards(run)               supports that turn and tilt, kept in the run by the part (src/board.js): `{ id, hl, hw, pose,
+ *                             prev, fixed }`; an id of its own, never a platform's or a thing's
  *   warm                      warm air: `[{ x, z, r, top, rise }]`
  *   steep(x, z)               a slope over 45° there: `{ gx, gz, slope }` (the way down), on which the hero slides
  *   anchor                    `{ x, z, y, fx, fz }`: where one stands again in it; anchors: all of them, for passing
@@ -61,6 +64,8 @@ export function makeIsle({ name, parts, first, lab = false, kept, extra = {} }) 
   const movers = ready.filter(p => p.moving);
   const moving = movers.length ? t => movers.length === 1 ? movers[0].moving(t) : movers.flatMap(p => p.moving(t)) : none;
   const movingAt = t => movers.flatMap(p => (p.movingAt ?? p.moving)(t));
+  const boarders = ready.filter(p => p.boards);
+  const boardsOf = run => run && boarders.length ? boarders.flatMap(p => p.boards(run) ?? []) : [];
   const WARM = ready.flatMap(p => p.warm ?? []);
   const CLOSED = [...ready.flatMap(p => p.closed ?? []), ...unready.map(p => p.bounds)];
   const ROCK = [
@@ -116,13 +121,22 @@ export function makeIsle({ name, parts, first, lab = false, kept, extra = {} }) 
     const move = { x: now.x0 - before.x0, y: now.top - before.top, z: now.z0 - before.z0 };
     return move.x || move.y || move.z ? move : null;
   }
-  /** How far each moving platform went from tick t - 1 to t, and where its top is now: what its riders follow. */
-  function carryOf(id, t) {
+  /**
+   * How far each moving platform went from tick t - 1 to t, and where its top is now: what its riders follow. A board
+   * carries the rider at `body` rigidly (src/board.js): its `move` is his own, its `turn` turns his facing.
+   */
+  function carryOf(id, t, body) {
+    const board = body && boardsOf(current).find(b => b.id === id);
+    if (board) {
+      const c = board.fixed ? null : boardCarry(board, body.x, body.z);
+      return c ? { top: c.y, move: c.move, turn: c.turn } : { top: topOf(board, body.x, body.z) ?? body.y, move: null };
+    }
     const now = moving(t).find(p => p.id === id);
     return now ? { top: now.top, move: moved(id, t) } : null;
   }
   const MOVING = new Set(moving(0).map(p => p.id));
-  const fixedSupport = id => id === 0 || !MOVING.has(id) && FIXED.some(p => p.id === id) || fixedToy(level, id);
+  const fixedSupport = (id, run = current) => id === 0 || !MOVING.has(id) && FIXED.some(p => p.id === id) || fixedToy(level, id) ||
+    boardsOf(run).some(b => b.id === id && b.fixed);
 
   /** The highest support under (x, z) not above y + STEP_UP: `{ y, id, move }`, or null over the sea. */
   function floor(x, z, y, run) {
@@ -137,6 +151,11 @@ export function makeIsle({ name, parts, first, lab = false, kept, extra = {} }) 
     const toy = run?.world ? toyFloor(run, x, z, limit) : null;
     if (toy && (!best || toy.y >= best.y)) best = toy;
     if (best && MOVING.has(best.id)) best.move = moved(best.id, t);
+    // Boards that turn and tilt: their plane where the feet are.
+    for (const b of boardsOf(run)) {
+      const top = topOf(b, x, z);
+      if (top !== null && top <= limit && (!best || top >= best.y)) best = { y: top, id: b.id, move: null, board: true };
+    }
     return best;
   }
 
