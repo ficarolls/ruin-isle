@@ -10,7 +10,7 @@ const HERO = 1.65, EYE = 1.35;
 // A great foe (Old Antler, the Listener): tall GREAT m or more. Within NEAR m of his body the eye stands far and high,
 // some 16 m off and 8 m up (NEAR_PITCH degrees more, BACK m longer), so his feet, the hero and the ground between are in
 // the picture; only with the hero UNDER m from his body is the body between them seen through.
-const GREAT = 6, NEAR = 12, NEAR_PITCH = 21, BACK = { wide: 8.5, tall: 6 }, WIDER = { wide: 4, tall: 8 }, UNDER = 3;
+const GREAT = 6, NEAR = 12, NEAR_PITCH = 17, BACK = { wide: 8.5, tall: 6 }, WIDER = { wide: 4, tall: 8 }, UNDER = 3;
 
 export function createCamera() {
   const camera = new THREE.PerspectiveCamera(48, 1, .1, 1400);
@@ -175,9 +175,11 @@ export function createCamera() {
           // How far to the side he may stand before the eye turns. A stage may ask (tallBoss) that a tall screen, which
           // sees less to the sides, turns sooner; the old places keep their .30, so their recordings replay as they were.
           const sides = Math.atan(Math.tan(camera.fov * RAD / 2) * camera.aspect);
-          const edge = place.tallBoss ? Math.min(.30, sides * .55) : .30;
+          // Close to a great foe the eye goes round to the hero's free side, behind him and away from the body: he
+          // stands between the eye and the foe, never the foe between the eye and him (`near`, a firmer and faster turn).
+          const edge = (place.tallBoss ? Math.min(.30, sides * .55) : .30) * (1 - near * .65);
           const side = wrap(Math.atan2(boss.x - x, boss.z - z) - yaw), off = Math.max(0, Math.abs(side) - edge);
-          yaw = wrap(yaw + Math.sign(side) * Math.min(off, 1.2) * dt * 1.7);
+          yaw = wrap(yaw + Math.sign(side) * Math.min(off, 1.2 + near) * dt * (1.7 + near * 1.8));
         }
         pitch = ease(pitch, base() + (spread * 13 - foe * 9 + near * NEAR_PITCH + vista * 6 + glide * 7) * RAD, .9 + glide * 2 + near * 1.5, dt);
       }

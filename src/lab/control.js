@@ -463,9 +463,10 @@ export function createLab(game) {
       let through = 0;
       const w = game.rig.under ?? 0;
       if (foe && w > .01) {
-        const dx = chest.x - c.x, dz = chest.z - c.z, L = Math.hypot(dx, dz) || 1, k = Math.max(0, Math.min(1, ((foe.x - c.x) * dx + (foe.z - c.z) * dz) / (L * L)));
+        // Only a body nearer to the eye than the hero (light.js dithers nothing behind him), across the line to him.
+        const dx = chest.x - c.x, dz = chest.z - c.z, L = Math.hypot(dx, dz) || 1, k = ((foe.x - c.x) * dx + (foe.z - c.z) * dz) / (L * L);
         const miss = Math.hypot(c.x + dx * k - foe.x, c.z + dz * k - foe.z);
-        if (miss < foe.radius + 1) {
+        if (k > 0 && k * L < L - 1.2 && miss < foe.radius + 1) {
           const cam = game.rig.camera, d = Math.hypot(chest.x - c.x, chest.y - c.y, chest.z - c.z), px = 2.6 / d / Math.tan(cam.fov * Math.PI / 360);
           through = Math.min(1, Math.PI * px * px / (4 * cam.aspect)) * w;
         }
