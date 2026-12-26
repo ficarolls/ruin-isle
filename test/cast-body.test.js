@@ -19,9 +19,12 @@ const CAST = {
   pip: { kind: 'person', clips: ['Statue', 'Wake', 'Idle', 'Talk', 'Shh', 'Giggle', 'Hide', 'Run'], tall: [.9, 1.2] },
   thornling: { kind: 'small', clips: ['Idle', 'Walk', 'RollWind', 'Roll', 'Burst', 'Hurt', 'Thrown', 'Death'], tall: [.5, .9], rig: 'none', eyes: true, blows: ['Burst'], ownBody: true },
   mimic: { kind: 'big', clips: ['Tree', 'Wake', 'Idle', 'Walk', 'Freeze', 'Cross', 'Sweep', 'Hurt', 'Thrown', 'Death'], tall: [5.5, 7.5], blows: ['Cross', 'Sweep'], eyes: true },
+  'villager-heart': { kind: 'villager', key: 'heart', tool: 'heart', rest: 'wait', clips: ['stone', 'wait', 'greet'], tall: [1.7, 1.9] },
+  'villager-warmer': { kind: 'villager', key: 'warmer', tool: 'warmer', rest: 'warm', clips: ['stone', 'warm', 'greet'], tall: [1.55, 1.75] },
+  'villager-child': { kind: 'villager', key: 'child', tool: 'child', rest: 'look', clips: ['stone', 'look', 'run', 'roll'], tall: [1, 1.2] },
   tusker: { kind: 'big', triangles: 6000, clips: ['Idle', 'Walk', 'Run', 'Charge', 'Gore', 'Hurt', 'Thrown', 'Death'], tall: [1.2, 1.8], rig: 'none', blows: ['Charge', 'Gore'] }
 };
-const LIMITS = { flick: { bytes: 700e3, triangles: 8000 }, person: { bytes: 700e3, triangles: 8000 }, small: { bytes: 300e3, triangles: 1500 }, big: { bytes: 300e3, triangles: 3000 } };
+const LIMITS = { flick: { bytes: 700e3, triangles: 8000 }, person: { bytes: 700e3, triangles: 8000 }, small: { bytes: 300e3, triangles: 1500 }, villager: { bytes: 400e3, triangles: 4000, bones: 40 }, big: { bytes: 300e3, triangles: 3000 } };
 
 /** A file without its picture: Node has nothing to decode one with. */
 async function load(name) {
@@ -58,16 +61,21 @@ for (const [name, want] of Object.entries(CAST)) {
     assert.ok(triangles <= limit.triangles, `${triangles} triangles`);
     assert.equal(bodies, want.bodies ?? 1);
     assert.equal(materials.size, want.materials ?? 1);
+    if (limit.bones) {
+      let body;
+      root.traverse(o => { if (o.isSkinnedMesh) body = o; });
+      assert.ok(body.skeleton.bones.length <= limit.bones, `${body.skeleton.bones.length} bones`);
+    }
   });
 
   test(`${name}: every motion its rules name, its props, its height`, () => {
     const clips = new Set(gltf.animations.map(a => a.name));
     for (const clip of want.clips) assert.ok(clips.has(clip), clip);
     for (const prop of want.props ?? []) assert.ok(root.getObjectByName(prop)?.isMesh, prop);
-    const tall = root.userData[name]?.tall;
+    const tall = root.userData[want.key ?? name]?.tall;
     assert.ok(tall >= want.tall[0] && tall <= want.tall[1], `tall ${tall}`);
     for (const blow of want.blows ?? []) {
-      const b = root.userData[name].blows?.[blow];
+      const b = root.userData[want.key ?? name].blows?.[blow];
       assert.ok(b && 0 < b.hit && b.hit <= b.done && b.done <= b.end && b.end < 1, `${blow} ${JSON.stringify(b)}`);
     }
     if (want.eyes) {
@@ -75,11 +83,12 @@ for (const [name, want] of Object.entries(CAST)) {
       root.traverse(o => { if (o.isSkinnedMesh) body = o; });
       assert.ok(body.geometry.attributes._eyes, '_eyes');
     }
+    if (want.kind === 'villager') for (const bone of ['mixamorigLeftEye', 'mixamorigRightEye', 'mixamorigLids']) assert.ok(root.getObjectByName(bone)?.isBone, bone);
   });
 
   test(`${name}: in its rest clip it stands on the ground, 1 tall, looking down +X`, () => {
     const mixer = new THREE.AnimationMixer(root);
-    mixer.clipAction(gltf.animations.find(a => a.name === 'Idle')).play();
+    mixer.clipAction(gltf.animations.find(a => a.name === (want.rest ?? 'Idle'))).play();
     mixer.update(0);
     root.updateMatrixWorld(true);
     let body;
@@ -106,6 +115,6 @@ for (const [name, want] of Object.entries(CAST)) {
 
   test(`${name}: the credits name it and its tool`, () => {
     if (!want.ownBody) assert.match(credits, new RegExp(`public/${name}\\.glb.*Tripo Studio`));
-    assert.match(credits, new RegExp(`public/${name}\\.glb.*tools/${name}\\.py`));
+    assert.match(credits, new RegExp(`public/${name}\\.glb.*tools/${want.tool ?? name}\\.py`));
   });
 }

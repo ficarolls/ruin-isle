@@ -23,7 +23,7 @@ from castkit import Figure, but  # noqa: E402
 from folk import eyes, slim, tint, wrap  # noqa: E402
 
 SOURCE, OUT = sys.argv[sys.argv.index('--') + 1:][:2]
-TRIANGLES = 3600
+TRIANGLES = 3500                                         # the eyes and lids bring about 450 more: 4 000 in all
 
 
 def prepare(fig):
