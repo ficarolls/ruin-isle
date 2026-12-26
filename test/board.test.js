@@ -21,6 +21,12 @@ test('a board: its frame, its tilted top, nothing off it', () => {
   assert.ok(near(topOf(board, 8, -20), 5 + 2 * Math.tan(-.04)));
   assert.equal(topOf(board, 10, -29), null, 'past its end');
   assert.equal(topOf(board, 15, -20), null, 'past its side');
+  // Rounded corners: the very corner is off, the middle of its end and side are on.
+  const round = { ...board, corner: 2.5 };
+  const corner = world(round.pose, 7.9, 4.4);
+  assert.equal(topOf(round, corner.x, corner.z), null, 'off a rounded corner');
+  const end = world(round.pose, 7.9, 0), side = world(round.pose, 0, 4.4);
+  assert.ok(topOf(round, end.x, end.z) !== null && topOf(round, side.x, side.z) !== null);
 });
 
 test('a board carries a rider rigidly, turn included, and not one off it', () => {

@@ -221,6 +221,8 @@ function wallDepth(ground, run, point, radius) {
 
 function canReach(run, enemy) {
   const ground = groundOf(run), { hero, tuning } = run, spec = tuning[enemy.type];
+  // A guardian has no tuning of a kind: its engine paces it (Old Antler waits at a station for a hero who fell off).
+  if (!spec) return false;
   if (enemy.rooted) return distance(enemy, hero) <= spec.range;
   const range = enemy.type === 'shadow' ? spec.leap.far : spec.attacks ? Math.max(...Object.values(spec.attacks).map(a => a.far)) : spec.range ?? Math.max(spec.slam.reach, spec.sweep.reach, ...spec.stones.distances);
   const gap = distance(enemy, hero);

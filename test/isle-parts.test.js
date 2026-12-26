@@ -35,9 +35,10 @@ test('no hole of drawn ground between the Hearth and the black walls of the part
   // The blind player walked north 70 m west of the Hearth and fell through drawn turf: its land stopped 2 m short of
   // the forest's wall. Wherever the isle's body is drawn as land there, the rules give a floor up to the wall.
   const { body, drawnBody } = await import('../src/levels/isle/body.js');
-  const { forest, cave } = await import('../src/levels/isle/far/index.js');
+  const { cave } = await import('../src/levels/isle/far/index.js');
+  const { BOUNDS: forest } = await import('../src/levels/isle/forest/land.js');
   const holes = [];
-  for (const [wall, side] of [[forest.bounds.x1, 1], [cave.bounds.x0, -1]]) {
+  for (const [wall, side] of [[forest.x1, 1], [cave.bounds.x0, -1]]) {
     for (let z = -329.5; z < -158; z += .5) for (const d of [.2, .8, 1.5, 2.5]) {
       const x = wall + side * d;
       if (body(x, z) !== null && drawnBody(x, z) > .5 && LEVELS.isle.land(x, z) === null) holes.push(`${x},${z}`);

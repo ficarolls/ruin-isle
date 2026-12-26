@@ -186,7 +186,53 @@ function meadowBlow(name) {
   }, win: (run, events) => events.some(e => e.type === 'strike' && e.move === 'charge'), limit: 30 * 60, seen: ['guardian:charge'] };
 }
 
+/**
+ * The forest (isle-forest): Old Antler from his rise, the hero on his back with the four torches lit, fought to his
+ * waking; and the forest's foes in their groups, on the real land. The spear alone, or the spear and the flame.
+ */
+function forestRun(options, powers = ['spear']) {
+  const run = createRun({ ...options, level: 'isle' });
+  run.tale.phase = 'isle';
+  run.lit = ['meadow'];
+  LEVELS.isle.goTo(run, 'forest', []);
+  run.enemies = [];
+  for (const name of powers) run.powers[name] = true;
+  return run;
+}
+function antlerFight(powers = ['spear']) {
+  return { setup(options) {
+    const run = forestRun(options, powers), s = run.story, p = s.board.pose;
+    s.ring = true;
+    s.flame = 'taken';
+    s.torches = [true, true, true, true];
+    const x = p.x - Math.cos(p.yaw) * 4, z = p.z - Math.sin(p.yaw) * 4, y = LEVELS.isle.floor(x, z, p.y + 1, run).y;
+    Object.assign(run.hero, { x, z, y, px: x, pz: z, py: y, top: y, on: 'antler', air: 0, vy: 0, fx: Math.cos(p.yaw), fz: Math.sin(p.yaw) });
+    return run;
+  // Wide until he is tuned (isle-forest, step B): `npm run fights` plays him, the tests' small set not yet.
+  }, win: run => run.enemies.some(e => e.guard === 'antler' && woken(e)), limit: 10 * 60 * 60, guardian: true, wide: true,
+  seen: ['guardian:shiver', 'guardian:rake', 'guardian:buck', 'guardian:spores', 'guardian:stomp', 'guardian:gore', 'guardian:sweep',
+    'guardian:charge', 'guardian:roots', 'guardian:lap', 'guardian:trample', 'guardian:flare'] };
+}
+const FOREST_FOES = { thornling: ['roll', 'needles'], pretender: ['cross', 'roots'], soldier: ['cleave', 'thrust', 'spin'] };
+function forestGroup(roster, at = { x: -138, z: -234 }) {
+  return { setup(options) {
+    const run = forestRun(options);
+    const y = LEVELS.isle.floor(at.x + 6, at.z, 99, run).y;
+    Object.assign(run.hero, { x: at.x + 6, z: at.z, y, px: at.x + 6, pz: at.z, py: y, top: y, fx: -1, fz: 0, safe: { x: at.x + 6, z: at.z, y, support: 0 } });
+    roster.forEach((type, i) => {
+      const e = addEnemy(run, type, { x: at.x - 2 + (i % 2) * 2.5, z: at.z + (i - roster.length / 2) * 2.2, y: LEVELS.isle.floor(at.x, at.z, 99, run).y }, 'move', []);
+      if (type === 'pretender') e.pretends = true;
+    });
+    return run;
+  }, win: cleared, limit: 120 * 60, crowd: true, wide: true,
+  seen: [...new Set(roster)].filter(t => t !== 'soldier').flatMap(type => FOREST_FOES[type].map(move => `${type}:${move}`)) };
+}
+
 export const FIGHTS = {
+  antler: antlerFight(), 'antler-flame': antlerFight(['spear', 'flame']),
+  'forest-thornlings': forestGroup(['thornling', 'thornling', 'thornling']),
+  'forest-pretender': forestGroup(['pretender']),
+  'forest-thicket': forestGroup(['thornling', 'thornling', 'pretender', 'soldier']),
   'isle-blot': meadowFoe('blot'), 'isle-slasher': meadowFoe('slasher'), 'isle-tusk': meadowFoe('tusk'),
   'isle-blots': meadowFoe('blot', 3),
   'isle-wave-1': meadowWave(['blot', 'blot', 'blot', 'slasher']), 'isle-wave-2': meadowWave(['blot', 'slasher', 'tusk']),

@@ -11,7 +11,7 @@ import { fallFoes, keepFoesOn } from './footing.js';
 import { addGuardian, defineGuardian, moveGuardians } from './guardian.js';
 import { bindIsle } from './levels/isle/make.js';
 import { harm, settleHarm } from './harm.js';
-import { bindRules } from './toys.js';
+import { bindRules, softSupport } from './toys.js';
 import { endMemory, found, initIsle, readIsle, restoreIsle, talePhase } from './story.js';
 import { lostPhase } from './lost.js';
 import { addEnemy } from './enemies.js';
@@ -772,7 +772,8 @@ function isleVertical(run, at) {
     if (hero.cloak) at.events.push({ type: 'cloak', open: false, x: hero.x, z: hero.z, y: under.y });
     Object.assign(hero, { y: under.y, vy: 0, air: 0, leap: false, airDash: false, on: under.id, top: under.y, cloak: 0 });
     at.events.push({ type: 'land', ...position(hero), y: under.y, hard: speed < -tuning.jump.hard, height });
-    fallHarm(run, height, at.events);
+    // A mushroom catches the fall and throws him up again (toys.js).
+    if (!softSupport(run, under.id)) fallHarm(run, height, at.events);
     return true;
   }
   hero.y = y;

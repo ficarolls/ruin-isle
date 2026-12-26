@@ -17,7 +17,7 @@ const STONE = [.36, .36, .38], STONE_DARK = [.3, .3, .33], PALE_STONE = [.62, .6
 const IRON = [.17, .17, .19], ROPE = [.62, .54, .38], LEAF = [.36, .45, .31], LEAF_DARK = [.26, .34, .24], BARK = [.33, .25, .2];
 const CRYSTAL = [.52, .72, .92], GOURD = [.3, .33, .2], GOURD_DARK = [.2, .22, .14], GRASS = [.26, .34, .19];
 // Parts a vertex may be: what the shader does with it.
-const PLAIN = 0, CHAR = 1, SHINE = 2, SEAM = 3, CRACK = 4, FIRE_BOWL = 5, LEAVES = 6, TRUNK = 7;
+const PLAIN = 0, CHAR = 1, SHINE = 2, SEAM = 3, CRACK = 4, FIRE_BOWL = 5, LEAVES = 6, TRUNK = 7, LAMP = 8;
 const ROWS = 3, SLOTS = 256, STATIC = SLOTS - 1;
 
 // ---------------------------------------------------------------- shapes, built once
@@ -129,6 +129,23 @@ function shapeOf(thing) {
       return [shaped(along ? box(thing.length, .16, thing.width, 0, .42) : box(thing.width, .16, thing.length, 0, .42), WOOD_PALE)];
     }
     case 'smoke': return [];
+    // The forest's (isle-forest), plain until its picture step: a dead tree bare and pale, a mushroom's cap, a mat of
+    // moss, a clump of thorns, a bed of embers.
+    case 'deadwood': {
+      // It leans the way it will fall (`lean`, a direction of 16): the riddle shows where the bridge for the fire lies.
+      const lean = (thing.lean ?? 0) * Math.PI / 8, tilt = g => g.rotateZ(.2).rotateY(Math.PI - lean);
+      return [shaped(tilt(wobble(cyl(.46, .16, 7.6, 8), s, .08)), WOOD_PALE, TRUNK),
+        shaped(tilt(cyl(.1, .05, 2, 5).rotateZ(-.8).translate(-.6, 4.8, 0)), WOOD_PALE, TRUNK), shaped(tilt(cyl(.08, .04, 1.6, 5).rotateZ(.9).translate(.5, 5.6, .2)), WOOD_PALE, TRUNK)];
+    }
+    // A mushroom must be seen before it throws (the first blind player never saw one): a wide bright cap with pale spots.
+    case 'mushroom': return [shaped(cyl(.4, .32, .3, 8), PALE_STONE), shaped(wobble(blob(1.15, 0, .3, 0).scale(1, .34, 1), s, .06), [.95, .45, .12], LAMP),
+      ...[0, 1, 2, 3, 4].map(i => shaped(wobble(blob(.13, Math.cos(i * 1.26 + s) * .62, .47, Math.sin(i * 1.26 + s) * .62, 1), s + i, .01), [.98, .9, .74]))];
+    // Wet moss is dark green and stands up in a soft hump: what stops the fire reads at once.
+    case 'moss': return [0, 1, 2].map(i => shaped(wobble(blob(.62 - i * .1, Math.cos(i * 2.3 + s) * .35, .22 + i * .08, Math.sin(i * 2.3 + s) * .35), s + i, .14), i % 2 ? [.05, .2, .09] : [.08, .26, .12]));
+    // Thorns: dark, spiky, dry: what burns.
+    case 'thorn': return [0, 1, 2].map(i => shaped(wobble(blob(.6 + i * .08, Math.cos(i * 2.1 + s) * .25, .7 + i * .45, Math.sin(i * 2.1 + s) * .25), s + i, .42), [.5, .38, .22], CHAR));
+    // A bed of embers: a low heap of glowing coals.
+    case 'embers': return [shaped(wobble(blob(1, 0, .02, 0), s, .2).scale(1, .22, 1), [.3, .12, .05], FIRE_BOWL)];
     default: return [shaped(box(.6, .6, .6), STONE)];
   }
 }
@@ -235,6 +252,8 @@ if (vPart > 3.5 && vPart < 4.5) {
   glow = vec3(.35, .3, .18) * crack * (.4 + vGlow);
 }
 if (vPart > 4.5 && vPart < 5.5) glow = vec3(1.6, 1., .35) * smoothstep(.85, .95, vLocal.y) * .6;
+// A lamp (the forest's mushrooms): its own warm light, which the ash of an unlit place does not take.
+if (vPart > 7.5) glow = vTint * .85;
 diffuseColor.rgb = c;`;
 
 // ---------------------------------------------------------------- flames
@@ -318,7 +337,7 @@ function makeGrass(fields, memory, phone, ground) {
   }
   blade.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
   blade.setAttribute('aTip', new THREE.Float32BufferAttribute(tip, 1));
-  const spots = [];
+  const spots = [], dries = [];
   const density = phone ? 8 : 16;
   let seed = 1;
   const random = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
@@ -327,14 +346,17 @@ function makeGrass(fields, memory, phone, ground) {
     for (let i = 0; i < n; i++) {
       const x = f.x0 + random() * (f.x1 - f.x0), z = f.z0 + random() * (f.z1 - f.z0);
       const y = ground(x, z);
-      if (y !== null) spots.push(x, y, z, random() * 6.28);
+      // A field marked `dry` (the forest's) is pale gold: what burns there looks it.
+      if (y !== null) { spots.push(x, y, z, random() * 6.28); dries.push(f.dry ? 1 : 0); }
     }
   }
   const geometry = new THREE.InstancedBufferGeometry();
   geometry.setAttribute('position', blade.attributes.position);
   geometry.setAttribute('aTip', blade.attributes.aTip);
   const all = new Float32Array(spots), shown = new THREE.InstancedBufferAttribute(new Float32Array(spots), 4);
+  const allDry = new Float32Array(dries), dry = new THREE.InstancedBufferAttribute(new Float32Array(dries), 1);
   geometry.setAttribute('aSpot', shown);
+  geometry.setAttribute('aDry', dry);
   geometry.instanceCount = spots.length / 4;
   // Tufts a hand high are drawn only within NEAR metres of the eye: farther they are a pixel, and the ground's own
   // green carries the field. The list is written again when the eye has moved MOVE metres.
@@ -347,11 +369,14 @@ function makeGrass(fields, memory, phone, ground) {
     for (let k = 0; k < all.length; k += 4) {
       if (Math.hypot(all[k] - eye.x, all[k + 1] - eye.y, all[k + 2] - eye.z) >= NEAR) continue;
       out[n * 4] = all[k]; out[n * 4 + 1] = all[k + 1]; out[n * 4 + 2] = all[k + 2]; out[n * 4 + 3] = all[k + 3];
+      dry.array[n] = allDry[k / 4];
       n++;
     }
     geometry.instanceCount = n;
     shown.clearUpdateRanges();
     shown.needsUpdate = true;
+    dry.clearUpdateRanges();
+    dry.needsUpdate = true;
   };
   const { bounds } = memory;
   const material = new THREE.ShaderMaterial({
@@ -359,8 +384,8 @@ function makeGrass(fields, memory, phone, ground) {
     uniforms: { uMemory: { value: memory.texture }, uTime: { value: 0 }, uBounds: { value: new THREE.Vector4(bounds.x0, bounds.z0, bounds.x1 - bounds.x0, bounds.z1 - bounds.z0) },
       uSun: { value: new THREE.Vector3(.5, .8, .3).normalize() } },
     vertexShader: /* glsl */`
-attribute float aTip; attribute vec4 aSpot; uniform sampler2D uMemory; uniform float uTime; uniform vec4 uBounds;
-varying float vTip; varying vec4 vMem; varying float vShade;
+attribute float aTip; attribute vec4 aSpot; attribute float aDry; uniform sampler2D uMemory; uniform float uTime; uniform vec4 uBounds;
+varying float vTip; varying vec4 vMem; varying float vShade; varying float vDry;
 void main() {
   vec2 uv = (aSpot.xz - uBounds.xy) / uBounds.zw;
   vec4 m = texture2D(uMemory, uv); vMem = m;
@@ -374,13 +399,14 @@ void main() {
   p.y *= tall * (.8 + .4 * fract(aSpot.w * 3.7));
   float sway = sin(uTime * 1.7 + aSpot.x * .4 + aSpot.z * .3) * .12 + sin(uTime * 3.1 + aSpot.x) * .04;
   p.x += sway * aTip * tall * (1. - m.b * .6) + m.a * sin(uTime * 14. + aSpot.z * 3.) * .05 * aTip;
-  vTip = aTip; vShade = .8 + .4 * fract(aSpot.w * 7.1);
+  vTip = aTip; vShade = .8 + .4 * fract(aSpot.w * 7.1); vDry = aDry;
   gl_Position = projectionMatrix * viewMatrix * vec4(p + aSpot.xyz, 1.);
 }`,
     fragmentShader: /* glsl */`
-varying float vTip; varying vec4 vMem; varying float vShade;
+varying float vTip; varying vec4 vMem; varying float vShade; varying float vDry;
 void main() {
   vec3 base = vec3(${GRASS.join(', ')}) * vShade * mix(.45, 1.15, vTip) + vec3(.1, .09, .02) * vTip * vShade;
+  base = mix(base, vec3(.78, .6, .28) * vShade * mix(.55, 1.2, vTip), vDry);
   base = mix(base, base * vec3(.62, .72, .85), vMem.b);
   base = mix(base, vec3(.05, .045, .04), vMem.g);
   vec3 c = mix(base, vec3(.12, .08, .05), vMem.a * .7) + vec3(1.4, .8, .25) * vMem.a * vTip * vTip * .7;

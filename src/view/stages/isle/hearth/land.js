@@ -8,6 +8,7 @@ import { HEARTH } from '../../../../levels/isle/hearth/land.js';
 import { HOUSES, PAVING, SQUARE } from '../../../../levels/isle/hearth/village.js';
 import { SHELLS, into } from '../../../../levels/isle/hearth/shell.js';
 import { POOL_HEAD, POOL_LIGHT } from './pools.js';
+import { BOUNDS as FOREST } from '../../../../levels/isle/forest/land.js';
 
 // The grid the rules read the Hearth's floor from (levels/isle/body.js): the same corners and triangles; what grows on
 // it stands on the drawn height.
@@ -29,6 +30,8 @@ export const CROWNS = [];
 export const inCrown = (x, y, z) => CROWNS.some(([cx, cz, lo, hi, r]) => y > lo && y < hi && (x - cx) ** 2 + (z - cz) ** 2 < r * r);
 const rand = seed => () => (seed = (seed * 1664525 + 1013904223) >>> 0) / 4294967296;
 const heightAt = (x, z) => drawnBody(x, z);
+/** The forest's own box, north of the meadow's west arm: its picture draws its land there. */
+const inForest = (x, z) => x >= FOREST.x0 && x < FOREST.x1 && z >= FOREST.z0 && z < -160;
 
 /** The ground: a grid over the body, cells of open sea left out. */
 function groundGeometry() {
@@ -42,6 +45,8 @@ function groundGeometry() {
   for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) {
     const a = j * row + i, ys = [a, a + 1, a + row, a + row + 1].map(k => positions[k * 3 + 1]);
     if (Math.max(...ys) < -2) continue;
+    // The forest draws its own land in its box (view/stages/isle/forest): the body is not drawn under it.
+    if (inForest(AREA.x0 + (i + .5) * STEP, AREA.z0 + (j + .5) * STEP)) continue;
     index.push(a, a + row, a + 1, a + 1, a + row, a + row + 1);
   }
   const g = new THREE.BufferGeometry();
@@ -197,6 +202,7 @@ export function makeBodyLand(toon, pools) {
       const x = cx + (next() - .5) * 18, z = cz + (next() - .5) * 18, y = onBody(x, z);
       if (y === null || y < 2.2 || slope(x, z) > .6 || Math.hypot(x - HEARTH.x, z - HEARTH.z) < 40) continue;
       if (x > -34 + (next() - .5) * 20) continue;
+      if (inForest(x, z)) continue;
       const k = .8 + next() * .7, tall = k * (.85 + next() * .4);
       trees.setMatrixAt(n++, m.compose(p.set(x, y - .3, z), q.setFromAxisAngle(Y, next() * 6.28), s.set(k, tall, k)));
       // where its crowns are, for the eye (hearthView.eyeBlock): round the trunk out to 2.6 m, 2.2 to 6.8 m up

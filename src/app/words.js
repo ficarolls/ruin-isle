@@ -26,6 +26,8 @@ export const nameOf = (who, memories = 0) => who === 'halden' && memories < 2 ? 
 const story = (who, text, then) => ({ who: who.toLowerCase(), text, important: true, ...(then ? { next: then[0] } : {}) });
 
 /** The lines of the story, by scene, in the order they are said. A scene sends the first; `next` brings the rest. */
+import { FOREST_LINES, FOREST_MOODS } from '../levels/isle/forest/words.js';
+
 export const LINES = {
   // 1. The shore: who is the great one here?
   shoreSpark: story('FLICK', 'Warm hands! Rude hands! Where\'s my sword?', ['shoreInIt']),
@@ -164,7 +166,9 @@ export const LINES = {
   hearthRoof: story('FLICK', 'Roofs are roads now. I\'ve decided.'),
   hearthBook: story('FLICK', 'Someone wrote down every way you fell. Rude.'),
   // The first glide let go high: the cloak opens again on a new hold of jump.
-  cloakAgain: story('FLICK', 'Jump again! Open the cloak!')
+  cloakAgain: story('FLICK', 'Jump again! Open the cloak!'),
+  // The places' own lines, from their folders.
+  ...FOREST_LINES
 };
 
 /**
@@ -304,7 +308,8 @@ export const MOOD_OF = {
   burn: 'scared', pots: 'laugh', timber: 'laugh', goat: 'laugh', idle: 'idle', high: 'proud', secret: 'proud', edge: 'laugh',
   low: 'scared', death: 'idle', sea: 'sad', counter: 'proud', kindle: 'laugh', glide: 'laugh', clear: 'idle', hearth: 'idle',
   temple: 'idle', guardAngry: 'scared', heapUp: 'proud', firstLook: 'proud', goatHead: 'scared', help: 'proud', spark: 'idle', clueWe: 'sad', clueRoad: 'scared', clueFlame: 'sad', hearthEnd: 'proud',
-  hearthKindle: 'proud', hearthBack: 'laugh', hearthRoof: 'laugh', hearthBook: 'laugh', cloakAgain: 'shout', lost: 'idle'
+  hearthKindle: 'proud', hearthBack: 'laugh', hearthRoof: 'laugh', hearthBook: 'laugh', cloakAgain: 'shout', lost: 'idle',
+  ...FOREST_MOODS
 };
 /** Flick's mood for a line or an occasion. */
 export const moodOf = id => MOOD_OF[id] ?? 'idle';
