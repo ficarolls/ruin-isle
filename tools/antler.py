@@ -49,7 +49,7 @@ HEAD_GROW, HEAD_PUSH = 1.85, (2.2, 0.0, -1.4)
 HEAD_FROM, HEAD_TO = 4.6, 7.4   # metres along x where the head's grow fades in (the neck between)
 HEAD_PIVOT = (6.4, 0.0, 7.4)
 ANTLER_GROW, ANTLER_UP, ANTLER_OUT = 2.0, 42, 0      # the blades grown about their roots, splayed outward by degrees
-TRIANGLES = 8600                # the scan's share of the 18 000 Old Antler may have (the driver, 2026-12-26)
+TRIANGLES = 8550                # the scan's share of the 18 000 Old Antler may have (the driver, 2026-12-26)
 ANTLER_TRIANGLES = 3400         # both palms (the driver: up to 3 500)
 
 bpy.ops.wm.read_factory_settings(use_empty=True)
@@ -624,6 +624,10 @@ def dress_texture():
         fill = ~have & (cnt > 0)
         rgb[fill] = acc[fill] / cnt[fill][:, None]
         have |= fill
+    mx, mn = rgb.max(-1), rgb.min(-1)
+    sat = (mx - mn) / np.maximum(mx, 1e-4)
+    hue = np.where(mx == rgb[..., 0], ((rgb[..., 1] - rgb[..., 2]) / np.maximum(mx - mn, 1e-4)) % 6, 9) * 60
+    leaf_mask, leaf_val = (hue >= 15) & (hue <= 60) & (sat > .66) & (mx > .72), mx.copy()
     top, low = rgb.max(-1), rgb.min(-1)
     green = (rgb[..., 1] > rgb[..., 0] * 1.02) & (rgb[..., 1] > rgb[..., 2] * 1.2) & (top - low > .08)
     k = green.astype(np.float32)
@@ -637,6 +641,17 @@ def dress_texture():
     moss = ramp(t * .75 + .2, MOSS).astype(np.float32)
     grain = (wood * (.8 + .4 * t)[..., None]).astype(np.float32)
     rgb[:] = rgb * (1 - k[..., None]) + (moss * (1 - antler) + grain * antler) * k[..., None]
+    # Orange belongs to the King: the scan's pumpkin leaves (hue 28-60 degrees, strongly saturated; his wood lies at
+    # 20-25) turn moss green on the antlers and pale cream elsewhere (its mushrooms). Measured on the raw texture.
+    rgb[:] = np.where(leaf_mask[..., None] & on_antlers[..., None], np.array(MOSS[1], dtype=np.float32) * (leaf_val[..., None] / .6), rgb)
+    rgb[:] = np.where(leaf_mask[..., None] & ~on_antlers[..., None], np.array((.80, .70, .52), dtype=np.float32) * np.clip(leaf_val[..., None] / .6, .6, 1.2), rgb)
+    # The vine leaves on the antlers sample the atlas's outer rows (Tripo put their little islands there, where the
+    # bleed fills them with wood): those rows become moss green.
+    rows = np.zeros((h, w), bool)
+    rows[:int(h * .028)], rows[-int(h * .028):] = True, True
+    rgb[rows] = (np.array(MOSS[1], dtype=np.float32) * (leaf_val[rows][:, None] / .62)).clip(0, 1)
+    k = k * ~leaf_mask * ~rows
+    print('LEAVES', int(leaf_mask.sum()), 'texels,', int((leaf_mask & on_antlers).sum()), 'on the antlers')
     # His bark a little calmer than Tripo's: in the game's light its orange shouted over the meadow.
     luma = (rgb @ np.array([.3, .59, .11], dtype=np.float32))[..., None]
     bark = (1 - k)[..., None]
@@ -681,7 +696,7 @@ ROOT_DARK = (.16, .10, .12)      # the sick roots: dark wood
 THORN = (.62, .56, .50)          # their hooked thorns
 FERN = (.36, .58, .18)
 MOSS_PROP = (.42, .62, .17)
-CAP = (.86, .52, .20)            # the mushrooms' orange
+CAP = (.80, .70, .52)            # the mushrooms: pale cream (orange belongs to the King)
 SPORE = (.95, .88, .70)
 
 
@@ -923,7 +938,7 @@ def make_props():
         torch_pillar(props, u, w, rng)
     fire_bowl(props, rng)
     for side, root in ROOTS_AT:
-        burl(props, root + (0, 0, .2), 1.1, rng)
+        burl(props, root + np.array((-.15, side * .45, .25)), 1.5, rng)   # covers the cut and the stretched seam
     for k, (name, (u, w, _)) in enumerate(motion.ROOTS.items(), 1):
         root_spine(props, k, u, w, rng)
     dress_edges(props, rng)
@@ -938,6 +953,10 @@ props = make_props()
 stain_turf(turf)
 
 
+EYE_Z = 6.7                     # the carved lid, under the brow's shadow, wide of the nose
+EYE_Y = 2.5
+
+
 def make_eyes():
     """His eyes, open when he stands: two almond lights set into the sockets under his brow (found by rays from the
     front), on a bone of their own (`Eyes`) that shuts them to nothing asleep. `_sick` 1: they glow violet while he
@@ -948,32 +967,37 @@ def make_eyes():
     sick, eyes, piece = (bm.verts.layers.float.new(n) for n in ('_sick', '_eyes', '_piece'))
     centres = []
     for side in (1, -1):
-        hits = [(z, tree.ray_cast(Vector((30, side * 1.45, z)), Vector((-1, 0, 0)), 40)) for z in np.arange(6.0, 10.4, .08)]
+        hits = [(z, tree.ray_cast(Vector((30, side * EYE_Y, z)), Vector((-1, 0, 0)), 40)) for z in np.arange(6.0, 10.4, .08)]
         hits = [(z, h) for z, h in hits if h[0]]
-        brow = max((h for h in hits if 7.6 < h[0] < 10.2), key=lambda h: h[1][0].x)[0]   # the brow juts out furthest
-        under = [h for z, h in hits if brow - 1.4 < z < brow - .25]
-        best = min(under, key=lambda h: h[0].x)                     # the socket: the deepest point under the brow
+        # The carved closed lid is the bulge just under the brow's shadow, about 7 m up (the face's middle): the eye is
+        # set onto it, covering it.
+        best = min((h for z, h in hits if abs(z - EYE_Z) < .05), key=lambda h: abs(h[0].z - EYE_Z))
         p, n = best[0], best[1]
-        c = p + n * .06
-        centres.append(c)
         out = Vector((n.x, n.y, 0)).normalized()
         across = Vector((0, 0, 1)).cross(out).normalized()
         up = out.cross(across).normalized()
-        ring_pts = []
-        for i in range(10):
-            a = 2 * math.pi * i / 10
-            # an almond: wide, low, its outer corner a little higher (an angry slant)
-            q = c + across * math.cos(a) * .42 + up * (math.sin(a) * .17 + .07 * math.cos(a) * side * -1)
-            ring_pts.append(bm.verts.new(q))
-        hub = bm.verts.new(c + out * .1)
-        back = bm.verts.new(c - out * .15)
-        for i in range(10):
-            j = (i + 1) % 10
-            for f in (bm.faces.new((ring_pts[i], ring_pts[j], hub)), bm.faces.new((ring_pts[j], ring_pts[i], back))):
+        c = p + out * .04
+        centres.append(c)
+
+        def almond(width, height, bulge, depth, colour, glow):
+            """A closed almond lens on the face: domed out by bulge, a back face depth into him; its outer corner a
+            little higher (an angry slant)."""
+            ring = [bm.verts.new(c + across * math.cos(a) * width / 2 + up * (math.sin(a) * height / 2 - .08 * math.cos(a) * side))
+                    for a in (2 * math.pi * q / 12 for q in range(12))]
+            hub, back = bm.verts.new(c + out * bulge + up * .02), bm.verts.new(c - out * depth)
+            made = []
+            for q in range(12):
+                made += [bm.faces.new((ring[q], ring[(q + 1) % 12], hub)), bm.faces.new((ring[(q + 1) % 12], ring[q], back))]
+            for f in made:
                 for loop in f.loops:
-                    loop[col] = (.32, .14, .45, 1)
+                    loop[col] = (*colour, 1)
+            for v in ring + [hub, back]:
+                v[sick], v[eyes] = glow, glow
+        # A dark rim over the carved lid, then the eye itself: .9 m wide, domed, its iris lit.
+        almond(1.45, .75, .06, .3, (.05, .03, .04), 0.0)
+        almond(1.1, .5, .18, .24, (.36, .16, .52), 1.0)
     for v in bm.verts:
-        v[sick], v[eyes], v[piece] = 1.0, 1.0, 0.0
+        v[piece] = 0.0
     me = bpy.data.meshes.new('Eyes')
     bm.to_mesh(me)
     bm.free()
