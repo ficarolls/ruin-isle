@@ -65,5 +65,7 @@ export const LINES = {
 
 /** The lines whose voices load first, before the first picture: the opening. The rest load while he plays. */
 export const FIRST_VOICES = ['open1', 'open2', 'open3', 'afraid', 'close'];
+/** The lines the shore scene speaks after the prologue: they stay loaded from the water until the last has ended. */
+export const SHORE_VOICES = ['gave', 'shard', 'light', 'bring'];
 
 export const words = text => text.trim().split(/\s+/).length;

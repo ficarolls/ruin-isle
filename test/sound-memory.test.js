@@ -172,3 +172,57 @@ test('a skip while a place still loads leaves no half-loaded sound of it, and co
   assert.equal(decoder.calls['shadowRoar.ogg'], again + 1, 'the roar in hand was kept, not made twice');
   assert.ok(plays(sound, 'shadowRoar', 'bellow'));
 });
+
+// The spoken lines live with their place too: the prologue's all, then from the water only the shore's few, and none
+// once the last has ended; a line that still sounds is never cut off by its release.
+test('voices: the prologue keeps its own, the shore keeps its few until they end, New Game loads them again', async () => {
+  const { LINES, SHORE_VOICES } = await import('../src/app/lines.js');
+  const folder = new URL('../public/voice/', import.meta.url);
+  for (const file of await readdir(folder)) bytesOf.set(file, await readFile(new URL(file, folder)));
+  const prologue = Object.keys(LINES).filter(name => LINES[name].voice);
+  const sound = open();
+  await sound.keepVoices(prologue);
+  for (const name of prologue) assert.ok(sound.voiced(name), `${name} is loaded in the prologue`);
+  const all = sound.voiceBytes();
+  // The water: the shore's lines stay, the rest leave at once (none of them sounds).
+  await sound.keepVoices(SHORE_VOICES);
+  for (const name of prologue) assert.equal(sound.voiced(name), SHORE_VOICES.includes(name), name);
+  assert.ok(sound.voiceBytes() < all);
+  // The last line sounds as the player presses Continue: it stays until it has ended, then leaves.
+  const last = SHORE_VOICES.at(-1), long = sound.say(last);
+  assert.ok(long > 0, 'it plays');
+  await sound.keepVoices([]);
+  assert.equal(sound.voiced(last), true, 'not cut off while it sounds');
+  assert.equal(sound.voiced(SHORE_VOICES[0]), false);
+  await new Promise(resolve => setTimeout(resolve, long * 1000 + 150));
+  assert.equal(sound.voiced(last), false, 'gone once it has ended');
+  assert.equal(sound.voiceBytes(), 0);
+  // New Game: the prologue's voices come back.
+  await sound.keepVoices(prologue);
+  assert.ok(prologue.every(name => sound.voiced(name)));
+  // An unwanted line asked for by name does not sneak back into memory.
+  await sound.keepVoices([]);
+  await new Promise(resolve => setTimeout(resolve, 20));
+  sound.say(prologue[0]);
+  await wait();
+  assert.equal(sound.voiced(prologue[0]), false);
+});
+
+test('voices: a line whose decode ends after its place was left does not come back, nor do the lines queued after it', async () => {
+  const { LINES } = await import('../src/app/lines.js');
+  const folder = new URL('../public/voice/', import.meta.url);
+  for (const file of await readdir(folder)) bytesOf.set(file, await readFile(new URL(file, folder)));
+  const lines = Object.keys(LINES).filter(name => LINES[name].voice).slice(0, 3);
+  const sound = open();
+  let free;
+  decoder.hold = { file: `${lines[0]}.ogg`, promise: new Promise(resolve => { free = resolve; }) };
+  const loading = sound.keepVoices(lines);
+  await wait();
+  sound.keepVoices([]);
+  free();
+  decoder.hold = null;
+  await loading;
+  await wait();
+  for (const name of lines) assert.equal(sound.voiced(name), false, name);
+  assert.equal(sound.voiceBytes(), 0);
+});
