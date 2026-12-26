@@ -145,6 +145,8 @@ const eyeInTrunk = (x, y, z) => EYE_TRUNKS.some(t => y < t.high && (x - t.x) ** 
 
 export const forestView = {
   name: 'forest',
+  // The forest's foes, the most that stand at once (one group awake at a time; soldiers from two fires).
+  foes: { thornling: 4, pretender: 2, soldier: 2 }, files: ['husk'],
   eyeBlock: eyeInTrunk,
   build({ tinted: tint }) {
     const group = new THREE.Group();

@@ -80,7 +80,7 @@ export const KINDS = {
   moss: { matter: 'moss', r: 1, h: .4, damp: true },
   thorn: { matter: 'thorn', r: .8, h: 2.2, solid: 'circle', lasting: true },
   mushroom: { matter: 'fixed', r: 1.1, h: .6, top: .45, launch: 13.5 },
-  embers: { matter: 'flame', r: 1, h: .3, smoulder: true }
+  embers: { matter: 'flame', r: 1, h: .3, solid: 'circle', smoulder: true }
 };
 
 const DT = 1 / 60, GRAVITY = 22.5;
