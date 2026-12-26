@@ -174,7 +174,7 @@ export function makeBowl(stoneMaterial, kit) {
   const step = new THREE.Mesh(drum, stoneMaterial);
   step.receiveShadow = true;
   group.add(step, bowl);
-  const fireUniforms = { uTime: kit.shared.uTime, uLit: { value: 0 } };
+  const fireUniforms = { uTime: kit.shared.uTime, uNightGlow: kit.shared.uNightGlow, uLit: { value: 0 } };
   // the embers burn as the fire does
   if (stoneMaterial.userData.uniforms) stoneMaterial.userData.uniforms.uCarve = fireUniforms.uLit;
   // The fire: broad ribbons that turn upwards round each other, orange at their edges and tips, gold inside, white
@@ -201,7 +201,7 @@ void main() {
   gl_Position = projectionMatrix * modelViewMatrix * vec4(p, 1.);
 }`,
     fragmentShader: /* glsl */`
-uniform float uTime, uLit; varying vec2 vUv; varying float vUp; varying float vSeed;
+uniform float uTime, uLit, uNightGlow; varying vec2 vUv; varying float vUp; varying float vSeed;
 float h(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
 float n(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f); return mix(mix(h(i), h(i + vec2(1, 0)), f.x), mix(h(i + vec2(0, 1)), h(i + vec2(1, 1)), f.x), f.y); }
 void main() {
@@ -212,7 +212,7 @@ void main() {
   vec3 gold = vec3(1.05, .62, .16), orange = vec3(.95, .32, .06), heart = vec3(1.25, 1.1, .8);
   vec3 c = mix(gold, orange, smoothstep(.2, .9, across + vUp * .6));
   c = mix(c, heart, smoothstep(.35, 0., vUp) * smoothstep(.5, 0., across) * .8);
-  gl_FragColor = vec4(c * tongue * uLit * .32, 1.);
+  gl_FragColor = vec4(c * tongue * uLit * (.32 * uNightGlow), 1.);
 }`
   }));
   fire.renderOrder = 3;

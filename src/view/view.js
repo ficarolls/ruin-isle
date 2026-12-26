@@ -338,6 +338,7 @@ export async function createView(canvas, rig, { quality = null, picture = 'auto'
   }
   function shadow(yaw) {
     const r = filmReach || reach, back = filmReach ? 280 : 75;
+    sun.shadow.radius = shared.uShadowRadius.value;
     // Move the shadow box in whole texels so its edges stay still.
     center.set(Math.sin(yaw), 0, Math.cos(yaw)).multiplyScalar(filmReach ? 0 : 12).add(at);
     const direction = shared.uSun.value;
@@ -830,6 +831,12 @@ export async function createView(canvas, rig, { quality = null, picture = 'auto'
       };
     },
     setMood(value, seconds = 0) { mood.set(value, seconds); },
+    setHourOverride(value, run) {
+      if (!stage?.setHourOverride || run?.level !== stage.name) throw new Error('Hours are available on the isle only (?level=isle&lab).');
+      stage.setHourOverride(value);
+      moodNow = stage.moodOf(run);
+      mood.set(moodNow, 0);
+    },
     cue(callback) { onCue = callback; },
     onLost(callback) {
       canvas.addEventListener('webglcontextlost', e => { e.preventDefault(); callback(e); });

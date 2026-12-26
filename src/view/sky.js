@@ -147,16 +147,15 @@ function paintSpiral(renderer, heavens, phone) {
   return target;
 }
 
-// The heavens a stage may add to the dome: a storm's eye that turns slowly, and a moon that a dark disc bites.
-const HEAVENS = /* glsl */`
-uniform sampler2D uSpiral; uniform vec3 uEye, uMoon, uMoonColor, uBite; uniform vec4 uEyeShape, uMoonShape;
-vec3 heavens(vec3 d, vec3 c) {
+const MOON = /* glsl */`
+uniform vec3 uMoon, uMoonColor, uBite; uniform vec4 uMoonShape;
+vec3 moonlight(vec3 d, vec3 c) {
   // The moon: a disc with soft seas on it, its halo, and the bite of a dark body that stands before it.
   float m = acos(clamp(dot(d, uMoon), -1., 1.));
   vec3 mu = normalize(cross(uMoon, vec3(0., 1., 0.))), mv = cross(mu, uMoon);
   vec2 mq = vec2(dot(d, mu), dot(d, mv)) / uMoonShape.x;
   float facing = step(0., dot(d, uMoon)), rq = length(mq);
-  float bitten = smoothstep(.985, 1., length(mq - uBite.xy) / uBite.z);
+  float bitten = uBite.z > 0. ? smoothstep(.985, 1., length(mq - uBite.xy) / uBite.z) : 1.;
   c += (uMoonColor * .045 * exp(-m / uMoonShape.x * .55) * uMoonShape.y + uMoonColor * .25 * exp(-m / uMoonShape.x * 2.2) * bitten) * facing;
   // Only on the disc is its face worth the noise.
   if (rq < 1.02 && facing > 0.) {
@@ -166,6 +165,14 @@ vec3 heavens(vec3 d, vec3 c) {
     c = mix(c, face, disc * bitten);
     c = mix(c, c * .35 + vec3(.004, .006, .016), disc * (1. - bitten));
   }
+  return c;
+}
+`;
+
+// The heavens a stage may add to the dome: a storm's eye that turns slowly, and a moon that a dark disc bites.
+const HEAVENS = /* glsl */`
+uniform sampler2D uSpiral; uniform vec3 uEye; uniform vec4 uEyeShape;
+vec3 heavens(vec3 d, vec3 c) {
   // The eye: the painted arms laid round its axis and turned by time. Its place in the painting and how fast that
   // changes across the screen are found outside the branch: derivatives inside one are undefined on some cards.
   float e = acos(clamp(dot(d, uEye), -1., 1.));
@@ -182,22 +189,40 @@ vec3 heavens(vec3 d, vec3 c) {
 }
 `;
 
+const STARS = /* glsl */`
+vec3 starlight(vec3 d) {
+  // Project the upper hemisphere onto a diamond: no seam or pole, and no clock in the pattern.
+  vec2 p = d.xz / (abs(d.x) + abs(d.z) + max(d.y, 0.)) * 108.;
+  vec2 cell = floor(p), r = hash2(cell), point = .24 + .52 * r;
+  float kind = hash1(cell + 67.), size = mix(.038, .135, pow(kind, 6.));
+  float pixel = min(.24, length(fwidth(p)) * .55);
+  float star = 1. - smoothstep(max(0., size - pixel), size + pixel, length(fract(p) - point));
+  star *= size * size / max(size * size, pixel * pixel);
+  return mix(vec3(.49, .65, 1.), vec3(1., .87, .74), r.x) * star
+    * smoothstep(.74, .99, kind) * smoothstep(.02, .25, d.y) * .88;
+}
+`;
+
 /**
  * heavens (optional): { eye: { dir, angle (radians), turn (radians a second), hole (0..1), lit, mid, dark, rim },
  * moon: { dir, size (radians), color, halo, bite: [x, y, r] in the moon's radii } }.
+ * nightMoon (optional): a full moon and stars shown by the hour's night vector.
  */
-export function makeSky(renderer, mood, phone, heavens = null) {
+export function makeSky(renderer, mood, phone, heavens = null, nightMoon = null) {
   const clouds = paintClouds(renderer, mood, phone);
   const spiral = heavens ? paintSpiral(renderer, heavens, phone) : null;
+  const moon = heavens?.moon ?? nightMoon;
   const own = heavens ? {
     uSpiral: { value: spiral.texture },
     uEye: { value: new THREE.Vector3(...heavens.eye.dir).normalize() },
-    uEyeShape: { value: new THREE.Vector4(heavens.eye.angle, heavens.eye.hole, heavens.eye.turn, 1) },
-    uMoon: { value: new THREE.Vector3(...heavens.moon.dir).normalize() },
-    uMoonShape: { value: new THREE.Vector4(heavens.moon.size, heavens.moon.halo, 0, 0) },
-    uMoonColor: { value: new THREE.Vector3(...heavens.moon.color) },
-    uBite: { value: new THREE.Vector3(...heavens.moon.bite) }
+    uEyeShape: { value: new THREE.Vector4(heavens.eye.angle, heavens.eye.hole, heavens.eye.turn, 1) }
   } : {};
+  if (moon) Object.assign(own, {
+    uMoon: { value: new THREE.Vector3(...moon.dir).normalize() },
+    uMoonShape: { value: new THREE.Vector4(moon.size, moon.halo, 0, 0) },
+    uMoonColor: { value: new THREE.Vector3(...moon.color) },
+    uBite: { value: new THREE.Vector3(...(moon.bite ?? [0, 0, 0])) }
+  });
   const dome = new THREE.Mesh(new THREE.SphereGeometry(600, 48, 24), new THREE.ShaderMaterial({
     side: THREE.BackSide, depthWrite: false,
     uniforms: { ...air, uClouds: { value: clouds.texture }, uTime: shared.uTime, ...own },
@@ -206,7 +231,7 @@ export function makeSky(renderer, mood, phone, heavens = null) {
 varying vec3 vDir; uniform sampler2D uClouds; uniform float uTime;
 uniform vec3 uCloudTint, uDiscColor; uniform vec2 uDisc; uniform vec4 uCloudBlend;
 ${AIR}
-${heavens ? NOISE + HEAVENS : ''}
+${moon ? NOISE + MOON : ''}${heavens ? HEAVENS : ''}${nightMoon ? STARS : ''}
 void main() {
   vec3 d = normalize(vDir), c = skyColor(d);
   float s = dot(d, uSun);
@@ -216,10 +241,21 @@ void main() {
   // Take the short way across the wrap, with the same one-level mip bias.
   dx.x -= round(dx.x);
   dy.x -= round(dy.x);
-  ${heavens ? 'c = heavens(d, c);' : ''}
+  ${heavens ? 'c = heavens(d, moonlight(d, c));' : ''}
+  ${nightMoon ? `
+  if (uNight.x > 0.) c += starlight(d) * uNight.x;
+  if (uNight.y > 0.) c = mix(c, moonlight(d, c), uNight.y);
+  ` : ''}
   if (d.y > 0.) {
     vec4 k = textureGrad(uClouds, uv, dx * .5, dy * .5);
-    c = mix(c, mix(k.rgb * k.rgb * 2. * uCloudTint + uStormColor * uStorm, c, uCloudBlend.x + uCloudBlend.y * (1. - smoothstep(0., uCloudBlend.z, d.y))), k.a * smoothstep(0., uCloudBlend.w, d.y));
+    vec3 cloud = k.rgb * k.rgb * 2. * uCloudTint + uStormColor * uStorm;
+    ${nightMoon ? `
+    float silver = smoothstep(.48, .9, dot(k.rgb, vec3(.3, .55, .15)));
+    float moonSide = .55 + .45 * max(0., dot(normalize(d.xz + 1e-5), normalize(uMoon.xz)));
+    vec3 nightCloud = mix(vec3(.015, .025, .058), vec3(.20, .29, .44), silver * moonSide);
+    cloud = mix(cloud, nightCloud, uNight.y);
+    ` : ''}
+    c = mix(c, mix(cloud, c, uCloudBlend.x + uCloudBlend.y * (1. - smoothstep(0., uCloudBlend.z, d.y))), k.a * smoothstep(0., uCloudBlend.w, d.y));
   }
   gl_FragColor = vec4(c, 1.);
 }`

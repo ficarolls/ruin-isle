@@ -15,7 +15,7 @@ export const meadowView = {
   // Its fire, and how far its colour wave runs: to its farthest point, the cove in the south.
   // The ring of colour leaves the bowl at 7 s of the film, 4.2 s after the fire takes.
   // Its colour stays on the meadow: north it ends at the gorge's chasm; the Hearth and the rest wait for their fires.
-  fire: { x: BOWL.x, z: BOWL.z, reach: 165, delay: (FILM.wave - FILM.column) / 60, even: true, box: { x0: -150, z0: -104, x1: 72, z1: 170 } },
+  fire: { x: BOWL.x, y: BOWL.y + 1.55, z: BOWL.z, reach: 165, delay: (FILM.wave - FILM.column) / 60, even: true, box: { x0: -150, z0: -104, x1: 72, z1: 170 } },
   /** The sun stays on the sea's edge until its beat in the film. */
   holdsHour: run => run.part === 'meadow' && run.story?.bowl === 'film' && run.story.film < FILM.sun,
   shot: (run, rig, at, real, calm) => { filmToRig(run, rig, calm); sparkToRig(run, rig, calm); },

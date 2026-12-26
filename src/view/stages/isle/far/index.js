@@ -40,6 +40,10 @@ const FACE = 2.36;
 // The giant tree and its crown (its own mesh: ash grey now; the forest's fire may turn it gold).
 export const forestView = {
   name: 'forest', files: ['far'],
+  // Used until this part has a real fire record: the top of the plateau by the giant tree.
+  pillar: { x: -119, y: 22, z: -245 },
+  // Forest lane: bend(run, hour) can return a partial mood (e.g. { skylight: [...] }) or null.
+  // The stage calls it only for the current part and merges cloud and sea fields separately.
   build({ tinted }, files) {
     const group = new THREE.Group();
     group.add(fromFile(files, ['Tree'], tinted, 'far-tree'), fromFile(files, ['TreeCrown'], tinted, 'far-tree-crown'));
@@ -49,6 +53,7 @@ export const forestView = {
 
 export const caveView = {
   name: 'cave',
+  pillar: { x: MOUNTAIN.x - 27, y: 8, z: MOUNTAIN.z + 27 },
   files: ['far'],
   build({ toon, tinted }, files) {
     const group = new THREE.Group();
@@ -69,18 +74,19 @@ export const caveView = {
 
 export const shoreView = {
   name: 'shore', files: ['far'],
+  pillar: { x: BAY.x + 23, y: 3, z: BAY.z + 16 },
   build: ({ tinted }, files) => ({ group: new THREE.Group().add(fromFile(files, ['Wrecks'], tinted, 'far-wrecks')) })
 };
 
 /** The storm that turns over the temple, with the moon a bite has been taken from in its eye. One draw each. */
 function makeStorm(shared) {
   const at = new THREE.Vector3(PEAK.x, 270, PEAK.z - 90);
-  const uniforms = { uTime: shared.uTime, uCalm: { value: 0 } };
+  const uniforms = { uTime: shared.uTime, uNight: shared.uNight, uStormEye: shared.uStormEye, uMotion: { value: 1 } };
   const storm = new THREE.Mesh(new THREE.CircleGeometry(340, 72).rotateX(Math.PI / 2), new THREE.ShaderMaterial({
     uniforms, transparent: true, depthWrite: false, side: THREE.DoubleSide,
     vertexShader: 'varying vec2 vP; void main() { vP = position.xz; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }',
     fragmentShader: /* glsl */`
-varying vec2 vP; uniform float uTime, uCalm;
+varying vec2 vP; uniform float uTime, uStormEye, uMotion;
 float h(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
 float n(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f); return mix(mix(h(i), h(i + vec2(1, 0)), f.x), mix(h(i + vec2(0, 1)), h(i + vec2(1, 1)), f.x), f.y); }
 void main() {
@@ -92,10 +98,10 @@ void main() {
   float body = smoothstep(.06, .2, r) * (1. - smoothstep(.62, 1., r));
   float thick = body * smoothstep(.25, .8, arms * .6 + cloud * .7);
   // Violet lightning runs along the arms now and then.
-  float flash = step(.985, h(vec2(floor(uTime * 3.), 7.))) * smoothstep(.75, 1., arms) * body;
+  float flash = step(.985, h(vec2(floor(uTime * 3.), 7.))) * smoothstep(.75, 1., arms) * body * uMotion;
   vec3 c = mix(vec3(.05, .045, .11), vec3(.22, .18, .38), cloud) + vec3(.6, .45, 1.2) * flash * 1.6;
   c += vec3(.30, .24, .55) * smoothstep(.12, .07, abs(r - .14)) * .6;               // the rim of the eye, lit by the moon
-  gl_FragColor = vec4(c, thick * .92 * (1. - uCalm));
+  gl_FragColor = vec4(c, thick * .92 * uStormEye);
 }`
   }));
   storm.position.copy(at);
@@ -105,14 +111,14 @@ void main() {
     uniforms, transparent: true, depthWrite: false,
     vertexShader: 'varying vec2 vP; void main() { vP = position.xy; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }',
     fragmentShader: /* glsl */`
-varying vec2 vP; uniform float uCalm;
+varying vec2 vP; uniform float uStormEye; uniform vec4 uNight;
 void main() {
   float d = length(vP) / 30.;
   // The bite: a dark disc over the moon's right side, as if the storm had eaten it.
   float bite = length(vP - vec2(17., 4.)) / 21.;
   float lit = (1. - smoothstep(.96, 1., d)) * smoothstep(.98, 1.02, bite);
   vec3 c = mix(vec3(.82, .84, .95), vec3(1.05, 1.02, 1.1), 1. - d) * (.9 + .1 * sin(vP.x * .4) * sin(vP.y * .5));
-  gl_FragColor = vec4(c * 1.2, lit * (1. - uCalm));
+  gl_FragColor = vec4(c * 1.2, lit * uStormEye * (1. - uNight.y));
 }`
   }));
   moon.position.set(PEAK.x, 250, PEAK.z - 40);
@@ -249,13 +255,16 @@ void main() {
       group,
       // What is lit at a start is lit already: its spans stand.
       reset(run) { const lit = run.lit?.length ?? 0; bridge.forEach((b, i) => { b.grown = i < lit ? 1 : 0; b.mesh.count = Math.round(b.grown * b.total); }); },
-      update(run, { camera, dt: frameDt }) {
+      update(run, { camera, dt: frameDt, calm }) {
         // A memory is the past: no storm, no bitten moon, no bridge over it.
         group.visible = run.part !== 'terrace';
-        // The moon and the smoke turn to face the eye; the storm calms as the fires are lit (the last one ends it).
+        // The bitten moon and smoke face the eye. The storm fades out with the final dawn.
         storm.moon.lookAt(camera.position);
         smoke.rotation.y = Math.atan2(camera.position.x - smoke.position.x, camera.position.z - smoke.position.z);
-        storm.uniforms.uCalm.value = run.tale?.over ? 1 : 0;
+        const eye = shared.uStormEye.value;
+        storm.storm.visible = eye > 0;
+        storm.moon.visible = eye > 0 && shared.uNight.value.y < 1;
+        storm.uniforms.uMotion.value = calm ? 0 : 1;
         // A span for each fire: it rises out of the clouds over 8 s, the sky's own time to turn.
         const lit = run.lit?.length ?? 0;
         // The meadow's film builds its span at its own beat, out of the clouds.

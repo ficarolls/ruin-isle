@@ -8,17 +8,26 @@ import { makeSky } from '../../sky.js';
 import { makeSea } from '../meadow/sky.js';
 import { createStream } from './stream.js';
 import { partGeometry, seaGeometry, shapeGeometry } from './shapes.js';
-import { mood as yardMood } from './mood.js';
+import { mood as yardMood, NIGHT_MOON } from './mood.js';
 import { AIR, LIVE } from '../../light.js';
 import { air as airUniforms } from '../../mood.js';
 import { eyeFor } from './camera.js';
 import { makeWind } from './wind.js';
 import { makeWarm } from './warm.js';
 import { makeToys } from '../../toys.js';
+import { makePillars } from './pillars.js';
 
 const SEA = 0, GROUND = 2;
 const TINT = /* glsl */`varying vec3 vTint; varying vec3 vN;\n`, TINT_ATTRIBUTE = 'attribute vec3 _tint;\n';
 const TINT_VERTEX = 'vTint = _tint; vN = normalize(mat3(modelMatrix) * objectNormal);';
+
+// The view only starts a blend when the mood object changes. A bend may return the same values in a fresh object.
+function samePatch(a, b) {
+  if (a === b) return true;
+  if (!a || !b || typeof a !== 'object' || typeof b !== 'object') return false;
+  const keys = Object.keys(a);
+  return keys.length === Object.keys(b).length && keys.every(key => samePatch(a[key], b[key]));
+}
 
 // Plain: the true shapes in a few flat colours, faces told apart by light alone. Tops a little warmer than sides.
 const PLAIN_TINTS = {
@@ -98,6 +107,7 @@ async function fetchGrid(name, renderer) {
  *                            grid texture `isle-<name>.png` dresses its plain shapes
  *   shots, vista             the lab's look, and where the eye stands back
  *   bodies, body(run)        other models the hero may wear (view.js), and which one this part wants now
+ *   bend(run, hour)          a small mood patch for the current part (clouds and sea merge by field), or null
  */
 export function makeIsleStage(isle, parts, { files = [], foes = {}, hours = null } = {}) {
   const camera = eyeFor(isle, parts);
@@ -114,7 +124,8 @@ async function build(isle, parts, camera, hours, kit, files, breathe) {
   const mood = hours ? hours[0] : yardMood;
   const group = new THREE.Group();
   // The clouds are painted once, in the morning's colours; each hour tints them (the first hour dark and violet).
-  const sky = makeSky(renderer, hours ? { ...mood, clouds: hours[1].clouds, sun: hours[1].sun } : mood, kit.phone), sea = makeSea();
+  const sky = makeSky(renderer, hours ? { ...mood, clouds: hours[1].clouds, sun: hours[1].sun } : mood, kit.phone, null, hours ? NIGHT_MOON : null);
+  const sea = makeSea(), pillars = hours ? makePillars(isle, parts, shared) : null;
   // The isle's foam is a thin broken lace, not a white band.
   sea.material.uniforms.uFoam.value = .1;
   // The meadow's sea is a ring whose triangles all meet at one point: seen straight along the line through that point,
@@ -124,6 +135,7 @@ async function build(isle, parts, camera, hours, kit, files, breathe) {
   sea.position.set(0, SEA, -90);
   sea.name = 'sea';
   group.add(sky.dome, sea);
+  if (pillars) group.add(pillars.mesh);
   await breathe();
 
   // Plain pictures of every part: one draw each.
@@ -336,17 +348,26 @@ void main() {
   }
 
   // Waiting fog: while the full picture of the hero's own part is on its way, the air closes in a little.
-  const air = shared.uAirDensity.value;
   let wait = 0;
-  // The air's own density, eased toward the hour's (the waiting fog rides on it, never replaces it).
-  let baseAir = mood.airDensity[0];
 
   const views = parts.flatMap(view => (view.shots ?? []).map(shot => picture(isle.name, shot)));
 
   // The hour by the fires lit; a part's film may hold the old one a moment (the sun rises at its own beat).
+  let hourOverride = null, baseHour, lastPatch, bentHour;
   function hourOf(run) {
-    return parts.reduce((own, view) => own ?? view.hour?.(run) ?? null, null) ??
-      hours[Math.min(hours.length - 1, Math.max(0, (run.lit?.length ?? 0) - (parts.some(view => view.holdsHour?.(run)) ? 1 : 0)))];
+    const count = (run.lit?.length ?? 0) - (parts.some(view => view.holdsHour?.(run)) ? 1 : 0);
+    const hour = hourOverride !== null ? hours[hourOverride] : run.tale?.over ? hours.at(-1) :
+      parts.reduce((own, view) => own ?? view.hour?.(run) ?? null, null) ?? hours[Math.min(hours.length - 2, Math.max(0, count))];
+    const patch = byName[run.part]?.bend?.(run, hour);
+    if (!patch) return hour;
+    if (hour !== baseHour || !samePatch(patch, lastPatch)) {
+      baseHour = hour;
+      lastPatch = patch;
+      bentHour = { ...hour, ...patch };
+      if (patch.clouds) bentHour.clouds = { ...hour.clouds, ...patch.clouds };
+      if (patch.sea) bentHour.sea = { ...hour.sea, ...patch.sea };
+    }
+    return bentHour;
   }
   return {
     // The sun's shadow box, half its side. A phone's narrow picture sees little of the land more than 26 m off, and a
@@ -356,7 +377,8 @@ void main() {
     ...(hours ? { shadowBias: [-.0016, .14] } : {}),
     ...(hours ? {
       moodOf: hourOf,
-      moodBlend: 5.5
+      moodBlend: 8,
+      setHourOverride(value) { hourOverride = value; }
     } : {}),
     /** The shore scene of the morning after the night, when the part that holds it (the meadow) is drawn whole. */
     get shore() { return shown?.own?.shore ?? null; },
@@ -383,11 +405,13 @@ void main() {
     dispose() {
       // The isle's ash and colour wave are shared with every toon: a stage after it starts clean.
       ash.set(0, 0, 0, 0);
+      shared.uAirWait.value = 1;
       for (let i = 0; i < LIVE; i++) { live[i].set(0, 0, 0, 0); liveBox[i].set(-1e5, -1e5, 1e5, 1e5); }
       gone = true;
       stream.dispose();
       blank.dispose();
       sky.dispose();
+      pillars?.dispose();
       wind.dispose();
       warm.dispose();
       toys.dispose();
@@ -406,6 +430,7 @@ void main() {
       lastRun = run;
       lastHeroY = run.hero.y;
       liveFrom(run, dt || 0);
+      pillars?.update(run, frame);
       for (const o of own) o.update?.(run, frame);
       if (shown?.own) byName[shown.part].update?.(shown.own, run, frame);
       // A full picture is let go only for another one: in a part that streams none (a memory's terrace, the sleeping
@@ -423,9 +448,7 @@ void main() {
         if (plain[shown.part]) plain[shown.part].visible = hidden;
       }
       wait += ((stream.full === part ? 0 : 1) - wait) * (1 - Math.exp(-(dt || 0) * 1.5));
-      const hour = (hours && hourOf(run)) || mood;
-      baseAir += (hour.airDensity[0] - baseAir) * (1 - Math.exp(-(dt || 0) / 2));
-      air.x = baseAir * (1 + wait * 1.6);
+      shared.uAirWait.value = 1 + wait * 1.6;
       wind.update(run, frame);
       warm.resize(frame.tall / 720);
       toys.update(run, frame);

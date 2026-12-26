@@ -5,7 +5,7 @@
 // the debris here and the shared particles of effects.js. The rules never read any of it.
 import * as THREE from 'three';
 import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
-import { depth } from './light.js';
+import { depth, shared } from './light.js';
 import { GOLD, burst, glowing, rand } from './effects.js';
 import { CELL, KINDS, dirOf, indexOf, placeOf, whole } from '../toys.js';
 
@@ -247,7 +247,7 @@ function makeFlames(count) {
   geometry.setAttribute('aAt', at);
   const material = new THREE.ShaderMaterial({
     ...glowing,
-    uniforms: { uTime: { value: 0 } },
+    uniforms: { uTime: { value: 0 }, uNightGlow: shared.uNightGlow },
     vertexShader: /* glsl */`
 attribute vec4 aAt; varying vec2 vP; varying float vSeed;
 void main() {
@@ -258,7 +258,7 @@ void main() {
   gl_Position = projectionMatrix * c;
 }`,
     fragmentShader: /* glsl */`
-varying vec2 vP; varying float vSeed; uniform float uTime;
+varying vec2 vP; varying float vSeed; uniform float uTime, uNightGlow;
 float h(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
 float n(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f); return mix(mix(h(i), h(i + vec2(1, 0)), f.x), mix(h(i + vec2(0, 1)), h(i + vec2(1, 1)), f.x), f.y); }
 void main() {
@@ -272,7 +272,7 @@ void main() {
   vec3 c = mix(vec3(.95, .55, .16), vec3(1.25, .9, .42), smoothstep(.3, .9, k * (1. - y * .6)));
   c = mix(c, vec3(1.5, 1.3, .9), smoothstep(.8, 1., k) * (1. - y));
   // Bright enough to read against pale ground in daylight: it covers what is behind it, then adds its light.
-  gl_FragColor = vec4(c * k * 1.15, k * .8);
+  gl_FragColor = vec4(c * k * (1.15 * uNightGlow), k * .8);
 }`
   });
   const mesh = new THREE.Mesh(geometry, material);

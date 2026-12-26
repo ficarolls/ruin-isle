@@ -20,7 +20,7 @@ export const emptyHearth = (HEARTH, GROUND) => ({
       toon({ key: 'isle-ring', albedo: 'diffuseColor.rgb = vec3(.36, .35, .37) * (.8 + .3 * vnoise(vAt.xz * 4.));' }));
     ring.castShadow = true;
     const embers = new THREE.Mesh(new THREE.CircleGeometry(1.1, 24).rotateX(-Math.PI / 2).translate(HEARTH.fire.x, GROUND + .08, HEARTH.fire.z),
-      toon({ key: 'isle-embers', albedo: 'diffuseColor.rgb = vec3(.1); glow = vec3(1.6, .82, .32) * (.55 + .45 * vnoise(vAt.xz * 3. + uTime * 1.7));' }));
+      toon({ key: 'isle-embers', albedo: 'diffuseColor.rgb = vec3(.1); glow = uNightGlow * vec3(1.6, .82, .32) * (.55 + .45 * vnoise(vAt.xz * 3. + uTime * 1.7));' }));
     group.add(ring, embers);
     return { group };
   }
@@ -76,7 +76,7 @@ function fireTongues(toon) {
       float edge = 1. - max(0., dot(n, v));
       float heat = (1. - smoothstep(.27, 1., vFlameHeight)) * (1. - .66 * edge);
       glow = mix(vec3(1.2, .34, .045), vec3(2.6, 1.78, .71), heat);
-      glow *= .83 + .27 * vFlicker + .26 * heat;`,
+      glow *= (.83 + .27 * vFlicker + .26 * heat) * uNightGlow;`,
     after: 'outgoingLight = glow;' });
   return new THREE.Mesh(geometry, material);
 }
@@ -148,10 +148,10 @@ export const hearthView = {
     // Light the first three houses, then four more, then the rest, in the order the player reaches them.
     const glass = [1, 2, 3].map(look => toon({ key: `hearth-glass-${look}`, map: atlas, ash: false, uniforms: looks,
       head: 'uniform float uLook;\n',
-      albedo: `float lit = step(${look - .5}, uLook); glow = diffuseColor.rgb * (1.6 * lit); diffuseColor.rgb *= mix(.30, 1., lit);` }));
+      albedo: `float lit = step(${look - .5}, uLook); glow = diffuseColor.rgb * (1.6 * lit * uNightGlow); diffuseColor.rgb *= mix(.30, 1., lit);` }));
     const pennants = villageMaterial('hearth-pennants', { vertexColors: true, vertex: PENNANT_WIND });
     const lanterns = villageMaterial('hearth-lanterns', { vertexColors: true,
-      albedo: 'glow = diffuseColor.rgb * (1. - vStone.g) * 1.9;' });
+      albedo: 'glow = diffuseColor.rgb * (1. - vStone.g) * (1.9 * uNightGlow);' });
     const lookObjects = [];
     files.hearth.scene.updateMatrixWorld(true);
     files.hearth.scene.traverse(o => {
@@ -200,7 +200,7 @@ export const hearthView = {
     // Its outside only: an eye inside it saw half the picture tinted, with a hard seam.
     const column = new THREE.Mesh(new THREE.CylinderGeometry(5.2, 4, 40, 24, 1, true).translate(FIRE_PLACE.x, 2 + 20, FIRE_PLACE.z),
       toon({ key: 'hearth-column', ash: false, transparent: true,
-        albedo: 'float rise = fract(vAt.y * .045 - uTime * .35 + vnoise(vec2(atan(vAt.z + 180., vAt.x) * 3., vAt.y * .1)) * .4); diffuseColor.rgb = vec3(1., .78, .45); diffuseColor.a = .10 * smoothstep(40., 4., vAt.y - 2.) * smoothstep(0., 3., vAt.y - 2.) * (.5 + .5 * smoothstep(.4, 1., rise)); glow = vec3(.5, .32, .12) * diffuseColor.a * 4.;' }));
+        albedo: 'float rise = fract(vAt.y * .045 - uTime * .35 + vnoise(vec2(atan(vAt.z + 180., vAt.x) * 3., vAt.y * .1)) * .4); diffuseColor.rgb = vec3(1., .78, .45); diffuseColor.a = .10 * smoothstep(40., 4., vAt.y - 2.) * smoothstep(0., 3., vAt.y - 2.) * (.5 + .5 * smoothstep(.4, 1., rise)); glow = vec3(.5, .32, .12) * diffuseColor.a * (4. * uNightGlow);' }));
     column.material.depthWrite = false;
     column.name = 'HearthColumn';
     group.add(column);

@@ -17,6 +17,7 @@ export const shared = {
   ...air, ...world,
   uTime: { value: 0 },
   uFire: { value: new THREE.Vector4() },
+  uNightGlow: { get value() { return 1 + air.uNight.value.z; } },
   uLive: { value: Array.from({ length: LIVE }, () => new THREE.Vector4()) },
   // Each fire's colour stays in its own place: x0, z0, x1, z1 of the land it may wake (the meadow's ends at the gorge).
   uLiveBox: { value: Array.from({ length: LIVE }, () => new THREE.Vector4(-1e5, -1e5, 1e5, 1e5)) },
@@ -44,6 +45,8 @@ vec3 ashen(vec3 c, vec3 at) {
   // Never brighter than the living colour beside it: under a bright sun the unlit land stays grey-lilac, not white.
   // Cool blue-grey, with its darks kept (a dark forest stays dark): asleep, but with clear shadows.
   vec3 ash = mix(vec3(lum), c, .2) * vec3(.80, .86, 1.02) * .72 + vec3(.006, .008, .02);
+  // Moonlight keeps its own shadows on ash. Lift the albedo a little and let the hour supply the blue.
+  ash = mix(ash, mix(vec3(lum), c, .08) * vec3(.88, .91, .96) + vec3(.022, .027, .036), uNight.x);
   return mix(c, ash, uAsh.x * (1. - liveAt(at.xz)));
 }
 `;
@@ -62,7 +65,8 @@ float fbm(vec2 p) { float a = .5, s = 0.; for (int i = 0; i < 4; i++) { s += a *
 export const AIR = /* glsl */`
 uniform vec3 uSun, uHorizonAway, uHorizonSun, uMiddleAway, uMiddleSun, uSkyTop, uHaloColor, uAureoleColor, uStormColor;
 uniform vec3 uHorizonCurve; uniform vec4 uSkyHeights, uHalo, uAureole, uAirDensity, uAirHeight, uAirRay;
-uniform float uStorm;
+uniform float uStorm, uAirWait;
+uniform vec4 uNight;
 // The clear sky in one direction. Warm round the sun, lilac opposite, deep teal above.
 vec3 skyColor(vec3 d) {
   vec2 sun = uSun.xz / max(length(uSun.xz), 1e-5);
@@ -82,7 +86,7 @@ vec3 skyColor(vec3 d) {
 #endif
 vec3 air(vec3 c, vec3 at) {
   vec3 way = at - cameraPosition; float far = length(way); vec3 d = way / far;
-  float amount = 1. - exp(-pow(far * uAirDensity.x, uAirDensity.y) * mix(uAirDensity.w, uAirHeight.x, smoothstep(uAirHeight.y, uAirHeight.z, at.y)));
+  float amount = 1. - exp(-pow(far * uAirDensity.x * uAirWait, uAirDensity.y) * mix(uAirDensity.w, uAirHeight.x, smoothstep(uAirHeight.y, uAirHeight.z, at.y)));
   d.y = max(d.y, uAirRay.x) * uAirRay.y + uAirRay.z;
   return mix(c, skyColor(normalize(d)), min(amount, uAirDensity.z) * AIR_SHARE);
 }
@@ -93,6 +97,7 @@ uniform vec3 uSunlight, uSkylight, uBounce, uSide;
 uniform vec4 uSunBands, uFillBand, uRim, uRimShade;
 uniform vec3 uSunMix;
 uniform vec4 uFire;
+uniform float uNightGlow;
 // Two soft bands of sun, a cool sky fill that still models the form, warm light back from the ground.
 vec3 paint(vec3 albedo, vec3 n, vec3 v, float shade, float ao) {
   float nl = dot(n, uSun);
@@ -182,7 +187,7 @@ if (uFire.w > 0.) {
   vec3 toFire = uFire.xyz - vAt;
   float d = length(toFire), falloff = max(0., 1. - d / 7.);
   float wrap = clamp((dot(n, toFire / max(d, .001)) + .35) / 1.35, 0., 1.);
-  outgoingLight += (diffuseColor.rgb + .08) * vec3(2.4, .85, .22) * (falloff * falloff * wrap * uFire.w);
+  outgoingLight += (diffuseColor.rgb + .08) * vec3(2.4, .85, .22) * (falloff * falloff * wrap * uFire.w * uNightGlow);
 }
 outgoingLight += diffuseColor.rgb * uStormColor * (uStorm * (.30 + .70 * max(n.y, 0.)));
 outgoingLight = mix(outgoingLight, vec3(1.6, 1.45, 1.2), uFlash);
@@ -230,7 +235,7 @@ float moss = smoothstep(.42, .66, n.y + (damp - .5) * 1.5 - .12) * smoothstep(.4
 diffuseColor.rgb = mix(diffuseColor.rgb, mix(vec3(.11, .20, .055), vec3(.26, .32, .07), grain), moss);
 diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.80, .52, .26) * .7, vStone.b * .45);
 float lit = vStone.b * uCarve;
-glow = mix(vec3(1.25, .50, .10), vec3(1.9, 1.02, .34), lit) * lit * (1.05 + .15 * sin(uTime * 2.1 + vAt.x + vAt.y));
+glow = mix(vec3(1.25, .50, .10), vec3(1.9, 1.02, .34), lit) * lit * (1.05 + .15 * sin(uTime * 2.1 + vAt.x + vAt.y)) * uNightGlow;
 `;
 /** Many still stones of plain stone() in one draw: each vertex carries its stone's tint and moss, and which of `carves`
  *  lights its carvings. bakeStones() makes it, fills those and keeps uCarves in step with the carves. */

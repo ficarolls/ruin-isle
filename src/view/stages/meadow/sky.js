@@ -19,7 +19,7 @@ export function makeSea() {
     uniforms: { ...air, ...world, uTime: shared.uTime, uFoam: { value: 1 } },
     vertexShader: 'varying vec3 vAt; void main() { vAt = (modelMatrix * vec4(position, 1.)).xyz; gl_Position = projectionMatrix * viewMatrix * vec4(vAt, 1.); }',
     fragmentShader: /* glsl */`
-varying vec3 vAt; uniform float uTime, uFoam;
+varying vec3 vAt; uniform float uTime, uFoam, uSeaRoad;
 uniform vec3 uSeaDeep, uSeaShoal, uSeaClear, uSeaGlint, uSeaFoam;
 ${NOISE}${AIR}${WORLD}
 float swell(vec2 p) {
@@ -50,6 +50,12 @@ void main() {
   float glint = pow(max(dot(r, uSun), 0.), 90.);
   float spark = step(.62, vnoise(p * 2.6 + vec2(uTime * .9, -uTime * .7)) * .6 + vnoise(p * 1.1 - uTime * .4) * .5);
   c += uSeaGlint * (glint * .55 + smoothstep(.04, .35, glint) * spark * 1.1 * fine + pow(max(dot(r, uSun), 0.), 9.) * .10);
+  if (uSeaRoad > 0.) {
+    // A low sun lights a narrow road across the swells, running from the horizon towards the eye.
+    float toward = max(0., dot(normalize(-v.xz + 1e-5), normalize(uSun.xz)));
+    float road = pow(toward, 210.) * exp(-4.5 * abs(v.y - uSun.y));
+    c += uSeaGlint * (uSeaRoad * road * (.11 + .24 * smoothstep(.47, .7, h * .38)));
+  }
   // Foam: a lace edge on the shore and two lines that run in.
   float shore = depth + (vnoise(p * .8 + uTime * .12) - .5) * .30;
   float lace = vnoise(p * 2.4 + vec2(uTime * .25, 0.)) * .6 + vnoise(p * 5.1 - uTime * .2) * .4;

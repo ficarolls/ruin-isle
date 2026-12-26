@@ -355,6 +355,13 @@ export function createLab(game) {
       game.advance(0);
       return run.lit;
     },
+    /** Lab: put the isle in hour 0–5 for a picture. null gives the run its own hour back. */
+    hour(n) {
+      if (n !== null && (!Number.isInteger(n) || n < 0 || n > 5)) throw new RangeError('Hour must be 0–5 or null.');
+      game.view.setHourOverride(n, game.run);
+      game.advance(0);
+      return n;
+    },
     /** Tavi stands at `at` {x, z} of any level of parts (the meadow's tower, the crag), as the yard command puts him. */
     stand(options = {}) {
       const run = game.run;
