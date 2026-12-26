@@ -11,7 +11,7 @@ import { BED, FLOOR, GLADE } from './land.js';
 import { moveBoard } from '../../../board.js';
 
 /** All his wind-ups times this: the one number to tune him by (as the Watcher's WIND). */
-export const WIND = 1;
+export const WIND = 1.25;
 const at = n => Math.round(n * WIND);
 
 /** His walk round the glade in the first part, his run in the third: radius, speed (m/s). */
@@ -132,15 +132,15 @@ export const ANTLER = {
     buck: { near: 0, far: 14, glint: 'violet', amount: 1, hits: [{ at: at(60), shape: { ...ring(5), on: 'rear' } }] },
     spores: { near: 0, far: 14, glint: 'violet', amount: 1, hits: [50, 64, 78].map(n => ({ at: at(n), shape: { ...ring(1.2), on: 'rider' } })) },
     // On the ground (parts 2 and 3).
-    stomp: { near: 0, far: 6.5, glint: 'violet', open: 40, hits: [{ at: at(52), shape: { ...ring(3.4), ahead: 5 } }] },
+    stomp: { near: 0, far: 6.5, glint: 'violet', amount: 1, open: 40, hits: [{ at: at(52), shape: { ...ring(3.4), ahead: 5 } }] },
     gore: { near: 0, far: 7, glint: 'white', open: 40, hits: [{ at: at(46), shape: { kind: 'sector', r: 7, arc: 90 } }] },
     sweep: { near: 0, far: 9, glint: 'violet', amount: 1, hits: [{ at: at(44), shape: { kind: 'sector', r: 9, arc: 200, low: true } }] },
-    charge: { near: 6, far: 20, glint: 'violet', open: 70, step: 14, hits: [{ at: at(72), shape: { kind: 'line', length: 18, width: 1.6 } }] },
+    charge: { near: 6, far: 20, glint: 'violet', amount: 1, open: 70, step: 14, hits: [{ at: at(72), shape: { kind: 'line', length: 18, width: 1.6 } }] },
     roots: { near: 0, far: 15, glint: 'violet', amount: 1, hits: [56, 70, 84].map(n => ({ at: at(n), shape: { ...ring(1.3), on: 'hero' } })) },
     // His burning run round the glade: contact where his body is at each moment (`mark` follows the path).
-    lap: { near: 0, far: 60, glint: 'violet', open: 180, weight: 2,
+    lap: { near: 0, far: 60, glint: 'violet', amount: 1, open: 180, weight: 2,
       hits: Array.from({ length: 30 }, (_, i) => ({ at: at(60) + i * 12, shape: { ...ring(3.4), on: 'lap', lap: at(60) + i * 12 } })) },
-    trample: { near: 0, far: 5, glint: 'violet', hits: [{ at: at(40), shape: { ...ring(3), ahead: 4 } }] },
+    trample: { near: 0, far: 5, glint: 'violet', amount: 1, hits: [{ at: at(40), shape: { ...ring(3), ahead: 4 } }] },
     flare: { near: 0, far: 7, glint: 'violet', amount: 1, open: 60, hits: [{ at: at(60), shape: ring(7) }] }
   }
 };
