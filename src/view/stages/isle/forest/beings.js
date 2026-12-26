@@ -84,8 +84,8 @@ function stageOf(run, blocked = sideOf?.blocked ?? (() => false)) {
     backEye: { x: white.x + S.x * 1.1 - D.x * .7, y: y + .1, z: white.z + S.z * 1.1 - D.z * .7 },
     // Bow: low beside the White Flame (the bark leaves no room behind it), up at Tavi's face as it bows to him.
     bowEye: { x: white.x + S.x * 1.3 + D.x * .1, y: h.y + 1.1, z: white.z + S.z * 1.3 + D.z * .1 },
-    // IntoBlade and the lift: from his side, the whole blade over his head in the picture.
-    liftEye: at(.3, 3.6, -.45),
+    // IntoBlade and the lift: low before him and to the side, up at the lifted blade against the trunk's dark.
+    liftEye: at(1, 2.7, -.75),
     hand: at(.35, .25, -.35),
     tip: at(.3, 0, 1.15)
   };
@@ -148,7 +148,7 @@ export function flameShot(run, rig, at, real, calm, blocked = () => false) {
   else if (t < SCENE.turn) { eye = st.lookEye; look = { x: st.white.x, y: st.white.y + .05, z: st.white.z }; mm = lens.look; }
   else if (t < SCENE.bow) { eye = st.backEye; look = { x: st.flick.x, y: st.flick.y + .05, z: st.flick.z }; mm = lens.back; }
   else if (t < SCENE.blade) { eye = st.bowEye; look = mid(st.white, { x: st.h.x, y: st.h.y + 1.45, z: st.h.z }); mm = lens.bow; }
-  else { eye = st.liftEye; look = { x: st.h.x + st.D.x * .2, y: st.h.y + 1.75, z: st.h.z + st.D.z * .2 }; mm = lens.lift; }
+  else { eye = st.liftEye; look = { x: st.h.x + st.D.x * .2, y: st.h.y + 1.9, z: st.h.z + st.D.z * .2 }; mm = lens.lift; }
   rig.shot.at.set(eye.x, eye.y, eye.z);
   rig.shot.to.set(look.x, look.y, look.z);
   rig.shot.lens = mm;
