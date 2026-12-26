@@ -458,7 +458,7 @@ export function createLab(game) {
       const feet = { x: h.x, y: h.y + .3, z: h.z };
       const r = n => Math.round(n * 100) / 100;
       const foe = run.enemies?.find(e => e.guardian && !['sleep', 'awake'].includes(e.state));
-      // The share of the picture seen through a great foe (light.js SEE): its window, a disc of 2.4 m round the hero,
+      // The share of the picture seen through a great foe (light.js SEE): its window, a disc of 1.4 m round the hero,
       // where his body (a capsule along his length, the story's board) crosses the line from the eye to the hero.
       let through = 0, between = false;
       const w = game.rig.under ?? 0, board = run.story?.board;
@@ -475,7 +475,7 @@ export function createLab(game) {
           between = py > belly && Math.hypot(px - (a.x + (b.x - a.x) * u), pz - (a.z + (b.z - a.z) * u)) < foe.radius;
         }
         if (between && w > .01) {
-          const cam = game.rig.camera, d = Math.hypot(chest.x - c.x, chest.y - c.y, chest.z - c.z), px = 2.4 / d / Math.tan(cam.fov * Math.PI / 360);
+          const cam = game.rig.camera, d = Math.hypot(chest.x - c.x, chest.y - c.y, chest.z - c.z), px = 1.4 / d / Math.tan(cam.fov * Math.PI / 360);
           through = Math.min(1, Math.PI * px * px / (4 * cam.aspect)) * w;
         }
       }
