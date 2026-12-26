@@ -1,12 +1,13 @@
 name: Check Pull Request
 
-on: pull_request
+# Tests run on the author's computer, then `gh signoff` marks the commit. Start this by hand when needed.
+on: workflow_dispatch
 
 permissions:
   contents: read
 
 concurrency:
-  group: check-pr-${{ github.event.pull_request.number }}
+  group: check-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
