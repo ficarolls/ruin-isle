@@ -550,10 +550,12 @@ function land(run, index, thing, events) {
   events.push({ type: 'noise', ...mid, y: thing.y, r: 16 });
   const reach = (body, radius) => bandGap(band, body.x, body.z) <= radius && overlap({ low: thing.y - .5, high: thing.y + 2.5 }, body);
   // A dead tree that fell burning lights its own length where it lands: its fire goes on along the log.
+  // The first cell of its length that has not burned yet takes the fire (its foot's cell may have burned out already).
   if (kind.fuel && st.fall.ox !== undefined) {
-    const s1 = Math.min(1.5, spec.length / 2);
-    light(run, index, Math.floor((thing.x + band.fx * s1) / index.cell), Math.floor((thing.z + band.fz * s1) / index.cell),
-      { by: by, ox: st.fall.ox, oz: st.fall.oz }, events);
+    for (let s = 1; s < spec.length; s += 1) {
+      const i = Math.floor((thing.x + band.fx * s) / index.cell), j = Math.floor((thing.z + band.fz * s) / index.cell);
+      if (light(run, index, i, j, { by: by, ox: st.fall.ox, oz: st.fall.oz }, events)) break;
+    }
   }
   hurtBodies(run, reach, { hearts: spec.hearts, foe: spec.foe, way: 'fall', source: thing.kind, id: thing.id, since: st.fall.at, by, weight: spec.weight, x: thing.x, z: thing.z }, events);
   for (const other of index.things) {

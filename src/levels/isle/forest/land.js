@@ -31,15 +31,23 @@ export const HALL = { x: -122, z: -222, r: 14 };
 export const BROOK = { z0: -290, z1: -165, half: 3, bank: 5, bed: FLOOR - 4, water: FLOOR - 3 };
 export const brookX = z => -143 + 2.5 * Math.sin((z + 200) * .06);
 /** The deep pool at the riddle: one cannot stand in it, so the dead tree on its spit is struck from the east alone. */
-export const POOL = { x0: -147, x1: -140, z0: -206, z1: -196, bed: FLOOR - 4.6 };
+/**
+ * The riddle's water (postcard 06, isle-wood's frame): the brook widens to 11.5 m below the mossy rise the road arrives
+ * on, its face 2.3 m under the rise; shallow (.8 m) near both edges, deeper (1.6 m) in its middle; it narrows back to
+ * the brook over 10 m north and south. One wades it everywhere; the blade goes out in it.
+ */
+export const POOL = { x0: -142.5, x1: -131, z0: -212, z1: -192, water: FLOOR - 2.3, taper: 10 };
 /** The spit of the east bank the dead tree stands on, between two root knees. */
-export const SPIT = { x0: -140, x1: -136, z0: -203, z1: -199 };
+/** Where the dead tree stands: on the rise's lip, leaning across the water to the far bank's gold. */
+export const LIP = { x: -130.3, z: -196.5 };
+/** The old spit's box, kept round the lip for the pictures that still ask for it. */
+export const SPIT = { x0: LIP.x - 1, x1: LIP.x + 1, z0: LIP.z - 1, z1: LIP.z + 1 };
 /** The burning tree in its ring of thorns, west of the brook. */
-export const EMBER = { x: -160, z: -201, ring: 4.5 };
+export const EMBER = { x: -158, z: -193.5, ring: 4.5 };
 /** The dry thicket where the flame is tried first: within 20 m of the burning tree, north of it. */
 export const THICKET = { x: -170, z: -186, r: 7 };
 /** The great mass of roots behind the burning tree (postcard 06): rock, the foot of something huge. */
-export const ROOT_MASS = { x: -181, z: -201, r: 5 };
+export const ROOT_MASS = { x: -176, z: -212, r: 6.5 };
 /** The riddle's bank by the torch, where the road arrives heading west and the whole riddle stands in one frame. */
 export const BANK = { x: -128, z: -203.5 };
 /** Old Antler's glade by the western cliff: flat, 62 m across. He sleeps in his bed in its middle, head to the sea. */
@@ -110,11 +118,12 @@ export function land(x, z) {
     if (d < r + soft) y = mix(FLOOR, y, smoothstep(r, r + soft, d));
   }
   // The pool: dark water over a bed one wades on (a fall in costs nothing, the blade goes out); never a hole.
-  if (x >= POOL.x0 && x <= POOL.x1 && z >= POOL.z0 && z <= POOL.z1) return POOL.bed;
+  const basin = basinAt(x, z);
+  if (basin !== null) return basin;
   // The spit stands at the floor up to the pool.
-  if (x >= SPIT.x0 && x <= SPIT.x1 && z >= SPIT.z0 && z <= SPIT.z1) return FLOOR;
   // The brook: a bed 4 m down, banks of 5 m one walks up and down.
-  if (z >= BROOK.z0 - 4 && z <= BROOK.z1 + 4) {
+  // (Where the riddle's water lies, its basin is the brook: no second channel beside it.)
+  if (z >= BROOK.z0 - 4 && z <= BROOK.z1 + 4 && !basinSpan(z)) {
     const ends = Math.min(z - (BROOK.z0 - 4), BROOK.z1 + 4 - z);
     const half = BROOK.half * clamp(ends / 4, 0, 1);
     const d = Math.abs(x - brookX(z));
@@ -142,14 +151,31 @@ export function inBed(x, z) {
   return dx <= 0 || dz <= 0 || Math.hypot(dx, dz) <= r;
 }
 
+/** Where the riddle's water lies at z: its middle and half width (the brook's own beyond its taper), or null. */
+function basinSpan(z) {
+  const inside = z >= POOL.z0 && z <= POOL.z1, k = inside ? 1 : 1 - Math.min(1, Math.min(Math.abs(z - POOL.z0), Math.abs(z - POOL.z1)) / POOL.taper);
+  if (k <= 0) return null;
+  const mid = mix(brookX(z), (POOL.x0 + POOL.x1) / 2, k), half = mix(BROOK.half, (POOL.x1 - POOL.x0) / 2, k);
+  return { mid, half, k };
+}
+/** The riddle basin's bed at (x, z) (with its soft banks of 1.8 m), or null outside it. */
+function basinAt(x, z) {
+  const span = basinSpan(z);
+  if (!span) return null;
+  const d = Math.abs(x - span.mid), water = mix(BROOK.water, POOL.water, span.k);
+  if (d > span.half + 1.8) return null;
+  if (d > span.half) return mix(water + .15, FLOOR, smoothstep(span.half, span.half + 1.8, d));
+  const fromEdge = span.half - d;
+  return water - mix(.8, 1.6, smoothstep(2.4, 3.6, fromEdge));
+}
+
 /** Water of the brook, for the fire (it stops at water) and the blade (it goes out): boxes along its bed, and the pool. */
-export const WATER = [
-  { ...POOL, y: BROOK.water },
-  ...Array.from({ length: Math.ceil((BROOK.z1 - BROOK.z0) / 5) }, (_, i) => {
-    const z0 = BROOK.z0 + i * 5, z1 = Math.min(BROOK.z1, z0 + 5), x = brookX((z0 + z1) / 2);
-    return { x0: x - BROOK.half - .4, x1: x + BROOK.half + .4, z0, z1, y: BROOK.water };
-  })
-];
+export const WATER = Array.from({ length: Math.ceil((BROOK.z1 - BROOK.z0) / 2.5) }, (_, i) => {
+  // In slices of 2.5 m along the brook; where the riddle's basin is, its width and face.
+  const z0 = BROOK.z0 + i * 2.5, z1 = Math.min(BROOK.z1, z0 + 2.5), z = (z0 + z1) / 2, span = basinSpan(z);
+  const mid = span ? span.mid : brookX(z), half = span ? span.half : BROOK.half, y = span ? mix(BROOK.water, POOL.water, span.k) : BROOK.water;
+  return { x0: mid - half - .4, x1: mid + half + .4, z0, z1, y };
+});
 
 // ---------------------------------------------------------------- rock
 // The trunks as wide as houses stand in the way at every height; the Elder's trunk ends under its crown. Placed by hand
@@ -157,7 +183,8 @@ export const WATER = [
 // third rows by a seeded list that keeps every way, place and deck clear: one is inside a forest, not in a park.
 const PLACED = [
   [-110, -230, 2.6], [-132, -214, 2.4], [-128, -232, 2.8], [-150, -220, 3],
-  [-138.6, -204.2, 1.3], [-138.6, -197.8, 1.3],
+  // The Elder's kind of foot at the right edge of the riddle's frame (isle-wood's view, 25-30 m off).
+  [-150, -214, 3.5],
   [-120, -210, 2], [-143, -213, 1.4], [-155, -212.5, 1.6],
   [-184, -186, 2.8], [-150, -246, 3], [-112, -256, 2.4], [-142, -280, 2.6], [-190, -270, 2.8],
   // A curtain between the burning tree and the glade (the first blind player saw the open sky through it): the way
