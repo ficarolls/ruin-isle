@@ -139,7 +139,10 @@ function readButtons(run, input) {
   // Only a place of the Keeper keeps the power key: a run elsewhere stays as old recordings knew it.
   if (!arsenal.arsenalOn(run)) return;
   const power = Boolean(input.power);
-  if (accepting && power && !run.buttons.power && arsenal.dawnReady(run)) run.buffer.power = true;
+  // By a thing that answers the key (a door, a lectern) a fresh press is the part's action (run.act), never the Dawn.
+  const act = accepting && power && !run.buttons.power && !!levelOf(run).acts?.(run);
+  if (act) run.act = run.tick;
+  else if (accepting && power && !run.buttons.power && arsenal.dawnReady(run)) run.buffer.power = true;
   // A press kept while the Dawn was full is forgotten once a blow takes some of it.
   if (!arsenal.dawnReady(run)) run.buffer.power = false;
   run.buttons.power = power;

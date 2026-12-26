@@ -792,6 +792,8 @@ function happen(events) {
       case 'title': showFlightTitle(); break;
       // The end of what can be played for now (the Hearth's square): a quiet card, the game goes on under it.
       case 'chapterEnd': showChapterCard(); break;
+      // The Hearth's lectern: the Book of Falls opens over the game, as from the pause.
+      case 'lectern': send({ type: 'lectern' }); break;
       // A weapon won (the spear drawn in the court): it stands by the hearts at once.
       case 'power': owned(); break;
       case 'swing': taught.strike++; break;

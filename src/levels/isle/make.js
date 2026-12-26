@@ -53,7 +53,8 @@ const none = () => [];
  *   script                    its own story, all optional: `steps` (its first is where it begins), `story(run)` (its
  *                             notes), `setup(run, events)` (a start or a retry in it), `enter(run, events)`,
  *                             `update(run, events)` (each tick in it), `solids(run)`, `contact(run, shape, events)`
- *                             (a blow of the hero), `onChoose(run, id, events, from)`
+ *                             (a blow of the hero), `onChoose(run, id, events, from)`, `acts(run)` (a fresh press of
+ *                             the power key here is its action: `run.act` is that tick, and the Dawn waits)
  *   memory, hunt              a scene the story controller asks for (src/story.js)
  * `first` names the part a new run starts in; `lab` marks a level for ?lab pages only, which keeps nothing.
  */
@@ -328,6 +329,8 @@ export function makeIsle({ name, parts, first, lab = false, kept, extra = {} }) 
     contact: (run, shape, events) => scriptOf(run)?.contact?.(run, shape, events),
     onChoose: (run, id, events, from) => scriptOf(run)?.onChoose?.(run, id, events, from),
     aim: (run, shape) => scriptOf(run)?.aim?.(run, shape),
+    // A fresh press of the power key by a thing that answers it (a door, a lectern): the part's action, not the Dawn.
+    acts: run => !!scriptOf(run)?.acts?.(run),
     secretChests: parts.flatMap(p => p.script?.secretChests ?? []),
     ...(memory ? { memory } : {}), ...(hunt ? { hunt } : {}),
     // The things of each part that break, burn and fall, and the step's toys phase (toys.js).

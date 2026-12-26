@@ -1,13 +1,33 @@
-// The Hearth: for now its plain plateau in the middle of the isle's body (body.js), flat round a camp fire 150 m
-// north of the meadow's court, with warm air to 40 m over the fire. Its own lane builds the village on it
-// (four-fires, group 3). Plane x/z, y up; north is -z.
+// The Hearth's land: the isle's body round it (body.js), and on it what nothing stands over: the plinths of the houses
+// and the tower with their stairs, the walled garden's walls (shell.js). Roofs and the belfry are boards (shell.js).
+// Plane x/z, y up; north is -z.
 
 import { body, drawnBody } from '../body.js';
+import { GROUND, HEARTH, SPOT, WARM } from './base.js';
+import { GARDEN, SHELLS, TOWER_SHELL, gardenLand, into } from './shell.js';
+import { HOUSES } from './village.js';
 
-export const GROUND = 2;                  // its ground over the sea
-export const HEARTH = { x: 0, z: -180, r: 24, fire: { x: 0, z: -180, r: 6 } };
-export const SPOT = { x: 0, z: -160, y: GROUND, fx: 0, fz: -1 };
-export const WARM = [{ x: HEARTH.fire.x, z: HEARTH.fire.z, r: HEARTH.fire.r, top: GROUND + 40, rise: 6 }];
+export { GROUND, HEARTH, SPOT, WARM };
+
+const inRect = (r, p) => p.a >= r.a0 && p.a <= r.a1 && p.f >= r.f0 && p.f <= r.f1;
+const BUILT = [...HOUSES.map((h, i) => ({ frame: h, rects: [SHELLS[i].plinth, ...SHELLS[i].stairs].filter(Boolean) })),
+  { frame: TOWER_SHELL.frame, rects: [TOWER_SHELL.plinth, ...TOWER_SHELL.stairs] }];
+const REACH = 9;
+/** The highest built top at (x, z): a plinth, a stair, a garden wall; null where none is. `open`: the garden's
+ *  cracked stone is broken. */
+export function built(x, z, open = false) {
+  let top = null;
+  for (const b of BUILT) {
+    if (Math.abs(x - b.frame.x) > REACH || Math.abs(z - b.frame.z) > REACH) continue;
+    const p = into(b.frame, x, z);
+    for (const r of b.rects) if (inRect(r, p) && (top === null || r.top > top)) top = r.top;
+  }
+  if (Math.abs(x - GARDEN.x) < REACH && Math.abs(z - GARDEN.z) < REACH) {
+    const p = into(GARDEN, x, z);
+    for (const r of gardenLand(open)) if (inRect(r, p) && (top === null || r.top > top)) top = r.top;
+  }
+  return top;
+}
 
 /** Its land: the plateau, or null over the sea and out of its box (the black walls of the parts beside it). The box
  *  meets those walls (far/index.js, at x ±72): a strip between them was drawn ground with no floor, a hole one fell in. */
@@ -17,5 +37,7 @@ export function land(x, z) {
   // Where the body is land, its floor is the drawn grid's (body.js drawnBody): the feet stand on what is drawn.
   if (body(x, z) === null) return null;
   const y = drawnBody(x, z);
-  return y < -.3 ? null : y;
+  if (y < -.3) return null;
+  const top = built(x, z);
+  return top !== null && top > y ? top : y;
 }

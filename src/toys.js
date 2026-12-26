@@ -57,6 +57,9 @@ export const KINDS = {
   rope: { matter: 'rope', r: .3, h: 1.4 },
   load: { matter: 'fixed', r: .6, h: 1.2, top: 1.2 },
   stone: { matter: 'cracked', r: .9, h: 1.6, solid: 'circle', lasting: true },
+  // A cracked stone that fills a gap in a wall to its top; a wooden door (the road check's planted fault).
+  wallstone: { matter: 'cracked', r: .8, h: 2.4, solid: 'box', lasting: true },
+  door: { matter: 'wood', r: .7, h: 2.2, solid: 'box', tough: { sword: 3 }, lasting: true },
   crystal: { matter: 'crystal', r: .4, h: 1.2, solid: 'circle' },
   smoke: { matter: 'smoke', r: 2, h: 4, solid: 'box', lasting: true },
   gourd: { matter: 'gourd', r: .45, h: .8, solid: 'circle' },

@@ -3,10 +3,9 @@ import * as THREE from 'three';
 import { GROUND, HEARTH } from '../../../../levels/isle/hearth/land.js';
 import { BASE } from '../shapes.js';
 import { inCrown, makeBodyLand } from './land.js';
-import { TOWER } from '../../../../levels/isle/hearth/village.js';
+import { FIRE_PLACE, TOWER } from '../../../../levels/isle/hearth/village.js';
+import { blockMaterial, doorBlocks, staticBlocks } from './blocks.js';
 
-// Past this many metres from the square the village is drawn plain: the crag's top (about 160 m) still sees its tower.
-const PLAIN = 205;
 
 /** The picture of an empty Hearth at `HEARTH`, its ground `GROUND` high: the isle's, and the lab yard's own. */
 export const emptyHearth = (HEARTH, GROUND) => ({
@@ -24,55 +23,50 @@ export const emptyHearth = (HEARTH, GROUND) => ({
   }
 });
 
-// The isle's Hearth asleep, as the first flight finds it: the body of the isle in the meadow's own ground (pale in
-// the ash hour), and the sleeping village on its square. Its own lane wakes it.
-// The village is public/hearth.glb (tools/hearth.py, from the rules' village.js): the square, the houses on their
-// plinths, the tower, the cold fire place, the five grey people; its things of wood and clay are their own meshes
-// (`breakable-<what>-<n>`), so the rules can make them break.
+// The isle's Hearth: the body of the isle in the meadow's own ground, and the village on its square. Step B of its lane
+// (four-fires, isle-hearth): the village in plain blocks from the rules' numbers (blocks.js), which is also its plain
+// picture; tools/hearth.py models it again from the same numbers. The camp fire grows by the count of fires lit.
+const STATIC = staticBlocks();
+const FIRE_LIGHT_R = [0, 6, 9, 12, 15];
 export const hearthView = {
   name: 'hearth',
   // the trees' crowns are no place for the eye (in one it saw only leaves)
   eyeBlock: (x, y, z) => x < -20 && inCrown(x, y, z),
-  files: ['hearth'],
-  shapes: [],
-  build({ toon, cue }, files) {
+  files: [],
+  shapes: [{ role: 'ground', geometry: STATIC }],
+  build({ toon, cue }) {
     const group = new THREE.Group();
     const land = makeBodyLand(toon);
     group.add(land.group);
-    // Far off (the meadow's grass, 220 m and more) the village is HearthPlain: the square and the houses as blocks, 1 500
-    // triangles instead of some 23 000 with its people. The change lies at PLAIN metres, with 10 m of room both ways.
-    const near = [], far = [];
-    files.hearth.scene.traverse(o => {
-      // Its things that break are the rules' toys: the toys' picture draws them where they stand and as they fall.
-      if (!o.isMesh || /^breakable-/.test(o.name) || /^breakable-/.test(o.parent?.name ?? '')) return;
-      const mesh = new THREE.Mesh(o.geometry, toon({ key: 'hearth', map: o.material.map, color: 0xffffff }));
-      o.updateWorldMatrix(true, false);
-      mesh.matrix.copy(o.matrixWorld);
-      mesh.matrixAutoUpdate = false;
-      mesh.name = o.name;
-      mesh.castShadow = mesh.receiveShadow = true;
-      (o.name === 'HearthPlain' ? far : near).push(mesh);
+    const material = blockMaterial(toon, 'hearth-blocks');
+    const village = new THREE.Mesh(STATIC, material);
+    village.name = 'HearthBlocks';
+    village.castShadow = village.receiveShadow = true;
+    group.add(village);
+    const doors = doorBlocks().map(d => {
+      const mesh = new THREE.Mesh(d.geometry, material);
+      mesh.name = `HearthDoor-${d.name}`;
+      mesh.castShadow = true;
       group.add(mesh);
+      return { name: d.name, mesh };
     });
-    let plain = null;
-    const showPlain = on => {
-      if (plain === on) return;
-      plain = on;
-      for (const m of near) m.visible = !on;
-      for (const m of far) m.visible = on;
-    };
-    showPlain(false);
-    // The bell in the wind, now and then, and gulls over the shore: sounds the picture asks for (kit.cue).
+    // The camp fire: a flame of gold that grows with the fires lit, and its light on the paving.
+    const flame = new THREE.Mesh(new THREE.ConeGeometry(.9, 2.4, 10, 1, true).translate(0, 1.2, 0),
+      toon({ key: 'hearth-flame', ash: false, albedo: 'diffuseColor.rgb = vec3(1., .66, .25); glow = vec3(2.2, 1.2, .35) * (.7 + .3 * sin(uTime * 9. + vAt.y * 3.));' }));
+    flame.position.set(FIRE_PLACE.x, FIRE_PLACE.high - .3, FIRE_PLACE.z);
+    flame.name = 'HearthFlame';
+    group.add(flame);
     let bellIn = 9, gullsIn = 14, seed = 3;
     const next = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
     return {
       group,
       update(run, { dt, camera }) {
         if (camera && run.hero) land.update(camera.position, run.hero);
-        if (camera && far.length) {
-          const d = Math.hypot(camera.position.x - HEARTH.x, camera.position.z - HEARTH.z);
-          if (d > PLAIN + 10) showPlain(true); else if (d < PLAIN - 10) showPlain(false);
-        }
+        const hearth = run.part === 'hearth' ? run : { story: run.parts?.hearth?.story ?? {}, gates: run.parts?.hearth?.gates ?? {} };
+        for (const d of doors) d.mesh.visible = hearth.gates?.[`door-${d.name}`] !== 'open';
+        const look = Math.min(4, run.lit?.length ?? 0), lit = !!hearth.story?.kindled;
+        flame.visible = lit;
+        if (lit) flame.scale.setScalar(.5 + FIRE_LIGHT_R[look] / 15 * 1.1);
         if (!(dt > 0) || run.status !== 'play') return;
         if (run.part === 'hearth' && (bellIn -= dt) <= 0) { bellIn = 16 + next() * 12; cue?.({ type: 'bell', x: TOWER.x, z: TOWER.z }); }
         if ((run.part === 'hearth' || run.part === 'meadow') && (gullsIn -= dt) <= 0) {

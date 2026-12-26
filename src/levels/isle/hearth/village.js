@@ -2,14 +2,14 @@
 // old paving round a cold fire place, houses with shut shutters round it, a bell tower, five grey figures round the
 // ashes and a bench by the fire to rest on. No talk, no quests: the Hearth's own lane wakes it. Plane x/z, y up.
 // tools/hearth.py builds public/hearth.glb from these numbers: the rules and the picture stand in the same places.
-import { GROUND, HEARTH } from './land.js';
+import { GROUND, HEARTH } from './base.js';
 
 const { x: X, z: Z } = HEARTH;
 
 /** Where a thing stands round the square: `turn` 0 is north (-z), a quarter east, clockwise from above; `dist` metres. */
-const at = (turn, dist) => ({ x: X + Math.cos(turn * Math.PI * 2 - Math.PI / 2) * dist, z: Z + Math.sin(turn * Math.PI * 2 - Math.PI / 2) * dist });
+export const at = (turn, dist) => ({ x: X + Math.cos(turn * Math.PI * 2 - Math.PI / 2) * dist, z: Z + Math.sin(turn * Math.PI * 2 - Math.PI / 2) * dist });
 /** The yaw (as the colliders read it: the front along cos/−sin of it) of a thing at (x, z) turned to the fire. */
-const toFire = (x, z) => Math.atan2(-(x - X), -(z - Z));
+export const toFire = (x, z) => Math.atan2(-(x - X), -(z - Z));
 /** Higher toward the north: the circle opens like a theatre to him who comes flying from the south. */
 export const plinth = turn => 1.5 * (1 + Math.cos(turn * Math.PI * 2)) / 2;
 
@@ -65,31 +65,31 @@ export const ROADS = [
  * this part (walkable plinths and doors are the Hearth's own lane's, after the author has played).
  */
 export const PLINTH = { margin: .4, steps: .9 };
-/** A step lower than this is walked up; a higher one is a wall. */
-const WALKED = .35;
+
+/** Solid things of the village for the rules: src/levels/isle/hearth/solids.js (from shell.js). */
 
 /**
- * Solid things of the village for the rules, as the picture draws them (check.py ground holds them to it): each house
- * a box turned to the fire on its drawn walls, its plinth where it is higher than a step and the steps that are, the
- * long houses' porch posts; the tower, the figures, the fire's rim.
+ * For the hunt (isle-hunt): the circle of light that ends it, fixed and apart from how far the fire's light reaches,
+ * and the four ways into the square, each a place on the ground outside the circle facing in, with the width of the
+ * gap it comes through. A hero over the circle in the air counts as in it when under 6 m over the paving.
  */
-export function villageColliders() {
-  const out = [];
-  for (const [i, h] of HOUSES.entries()) {
-    const name = `house-${i}`, turn = h.yaw, side = [Math.sin(turn), Math.cos(turn)], across = [Math.cos(turn), -Math.sin(turn)];
-    const along = (a, f) => ({ x: h.x + across[0] * a + side[0] * f, z: h.z + across[1] * a + side[1] * f });
-    // The walls, the plinth round them and its steps before the door: one box, grown forward over the steps.
-    const back = h.d / 2 + PLINTH.margin, front = back + (h.plinth > .05 ? PLINTH.steps : 0);
-    out.push({ name, box: true, turn, ...along(0, (front - back) / 2), hx: h.w / 2 + PLINTH.margin, hz: (front + back) / 2, low: GROUND - 2, high: GROUND + h.plinth + h.h + 2.4 });
-    if (h.kind === 'long') for (const s of [-1.7, 1.7]) out.push({ name: `${name}-post`, ...along(s, h.d / 2 + 1.6), r: .2, low: GROUND - 1, high: GROUND + h.plinth + 2.6 });
+export const HUNT = {
+  circle: { x: X, z: Z, r: 12, air: 6 },
+  ways: {
+    meadow: { x: X, y: GROUND, z: Z + 16, fx: 0, fz: -1, width: 8 },
+    forest: { x: X - 15, y: GROUND, z: Z - 1, fx: 1, fz: 0, width: 4 },
+    cave: { x: X + 15, y: GROUND, z: Z - 1, fx: -1, fz: 0, width: 4 },
+    shore: { x: X + 1, y: GROUND, z: Z - 15, fx: 0, fz: 1, width: 4 }
   }
-  // The tower on its plinth of 5 m (tools/hearth.py): the plinth is its solid's foot.
-  out.push({ name: 'bell-tower', box: true, x: TOWER.x, z: TOWER.z, hx: 2.5, hz: 2.5, low: GROUND - 2, high: GROUND + TOWER.plinth + TOWER.h + 4 });
-  out.push({ name: 'well', x: WELL.x, z: WELL.z, r: WELL.r, low: GROUND - 1, high: GROUND + .9 });
-  out.push({ name: 'low-wall', box: true, turn: LOW_WALL.yaw, x: LOW_WALL.x, z: LOW_WALL.z, hx: LOW_WALL.w / 2, hz: LOW_WALL.d / 2, low: GROUND - 1, high: GROUND + LOW_WALL.h + .4 });
-  // The bench: its seat .6 m up is more than a step.
-  out.push({ name: 'bench', box: true, turn: BENCH.yaw, x: BENCH.x, z: BENCH.z, hx: BENCH.w / 2, hz: .25, low: GROUND - 1, high: GROUND + .6 });
-  for (const [i, f] of FIGURES.entries()) out.push({ name: `figure-${i}`, x: f.x, z: f.z, r: f.r, low: GROUND - 1, high: GROUND + f.tall });
-  out.push({ name: 'fire-place', x: FIRE_PLACE.x, z: FIRE_PLACE.z, r: FIRE_PLACE.r, low: GROUND - 1, high: FIRE_PLACE.high });
-  return out;
-}
+};
+
+/**
+ * Where each place's resident stands in the Hearth once that place's fire is lit (`when`), and the lane that brings
+ * the figure. Shown by membership of its part in run.lit, never by the count of fires.
+ */
+export const FOLK_SPOTS = [
+  { id: 'odd', when: 'meadow', owner: 'isle-meadow', ...at(.58, 12.5), y: GROUND },
+  { id: 'pip', when: 'forest', owner: 'isle-forest', ...at(.7, 12.5), y: GROUND },
+  { id: 'dorn', when: 'cave', owner: 'isle-cave', ...at(.3, 12.5), y: GROUND },
+  { id: 'mirel', when: 'shore', owner: 'isle-shore', ...at(.12, 12.5), y: GROUND }
+].map(s => ({ ...s, yaw: toFire(s.x, s.z) }));

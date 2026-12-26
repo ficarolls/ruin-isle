@@ -342,6 +342,17 @@ export function createLab(game) {
       game.advance(0);
       return { at, to, lens };
     },
+    /** Lab: a gate of the current part set (`'open'`, `'shut'`), for pictures of what it hides (the Hearth's doors). */
+    gate(name, value = 'open') { game.run.gates[name] = value; game.advance(0); return game.run.gates[name]; },
+    /** Lab: the fires lit, in order (the Hearth's looks follow `run.lit`), and the Hearth's camp fire with them. */
+    lit(parts = []) {
+      const run = game.run;
+      run.lit = [...parts];
+      const hearth = run.part === 'hearth' ? run.story : run.parts?.hearth?.story;
+      if (hearth) hearth.kindled = parts.length > 0;
+      game.advance(0);
+      return run.lit;
+    },
     /** Tavi stands at `at` {x, z} of any level of parts (the meadow's tower, the crag), as the yard command puts him. */
     stand(options = {}) {
       const run = game.run;

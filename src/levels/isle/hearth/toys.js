@@ -1,7 +1,7 @@
 // The Hearth's things that break (src/toys.js): the barrels, pots, woodpiles and the cart that isle-crag's hearth.glb
 // stands round the square (its `breakable-<what>-<n>` nodes, here by the same places). Ids 1000 and up (IDS).
 import { GROUND, land } from './land.js';
-import { villageColliders } from './village.js';
+import { villageColliders } from './solids.js';
 import { boxGapOf, fromBoxFrame, inBoxFrame } from '../../../geometry.js';
 
 /** From the file's nodes: kind, x, z. A woodpile and the cart break as wood, the size of a crate. */
@@ -14,7 +14,7 @@ export const NAMES = ['barrel-1', 'pot-1', 'barrel-2', 'pot-2', 'barrel-3', 'pot
 // On the land where each stands (the square is not quite flat); a few moved off the house walls (three pots stood
 // inside the walls' solids since the houses are boxes on their drawn walls).
 // Each stands .45 m off its house's solid (the house, its plinth and steps): by the wall, never in it.
-const HOUSE_SOLIDS = villageColliders().filter(c => /^house-\d+(-post)?$/.test(c.name));
+const HOUSE_SOLIDS = villageColliders().filter(c => /^house-\d+/.test(c.name));
 function offWalls(x, z) {
   // Twice round: a thing pushed off one house may stand against the next (or its porch post).
   for (const c of [...HOUSE_SOLIDS, ...HOUSE_SOLIDS]) {
