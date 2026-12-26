@@ -446,7 +446,7 @@ diffuseColor.rgb = mix(mix(vec3(.008, .11, .13), vec3(.03, .26, .27), flow), vec
 glow += vec3(.04, .16, .14) * shallow + vec3(.50, .62, .50) * rim * (.6 + .4 * flow) + vec3(.55, .48, .28) * smoothstep(.80, .97, flow) * (.35 + .65 * shallow);`;
 
 /** The land and its big forms into `group`. */
-export async function buildLand(group, toon, files) {
+export async function buildLand(group, toon, files, phone = false) {
   const wood = toon({ key: 'forest-wood', vertexColors: true, albedo: WOOD });
   const crownLook = toon({ key: 'forest-crown', vertexColors: true, albedo: CROWN });
   const lampLook = toon({ key: 'forest-lamp', vertexColors: true, albedo: LAMP });
@@ -490,7 +490,9 @@ export async function buildLand(group, toon, files) {
   group.add(ground, decks, water);
   const at = placements();
   // The real giants whole; behind them flat teal silhouettes without light or shadow; the gold limbs by the bank.
-  at.trunks.forEach((list, k) => instanced(geo(`Trunk${k}`, true), bark, list, `forest-trunks-${k}`, false));
+  // A phone draws the whole giants on the light foot (the same giant; its arches lose a little roundness, not their form).
+  if (phone) instanced(geo('TrunkMid', true), bark, at.trunks.flat(), 'forest-trunks', false);
+  else at.trunks.forEach((list, k) => instanced(geo(`Trunk${k}`, true), bark, list, `forest-trunks-${k}`, false));
   // Their shadows from a plain trunk of a few faces that draws nothing in the picture (the shadow pass alone sees it).
   const shade = new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false });
   const casters = instanced(geo('TrunkFar'), shade, at.trunks.flat(), 'forest-trunk-shadows');
@@ -499,9 +501,11 @@ export async function buildLand(group, toon, files) {
   const far = instanced(geo('TrunkFar'), silhouette, at.far, 'forest-trunks-far', false);
   if (far) far.receiveShadow = false;
   instanced(geo('TrunkMid', true), bark, at.mid, 'forest-trunks-mid', false);
-  instanced(geo('LowCrown'), crownLook, at.low, 'forest-gold-limbs', false);
-  instanced(geo('Crown0'), crownLook, at.crowns[0], 'forest-crowns', false);
-  instanced(geo('Lump'), crownLook, at.lumps, 'forest-roof', false);
+  // The gold: the low limbs, the crowns over the whole giants and the roof's masses, still, in one draw.
+  const gold = new THREE.Mesh(mergeGeometries([...at.low.map(m => geo('LowCrown').applyMatrix4(m)), ...at.crowns[0].map(m => geo('Crown0').applyMatrix4(m)),
+    ...at.lumps.map(m => geo('Lump').applyMatrix4(m))]), crownLook);
+  gold.name = 'forest-gold';
+  group.add(gold);
   instanced(geo('RootWall', true), bark, at.walls, 'forest-roots');
   // The small things of the floor in one draw (still: their places never change): reeds, leaves, vines, stones.
   const baked = (name, list) => list.map(mat => geo(name).applyMatrix4(mat));
