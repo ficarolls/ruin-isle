@@ -188,19 +188,23 @@ export async function showCast(game, { model = 'watcher', clip, share = 0, ahead
     }
   }
   // `stage: 'plain'`: a neutral stage, the place's land and things hidden, a plain field of grass colour to the haze.
-  if (stage === 'plain' && !scene.getObjectByName('LabPlainField')) {
+  if (stage === 'plain') {
+    // Hidden at every call: the place streams its grass and things back in as the hero stands.
     scene.traverse(o => {
-      if (!o.isMesh || o === shown.group || /sky|sun|cloud|hero|tavi|cloak|flick|lantern|sword/i.test(`${o.name} ${o.parent?.name ?? ''}`)) return;
+      if (!(o.isMesh || o.isPoints || o.isLine) || /sky|sun|cloud|hero|tavi|cloak|flick|lantern|sword|LabPlainField/i.test(`${o.name} ${o.parent?.name ?? ''}`)) return;
       let inModel = false;
       for (let p = o; p; p = p.parent) if (p === shown.group) inModel = true;
-      const sky = o.material?.isShaderMaterial && (o.geometry.type === 'SphereGeometry' || o.geometry.parameters?.width === 2);
+      const sky = o.material?.isShaderMaterial && (o.geometry?.type === 'SphereGeometry' || o.geometry?.parameters?.width === 2);
       if (!inModel && !o.isSkinnedMesh && !sky) o.visible = false;
     });
-    const field = new THREE.Mesh(new THREE.CircleGeometry(900, 48).rotateX(-Math.PI / 2), toon({ key: 'lab-plain-field', color: 0x6d8a45 }));
-    field.name = 'LabPlainField';
+    let field = scene.getObjectByName('LabPlainField');
+    if (!field) {
+      field = new THREE.Mesh(new THREE.CircleGeometry(900, 48).rotateX(-Math.PI / 2), toon({ key: 'lab-plain-field', color: 0x6d8a45 }));
+      field.name = 'LabPlainField';
+      field.receiveShadow = true;
+      scene.add(field);
+    }
     field.position.copy(shown.group.position).setY(shown.group.position.y - high);   // the glade's level when he sleeps sunk
-    field.receiveShadow = true;
-    scene.add(field);
   }                    // a close-up seen as if from far: the size it has on a screen
   scene.add(shown.group);
   // Flick lights the inside of his lantern and what stands near it: the game's one warm fire light, put on him.
