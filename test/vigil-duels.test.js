@@ -1039,6 +1039,23 @@ test('with reduced motion the end holds the close shot and cuts once to the wide
   }
 });
 
+// Review gw-r2 Low 11 (26 Dec): the Picture setting draws a still of his corpse (picture('king')); the fill of his
+// down-turned stone was written only while he lay, so the living guardian kept it after that still.
+test('a still of his corpse leaves no corpse light on the living guardian', async () => {
+  const view = makeColossus(await loadGuardian()), run = make('colossus'), enemy = foe(run);
+  Object.assign(enemy, { state: 'dead', stateTick: 150, stateTicks: 150, x: 1, z: 2, px: 1, pz: 2 });
+  view.update(enemy, 0, 150, run);
+  assert.equal(view.uniforms.uFloorLight.value, 1, 'the lying corpse has its fill');
+  for (const reset of [false, true]) {
+    view.update(enemy, 0, 150, run);
+    if (reset) view.reset();
+    Object.assign(enemy, { state: 'move', stateTick: 0, stateTicks: 0 });
+    view.update(enemy, 1 / 60, 0, run);
+    assert.equal(view.uniforms.uFloorLight.value, 0, `standing again${reset ? ' after a reset' : ''}, he is lit like his corpse`);
+    Object.assign(enemy, { state: 'dead', stateTick: 150, stateTicks: 150 });
+  }
+});
+
 // Review gw-r2 Low 8 (26 Dec): 40 ticks after the film the rules drop the corpse and the stage's ruin (another id)
 // took a body from the pool: reset, its broken stones dropped again from the kneel. The corpse's body now goes on.
 test('when the corpse becomes the ruin, the standing forearm and the cape\'s slabs stay where they lie', async () => {
