@@ -12,7 +12,7 @@ import { PLACES, sample } from '../levels/isle/forest/antlerPath.js';
 const HEARTH_WAY = [[-20, -176], [-46, -200], [-72, -214]];
 const ROAD = [[-90, -217], [-108, -220], [-122, -222], [-112, -213], [-114, -204], [-127, -203.5]];
 const OVER = [[-138, -190], [-142, -190], [-147, -190], [-152, -193], [-157, -199]];
-const TO_GLADE = [[-164, -195], [-167, -188], [-167, -198], [-168, -210], [-170, -224], [-182, -232]];
+const TO_GLADE = [[-164, -195], [-167, -188], [-167, -198], [-168, -210], [-171, -217], [-170, -224], [-182, -232]];
 
 /** The next point of a way not yet reached (within `near`), kept in memory under `key`. */
 function along(memory, key, way, hero, near = 1.4) {

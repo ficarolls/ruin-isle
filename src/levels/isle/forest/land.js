@@ -23,7 +23,7 @@ export const ROAD_IN = [[-72, -214], [-90, -217], [-108, -220], [-122, -222]];
  */
 export const ROAD_LINES = [
   [[-72, -214], [-108, -220], [-122, -222], [-112, -213], [-114, -204], [-128, -203.5], [-131, -196], [-138, -190], [-150, -192], [-157, -197]],
-  [[-164, -196], [-167, -188], [-167, -198], [-168, -210], [-170, -224], [-182, -232]]
+  [[-164, -196], [-167, -188], [-167, -198], [-168, -210], [-171, -217], [-170, -224], [-182, -232]]
 ];
 /** The hall of lanterns: the first view. */
 export const HALL = { x: -122, z: -222, r: 14 };
@@ -162,11 +162,14 @@ const PLACED = [
   [-184, -186, 2.8], [-150, -246, 3], [-112, -256, 2.4], [-142, -280, 2.6], [-190, -270, 2.8],
   // A curtain between the burning tree and the glade (the first blind player saw the open sky through it): the way
   // passes between its middle two; the glade's sky is kept for the moment one walks out onto it.
-  [-178.5, -214, 2.6], [-186, -215, 2.4], [-193, -213, 2.6], [-161.5, -215.5, 2.2]
+  [-178.5, -214, 2.6], [-186, -215, 2.4], [-193, -213, 2.6], [-161.5, -215.5, 2.2],
+  // The curtain's opening is narrow and bends: one more trunk stands behind it, so the way turns and no straight look
+  // reaches the glade's open sky from the burning tree.
+  [-174, -213.5, 2.2], [-163, -212, 2], [-166, -221, 2.4]
 ];
 /** The road and the bots' ways: nothing grows on them. */
 const WAYS = [...ROAD_LINES, ROAD_IN, [[-130, -196], [-138, -190], [-142, -190], [-147, -190], [-152, -193], [-157, -199]],
-  [[-164, -195], [-167, -188], [-167, -198], [-168, -210], [-170, -224], [-182, -232]]];
+  [[-164, -195], [-167, -188], [-167, -198], [-168, -210], [-171, -217], [-170, -224], [-182, -232]]];
 /** Places kept open, x z r: the hall, the felling wood, the thicket, the well, Pip, the Elder, the burning tree, the glade. */
 const OPEN = [[HALL.x, HALL.z, 10], [-138, -234, 11], [THICKET.x, THICKET.z, THICKET.r + 2], [WELL.x, WELL.z, WELL.r + 3],
   [PIP.x, PIP.z, 4], [ELDER.x, ELDER.z, ELDER.r + 6], [EMBER.x, EMBER.z, 8], [GLADE.x, GLADE.z, GLADE.r + 2]];
