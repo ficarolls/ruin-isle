@@ -431,21 +431,33 @@ export function createLab(game) {
     /**
      * Where the eye stands against the forest, now: the camera and the hero, whether the forest's own eye rule
      * (forestView.eyeBlock) holds the camera's point, and whether the line from the camera to his chest (1.2 m up)
-     * passes through a trunk or under the drawn land. `film`: a scene's eye, not play's.
+     * passes through a trunk or under the drawn land; whether his chest is in the frame and the ground under his feet is
+     * seen (framed, nothing between); the eye's `near` and the guardian in his fight. `film`: a scene's eye, not play's.
      */
     sight() {
       const run = game.run, c = game.rig.camera.position, h = run?.hero;
       if (!h) return null;
       const forest = game.view?.stage?.parts?.find(v => v.name === 'forest');
       const chest = { x: h.x, y: h.y + 1.2, z: h.z }, d = Math.hypot(chest.x - c.x, chest.y - c.y, chest.z - c.z);
-      let hidden = false;
-      for (let s = .2; s < d - .3 && !hidden; s += .2) {
-        const f = s / d;
-        hidden = inForestSolid(c.x + (chest.x - c.x) * f, c.y + (chest.y - c.y) * f, c.z + (chest.z - c.z) * f);
-      }
+      const blocked = to => {
+        const d = Math.hypot(to.x - c.x, to.y - c.y, to.z - c.z);
+        for (let s = .2; s < d - .3; s += .2) {
+          const f = s / d;
+          if (inForestSolid(c.x + (to.x - c.x) * f, c.y + (to.y - c.y) * f, c.z + (to.z - c.z) * f)) return true;
+        }
+        return false;
+      };
+      // In the picture: in front of the eye and inside the frame (a little margin for the HUD's edges).
+      const framed = to => { const p = c.clone().set(to.x, to.y, to.z).project(game.rig.camera); return p.z < 1 && Math.abs(p.x) < .96 && Math.abs(p.y) < .96; };
+      const hidden = blocked(chest);
+      // The ground under his feet, where a foe's mark under him lands: seen when framed and no trunk or land between.
+      const feet = { x: h.x, y: h.y + .1, z: h.z };
       const r = n => Math.round(n * 100) / 100;
+      const foe = run.enemies?.find(e => e.guardian && !['sleep', 'awake'].includes(e.state));
       return { tick: run.tick, part: run.part, status: run.status, state: game.state, film: !!(run.film || game.scene),
-        eye: [r(c.x), r(c.y), r(c.z)], hero: [r(h.x), r(h.y), r(h.z)], inside: !!forest?.eyeBlock(c.x, c.y, c.z), hidden };
+        eye: [r(c.x), r(c.y), r(c.z)], hero: [r(h.x), r(h.y), r(h.z)], inside: !!forest?.eyeBlock(c.x, c.y, c.z), hidden,
+        framed: framed(chest), feetSeen: framed(feet) && !blocked(feet), near: r(game.rig.near ?? 0),
+        foe: foe ? { gap: r(Math.hypot(foe.x - h.x, foe.z - h.z) - foe.radius), state: foe.state, part: foe.part } : null };
     },
     /** Tavi stands at `at` {x, z} of any level of parts (the meadow's tower, the crag), as the yard command puts him. */
     stand(options = {}) {

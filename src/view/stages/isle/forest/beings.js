@@ -346,16 +346,16 @@ export function makeRise(toon) {
 
 // ---------------------------------------------------------------- Old Antler and Pip from their files
 
-function toonFor(o, toon, uniforms, key) {
+function toonFor(o, toon, uniforms, key, see = false) {
   const name = o.material.name;
   // His moss keeps its own colour in the unlit forest (he is alive, not the land): the stain of ash round his wounds
   // while he is sick, and a warm green once he is healed.
-  if (name === 'Turf') return toon({ key: `${key}-turf`, map: o.material.map, uniforms, ash: false, head: 'varying float vAshes; uniform float uSick;\n',
+  if (name === 'Turf') return toon({ key: `${key}-turf`, map: o.material.map, uniforms, see, ash: false, head: 'varying float vAshes; uniform float uSick;\n',
     vertexHead: 'attribute float _ash;\n', vertex: 'vAshes = _ash;\n',
     albedo: `diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.62, .60, .63) * (.8 + .4 * diffuseColor.g), vAshes * .8 * uSick);
 diffuseColor.rgb *= mix(vec3(1.06, 1.04, .9), vec3(.92, .95, 1.), uSick);` });
-  if (name === 'Props') return toon({ key: `${key}-props`, vertexColors: true, uniforms, ...ANTLER_PROPS });
-  return toon({ key: `${key}-${o.name}`, map: o.material.map, color: o.material.map ? 0xffffff : o.material.color, uniforms });
+  if (name === 'Props') return toon({ key: `${key}-props`, vertexColors: true, uniforms, see, ...ANTLER_PROPS });
+  return toon({ key: `${key}-${o.name}`, map: o.material.map, color: o.material.map ? 0xffffff : o.material.color, uniforms, see });
 }
 
 const LOOPS = new Set(['Sleep', 'Idle', 'Walk', 'Run', 'Rest', 'Tired', 'Kneel', 'Charge']);
@@ -366,7 +366,8 @@ export function makeAntler(gltf, toon) {
   const model = cloneSkinned(gltf.scene), spin = new THREE.Group(), group = new THREE.Group();
   model.traverse(o => {
     if (!o.isMesh) return;
-    o.material = toonFor(o, toon, uniforms, 'forest-antler');
+    // A great foe: seen through where he stands between the eye and the hero (src/camera.js `near`).
+    o.material = toonFor(o, toon, uniforms, 'forest-antler', true);
     o.castShadow = o.receiveShadow = true;
     o.frustumCulled = false;
   });

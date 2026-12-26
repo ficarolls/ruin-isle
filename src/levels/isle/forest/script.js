@@ -11,7 +11,7 @@ import { groundOf } from '../../ground.js';
 import { blowSpan, overlap } from '../../../space.js';
 import { local, settleBoard } from '../../../board.js';
 import { BED, ELDER, EMBER, FLOOR, GIANTS, GLADE, HALL, SHELVES, SPOTS, THICKET, WELL } from './land.js';
-import { GLADE_TREES, RIDDLE } from './toys.js';
+import { GLADE_DRY, GLADE_TREES, RIDDLE } from './toys.js';
 import { rollBack } from './foes.js';
 import { ANTLER, BOARD_ID, CLIP_OF, ROOTS, ROUND, SLEEP_ROOT, STATIONS, TORCHES, aheadOf, clipDone, clipTime, newAntler, newBoard, onBoard,
   play, points, pose, ringPoint, yawOf } from './antler.js';
@@ -33,6 +33,9 @@ export const ENTRANCE = 30;
  */
 export const FLAME = { near: 2.6, ticks: 408, skip: 30, hello: 52, rude: 230, blade: 312 };
 /** Torches and roots on his back: how near a blow must come, how many burning blows a root takes. */
+/** Part 2's dry patches: a stamp within `spark` m of a patch's edge sets it smoking; he shies (`ticks` at `speed` m/s,
+ *  once) when he comes within `near` m of a smoking one's edge; Flick speaks `say` ticks after. */
+export const SHY = { spark: 11, near: 4, ticks: 50, speed: 2.4, say: 50, stamps: ['stomp', 'trample', 'roots', 'sweep'] };
 export const BACK = { torch: 1.1, root: 1.3, burns: 5, breathe: 240, walk: 150, again: 12, stand: 120 };
 /** The glade turns asleep (a half turn round its board's middle) only from these hidden places, at most three times. */
 export const HIDDEN = [
@@ -103,6 +106,12 @@ const onHisBack = run => run.hero.on === BOARD_ID && !run.hero.air;
 
 /** In part 1 he walks round his glade; when the hero has fallen off, he stops with a mushroom under his flank. */
 function antlerWalk(run, e) {
+  // Shying from a smoking patch: a few steps back from it, his head still to it.
+  if (e.shy && run.tick < e.shy.until) {
+    const step = SHY.speed / 60;
+    Object.assign(e, { x: e.x + e.shy.ax * step, z: e.z + e.shy.az * step, fx: -e.shy.ax, fz: -e.shy.az });
+    return true;
+  }
   if (e.part !== 0) return false;
   const a = run.story.antler, angle = Math.atan2(e.z - GLADE.z, e.x - GLADE.x);
   if (!onHisBack(run)) {
@@ -203,6 +212,7 @@ function setup(run, events) {
     s.roots = { front: burnt, middle: burnt, rear: burnt };
     s.torches = [true, true, true, true];
     for (const t of GLADE_TREES) standTree(run, t);
+    Object.assign(s, { smoke: [], shied: false, shyAt: 0 });
     wakeAntler(run, events, { retry: true, part });
     if (part) standBefore(run, st);
   }
@@ -468,6 +478,7 @@ function antlerStep(run, events) {
     }
     // After his first part he will not carry the hero: whoever lands on his back is shaken off at once.
     if (e.part >= 1 && e.state !== 'shift' && onHisBack(run)) slideOff(run, events, false);
+    if (e.part === 1) dryPatches(run, s, e, events);
     // A fire under him in part 2: he panics, stands open.
     // Not in the first two seconds of the part: he has just thrown the hero off and stands to look (BACK.stand).
     if (e.part === 1 && ['move', 'recover'].includes(e.state) && !(e.calm > run.tick) && fireUnder(run, e)) {
@@ -537,6 +548,33 @@ function slideOff(run, events, say = true) {
   run.story.slid = true;
   if (say) events.push({ type: 'say', line: 'antlerThrow' });
   events.push({ type: 'thrown', ...position(hero) });
+}
+
+/**
+ * The world tells part 2's way before Flick does: where his stamps land by a dry patch it smokes; the first time he
+ * comes near a smoking one he shies from it, a visible step back; then Flick's line, once.
+ */
+function dryPatches(run, s, e, events) {
+  s.smoke ??= [];
+  for (const x of events) {
+    if (x.type !== 'strike' || x.id !== e.id || !SHY.stamps.includes(x.move)) continue;
+    GLADE_DRY.forEach((p, i) => {
+      if (s.smoke[i] || Math.hypot(x.x - p.x, x.z - p.z) > p.r + SHY.spark) return;
+      s.smoke[i] = run.tick;
+      events.push({ type: 'smoulder', at: i, x: p.x, z: p.z, y: FLOOR });
+    });
+  }
+  if (!s.shied && e.state === 'move' && !(e.calm > run.tick)) {
+    const p = GLADE_DRY.find((q, i) => s.smoke[i] && Math.hypot(e.x - q.x, e.z - q.z) < q.r + e.radius + SHY.near);
+    if (p) {
+      const dx = e.x - p.x, dz = e.z - p.z, d = Math.hypot(dx, dz) || 1;
+      e.shy = { until: run.tick + SHY.ticks, ax: dx / d, az: dz / d };
+      s.shied = true;
+      s.shyAt = run.tick;
+      events.push({ type: 'shy', id: e.id, x: e.x, z: e.z, toward: { x: p.x, z: p.z } });
+    }
+  }
+  if (s.shyAt && run.tick === s.shyAt + SHY.say) events.push({ type: 'say', line: 'antlerShy' });
 }
 
 function fireUnder(run, e) {

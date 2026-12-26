@@ -3,6 +3,7 @@
 npm run build, then: uv run --no-project --with playwright python check.py [--out DIR] [part ...]
 Parts: keys pad touch camera focus vigil vigil_touch ftue begin skip second menu pause lost reloads power.
 forest (asked by name only) lets the lab's walker play the forest live to its fire, up to 8 minutes.
+antler (asked by name only) lets the careful bot fight Old Antler live and measures the eye, up to 7 minutes.
 power builds the lab page (dist-lab) and plays it on its own loopback port.
 Without a part all of them run. Starts and stops its own server.
 """
@@ -1384,6 +1385,72 @@ def check_forest(browser, url, out):
         facts['end'] = story
         done(page, 'forest', **facts)
 
+
+
+# Counted in the page every frame of Old Antler's live fight: the hero hidden behind a trunk or the drawn land, his chest
+# out of the frame, the ground under his feet unseen (the marks under him land there); the same within 6 m of his body.
+ANTLER_WATCH = """(() => {
+  const w = window.__eye = { frames: 0, ticks: 0, hidden: 0, unframed: 0, feet: 0, nearTicks: 0, nearFeet: 0, nearHidden: 0, at: [] };
+  let last = null;
+  const loop = () => {
+    requestAnimationFrame(loop);
+    const s = __lab.sight();
+    if (!s) return;
+    w.frames++;
+    const dt = last === null ? 0 : Math.max(0, s.tick - last);
+    last = s.tick;
+    if (s.state !== 'playing' || s.status !== 'play' || s.film || !s.foe || s.foe.state === 'shift') return;
+    w.ticks += dt;
+    const close = s.foe.gap < 6, miss = s.hidden || !s.framed || !s.feetSeen;
+    if (s.hidden) w.hidden += dt;
+    if (!s.framed) w.unframed += dt;
+    if (!s.feetSeen) w.feet += dt;
+    if (close) { w.nearTicks += dt; if (!s.feetSeen) w.nearFeet += dt; if (s.hidden) w.nearHidden += dt; }
+    if (miss && dt && w.at.length < 8) w.at.push({ tick: s.tick, eye: s.eye, hero: s.hero, foe: s.foe, hidden: s.hidden, framed: s.framed, feet: s.feetSeen, near: s.near });
+  };
+  requestAnimationFrame(loop);
+})()"""
+
+
+def check_antler(browser, url, out):
+    """Old Antler's fight played live by the careful bot from his rise: no page or console error, and the eye measured in
+    every tick of the fight (not his part changes, not a film): the hero hidden, his chest out of the frame, the ground
+    under his feet unseen; the driver's bar is hidden 0 and the feet seen in every tick. Judged: no error, the hero never
+    hidden, the feet seen in every tick within 6 m of him."""
+    built = subprocess.run(['node', 'build.mjs', '--lab'], cwd=HERE, capture_output=True, text=True, timeout=180)
+    assert built.returncode == 0, f'lab build failed: {(built.stderr or built.stdout)[-400:]}'
+    sys.path.insert(0, str(HERE / 'tools'))
+    from site_server import site
+    with site(HERE / 'dist-lab') as lab:
+        page = open_page(browser, lab + '?lab=1&level=isle&seed=7', size=(1280, 720), states=('playing', 'menu', 'shore'))
+        for _ in range(60):
+            if page.evaluate('() => __game.state') not in ('water', 'shore'):
+                break
+            page.evaluate('() => __lab.advance(15, { draw: false })')
+        if page.evaluate('() => __game.state') == 'menu':
+            page.keyboard.press('Enter')
+            page.evaluate('() => __lab.advance(5)')
+        page.evaluate("() => __lab.forest('fight')")
+        page.evaluate('() => __lab.advance(30)')
+        page.evaluate(ANTLER_WATCH)
+        page.evaluate('() => __lab.live(true)')
+        page.evaluate("() => __lab.drive('careful')")
+        began, won = time.monotonic(), False
+        while time.monotonic() - began < 420:
+            now = page.evaluate("() => { const s = __lab.state('story'); return { won: !!s.fight?.won, mode: s.antler?.mode, tick: __lab.state('tick') }; }")
+            assert not page.problems, f'errors at tick {now["tick"]}: {page.problems[:5]}'
+            if now['won']:
+                won = True
+                break
+            page.wait_for_timeout(500)
+        page.evaluate("() => __lab.drive(null)")
+        w = page.evaluate('() => window.__eye')
+        facts = {'won': won, 'played_s': round(time.monotonic() - began), **{k: w[k] for k in ('frames', 'ticks', 'hidden', 'unframed', 'feet', 'nearTicks', 'nearFeet', 'nearHidden')}, 'misses': w['at']}
+        print(f'antler eye: {w["ticks"]} fight ticks; hidden {w["hidden"]}, unframed {w["unframed"]}, feet unseen {w["feet"]}; '
+              f'within 6 m {w["nearTicks"]}: feet unseen {w["nearFeet"]}, hidden {w["nearHidden"]}', flush=True)
+        assert w['ticks'] > 600, f'too little of his fight seen: {facts}'
+        assert w['hidden'] == 0 and w['nearFeet'] == 0, f'the eye lost the hero or the ground under him: {facts}'
+        done(page, 'antler', **facts)
 
 def main():
     parser = argparse.ArgumentParser()

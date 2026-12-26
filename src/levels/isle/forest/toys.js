@@ -72,9 +72,11 @@ export const FIELDS = [
   // off his back and strikes with a burning blade does not set the whole glade alight round himself).
   ...[30, 150, 270].map(d => {
     const a = d * Math.PI / 180, x = GLADE.x + Math.cos(a) * 20, z = GLADE.z + Math.sin(a) * 20;
-    return { x0: x - 5, x1: x + 5, z0: z - 5, z1: z + 5, dry: true };
+    return { x0: x - 5, x1: x + 5, z0: z - 5, z1: z + 5, dry: true, glade: true };
   })
 ];
+/** The glade's three dry patches, by their middles: where his stamps strike sparks and he shies from the smoke. */
+export const GLADE_DRY = FIELDS.filter(f => f.glade).map(f => ({ x: (f.x0 + f.x1) / 2, z: (f.z0 + f.z1) / 2, r: 5 }));
 
 /** The road of the story (land.js ROAD_LINES): what falls on it crumbles into rubble. */
 export const ROAD = { width: 3, lines: ROAD_LINES };
