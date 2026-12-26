@@ -5,7 +5,10 @@ import { WAKES } from './blocks.js';
 const IDLE = { warmer: 'warm', heart: 'wait', child: 'look' };
 const gap = (p, x, z) => Math.hypot(p.x - x, p.z - z);
 
-export function makePeople(group, villagers, optionalModel, disposeModel, greeted) {
+// The stone look of a villager not yet awake (as the meadow's folk turn to stone: folk.js STILL).
+const STILL = /* glsl */`diffuseColor.rgb = mix(diffuseColor.rgb, vec3(dot(diffuseColor.rgb, vec3(.3, .59, .11)) * .55 + .3), uStill);`;
+
+export function makePeople(group, villagers, optionalModel, disposeModel, greeted, toon = null) {
   const loading = new AbortController();
   let started = false;
   const rigs = [];
@@ -23,9 +26,26 @@ export function makePeople(group, villagers, optionalModel, disposeModel, greete
       if (!clips.has('stone') || !clips.has(IDLE[figure.name])) { disposeModel?.(file.scene); return; }
       model.name = `HearthRig-${figure.name}`;
       atHome(model, figure);
-      file.scene.traverse(child => { if (child.isMesh) child.castShadow = child.receiveShadow = true; });
-      model.add(file.scene);
-      const rig = { figure, model, mixer, clips, action: null, gesture: null };
+      // The cast's own frame: it looks down +X, one tall with its feet at 0, its height in the scene's extras.
+      const tall = file.scene.userData?.[figure.name]?.tall ?? file.scene.userData?.tall ?? figure.tall ?? 1;
+      const uniforms = { uStill: { value: 1 } };
+      file.scene.traverse(child => {
+        if (!child.isMesh) return;
+        child.castShadow = child.receiveShadow = true;
+        if (toon) child.material = toon({ key: `hearth-villager-${figure.name}`, map: child.material.map, color: child.material.map ? 0xffffff : child.material.color,
+          ash: false, uniforms, head: 'uniform float uStill;\n', albedo: STILL });
+        if (child.isSkinnedMesh) {
+          if (!child.geometry.boundingSphere) child.geometry.computeBoundingSphere();
+          child.boundingSphere = child.geometry.boundingSphere.clone();
+          child.boundingSphere.radius = child.boundingSphere.radius * 1.6 + .5;
+        }
+      });
+      const turn = new Group();
+      file.scene.rotation.y = -Math.PI / 2;
+      turn.add(file.scene);
+      turn.scale.setScalar(tall);
+      model.add(turn);
+      const rig = { figure, model, mixer, clips, action: null, gesture: null, uniforms };
       mixer.addEventListener('finished', event => { if (event.action === rig.action) rig.gesture = null; });
       play(rig, 'stone');
       mixer.update(0);
@@ -63,6 +83,8 @@ export function makePeople(group, villagers, optionalModel, disposeModel, greete
           play(rig, 'greet', true);
         }
         if (!rig.gesture) play(rig, awake ? IDLE[figure.name] : 'stone');
+        // Stone before its fire, its colours back (over a second) after.
+        rig.uniforms.uStill.value += ((awake ? 0 : 1) - rig.uniforms.uStill.value) * Math.min(1, dt * 1.5);
         rig.mixer.update(dt);
       }
     },

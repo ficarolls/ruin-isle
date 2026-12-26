@@ -221,7 +221,7 @@ export const hearthView = {
     const villagers = FIGURES.map(figure => ({ figure,
       stand: add(`HearthStone-${figure.name}`, atlasGeometry(node(`Villager${figure.slot}`)), stone, true)
     }));
-    const people = makePeople(group, villagers, optionalModel, disposeModel, built?.greeted ?? new Set());
+    const people = makePeople(group, villagers, optionalModel, disposeModel, built?.greeted ?? new Set(), toon);
     add('TreeCrown', atlasGeometry(node('TreeCrown'), true), villageMaterial('hearth-crown', {
       vertexColors: true, albedo: 'diffuseColor.rgb *= vStone.rgb;\n' + VILLAGE_COLD
     }), true);

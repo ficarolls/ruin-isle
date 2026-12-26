@@ -16,6 +16,9 @@ const AREA = BODY_GRID, STEP = BODY_GRID.step;
 // of the eye, trees past TREE_NEAR as one plain crown, trees and rocks throw shadows only when one stands near the
 // hero (the sun's shadow box is about 30 m round him). The lists change when the eye has moved MOVE metres.
 const TUFT_NEAR = 75, TREE_NEAR = 100, SHADOW_NEAR = 60, MOVE = 6;
+// West of this line inside the forest's box (x -240..-72, z -330..-120) the Hearth's body trees are behind the forest's
+// thick air under its roof (past ~40 m only silhouettes read; the Hearth's edge is 48+ m east, behind the giants).
+const FOREST_DEEP = { x: -100 };
 /** The trees' crowns as [x, z, from y, to y, radius], filled when the land is built: no place for the eye. */
 export const CROWNS = [];
 /** Whether a point is inside a tree's crown on the Hearth's body. */
@@ -30,9 +33,9 @@ function groundGeometry() {
   const nx = (AREA.x1 - AREA.x0) / STEP, nz = (AREA.z1 - AREA.z0) / STEP, row = nx + 1, positions = [], index = [];
   for (let j = 0; j <= nz; j++) for (let i = 0; i <= nx; i++) {
     const x = AREA.x0 + i * STEP, z = AREA.z0 + j * STEP;
-    // Under the square's paving and its steps down the drawn ground keeps below them.
-    const y = bodyCorner(i, j), inSquare = Math.hypot(x - SQUARE.x, z - SQUARE.z) < SQUARE.r + STEP;
-    positions.push(x, inSquare ? Math.min(y, PAVING.steps.at(-1).y - .6) : y, z);
+    // The drawn ground stays where the rules have it (outside the square the feet stand on it); under the square's
+    // paving it is not drawn at all (the shader leaves it out), so nothing of it shows through the steps down.
+    positions.push(x, bodyCorner(i, j), z);
   }
   for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) {
     const a = j * row + i, ys = [a, a + 1, a + row, a + row + 1].map(k => positions[k * 3 + 1]);
@@ -68,6 +71,8 @@ n = normalize(mix(n, facet, steep * .8));
 vec3 c = mix(grass, sand, smoothstep(1.4, .9, vAt.y + (g1 - .5) * .6));
 c = mix(c, rock, steep);
 c *= mix(.55, 1., smoothstep(-.2, .3, vAt.y));
+// Under the square's own paving (the village's model) the ground is not drawn.
+if (length(vAt.xz - vec2(${SQUARE.x.toFixed(1)}, ${SQUARE.z.toFixed(1)})) < ${(SQUARE.r - .15).toFixed(2)}) discard;
 // The square: rings of old paving round the fire, worn at the edge into the grass.
 vec2 q = vAt.xz - vec2(${HEARTH.x.toFixed(1)}, ${HEARTH.z.toFixed(1)});
 float r = length(q), a = atan(q.y, q.x), ring = floor(r / 1.3), slab = floor(a / 6.2832 * (10. + ring * 5.));
@@ -237,8 +242,10 @@ export function makeBodyLand(toon, pools) {
       if (eye.distanceTo(seen) < MOVE) return;
       seen.copy(eye);
       tufts.visible = writeSome(tufts, keptTufts, i => distance(keptTufts, i, eye) < TUFT_NEAR) > 0;
-      trees.visible = writeSome(trees, keptTrees, i => distance(keptTrees, i, eye) < TREE_NEAR) > 0;
-      farTrees.visible = writeSome(farTrees, keptTrees, i => distance(keptTrees, i, eye) >= TREE_NEAR) > 0;
+      // Deep in the forest's box (its fog stands between) the body's trees are seen from nowhere: none drawn.
+      const deep = eye.x < FOREST_DEEP.x && eye.x > -240 && eye.z > -330 && eye.z < -120;
+      trees.visible = !deep && writeSome(trees, keptTrees, i => distance(keptTrees, i, eye) < TREE_NEAR) > 0;
+      farTrees.visible = !deep && writeSome(farTrees, keptTrees, i => distance(keptTrees, i, eye) >= TREE_NEAR) > 0;
       const at = { x: hero.x, y: hero.y, z: hero.z };
       trees.castShadow = trees.visible && near(keptTrees, at, SHADOW_NEAR);
       rocks.castShadow = near(keptRocks, at, SHADOW_NEAR);
