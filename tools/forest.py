@@ -90,6 +90,8 @@ class Part:
         self.bm.free()
         obj = bpy.data.objects.new(self.name, mesh)
         bpy.context.scene.collection.objects.link(obj)
+        # One set of coordinates: the bark's and the sculpt's share a layer; an empty second one is dropped.
+        print(self.name, 'uv', [u.name for u in mesh.uv_layers]) if len(mesh.uv_layers) > 1 else None
         mesh.color_attributes.active_color = mesh.color_attributes['Col']
         mesh.color_attributes.render_color_index = mesh.color_attributes.active_color_index
         # Wood is round (smooth shading: a root reads as a root, not a shard); crowns and fungus keep their facets.
@@ -99,7 +101,8 @@ class Part:
         if 'Nrm' in mesh.attributes:
             given = mesh.attributes['Nrm'].data
             own = [Vector(n.vector) for n in mesh.corner_normals]
-            mesh.normals_split_custom_set([Vector(given[i].color[:3]) if given[i].color[3] > .5 else own[i] for i in range(len(own))])
+            # A sculpt's corner is marked by alpha .25 (an unset corner reads white): the others keep their own normal.
+            mesh.normals_split_custom_set([Vector(given[i].color[:3]) if abs(given[i].color[3] - .25) < .01 else own[i] for i in range(len(own))])
             mesh.attributes.remove(mesh.attributes['Nrm'])
         print(self.name, len(mesh.polygons), 'triangles')
         return obj
@@ -116,13 +119,26 @@ def blend(a, b, k):
 
 
 def mossy(rng, low=C['bark'], dark=C['barkDark'], top=.55):
-    """A tint by the way a corner looks, never by chance (chance made a patchwork of the bark): moss where it looks up,
-    bark on the sides, the darker bark where it looks down, blended softly. The game's light and grain do the rest."""
+    """Bark by the way a corner looks: darker where it looks down. Moss is the wood look's (by up-facing, soft)."""
     def tint(n, at):
-        c = blend(low, dark, (-n.z - .2) / .4)
-        return blend(c, C['moss'], (n.z - top + .25) / .3)
+        return blend(low, dark, (-n.z - .2) / .4)
     tint.corner = True
     return tint
+
+
+def bark_uv(bm, rings, points, sides, radii):
+    """The faces between rings, with bark coordinates: u round the tube (as many turns of grain as it is wide), v up
+    it in metres / 4 plus 2 (v over 1.5 tells the wood look to draw bark grain, not the sculpt's picture)."""
+    uv = bm.loops.layers.uv.get('UVMap') or bm.loops.layers.uv.new('UVMap')
+    turns = max(1, round(max(radii) * 2))
+    length = [0.0]
+    for a, b in zip(points, points[1:]):
+        length.append(length[-1] + (Vector(b) - Vector(a)).length)
+    for i, (r0, r1) in enumerate(zip(rings, rings[1:])):
+        for k in range(sides):
+            f = bm.faces.new((r0[k], r0[(k + 1) % sides], r1[(k + 1) % sides], r1[k]))
+            for loop, (du, dv) in zip(f.loops, ((0, 0), (1, 0), (1, 1), (0, 1))):
+                loop[uv].uv = ((k + du) / sides * turns, 2 + length[i + dv] / 4)
 
 
 def tube(points, radii, sides=8, rng=None, wobble=0.0, cap=True):
@@ -142,9 +158,7 @@ def tube(points, radii, sides=8, rng=None, wobble=0.0, cap=True):
             q = Vector(p) + side * math.cos(t) * r + up * math.sin(t) * r
             ring.append(bm.verts.new(game(*q)))
         rings.append(ring)
-    for r0, r1 in zip(rings, rings[1:]):
-        for k in range(sides):
-            bm.faces.new((r0[k], r0[(k + 1) % sides], r1[(k + 1) % sides], r1[k]))
+    bark_uv(bm, rings, points, sides, radii)
     if cap:
         bm.faces.new(rings[-1])
     return bm
@@ -197,7 +211,7 @@ def foot_mesh(path=FOOT):
 HOLLOW_RAYS = [Vector((0, 0, 0))] + [Vector((math.cos(a) * .7, math.sin(a) * .7, .5)) for a in (0, 2.1, 4.2)]
 
 
-def foot(part, faces, top=FOOT_TOP, moss=.55, low=C['bark'], dark=C['barkDark'], turn=0.0, squash=1.0, path=FOOT, hollows=False):
+def foot(part, faces, top=FOOT_TOP, moss=.55, low=C['bark'], dark=C['barkDark'], turn=0.0, squash=1.0, path=FOOT, hollows=False, east=1.0):
     """The foot dressed: cut at `top`, turned, decimated to about `faces`, its corners given the fine sculpt's smooth
     normals (a light mesh that shades round), coloured per corner by its grain and the way it looks (moss thick on what
     looks up, the bark's grain on the sides, darker below)."""
@@ -208,7 +222,13 @@ def foot(part, faces, top=FOOT_TOP, moss=.55, low=C['bark'], dark=C['barkDark'],
         bmesh.ops.bisect_plane(bm, geom=bm.verts[:] + bm.edges[:] + bm.faces[:], plane_co=(0, 0, top), plane_no=(0, 0, 1), clear_outer=True)
         for v in bm.verts:
             x, y = v.co.x, v.co.y
-            v.co.x, v.co.y, v.co.z = x * c - y * si, x * si + y * c, v.co.z * squash
+            x, y = x * c - y * si, x * si + y * c
+            # `east` < 1 draws in what reaches east (+x), toward the trunk (the root mass's water side).
+            r = math.hypot(x, y)
+            if east < 1 and r > 1 and x > 0:
+                k = (1 + (r - 1) * (1 - (1 - east) * x / r)) / r
+                x, y = x * k, y * k
+            v.co.x, v.co.y, v.co.z = x, y, v.co.z * squash
         bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
         bm.normal_update()
         return bm
@@ -249,7 +269,7 @@ def foot(part, faces, top=FOOT_TOP, moss=.55, low=C['bark'], dark=C['barkDark'],
                 n.negate()
             if n.dot(f.normal) < .35:
                 n = loop.vert.normal.copy() if loop.vert.normal.dot(f.normal) > 0 else f.normal.copy()
-            loop[nrm] = (n.x, n.y, n.z, 1)
+            loop[nrm] = (n.x, n.y, n.z, .25)
             g = loop[src][0] if src else 1
             shut = 0.0
             if hollows:
@@ -259,10 +279,7 @@ def foot(part, faces, top=FOOT_TOP, moss=.55, low=C['bark'], dark=C['barkDark'],
                     hit = tree.ray_cast(loop.vert.co + ray * .05, ray, 2.5)
                     shut += hit[0] is not None
                 shut /= len(HOLLOW_RAYS)
-            k = max(0.0, min(1.0, (n.z - moss + .25) / .3)) * (1 - shut)
-            base = dark if n.z < -.35 else low
-            colour = [b * (.55 + .45 * g) * (1 - k) + m * (.8 + .2 * g) * k for b, m in zip(base, C['moss'])]
-            colour = [c + (h - c) * min(1.0, shut * 1.4) for c, h in zip(colour, C['hollow'])]
+            colour = [c + (h - c) * min(1.0, shut * 1.4) for c, h in zip((1.0, 1.0, 1.0), C['hollow'])]
             loop[grain] = (*colour, 1)
     fine.free()
     mesh = bpy.data.meshes.new('tmp')
@@ -292,27 +309,20 @@ def fluted(points, radii, lobes=6, flute=.12, twist=.35, sides=20, phase=0.0):
             q = Vector(p) + side * math.cos(t) * r + up * math.sin(t) * r
             ring.append(bm.verts.new(game(*q)))
         rings.append(ring)
-    for r0, r1 in zip(rings, rings[1:]):
-        for k in range(sides):
-            bm.faces.new((r0[k], r0[(k + 1) % sides], r1[(k + 1) % sides], r1[k]))
+    bark_uv(bm, rings, points, sides, radii)
     bm.faces.new(rings[-1])
     return bm
 
 
 def bark(moss_dir, high=18.0):
-    """Bark by the way a corner looks: moss climbing one side (`moss_dir`, a plan direction) up to about `high` and
-    on what looks up, darker below; all blended softly."""
-    mx, mz = moss_dir
+    """Bark by the way a corner looks, darker below; the moss up one side is the wood look's."""
     def tint(n, at):
-        side = n.x * mx - n.y * mz
-        climb = (side - .45) / .4 * max(0.0, min(1.0, (high * (.35 + .4 * side) - at.z) / 3)) * .8
-        c = blend(C['bark'], C['barkDark'], (-n.z - .2) / .4)
-        return blend(c, C['moss'], max(climb, (n.z - .35) / .3))
+        return blend(C['bark'], C['barkDark'], (-n.z - .2) / .4)
     tint.corner = True
     return tint
 
 
-def trunk(name, seed, fork=False, faces=6000):
+def trunk(name, seed, fork=False, faces=2500):
     """A giant of foot radius 1: the sculpted foot of arched roots, a trunk with a belly, a lean and a twist, fluted bark
     in big swellings, moss up one side; `fork`: it parts into two limbs at 12-18 m. Limbs go on into the roof."""
     rng, part = random.Random(seed), Part(name, smooth=True)
@@ -351,18 +361,18 @@ def trunk(name, seed, fork=False, faces=6000):
     return part.finish()
 
 
-def crown(name, seed, r=9.0, n=6, tones=('crown', 'crownLight', 'crownDark')):
+def crown(name, seed, r=9.0, n=6, tones=('crown', 'crownLight', 'crownDark'), detail=(3, 2)):
     """A big closed mass of crown: n rounded lumps, lit tops lighter, undersides dark."""
     rng, part = random.Random(seed), Part(name, smooth=True)
     def tint(f):
         u = up_of(f)
         return C[tones[1]] if u > .5 else C[tones[2]] if u < -.3 else C[tones[0]]
     # Few big closed cushions (06): a wide soft middle and round puffs round it, smooth; the light does the form.
-    part.add(lump(0, 0, 0, r * .6, 1.15, .62, 1.15, .05, 3, seed), tint)
+    part.add(lump(0, 0, 0, r * .6, 1.15, .62, 1.15, .05, detail[0], seed), tint)
     for k in range(n):
         a = k / n * math.tau + rng.random() * .6
         d = r * (.5 + rng.random() * .18)
-        part.add(lump(math.cos(a) * d, (rng.random() - .2) * r * .22, math.sin(a) * d, r * (.34 + rng.random() * .12), 1, .7, 1, .05, 2, seed * 10 + k), tint)
+        part.add(lump(math.cos(a) * d, (rng.random() - .2) * r * .22, math.sin(a) * d, r * (.34 + rng.random() * .12), 1, .7, 1, .05, detail[1], seed * 10 + k), tint)
     return part.finish()
 
 
@@ -380,7 +390,7 @@ def root_mass():
     moss on top; a fluted trunk going on into the roof. Radius 1 at the trunk; the view scales it (about 3.5)."""
     rng, part = random.Random(11), Part('RootMass', smooth=True)
     part.add(fluted([[0, FOOT_TOP - .3, 0], [.1, 8, .05], [.2, 14, 0], [.25, 20, .1]], [1, .9, .82, .74], lobes=7, flute=.12, sides=24), bark((-.7, .7)))
-    foot(part, 12000, top=4.3, path=FOOT_WIDE, turn=2.4, hollows=True)
+    foot(part, 12000, top=4.3, path=FOOT_WIDE, turn=2.4, hollows=True, east=.12)
     return part.finish()
 
 
@@ -561,7 +571,7 @@ low.add(tube([[0, 0, 0], [2.5, 2.2, .3], [5.5, 3.4, -.2], [8, 3.8, .4]], [.55, .
 for k, (x, y, z, r) in enumerate([(4.5, 4.6, .8, 2.6), (7.6, 5.0, -.6, 2.2), (6.2, 6.2, 1.8, 1.9), (2.8, 4.4, -1.2, 1.7)]):
     low.add(lump(x, y, z, r, 1.2, .72, 1.1, .05, 2, 500 + k), lambda f: C['goldLight'] if up_of(f) > .35 else C['gold'] if up_of(f) > -.3 else C['crownDark'])
 low.finish()
-crown('Lump', 301, r=11, n=3)
+crown('Lump', 301, r=11, n=3, detail=(2, 1))
 root_wall()
 root_mass()
 root_mass_lamps()

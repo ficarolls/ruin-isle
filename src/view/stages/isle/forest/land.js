@@ -141,10 +141,12 @@ function waterGeometry() {
 const m4 = (x, y, z, sx, sy, sz, yaw = 0) => new THREE.Matrix4().compose(new THREE.Vector3(x, y, z),
   new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), yaw), new THREE.Vector3(sx, sy, sz));
 
-/** The giants drawn whole (06: fewer, real): the 18 that stand closest to the road; the rest of the rules' giants are
+/** The giants drawn whole (06: fewer, real): for now the 14 that frame the riddle's bank (nearest the middle of its
+ *  view, within 16 m of the road); the other places' few come with their modules. The rest of the rules' giants are
  *  drawn as flat teal silhouettes the air finishes. */
-const REAL = new Set(GIANTS.map(([x, z, r], i) => [i, toRoad(x, z) - r]).filter(([, d]) => d < 4).sort((a, b) => a[1] - b[1])
-  .slice(0, 18).map(([i]) => i));
+const VIEW_MID = { x: -140, z: -205 };
+const REAL = new Set(GIANTS.map(([x, z, r], i) => [i, toRoad(x, z) - r, Math.hypot(x - VIEW_MID.x, z - VIEW_MID.z)])
+  .filter(([, d]) => d < 16).sort((a, b) => a[2] - b[2]).slice(0, 14).map(([i]) => i));
 /** Where the gold limbs by the bank reach toward: the middle of the riddle's frame. */
 const RIDDLE_MID = { x: -142, z: -203 };
 /** The root mass's sculpt to metres: its trunk 3.4 m in radius, its roots reaching about 10 m. */
@@ -158,7 +160,7 @@ function placements() {
     const matrix = m4(x, y, z, r, tall, r, hash(z, x) * 6.28);
     if (REAL.has(i)) trunks[i % 3].push(matrix);
     else far.push(matrix);
-    if (!open(x, z) && !knee(x, z)) crowns[(i + 1) % 3].push(m4(x, y + 40 * tall + 3, z, .9 + r * .25, .9 + r * .2, .9 + r * .25, hash(x, z) * 6.28));
+    if (REAL.has(i) && !open(x, z) && !knee(x, z)) crowns[0].push(m4(x, y + 40 * tall + 3, z, .9 + r * .25, .9 + r * .2, .9 + r * .25, hash(x, z) * 6.28));
   });
   for (let z = BOUNDS.z0 + 4; z < -164; z += 11) for (let x = BOUNDS.x0 + 4; x < BOUNDS.x1; x += 11) {
     const jx = x + (hash(x, z) - .5) * 7, jz = z + (hash(z, x) - .5) * 7, y = land(jx, jz);
@@ -226,9 +228,12 @@ function placements() {
   }
   // Gold at eye level (06): a low limb with cushions out of three real giants by the bank, toward the riddle.
   for (const [x, z, r] of GIANTS.filter((g, i) => REAL.has(i)).sort((a, b) => Math.hypot(a[0] - BANK.x, a[1] - BANK.z) - Math.hypot(b[0] - BANK.x, b[1] - BANK.z)).slice(0, 3)) {
-    const dx = RIDDLE_MID.x - x, dz = RIDDLE_MID.z - z, d = Math.hypot(dx, dz) || 1, y = (land(x, z) ?? FLOOR) + 12 + hash(x, z) * 5;
+    const dx = RIDDLE_MID.x - x, dz = RIDDLE_MID.z - z, d = Math.hypot(dx, dz) || 1, y = (land(x, z) ?? FLOOR) + 8.5 + hash(x, z) * 2.5;
     low.push(m4(x + dx / d * r * .85, y, z + dz / d * r * .85, 1, 1, 1, Math.atan2(-dz, dx)));
   }
+  // The bank's near frame (06): three big leaves and two mossy stones by his feet, in the picture's lower corners.
+  for (const [x, z, k] of [[-123.6, -202.2, 1.7], [-124.4, -209, 1.5], [-125.8, -201.2, 1.3]]) leaves.push(m4(x, (land(x, z) ?? FLOOR) - .05, z, k, k, k, hash(x, z) * 6.28));
+  for (const [x, z, k] of [[-125.2, -207.6, .55], [-124.1, -200.6, .4]]) stones.push(m4(x, (land(x, z) ?? FLOOR) - k * .45, z, k * 1.3, k, k, hash(z, x) * 6.28));
   return { trunks, far, low, crowns, lumps, walls, lamps, reeds, leaves, vines, stones };
 }
 
@@ -271,6 +276,24 @@ glow += diffuseColor.rgb * vec3(.95, .58, .26) * (pow(max(dot(n, vec3(-.33, .9, 
 // teal.
 const CROWN = `diffuseColor.rgb = vStone.rgb;
 glow += vStone.rgb * vec3(.42, .32, .10) * (.55 + .45 * vnoise(vAt.xz * .12 + vAt.y * .1)) * smoothstep(-.4, .7, n.y);`;
+// The giants' wood (06): the sculpt's own picture (its colour and occlusion, public/forest-wood.webp) on its UVs, bark
+// grain drawn along the trunks (their UV v over 1.5), moss as a soft cushion on what looks up, never by face; the warm
+// light from above and the warm edge as on all wood.
+const BARK = `
+vec2 uv = vMapUv;
+vec3 wood;
+if (uv.y < 1.5) wood = texture2D(map, uv).rgb * vStone.rgb * 1.1;
+else {
+  float g = vnoise(vec2(uv.x * 9., uv.y * 1.7)) * .6 + vnoise(vec2(uv.x * 26., uv.y * 4.5)) * .4;
+  wood = vStone.rgb * (.55 + .75 * g) * vec3(1.25, 1.05, .95);
+}
+float fine = vnoise(vAt.xz * 1.3 + vAt.y * .9) * .5 + vnoise(vAt.xz * 4.1 - vAt.y * 2.3) * .5;
+float up = n.y + (fine - .5) * .45;
+vec3 moss = mix(vec3(.16, .32, .04), vec3(.42, .60, .09), vnoise(vAt.xz * .9 + vAt.y * .4));
+diffuseColor.rgb = mix(wood * (.85 + .3 * fine), moss, smoothstep(.42, .78, up));
+ao = mix(.35, 1., min(1., vStone.r * 2.5));
+float warm = 1. - clamp(uAsh.x, 0., 1.);
+glow += diffuseColor.rgb * vec3(.95, .58, .26) * (pow(max(dot(n, vec3(-.33, .9, -.26)), 0.), 1.6) * .45 + pow(1. - max(dot(n, v), 0.), 3.) * .35) * warm;`;
 const LAMP = `diffuseColor.rgb = vStone.rgb;
 float lamp = step(.85, vStone.r) * step(vStone.b, .3);
 glow += lamp * vec3(1.6, .75, .2) * (.8 + .2 * sin(uTime * 1.7 + vAt.x));`;
@@ -283,15 +306,20 @@ diffuseColor.rgb = mix(mix(vec3(.008, .11, .13), vec3(.03, .26, .27), flow), vec
 glow += vec3(.04, .16, .14) * shallow + vec3(.50, .62, .50) * rim * (.6 + .4 * flow) + vec3(.55, .48, .28) * smoothstep(.80, .97, flow) * (.35 + .65 * shallow);`;
 
 /** The land and its big forms into `group`. */
-export function buildLand(group, toon, files) {
+export async function buildLand(group, toon, files) {
   const wood = toon({ key: 'forest-wood', vertexColors: true, albedo: WOOD });
   const crownLook = toon({ key: 'forest-crown', vertexColors: true, albedo: CROWN });
   const lampLook = toon({ key: 'forest-lamp', vertexColors: true, albedo: LAMP });
-  const geo = name => {
+  const geo = (name, keepUv = false) => {
     const g = files.forest.scene.getObjectByName(name).geometry.clone();
-    for (const n of Object.keys(g.attributes)) if (!['position', 'normal', 'color'].includes(n)) g.deleteAttribute(n);
+    for (const n of Object.keys(g.attributes)) if (!['position', 'normal', 'color', ...keepUv ? ['uv'] : []].includes(n)) g.deleteAttribute(n);
     return g;
   };
+  const barkMap = await new THREE.TextureLoader().loadAsync('./forest-wood.webp');
+  barkMap.colorSpace = THREE.SRGBColorSpace;
+  barkMap.flipY = false;
+  barkMap.anisotropy = 4;
+  const bark = toon({ key: 'forest-bark', vertexColors: true, map: barkMap, albedo: BARK });
   const instanced = (g, material, list, name, shadow = true) => {
     if (!list.length) return null;
     const m = new THREE.InstancedMesh(g, material, list.length);
@@ -315,22 +343,29 @@ export function buildLand(group, toon, files) {
   group.add(ground, decks, water);
   const at = placements();
   // The real giants whole; behind them flat teal silhouettes without light or shadow; the gold limbs by the bank.
-  at.trunks.forEach((list, k) => instanced(geo(`Trunk${k}`), wood, list, `forest-trunks-${k}`));
+  at.trunks.forEach((list, k) => instanced(geo(`Trunk${k}`, true), bark, list, `forest-trunks-${k}`, false));
+  // Their shadows from a plain trunk of a few faces that draws nothing in the picture (the shadow pass alone sees it).
+  const shade = new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false });
+  const casters = instanced(geo('TrunkFar'), shade, at.trunks.flat(), 'forest-trunk-shadows');
+  if (casters) casters.receiveShadow = false;
   const silhouette = toon({ key: 'forest-silhouette', vertexColors: true, albedo: 'diffuseColor.rgb = vStone.rgb; ao = 1.;' });
   const far = instanced(geo('TrunkFar'), silhouette, at.far, 'forest-trunks-far', false);
   if (far) far.receiveShadow = false;
   instanced(geo('LowCrown'), crownLook, at.low, 'forest-gold-limbs', false);
-  at.crowns.forEach((list, k) => instanced(geo(`Crown${k}`), crownLook, list, `forest-crowns-${k}`, false));
+  instanced(geo('Crown0'), crownLook, at.crowns[0], 'forest-crowns', false);
   instanced(geo('Lump'), crownLook, at.lumps, 'forest-roof', false);
-  instanced(geo('RootWall'), wood, at.walls, 'forest-roots');
+  instanced(geo('RootWall', true), bark, at.walls, 'forest-roots');
   instanced(geo('Lamp'), lampLook, at.lamps, 'forest-lamps', false);
   instanced(geo('Reed'), wood, at.reeds, 'forest-reeds', false);
   instanced(geo('Leaves'), wood, at.leaves, 'forest-leaves', false);
   instanced(geo('Vine'), wood, at.vines, 'forest-vines', false);
   instanced(geo('Stone'), wood, at.stones, 'forest-stones', false);
   // The great things, one each: the root mass, the Elder with its shelves and crown, the burning tree.
+  const elder = new THREE.Mesh(geo('Elder', true).applyMatrix4(m4(ELDER.x, (land(ELDER.x + ELDER.r + 2, ELDER.z) ?? FLOOR) - .3, ELDER.z, ELDER.r, 1, ELDER.r)), bark);
+  elder.castShadow = elder.receiveShadow = true;
+  elder.name = 'forest-elder';
+  group.add(elder);
   const ones = [
-    [geo('Elder'), m4(ELDER.x, (land(ELDER.x + ELDER.r + 2, ELDER.z) ?? FLOOR) - .3, ELDER.z, ELDER.r, 1, ELDER.r)],
     [geo('ElderCrown'), m4(ELDER.x, 74, ELDER.z, 1, 1, 1)],
     ...FIXED.filter(p => p.id >= 2930 && p.id <= 2932).map(p => [geo('ElderShelf'), m4((p.x0 + p.x1) / 2, p.top - .35, (p.z0 + p.z1) / 2, 1.1, 1, 1.1)])
   ].map(([g, mat]) => g.applyMatrix4(mat));
@@ -340,7 +375,7 @@ export function buildLand(group, toon, files) {
   group.add(great);
   // The great root mass behind the gold (06's hero object): the wide sculpt, 27 m across, its lamps on its flank.
   const massAt = m4(ROOT_MASS.x, (land(ROOT_MASS.x, ROOT_MASS.z) ?? FLOOR) - .4, ROOT_MASS.z, MASS_SCALE, MASS_SCALE, MASS_SCALE, 0);
-  const mass = new THREE.Mesh(geo('RootMass').applyMatrix4(massAt), wood);
+  const mass = new THREE.Mesh(geo('RootMass', true).applyMatrix4(massAt), bark);
   mass.castShadow = mass.receiveShadow = true;
   mass.name = 'forest-root-mass';
   const massLamps = new THREE.Mesh(geo('RootMassLamps').applyMatrix4(massAt), lampLook);

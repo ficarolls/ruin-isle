@@ -19,9 +19,9 @@ export const forestView = {
   // The scene of the power and the hero in it (beings.js, isle-forest's).
   shot: (run, rig, at, real, calm) => { if (!flameShot(run, rig, at, real, calm, eyeInTrunk)) riseShot(run, rig, at, real, calm); },
   heroPose: flameHeroPose,
-  build({ toon }, files) {
+  async build({ toon }, files) {
     const group = new THREE.Group();
-    const land = buildLand(group, toon, files);
+    const land = await buildLand(group, toon, files);
     // The burning tree's hollow and fire, the person of light of the power's scene, what falls and flies in the rise
     // and the fire on his back's pillars (beings.js, isle-forest's).
     const scene = makeFlameScene(files, toon), rise = makeRise(toon);
