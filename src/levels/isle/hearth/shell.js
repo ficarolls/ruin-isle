@@ -5,18 +5,20 @@
 //   walls: thin solids from a floor to a height (the houses' walls with a gap at a door that opens, the tower's shaft
 //          and the posts of its belfry); a shut house is one solid to its eaves
 // A house's own frame: `a` across its front (to its right, seen from the fire), `f` forward, toward the fire.
+import { topOf } from '../../../board.js';
+import { fromBoxFrame, inBoxFrame } from '../../../geometry.js';
 import { GROUND } from './base.js';
 import { HOUSES, TOWER, FIRE_PLACE, at, toFire } from './village.js';
 
 /** World (x, z) of a point `a` across and `f` forward of a thing turned by `yaw` (as village.js turns them). */
 export function out(t, a, f) {
-  const c = Math.cos(t.yaw), s = Math.sin(t.yaw);
-  return { x: t.x + c * a + s * f, z: t.z - s * a + c * f };
+  const [x, z] = fromBoxFrame({ ...t, turn: t.yaw }, a, f);
+  return { x, z };
 }
 /** The frame point of a world (x, z): `{ a, f }` (inBoxFrame's own). */
 export function into(t, x, z) {
-  const c = Math.cos(t.yaw), s = Math.sin(t.yaw), dx = x - t.x, dz = z - t.z;
-  return { a: dx * c - dz * s, f: dx * s + dz * c };
+  const [a, f] = inBoxFrame({ ...t, turn: t.yaw }, x, z);
+  return { a, f };
 }
 
 /** The stone a house stands on: its walls and .4 m round them, 1.3 m before its front (a landing at the door). Then stairs of risers at most .3 m and
@@ -53,16 +55,16 @@ export function houseShell(h, i) {
     stairs.push({ a0: da - PLINTH.width / 2, a1: da + PLINTH.width / 2, f0: plinth.f1 + (k - 1) * PLINTH.tread, f1: plinth.f1 + k * PLINTH.tread, top: GROUND + h.plinth * (n - k) / n });
   }
   // Walls: a shut house is one block to its eaves; an open one four walls with a gap of DOOR_W at its door.
-  const top = base + h.eave, walls = [];
-  if (!door) walls.push({ name: `house-${i}`, a: 0, f: 0, ha: hw, hf: hd, low: GROUND - 1, high: top });
+  const top = base + h.eave, wallTop = top - .3, walls = [];
+  if (!door) walls.push({ name: `house-${i}`, a: 0, f: 0, ha: hw, hf: hd, low: GROUND - 1, high: wallTop });
   else {
-    walls.push({ name: `house-${i}-back`, a: 0, f: -hd + WALL / 2, ha: hw, hf: WALL / 2, low: base - .2, high: top });
-    for (const side of [-1, 1]) walls.push({ name: `house-${i}-side`, a: side * (hw - WALL / 2), f: 0, ha: WALL / 2, hf: hd, low: base - .2, high: top });
+    walls.push({ name: `house-${i}-back`, a: 0, f: -hd + WALL / 2, ha: hw, hf: WALL / 2, low: base - .2, high: wallTop });
+    for (const side of [-1, 1]) walls.push({ name: `house-${i}-side`, a: side * (hw - WALL / 2), f: 0, ha: WALL / 2, hf: hd, low: base - .2, high: wallTop });
     const l = da - DOOR_W / 2, r = da + DOOR_W / 2;
-    walls.push({ name: `house-${i}-front`, a: (-hw + l) / 2, f: hd - WALL / 2, ha: (l + hw) / 2, hf: WALL / 2, low: base - .2, high: top });
-    walls.push({ name: `house-${i}-front`, a: (r + hw) / 2, f: hd - WALL / 2, ha: (hw - r) / 2, hf: WALL / 2, low: base - .2, high: top });
+    walls.push({ name: `house-${i}-front`, a: (-hw + l) / 2, f: hd - WALL / 2, ha: (l + hw) / 2, hf: WALL / 2, low: base - .2, high: wallTop });
+    walls.push({ name: `house-${i}-front`, a: (r + hw) / 2, f: hd - WALL / 2, ha: (hw - r) / 2, hf: WALL / 2, low: base - .2, high: wallTop });
     // Over the door the wall goes on from 2.2 m.
-    walls.push({ name: `house-${i}-lintel`, a: da, f: hd - WALL / 2, ha: DOOR_W / 2, hf: WALL / 2, low: base + 2.2, high: top });
+    walls.push({ name: `house-${i}-lintel`, a: da, f: hd - WALL / 2, ha: DOOR_W / 2, hf: WALL / 2, low: base + 2.2, high: wallTop });
   }
   // The porch posts of a long house.
   if (h.kind === 'long') for (const s of [-1.7, 1.7]) walls.push({ name: `house-${i}-post`, a: s, f: hd + 1.6, ha: .15, hf: .15, low: base - 1, high: base + 2.6 });
@@ -96,8 +98,8 @@ export function towerShell() {
   const plinth = { a0: -2.5, a1: 2.5, f0: -2.5, f1: 3.5, top: base };
   const stairs = [];
   for (let k = 1; k < n; k++) stairs.push({ a0: -PLINTH.width / 2, a1: PLINTH.width / 2, f0: 3.5 + (k - 1) * PLINTH.tread, f1: 3.5 + k * PLINTH.tread, top: GROUND + TOWER.plinth * (n - k) / n });
-  const walls = [{ name: 'tower-shaft', a: 0, f: 0, ha: hw, hf: hw, low: GROUND - 1, high: GROUND + BELFRY }];
-  for (const [sa, sf] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) walls.push({ name: 'tower-post', a: sa * (hw - .25), f: sf * (hw - .25), ha: .25, hf: .25, low: GROUND + BELFRY - .2, high: GROUND + TOWER_TOP });
+  const walls = [{ name: 'tower-shaft', a: 0, f: 0, ha: hw, hf: hw, low: GROUND - 1, high: GROUND + BELFRY - .3 }];
+  for (const [sa, sf] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) walls.push({ name: 'tower-post', a: sa * (hw - .25), f: sf * (hw - .25), ha: .25, hf: .25, low: GROUND + BELFRY - .2, high: GROUND + TOWER_TOP - .3 });
   // A board's yaw turns from +x toward +z; the tower frame turns the other way.
   const floorAt = y => ({ hl: hw, hw, pose: { x: t.x, z: t.z, y, yaw: -t.yaw, pitch: 0, roll: 0 } });
   return { frame: t, plinth, stairs, walls, boards: [floorAt(GROUND + BELFRY), floorAt(GROUND + TOWER_TOP)] };
@@ -131,8 +133,8 @@ export const TOWER_SHELL = towerShell();
 function roofTop(i, x, z) {
   let best = null;
   for (const b of SHELLS[i].boards) {
-    const c = Math.cos(b.pose.yaw), n = Math.sin(b.pose.yaw), dx = x - b.pose.x, dz = z - b.pose.z, a = dx * c + dz * n, sd = -dx * n + dz * c;
-    if (Math.abs(a) <= b.hl + 1e-6 && Math.abs(sd) <= b.hw + 1e-6) { const y = b.pose.y + a * Math.tan(b.pose.pitch); if (best === null || y > best) best = y; }
+    const y = topOf(b, x, z);
+    if (y !== null && (best === null || y > best)) best = y;
   }
   return best;
 }

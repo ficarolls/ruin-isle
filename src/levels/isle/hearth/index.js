@@ -4,10 +4,11 @@
 // the power key, one to a blow of fire on its window lamp); a lectern holds the Book of Falls; two chests; no foe.
 import { BOX, GROUND, SPOT, WARM, land } from './land.js';
 import { BENCH, FIRE_PLACE, HOUSES, SQUARE } from './village.js';
-import { BOARDS, CHESTS, DOORS, LAMP, LECTERN, SHELLS } from './shell.js';
+import { BOARDS, CHESTS, DOORS, LAMP, LECTERN, SHELLS, out } from './shell.js';
 import { villageColliders } from './solids.js';
-import { heal, offer } from '../../../script.js';
+import { chestPool, heal, offer } from '../../../script.js';
 import { burning, kindle } from '../../../arsenal.js';
+import { touches } from '../../../enemies.js';
 import { hearthToys } from './toys.js';
 
 // From the bench's middle: its ends are 1.2 m out and it is solid, so one sits by it within 2 m.
@@ -15,7 +16,7 @@ const NEAR_BENCH = 2, AWAY = 4, SMOKE = 3.5, NEAR_DOOR = 1.6;
 const ROOFS = new Set(BOARDS.slice(0, SHELLS.reduce((n, s) => n + s.boards.length, 0)).map(b => b.id));
 
 /** The look of the Hearth: how many fires burn (0 before the first, 4 at the last). */
-export const lookOf = run => Math.min(4, run.lit?.length ?? 0);
+const lookOf = run => Math.min(4, run.lit?.length ?? 0);
 
 /** How far the hero is from the nearest black wall of smoke (a closed part's edge). */
 function smokeGap(run) {
@@ -43,9 +44,8 @@ function actionAt(run) {
 }
 /** Where one stands to open a door: before it, on its plinth. */
 function doorPlace(d) {
-  const shell = SHELLS[d.house], h = shell.door, house = script.houses[d.house];
-  const c = Math.cos(house.yaw), s = Math.sin(house.yaw), f = h.f + .4;
-  return { x: house.x + c * h.a + s * f, z: house.z - s * h.a + c * f, y: h.base };
+  const h = SHELLS[d.house].door;
+  return { ...out(HOUSES[d.house], h.a, h.f + .4), y: h.base };
 }
 
 /** A chest opens to a hero who stands by it on its own floor: not from below, not in a jump, not in a fall. */
@@ -61,19 +61,37 @@ function kindleFire(run, events) {
   events.push({ type: 'hearthFire', x: FIRE_PLACE.x, z: FIRE_PLACE.z }, { type: 'say', line: 'hearthKindle', always: true });
 }
 const KINDLE_AFTER = 150;
+const newStory = () => ({ landed: false, resting: false, smoke: false, flame: false, flameWait: 0, ended: false,
+  kindled: false, seen: 0, roof: false, book: false, found: [] });
+
+function reachesBlow(shape, point, radius, low, high) {
+  // A sector must point at the centre. The lamp and fire's size extends only the distance it can reach.
+  if (shape.half !== undefined || shape.kind === 'line') {
+    const dx = point.x - shape.x, dz = point.z - shape.z;
+    const ahead = shape.half === undefined ? 0 : Math.hypot(dx, dz) * Math.cos(shape.half);
+    if (dx * shape.fx + dz * shape.fz < ahead - 1e-9) return false;
+  }
+  return touches(shape, { x: point.x, z: point.z, low, high }, radius);
+}
+
+function setupStory(run) {
+  const story = run.story;
+  for (const [key, value] of Object.entries(newStory())) {
+    if (key !== 'flameWait') story[key] ??= value;
+  }
+  // Older saves recorded the tick of the call, or just that it happened.
+  story.flameWait ??= story.flame && !story.kindled ? KINDLE_AFTER : 0;
+  story.flame = Boolean(story.flame);
+}
 
 const script = {
   level: null,
-  houses: HOUSES,
-  story: () => ({ landed: false, resting: false, smoke: false, flame: false, ended: false, kindled: false, seen: 0, roof: false, book: false, found: [] }),
-  setup(run) {
-    // A chest left on its gift screen by a reload offers its gifts anew (nothing to do: it opens only on a choice).
-    run.story.found ??= [];
-  },
+  story: newStory,
+  setup: setupStory,
+  enter: setupStory,
   acts: run => actionAt(run) !== null,
   update(run, events) {
     const { hero } = run, story = run.story;
-    story.found ??= [];
     if (run.status !== 'play') return;
     // While the meadow's fire is cold (one who crossed the chasm early on foot) Flick keeps the Hearth's clues: the
     // story comes in its order.
@@ -96,12 +114,16 @@ const script = {
     }
     // At the cold fire place: Flick calls into it, and nothing answers.
     if (warm && !story.flame && flat(hero, FIRE_PLACE) < FIRE_PLACE.r + 2 && !hero.air) {
-      story.flame = run.tick || 1;
+      story.flame = true;
+      story.flameWait = KINDLE_AFTER;
       if (!story.kindled) events.push({ type: 'say', line: 'clueFlame' });
     }
     // A moment later the lantern answers for the fire: it takes from Flick's own flame (the first rest on the bench
     // does the same for one who never came to the ring).
-    if (warm && !story.kindled && story.flame && run.tick - story.flame > KINDLE_AFTER && flat(hero, FIRE_PLACE) < FIRE_PLACE.r + 5) kindleFire(run, events);
+    if (warm && !story.kindled && story.flame) {
+      if (story.flameWait > 0) story.flameWait--;
+      else if (flat(hero, FIRE_PLACE) < FIRE_PLACE.r + 5) kindleFire(run, events);
+    }
     // The bench by the fire: sit a moment, and the day is kept; once a visit, again after walking away. The first rest
     // after the meadow's fire lights the camp fire from Flick's lantern.
     const d = flat(hero, BENCH);
@@ -132,7 +154,11 @@ const script = {
     const chest = CHESTS.find(c => reaches(run, c));
     if (chest) {
       events.push({ type: 'chest', which: chest.name, x: chest.x, z: chest.z, y: chest.y });
-      offer(run, events, chest.name, run.gifts);
+      const pool = chestPool(run, CHESTS.some(c => c !== chest && !story.found.includes(c.name)));
+      if (!offer(run, events, chest.name, pool)) {
+        story.found.push(chest.name);
+        events.push({ type: 'save', why: 'chest' });
+      }
       return;
     }
     // At the smoke where a road ends: not yet.
@@ -143,12 +169,12 @@ const script = {
   },
   /** A blow of the hero: fire on the lamp house's window lamp opens its door; a blade through the lit camp fire burns. */
   contact(run, shape, events) {
-    const reach = (shape.r ?? shape.reach ?? 2.2) + .6, hero = run.hero;
-    if (burning(run) && run.gates['door-lamp'] !== 'open' && flat(hero, LAMP) < reach && Math.abs(hero.y + 1.2 - LAMP.y) < 1.6) {
+    if (burning(run) && run.gates['door-lamp'] !== 'open' &&
+        reachesBlow(shape, LAMP, .6, LAMP.y - .4, LAMP.y + .4)) {
       run.gates['door-lamp'] = 'open';
       events.push({ type: 'hearthDoor', name: 'lamp' }, { type: 'lamp', x: LAMP.x, z: LAMP.z, y: LAMP.y }, { type: 'save', why: 'door' });
     }
-    if (run.story.kindled && flat(hero, FIRE_PLACE) < FIRE_PLACE.r + reach) kindle(run, events);
+    if (run.story.kindled && reachesBlow(shape, FIRE_PLACE, FIRE_PLACE.r, GROUND - .3, FIRE_PLACE.high + 1)) kindle(run, events);
   },
   onChoose(run, id, events, chest) {
     if (CHESTS.some(c => c.name === chest) && !run.story.found.includes(chest)) run.story.found.push(chest);
@@ -162,8 +188,7 @@ export const hearth = {
   reach: BOX,
   land, warm: WARM, anchor: SPOT,
   edges: villageColliders(),
-  boards: () => BOARDS,
+  boards: BOARDS,
   toys: hearthToys,
   script
 };
-export { GROUND };

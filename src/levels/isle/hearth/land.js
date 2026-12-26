@@ -4,27 +4,30 @@
 
 import { body, drawnBody } from '../body.js';
 import { GROUND, HEARTH, SPOT, WARM } from './base.js';
-import { GARDEN, SHELLS, TOWER_SHELL, gardenLand, into } from './shell.js';
+import { GARDEN, SHELLS, TOWER_SHELL, gardenLand } from './shell.js';
+import { inBoxFrame } from '../../../geometry.js';
 import { HOUSES, PAVING, SEATS, SQUARE } from './village.js';
 
 export { GROUND, HEARTH, SPOT, WARM };
 
-const inRect = (r, p) => p.a >= r.a0 && p.a <= r.a1 && p.f >= r.f0 && p.f <= r.f1;
-const BUILT = [...HOUSES.map((h, i) => ({ frame: h, rects: [SHELLS[i].plinth, ...SHELLS[i].stairs].filter(Boolean) })),
-  { frame: TOWER_SHELL.frame, rects: [TOWER_SHELL.plinth, ...TOWER_SHELL.stairs] }];
+const inRect = (r, a, f, margin) => a >= r.a0 - margin && a <= r.a1 + margin && f >= r.f0 - margin && f <= r.f1 + margin;
+const frameOf = ({ x, z, yaw }) => ({ x, z, turn: yaw, cs: Math.cos(yaw), sn: Math.sin(yaw) });
+const BUILT = [...HOUSES.map((h, i) => ({ frame: frameOf(h), rects: [SHELLS[i].plinth, ...SHELLS[i].stairs].filter(Boolean) })),
+  { frame: frameOf(TOWER_SHELL.frame), rects: [TOWER_SHELL.plinth, ...TOWER_SHELL.stairs] }];
+const gardenFrame = frameOf(GARDEN), openGarden = gardenLand(true), shutGarden = gardenLand();
 const REACH = 9;
 /** The highest built top at (x, z): a plinth, a stair, a garden wall; null where none is. The garden's west wall
  *  keeps a gap: its cracked stone is a thing of the rules (toys.js) while it stands. */
-export function built(x, z, open = true) {
+export function built(x, z, open = true, margin = 0) {
   let top = null;
   for (const b of BUILT) {
     if (Math.abs(x - b.frame.x) > REACH || Math.abs(z - b.frame.z) > REACH) continue;
-    const p = into(b.frame, x, z);
-    for (const r of b.rects) if (inRect(r, p) && (top === null || r.top > top)) top = r.top;
+    const [a, f] = inBoxFrame(b.frame, x, z);
+    for (const r of b.rects) if (inRect(r, a, f, margin) && (top === null || r.top > top)) top = r.top;
   }
   if (Math.abs(x - GARDEN.x) < REACH && Math.abs(z - GARDEN.z) < REACH) {
-    const p = into(GARDEN, x, z);
-    for (const r of gardenLand(open)) if (inRect(r, p) && (top === null || r.top > top)) top = r.top;
+    const [a, f] = inBoxFrame(gardenFrame, x, z);
+    for (const r of open ? openGarden : shutGarden) if (inRect(r, a, f, margin) && (top === null || r.top > top)) top = r.top;
   }
   return top;
 }

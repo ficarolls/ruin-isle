@@ -335,7 +335,9 @@ export function keepIsle(run) {
   return {
     v: 2, level: 'isle', seed: run.seed, part, parts,
     powers: { ...run.powers }, lit: [...run.lit], arts: { ...run.arts }, cards: [...run.cards],
-    world: toyKeep(run), friends: { ...(run.friends ?? newFriends()) }, tale: keepTale(run)
+    world: toyKeep(run), friends: { ...(run.friends ?? newFriends()) }, tale: keepTale(run),
+    ...(run.taught?.reopen ? { taught: { reopen: true } } : {}),
+    ...(run.lost ? { lost: structuredClone(run.lost) } : {})
   };
 }
 
@@ -391,8 +393,22 @@ export function readIsle(value, { parts, stand = parts, cards, needs = {} }) {
   return {
     v: 2, level: 'isle', seed, part, parts: kept, powers: { ...powers }, lit: [...lit], arts: { ...arts },
     cards: [...value.cards], world: { fallen: world.fallen ?? {}, broken: world.broken ?? [], charred: world.charred ?? [] },
-    friends: folk, tale
+    friends: folk, tale,
+    ...(value.taught?.reopen === true ? { taught: { reopen: true } } : {}),
+    ...readLost(value.lost, parts)
   };
+}
+
+function readLost(data, parts) {
+  if (!data || !Number.isSafeInteger(data.ticks) || data.ticks < 0 ||
+      data.best !== null && (!Number.isFinite(data.best) || data.best < 0) ||
+      data.goal !== null && (typeof data.goal !== 'string' || data.goal.length > 80)) return {};
+  const count = {};
+  for (const part of parts) {
+    const n = data.count?.[part];
+    if (Number.isInteger(n) && n >= 0 && n <= 3) count[part] = n;
+  }
+  return { lost: { goal: data.goal, best: data.best, ticks: data.ticks, count } };
 }
 
 /** A new run of the isle: its tale and its folk are there from the start, so reading them changes nothing. */
@@ -409,7 +425,7 @@ export function restoreIsle(run, saved) {
   for (const [name, p] of Object.entries(saved.parts)) {
     // A kept anchor stands again only on what still holds it, fixed for good (build.md 6).
     const level = levelOf(run), a = p.anchor, under = a && level.floor?.(a.x, a.z, a.y, run);
-    const anchor = a && under && Math.abs(under.y - a.y) < 1e-6 && level.fixedSupport?.(under.id) ? a : null;
+    const anchor = a && under && Math.abs(under.y - a.y) < 1e-6 && level.fixedSupport?.(under.id, run) ? a : null;
     run.parts[name] = { ...(run.parts[name] ?? {}), step: p.step, stepTick: 0, anchor, done: p.done, story: p.story, gates: p.gates };
   }
   // The current part's story and gates live in the run itself.
@@ -422,6 +438,8 @@ export function restoreIsle(run, saved) {
   run.lit = [...saved.lit];
   run.arts = { ...saved.arts };
   run.friends = { ...saved.friends };
+  if (saved.taught) run.taught = { ...saved.taught };
+  if (saved.lost) run.lost = structuredClone(saved.lost);
   run.tale = { ...newTale(), ...structuredClone(saved.tale) };
   // Help taken stays until its fight is won; it is on again when that fight begins again.
   run.help = false;

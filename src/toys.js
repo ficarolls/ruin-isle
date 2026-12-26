@@ -59,7 +59,6 @@ export const KINDS = {
   stone: { matter: 'cracked', r: .9, h: 1.6, solid: 'circle', lasting: true },
   // A cracked stone that fills a gap in a wall to its top; a wooden door (the road check's planted fault).
   wallstone: { matter: 'cracked', r: .8, h: 2.4, solid: 'box', lasting: true },
-  door: { matter: 'wood', r: .7, h: 2.2, solid: 'box', tough: { sword: 3 }, lasting: true },
   crystal: { matter: 'crystal', r: .4, h: 1.2, solid: 'circle' },
   smoke: { matter: 'smoke', r: 2, h: 4, solid: 'box', lasting: true },
   gourd: { matter: 'gourd', r: .45, h: .8, solid: 'circle' },
@@ -227,11 +226,12 @@ function shapesOf(run, index) {
       continue;
     }
     const [hx, hz] = boxOf(thing, kind);
+    const turn = thing.hx !== undefined && thing.hz !== undefined ? thing.turn : undefined;
     if (top !== null) supports.push({ id: thing.id, top, box: { x0: x - hx, x1: x + hx, z0: z - hz, z1: z + hz } });
     if (!kind.solid) continue;
     const high = top !== null && top - y > STEP_UP ? top - STEP_UP : y + kind.h;
     // A box also gives `r`, so a ray that knows only discs (enemies.js clearRay) still meets it.
-    solids.push(kind.solid === 'box' ? { box: true, x, z, hx, hz, r: Math.max(hx, hz), low: y, high, name: `toy-${thing.id}` }
+    solids.push(kind.solid === 'box' ? { box: true, x, z, hx, hz, ...(turn === undefined ? {} : { turn }), r: Math.max(hx, hz), low: y, high, name: `toy-${thing.id}` }
       : { x, z, r: kind.r, low: y, high, name: `toy-${thing.id}` });
   }
   const shapes = { rev: w.rev, world: w, until, supports, solids };
@@ -248,6 +248,7 @@ function rubbleOf(index, thing, d, band) {
 
 /** Half the sizes of a box-shaped thing along x and z. */
 function boxOf(thing, kind) {
+  if (thing.hx !== undefined && thing.hz !== undefined) return [thing.hx, thing.hz];
   if (thing.kind === 'fence') return [thing.length / 2, .12];
   if (thing.kind === 'smoke') return [thing.w / 2, thing.d / 2];
   if (thing.kind === 'cannon') return Math.abs(thing.fx) > .5 ? [1.2, .5] : [.5, 1.2];

@@ -46,7 +46,7 @@ export const THINGS = FROM_FILE.map(([kind, x0, z0], i) => {
 // The cracked stone in the walled garden's west wall (the hammer opens the way to its chest): it fills the gap the
 // garden's land leaves in that wall.
 const gapAt = out(GARDEN, GARDEN.gap.a + GARDEN.wall / 2, GARDEN.gap.f);
-THINGS.push({ id: 1013, kind: 'wallstone', ...gapAt, y: GROUND, turn: GARDEN.yaw - Math.PI / 2 });
+THINGS.push({ id: 1013, kind: 'wallstone', ...gapAt, y: GROUND, hx: .75, hz: .33, turn: GARDEN.yaw - Math.PI / 2 });
 NAMES.push('garden-stone-1');
 
 /**

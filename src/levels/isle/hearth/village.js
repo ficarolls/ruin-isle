@@ -19,17 +19,12 @@ export const SQUARE = { x: X, z: Z, r: 13.5 };
 export const FIRE_PLACE = { x: X, z: Z, r: 2.6, high: GROUND + .55 };
 const benchAt = at(.78, 8.4);
 export const BENCH = { ...benchAt, w: 2.4, d: .6, yaw: toFire(benchAt.x, benchAt.z) };
-/**
- * Five grey people of stone round the ashes (tools/hearth_people.py poses them): warming hands, an old woman with
- * her hands to the ashes, one turned away, one with a hand at her heart, and the child on the north side on tiptoe,
- * looking south over the fire for someone. The square's south half stays clear: there the first flight lands.
- */
-export const FIGURES = [['warmer', .47, 9.6, 1.82], ['old', .84, 3.4, 1.5], ['child', .0, 3.4, 1.08], ['heart', .535, 9.8, 1.62], ['away', .3, 3.4, 1.7]]
-  .map(([name, turn, dist, tall]) => {
-    // Three between the fire's rim and the map in the paving; two in the way from the landing, facing the fire.
+/** Three villagers round the ashes. The baked Hearth atlas keeps its original mesh slots. */
+export const FIGURES = [['warmer', .47, 9.6, 1.82, 0], ['child', .0, 3.4, 1.08, 2], ['heart', .535, 9.8, 1.62, 3]]
+  .map(([name, turn, dist, tall, slot]) => {
     const p = at(turn, dist);
-    // r: the body with its arms, as drawn (an arm held to the fire reached .6 m out of a body of .34).
-    return { name, turn, ...p, yaw: toFire(p.x, p.z), tall, r: .62 };
+    // The body with its arms reaches .62 m out.
+    return { name, turn, ...p, yaw: toFire(p.x, p.z), tall, slot, r: .62 };
   });
 
 /**
