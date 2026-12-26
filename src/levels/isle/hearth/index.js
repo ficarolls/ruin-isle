@@ -4,16 +4,19 @@
 // the power key, one to a blow of fire on its window lamp); a lectern holds the Book of Falls; two chests; no foe.
 import { BOX, GROUND, SPOT, WARM, land } from './land.js';
 import { BENCH, FIRE_PLACE, HOUSES, SQUARE } from './village.js';
-import { BOARDS, CHESTS, DOORS, LAMP, LECTERN, SHELLS, out } from './shell.js';
+import { BOARDS, CHESTS, DOORS, LAMP, LECTERN, SHELLS, into, out } from './shell.js';
 import { villageColliders } from './solids.js';
+import { SECRET_CHESTS } from '../meadow/land.js';
 import { chestPool, heal, offer } from '../../../script.js';
 import { burning, kindle } from '../../../arsenal.js';
 import { touches } from '../../../enemies.js';
+import { BLOW } from '../../../space.js';
 import { hearthToys } from './toys.js';
 
 // From the bench's middle: its ends are 1.2 m out and it is solid, so one sits by it within 2 m.
 const NEAR_BENCH = 2, AWAY = 4, SMOKE = 3.5, NEAR_DOOR = 1.6;
 const ROOFS = new Set(BOARDS.slice(0, SHELLS.reduce((n, s) => n + s.boards.length, 0)).map(b => b.id));
+const lampHouse = HOUSES[DOORS.find(d => d.name === 'lamp').house];
 
 /** The look of the Hearth: how many fires burn (0 before the first, 4 at the last). */
 const lookOf = run => Math.min(4, run.lit?.length ?? 0);
@@ -64,14 +67,22 @@ const KINDLE_AFTER = 150;
 const newStory = () => ({ landed: false, resting: false, smoke: false, flame: false, flameWait: 0, ended: false,
   kindled: false, seen: 0, roof: false, book: false, found: [] });
 
-function reachesBlow(shape, point, radius, low, high) {
-  // A sector must point at the centre. The lamp and fire's size extends only the distance it can reach.
-  if (shape.half !== undefined || shape.kind === 'line') {
-    const dx = point.x - shape.x, dz = point.z - shape.z;
-    const ahead = shape.half === undefined ? 0 : Math.hypot(dx, dz) * Math.cos(shape.half);
-    if (dx * shape.fx + dz * shape.fz < ahead - 1e-9) return false;
+const lampTarget = { ...LAMP, low: LAMP.y - .4, high: LAMP.y + .4 };
+const fireTarget = { ...FIRE_PLACE, low: GROUND - .3, high: FIRE_PLACE.high + 1 };
+
+function reachesRing(shape, ring) {
+  // The mark must reach the disk and extend as far as its rim somewhere.
+  if (!touches(shape, ring, ring.r)) return false;
+  const gap = flat(shape, ring);
+  if (gap >= ring.r) return true;
+  if (shape.kind === 'circle') return gap + shape.r >= ring.r;
+  const dx = shape.x - ring.x, dz = shape.z - ring.z;
+  const along = dx * shape.fx + dz * shape.fz, across = Math.abs(dx * shape.fz - dz * shape.fx);
+  if (shape.kind === 'line') {
+    return Math.hypot(Math.max(Math.abs(along), Math.abs(along + shape.length)), across + shape.width) >= ring.r;
   }
-  return touches(shape, { x: point.x, z: point.z, low, high }, radius);
+  const angle = Math.max(0, Math.atan2(across, along) - shape.half);
+  return Math.hypot(gap + shape.r * Math.cos(angle), shape.r * Math.sin(angle)) >= ring.r;
 }
 
 function setupStory(run) {
@@ -154,7 +165,8 @@ const script = {
     const chest = CHESTS.find(c => reaches(run, c));
     if (chest) {
       events.push({ type: 'chest', which: chest.name, x: chest.x, z: chest.z, y: chest.y });
-      const pool = chestPool(run, CHESTS.some(c => c !== chest && !story.found.includes(c.name)));
+      const found = run.parts.meadow.story?.found ?? [];
+      const pool = chestPool(run, SECRET_CHESTS.some(c => !found.includes(c.name)));
       if (!offer(run, events, chest.name, pool)) {
         story.found.push(chest.name);
         events.push({ type: 'save', why: 'chest' });
@@ -169,12 +181,14 @@ const script = {
   },
   /** A blow of the hero: fire on the lamp house's window lamp opens its door; a blade through the lit camp fire burns. */
   contact(run, shape, events) {
+    const { hero } = run;
+    if (shape.low === undefined && shape.high === undefined) shape = { ...shape, low: hero.y, high: hero.y + BLOW.above };
     if (burning(run) && run.gates['door-lamp'] !== 'open' &&
-        reachesBlow(shape, LAMP, .6, LAMP.y - .4, LAMP.y + .4)) {
+        into(lampHouse, hero.x, hero.z).f > lampHouse.d / 2 && touches(shape, lampTarget, .6)) {
       run.gates['door-lamp'] = 'open';
       events.push({ type: 'hearthDoor', name: 'lamp' }, { type: 'lamp', x: LAMP.x, z: LAMP.z, y: LAMP.y }, { type: 'save', why: 'door' });
     }
-    if (run.story.kindled && reachesBlow(shape, FIRE_PLACE, FIRE_PLACE.r, GROUND - .3, FIRE_PLACE.high + 1)) kindle(run, events);
+    if (run.story.kindled && reachesRing(shape, fireTarget)) kindle(run, events);
   },
   onChoose(run, id, events, chest) {
     if (CHESTS.some(c => c.name === chest) && !run.story.found.includes(chest)) run.story.found.push(chest);

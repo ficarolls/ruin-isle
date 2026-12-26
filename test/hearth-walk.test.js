@@ -6,6 +6,7 @@ import { LEVELS } from '../src/levels/index.js';
 import { BOARDS, CHESTS, DOORS, LAMP, LECTERN, PLINTH, SHELLS, TOWER_SHELL, into, out } from '../src/levels/isle/hearth/shell.js';
 import { ROAD } from '../src/levels/isle/hearth/toys.js';
 import { FIRE_PLACE, HOUSES, ROADS } from '../src/levels/isle/hearth/village.js';
+import { SECRET_CHESTS } from '../src/levels/isle/meadow/land.js';
 import { createRun, step } from '../src/sim.js';
 
 import { createScreens } from '../src/app/screens.js';
@@ -114,6 +115,17 @@ test('the Hearth has no foe at setup or along the west road', () => {
   assert.deepEqual(run.enemies, []);
 });
 
+test('a flaming blow from behind the lamp wall leaves the door shut', () => {
+  const frame = HOUSES[DOORS.find(d => d.name === 'lamp').house];
+  const run = hearth(out(frame, 1.7, frame.d / 2 - .6), LAMP.y - 1);
+  kindle(run, []);
+  const events = [];
+  level.contact(run, { kind: 'sector', x: run.hero.x, z: run.hero.z,
+    fx: Math.sin(frame.yaw), fz: Math.cos(frame.yaw), r: 2.2, half: Math.PI / 3 }, events);
+  assert.notEqual(run.gates['door-lamp'], 'open');
+  assert.deepEqual(events, []);
+});
+
 function keepMeadowFire(run) {
   run.powers.spear = true;
   run.parts.meadow.done = true;
@@ -158,18 +170,28 @@ test('an empty Hearth chest heals once, stays found, and saves', () => {
   assert.ok(!step(run).some(e => e.type === 'chest' || e.type === 'chestHeal'));
 });
 
-test('the last Hearth chest skips Seeker when it has another gift and falls back to it when needed', () => {
+test('Hearth chests use the Meadow secrets to decide whether Seeker is useful', () => {
   const chest = CHESTS[1];
-  for (const pool of [['seeker', 'heart'], ['seeker']]) {
+  for (const meadowHasSecrets of [true, false]) {
     const run = hearth(chest, chest.y);
-    run.story.found = ['belfry'];
-    run.gifts = pool;
+    run.parts.meadow.story.found = meadowHasSecrets ? [] : SECRET_CHESTS.map(c => c.name);
+    run.story.found = meadowHasSecrets ? [CHESTS[0].name] : [];
+    run.gifts = ['seeker', 'heart'];
     step(run);
-    assert.deepEqual(run.offer, [pool.at(-1)]);
+    assert.deepEqual([...run.offer].sort(), meadowHasSecrets ? ['heart', 'seeker'] : ['heart']);
   }
 });
 
-test('a swing must face the camp fire to kindle a blade', () => {
+test('a locked gift cannot displace Seeker as the only eligible gift', () => {
+  const chest = CHESTS[1], run = hearth(chest, chest.y);
+  run.parts.meadow.story.found = SECRET_CHESTS.map(c => c.name);
+  run.gifts = ['seeker', 'aftershock'];
+  assert.equal(run.powers.hammer, false);
+  step(run);
+  assert.deepEqual(run.offer, ['seeker']);
+});
+
+test('a sweep can kindle the blade by cutting the side of the ring', () => {
   const point = { x: FIRE_PLACE.x, z: FIRE_PLACE.z + FIRE_PLACE.r + 1 };
   const run = hearth(point);
   run.story.kindled = true;
@@ -181,8 +203,22 @@ test('a swing must face the camp fire to kindle a blade', () => {
     return events;
   };
   assert.ok(!swing().some(e => e.type === 'kindle'));
-  run.hero.fz = -1;
+  run.hero.fx = Math.sin(75 * Math.PI / 180);
+  run.hero.fz = -Math.cos(75 * Math.PI / 180);
   assert.ok(swing().some(e => e.type === 'kindle'));
+});
+
+test('a blow without explicit heights uses the hero’s feet and reach above them', () => {
+  const at = { x: FIRE_PLACE.x, z: FIRE_PLACE.z + FIRE_PLACE.r + 1 }, run = hearth(at);
+  run.story.kindled = true;
+  const events = [], dawn = { kind: 'circle', ...at, r: 4 };
+  const ground = run.hero.y;
+  run.hero.y = ground + 8;
+  level.contact(run, dawn, events);
+  assert.deepEqual(events, []);
+  run.hero.y = ground;
+  level.contact(run, dawn, events);
+  assert.ok(events.some(e => e.type === 'kindle'));
 });
 
 test('a reload keeps the camp fire countdown and restores defaults in older Hearth stories', () => {
