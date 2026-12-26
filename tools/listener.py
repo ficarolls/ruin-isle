@@ -418,6 +418,17 @@ fig.clip('Healed', 3.0, [(0, REST), (.4, lpose(front=25, nod=-6, plates=4, legs=
                          (.55, lpose(front=25, nod=-8, plates=5, legs=HIND, at=(0, 0, -.08), ears=(28, -6), tremble=9)),
                          (.7, lpose(front=25, nod=-8, plates=5, legs=HIND, at=(0, 0, -.08), ears=(28, -6), tremble=-6)),
                          (1, lpose(front=26, nod=-8, plates=6, legs=HIND, at=(0, 0, -.08), ears=(28, -6)))])
+# For the cave's rules: Snap, a blow of the head (contact at .57 s, tick 34 of 60), ears forward in the wind-up; Listen,
+# head searching slowly, ears up; Shake, splinters shaken off her back; Face, her face held to the light, breathing.
+fig.clip('Snap', .7, [(0, REST), (.45, lpose(pitch=-3, nod=-16, turn=-6, ears=(4, -22), plates=3)),
+                      (.81, lpose(pitch=6, nod=22, turn=4, ears=(6, -14), plates=5, at=(.35, 0, -.04))), (1, REST)], hit=.81, done=.9, end=.98)
+fig.clip('Listen', 4.0, [(s, lpose(nod=-4, turn=26 * math.sin(2 * math.pi * s), tilt=4 * math.sin(2 * math.pi * s), ears=(16, -10),
+                                   tremble=3 * math.sin(6 * math.pi * s))) for s in np.linspace(0, 1, 8, endpoint=False)], loop=True)
+fig.clip('Shake', 1.5, [(s, lpose(roll=6 * math.sin(10 * math.pi * s) * (1 - s), plates=4 + 6 * (1 - s), ripple=10 * (1 - s), phase=s * 3,
+                                  tremble=10 * math.sin(12 * math.pi * s) * (1 - s), ears=(6, 10 * (1 - s)), fold=20 * (1 - s)))
+                        for s in np.linspace(0, 1, 13)])
+fig.clip('Face', 3.0, [(0, lpose(front=25, nod=-8, plates=4, legs=HIND, at=(0, 0, -.08), ears=(26, -6))),
+                       (.5, lpose(front=26, nod=-9, plates=6, legs=HIND, at=(0, 0, -.06), ears=(27, -6), tremble=2))], loop=True)
 fig.write(OUT, 'listener', {'tall': TALL}, texture=2048, quality=82)
 if os.environ.get('LISTENER_PACK', '1') == '1':
     from finish_glb import finish_glb

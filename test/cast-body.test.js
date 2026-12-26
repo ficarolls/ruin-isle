@@ -23,7 +23,7 @@ const CAST = {
   'villager-heart': { kind: 'villager', key: 'heart', tool: 'heart', rest: 'wait', clips: ['stone', 'wait', 'greet'], tall: [1.7, 1.9] },
   'villager-warmer': { kind: 'villager', key: 'warmer', tool: 'warmer', rest: 'warm', clips: ['stone', 'warm', 'greet'], tall: [1.55, 1.75] },
   'villager-child': { kind: 'villager', key: 'child', tool: 'child', rest: 'look', clips: ['stone', 'look', 'run', 'roll'], tall: [1, 1.2] },
-  listener: { kind: 'guardian', bodies: 2, materials: 2, clips: ['Sleep', 'Rest', 'Wake', 'WalkSoft', 'Charge', 'Sweep', 'Beam', 'Hurt', 'Tired', 'Knee', 'Healed'], tall: [4.6, 5.6], rig: 'none', rest: 'Rest', top: 1.9, blows: ['Sweep', 'Beam'] },
+  listener: { kind: 'guardian', bodies: 2, materials: 2, clips: ['Sleep', 'Rest', 'Wake', 'WalkSoft', 'Charge', 'Sweep', 'Beam', 'Hurt', 'Tired', 'Knee', 'Healed', 'Snap', 'Listen', 'Shake', 'Face'], tall: [4.6, 5.6], rig: 'none', rest: 'Rest', top: 1.9, blows: ['Sweep', 'Beam', 'Snap'] },
   dorn: { kind: 'person', clips: ['Statue', 'Wake', 'Idle', 'Talk', 'Salute', 'Laugh', 'Walk'], tall: [1.5, 1.7] },
   ringer: { kind: 'small', clips: ['Idle', 'Fly', 'Cry', 'Dive', 'Hurt', 'Thrown', 'Death'], tall: [.7, 1.1], rig: 'none', blows: ['Cry', 'Dive'], ownBody: true },
   digger: { kind: 'big', clips: ['Idle', 'Walk', 'Dive', 'Rise', 'Swipe', 'Slam', 'Hurt', 'Thrown', 'Death'], tall: [1.2, 1.6], rig: 'none', eyes: true, blows: ['Swipe', 'Slam'], ownBody: true },
