@@ -69,6 +69,8 @@ export function speakLine(name, who) {
       face.feel(...(feelings.say ?? ['rest', 1]));
       face.say(name);
     } else {
+      // A new line cuts the one before ("notyet" over "getup"): the other mouth stops, then listens.
+      face.hush?.();
       face.feel(...(feelings.hear ?? ['rest', 1]));
       face.listen(true);
     }

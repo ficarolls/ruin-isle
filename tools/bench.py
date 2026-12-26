@@ -157,9 +157,57 @@ CHECK_LOCK = Path(tempfile.gettempdir()) / 'ruin-isle-browser-checks.lock'
 held_lock = False
 
 
-def pid_alive(pid):
+FRESH_LOCK = 10   # seconds a lock may stand without its pid file: its maker is writing it
+
+
+def lock_owner_runs(pid):
+    """The pid in a lock still is a bench or smoke run (a pid reused by another program keeps no lock alive)."""
     processes = windows_processes() if os.name == 'nt' else unix_processes()
-    return pid in processes
+    if pid not in processes:
+        return False
+    _, name, args = processes[pid]
+    script = check_script(args) if (name == 'py' or PYTHON.fullmatch(name)) else None
+    return bool(script) and any(tool in script for tool in ('bench.py', 'smoke.py'))
+
+
+def lock_stale():
+    """The lock's pid (None if it has none yet) and whether it is left over: its run is gone, or it has had no pid
+    file for FRESH_LOCK seconds (a run killed between making the folder and writing its pid)."""
+    try:
+        owner = int((CHECK_LOCK / 'pid').read_text(encoding='utf-8'))
+    except (OSError, ValueError):
+        owner = None
+    if owner is None:
+        try:
+            return None, time.time() - CHECK_LOCK.stat().st_mtime > FRESH_LOCK
+        except OSError:
+            return None, False                      # gone meanwhile: the next mkdir tells
+    return owner, not lock_owner_runs(owner)
+
+
+def clear_stale_lock(owner):
+    """Takes a left-over lock away by renaming it (only one waiter can win the rename); if what was renamed is not the
+    lock judged stale (another waiter made a new one meanwhile), it is put back."""
+    away = CHECK_LOCK.with_name(f'{CHECK_LOCK.name}.stale-{os.getpid()}-{secrets.token_hex(4)}')
+    try:
+        CHECK_LOCK.rename(away)
+    except OSError:
+        return                                      # another waiter took it first
+    try:
+        now = int((away / 'pid').read_text(encoding='utf-8'))
+    except (OSError, ValueError):
+        now = None
+    if now != owner and now is not None and lock_owner_runs(now):
+        try:
+            away.rename(CHECK_LOCK)                 # a new, live lock: give it back
+            return
+        except OSError:
+            pass
+    for item in (away / 'pid', away):
+        try:
+            item.unlink() if item.name == 'pid' else item.rmdir()
+        except OSError:
+            pass
 
 
 def take_check_lock(end):
@@ -176,13 +224,9 @@ def take_check_lock(end):
             atexit.register(drop_check_lock)
             return
         except FileExistsError:
-            try:
-                owner = int((CHECK_LOCK / 'pid').read_text(encoding='utf-8'))
-            except (OSError, ValueError):
-                owner = None
-            # A lock whose process is gone is left over: clear it (a lock still being written gets a moment).
-            if owner is not None and not pid_alive(owner):
-                drop_check_lock(force=True)
+            owner, stale = lock_stale()
+            if stale:
+                clear_stale_lock(owner)
                 continue
         left = end - time.monotonic()
         if left <= 0:
@@ -193,11 +237,17 @@ def take_check_lock(end):
         time.sleep(min(2, left))
 
 
-def drop_check_lock(force=False):
+def drop_check_lock():
+    """This run's own lock only: the pid in it is ours."""
     global held_lock
-    if not (held_lock or force):
+    if not held_lock:
         return
     held_lock = False
+    try:
+        if int((CHECK_LOCK / 'pid').read_text(encoding='utf-8')) != os.getpid():
+            return
+    except (OSError, ValueError):
+        return
     for item in (CHECK_LOCK / 'pid', CHECK_LOCK):
         try:
             item.unlink() if item.name == 'pid' else item.rmdir()

@@ -92,6 +92,15 @@ test('captions reset: every face stops saying its line and nobody listens', asyn
   kingFace.say('over');
   for (const face of [keeperFace, taviFace, kingFace]) face.update(1 / 60);
   assert.ok(keeperFace.speaking && kingFace.speaking, 'the lines began');
+  // A new line by another cuts the one before: its speaker's mouth stops at once ("notyet" over "getup").
+  speakLine('getup', 'tavi');
+  for (const face of [keeperFace, taviFace]) face.update(1 / 60);
+  assert.ok(taviFace.speaking, 'Tavi began');
+  speakLine('notyet', 'keeper');
+  assert.ok(!taviFace.speaking && keeperFace.speaking, 'Tavi\'s mouth went on under the Keeper\'s line');
+  speakLine('look', 'keeper');
+  kingFace.say('over');
+  for (const face of [keeperFace, taviFace, kingFace]) face.update(1 / 60);
   const { createCaptions } = await import('../src/app/captions.js');
   createCaptions({ hush: hushLines }).reset();
   assert.ok(!keeperFace.speaking && !kingFace.speaking, 'a mouth still speaks after the reset');
