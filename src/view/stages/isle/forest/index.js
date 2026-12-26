@@ -21,7 +21,7 @@ export const forestView = {
   heroPose: flameHeroPose,
   build({ toon }, files) {
     const group = new THREE.Group();
-    buildLand(group, toon, files);
+    const land = buildLand(group, toon, files);
     // The burning tree's hollow and fire, the person of light of the power's scene, what falls and flies in the rise
     // and the fire on his back's pillars (beings.js, isle-forest's).
     const scene = makeFlameScene(files, toon), rise = makeRise(toon);
@@ -33,6 +33,7 @@ export const forestView = {
     return {
       group,
       update(run) {
+        if (run.part === 'forest') land.update(run);
         const s = run.parts?.forest && (run.part === 'forest' ? run.story : run.parts.forest.story);
         if (!s?.board) return;
         scene.update(run, s);

@@ -34,11 +34,14 @@ function smooth(x, z) {
   const a = hash(i, j), b = hash(i + 1, j), c = hash(i, j + 1), d = hash(i + 1, j + 1);
   return a + (b - a) * fu + (c - a) * fv + (a - b - c + d) * fu * fv;
 }
+/** Ground the scenes' eyes need free of drawn leaves and vines (beings.js films): the burning tree's film side. */
+const CLEAR = [{ x0: -154, x1: -146, z0: -198, z1: -188 }];
+const clear = (x, z) => CLEAR.some(b => x >= b.x0 && x <= b.x1 && z >= b.z0 && z <= b.z1);
 const inField = (x, z) => FIELDS.some(f => x >= f.x0 && x <= f.x1 && z >= f.z0 && z <= f.z1);
 const mix3 = (a, b, k) => [a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k, a[2] + (b[2] - a[2]) * k];
 // Linear tones: moss floor, glade grass, trodden earth, dry gold, wet bank, the brook's stony bed.
 const GROUND = { moss: [.26, .44, .06], mossDeep: [.10, .24, .07], glade: [.30, .48, .08], path: [.34, .20, .09], gold: [.82, .56, .16],
-  bank: [.18, .19, .11], bed: [.20, .19, .15] };
+  cushion: [.34, .52, .07], bank: [.18, .19, .11], bed: [.20, .19, .15] };
 
 function landColour(x, z) {
   // Moss in soft mounds and hollows (never one flat tone, never squares): two scales of smooth noise.
@@ -50,6 +53,9 @@ function landColour(x, z) {
   if (z > BROOK.z0 - 4 && z < BROOK.z1 + 4 && b < BROOK.half + BROOK.bank) c = mix3(GROUND.bed, GROUND.bank, Math.min(1, b / (BROOK.half + BROOK.bank)));
   const r = toRoad(x, z);
   if (r < 2.4) c = mix3(GROUND.path, c, Math.max(0, (r - 1.2) / 1.2));
+  // The riddle's bank: a bright moss cushion where he stands and looks (06), no trodden earth.
+  const bank = Math.hypot(x - BANK.x, z - BANK.z);
+  if (bank < 7) c = mix3(GROUND.cushion, c, Math.max(0, (bank - 4) / 3));
   return c;
 }
 
@@ -135,13 +141,23 @@ function waterGeometry() {
 const m4 = (x, y, z, sx, sy, sz, yaw = 0) => new THREE.Matrix4().compose(new THREE.Vector3(x, y, z),
   new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), yaw), new THREE.Vector3(sx, sy, sz));
 
+/** The giants drawn whole (06: fewer, real): the 18 that stand closest to the road; the rest of the rules' giants are
+ *  drawn as flat teal silhouettes the air finishes. */
+const REAL = new Set(GIANTS.map(([x, z, r], i) => [i, toRoad(x, z) - r]).filter(([, d]) => d < 4).sort((a, b) => a[1] - b[1])
+  .slice(0, 18).map(([i]) => i));
+/** Where the gold limbs by the bank reach toward: the middle of the riddle's frame. */
+const RIDDLE_MID = { x: -142, z: -203 };
+/** The root mass's sculpt to metres: its trunk 3.4 m in radius, its roots reaching about 10 m. */
+const MASS_SCALE = 3.4;
+// Its roots are walls in the rules (levels/isle/forest/land.js ROOT_MASS_ROOTS), measured from this sculpt at this scale.
+
 function placements() {
-  const trunks = [[], [], [], []], crowns = [[], [], []], lumps = [], walls = [], lamps = [], reeds = [], leaves = [], vines = [], stones = [];
+  const trunks = [[], [], []], far = [], low = [], crowns = [[], [], []], lumps = [], walls = [], lamps = [], reeds = [], leaves = [], vines = [], stones = [];
   GIANTS.forEach(([x, z, r], i) => {
-    // The few giants that stand close by the road where one looks (the riddle's bank) get the finer foot (Trunk3).
-    const close = toRoad(x, z) - r < 4 && Math.hypot(x - BANK.x, z - BANK.z) < 30;
-    const y = (land(x, z) ?? FLOOR) - .3, k = close ? 3 : i % 3, tall = knee(x, z) ? .09 : .95 + hash(x, z) * .2;
-    trunks[k].push(m4(x, y, z, r, tall, r, hash(z, x) * 6.28));
+    const y = (land(x, z) ?? FLOOR) - .3, tall = knee(x, z) ? .09 : .95 + hash(x, z) * .2;
+    const matrix = m4(x, y, z, r, tall, r, hash(z, x) * 6.28);
+    if (REAL.has(i)) trunks[i % 3].push(matrix);
+    else far.push(matrix);
     if (!open(x, z) && !knee(x, z)) crowns[(i + 1) % 3].push(m4(x, y + 40 * tall + 3, z, .9 + r * .25, .9 + r * .2, .9 + r * .25, hash(x, z) * 6.28));
   });
   for (let z = BOUNDS.z0 + 4; z < -164; z += 11) for (let x = BOUNDS.x0 + 4; x < BOUNDS.x1; x += 11) {
@@ -196,7 +212,7 @@ function placements() {
       const k = hash(px + t * 3.1, pz + side * 7.7), off = 2.8 + k * 2.4;
       if (k < .3) continue;
       const lx = px + dx / d * t - dz / d * off * side, lz = pz + dz / d * t + dx / d * off * side, ly = land(lx, lz);
-      if (ly === null || toRoad(lx, lz) < 2.4 || Math.abs(lx - brookX(lz)) < BROOK.half + 1 && lz > BROOK.z0 && lz < BROOK.z1) continue;
+      if (ly === null || clear(lx, lz) || toRoad(lx, lz) < 2.4 || Math.abs(lx - brookX(lz)) < BROOK.half + 1 && lz > BROOK.z0 && lz < BROOK.z1) continue;
       const size = .8 + hash(lz, lx) * .7;
       leaves.push(m4(lx, ly - .05, lz, size, size, size, hash(lx, lz) * 6.28));
     }
@@ -208,7 +224,12 @@ function placements() {
     const size = .45 + hash(x * 3, z) * .5;
     stones.push(m4(x, w.y + .2 - size, z, size * (1 + hash(z, x * 2) * .5), size, size, hash(x, z * 3) * 6.28));
   }
-  return { trunks, crowns, lumps, walls, lamps, reeds, leaves, vines, stones };
+  // Gold at eye level (06): a low limb with cushions out of three real giants by the bank, toward the riddle.
+  for (const [x, z, r] of GIANTS.filter((g, i) => REAL.has(i)).sort((a, b) => Math.hypot(a[0] - BANK.x, a[1] - BANK.z) - Math.hypot(b[0] - BANK.x, b[1] - BANK.z)).slice(0, 3)) {
+    const dx = RIDDLE_MID.x - x, dz = RIDDLE_MID.z - z, d = Math.hypot(dx, dz) || 1, y = (land(x, z) ?? FLOOR) + 12 + hash(x, z) * 5;
+    low.push(m4(x + dx / d * r * .85, y, z + dz / d * r * .85, 1, 1, 1, Math.atan2(-dz, dx)));
+  }
+  return { trunks, far, low, crowns, lumps, walls, lamps, reeds, leaves, vines, stones };
 }
 
 // ---------------------------------------------------------------- the eye against what is drawn
@@ -226,7 +247,7 @@ export function drawnLand(x, z) {
  *  buttresses widen it toward the ground up to about 2.9 at the moss). */
 const trunkRadius = h => h < 0 || h > 44 ? 0 : (1 - .32 * Math.min(1, h / 40) ** .7) + Math.max(0, 1.2 * (1 - h / 5)) ** 1.3;
 const EYE_TRUNKS = [...GIANTS.map(([x, z, r]) => ({ x, z, r, y: (land(x, z) ?? FLOOR) - .3, tall: knee(x, z) ? .09 : 1.15 })),
-  { x: ROOT_MASS.x, z: ROOT_MASS.z, r: ROOT_MASS.r, y: (land(ROOT_MASS.x, ROOT_MASS.z) ?? FLOOR) - .3, tall: 1.2 },
+  { x: ROOT_MASS.x, z: ROOT_MASS.z, r: MASS_SCALE, y: (land(ROOT_MASS.x, ROOT_MASS.z) ?? FLOOR) - .4, tall: 1.75 },
   { x: ELDER.x, z: ELDER.z, r: ELDER.r, y: (land(ELDER.x + ELDER.r + 2, ELDER.z) ?? FLOOR) - .3, tall: 1.5 }];
 const inBox = (x, z) => x >= BOUNDS.x0 && x <= BOUNDS.x1 && z >= BOUNDS.z0 && z <= -160;
 export const eyeInTrunk = (x, y, z) => EYE_TRUNKS.some(t => {
@@ -293,8 +314,13 @@ export function buildLand(group, toon, files) {
   water.name = 'forest-water';
   group.add(ground, decks, water);
   const at = placements();
+  // The real giants whole; behind them flat teal silhouettes without light or shadow; the gold limbs by the bank.
   at.trunks.forEach((list, k) => instanced(geo(`Trunk${k}`), wood, list, `forest-trunks-${k}`));
-  at.crowns.forEach((list, k) => instanced(geo(`Crown${k}`), crownLook, list, `forest-crowns-${k}`));
+  const silhouette = toon({ key: 'forest-silhouette', vertexColors: true, albedo: 'diffuseColor.rgb = vStone.rgb; ao = 1.;' });
+  const far = instanced(geo('TrunkFar'), silhouette, at.far, 'forest-trunks-far', false);
+  if (far) far.receiveShadow = false;
+  instanced(geo('LowCrown'), crownLook, at.low, 'forest-gold-limbs', false);
+  at.crowns.forEach((list, k) => instanced(geo(`Crown${k}`), crownLook, list, `forest-crowns-${k}`, false));
   instanced(geo('Lump'), crownLook, at.lumps, 'forest-roof', false);
   instanced(geo('RootWall'), wood, at.walls, 'forest-roots');
   instanced(geo('Lamp'), lampLook, at.lamps, 'forest-lamps', false);
@@ -304,7 +330,6 @@ export function buildLand(group, toon, files) {
   instanced(geo('Stone'), wood, at.stones, 'forest-stones', false);
   // The great things, one each: the root mass, the Elder with its shelves and crown, the burning tree.
   const ones = [
-    [geo('RootMass'), m4(ROOT_MASS.x, (land(ROOT_MASS.x, ROOT_MASS.z) ?? FLOOR) - .3, ROOT_MASS.z, ROOT_MASS.r, 1, ROOT_MASS.r)],
     [geo('Elder'), m4(ELDER.x, (land(ELDER.x + ELDER.r + 2, ELDER.z) ?? FLOOR) - .3, ELDER.z, ELDER.r, 1, ELDER.r)],
     [geo('ElderCrown'), m4(ELDER.x, 74, ELDER.z, 1, 1, 1)],
     ...FIXED.filter(p => p.id >= 2930 && p.id <= 2932).map(p => [geo('ElderShelf'), m4((p.x0 + p.x1) / 2, p.top - .35, (p.z0 + p.z1) / 2, 1.1, 1, 1.1)])
@@ -313,10 +338,19 @@ export function buildLand(group, toon, files) {
   great.castShadow = great.receiveShadow = true;
   great.name = 'forest-great';
   group.add(great);
+  // The great root mass behind the gold (06's hero object): the wide sculpt, 27 m across, its lamps on its flank.
+  const massAt = m4(ROOT_MASS.x, (land(ROOT_MASS.x, ROOT_MASS.z) ?? FLOOR) - .4, ROOT_MASS.z, MASS_SCALE, MASS_SCALE, MASS_SCALE, 0);
+  const mass = new THREE.Mesh(geo('RootMass').applyMatrix4(massAt), wood);
+  mass.castShadow = mass.receiveShadow = true;
+  mass.name = 'forest-root-mass';
+  const massLamps = new THREE.Mesh(geo('RootMassLamps').applyMatrix4(massAt), lampLook);
+  massLamps.name = 'forest-root-mass-lamps';
+  group.add(mass, massLamps);
   // The burning tree on its own, in the lamp look: its seams glow.
   const ember = new THREE.Mesh(geo('EmberTrunk').applyMatrix4(m4(EMBER.x, FLOOR - .2, EMBER.z, 1, 1, 1)), lampLook);
   ember.castShadow = ember.receiveShadow = true;
   ember.name = 'forest-ember-tree';
   group.add(ember);
   group.add(makeShafts());
+  return { update() {} };
 }

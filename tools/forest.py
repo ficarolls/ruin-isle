@@ -32,6 +32,8 @@ OUT = ROOT / 'public' / 'forest.glb'
 # The foot of a giant: arched roots sculpted once (Tripo, from our own brief), cut flat, centred, its trunk radius 1 and
 # its roots drawn in to about 2.5; vertex grey carries the bark's grain (1 is its mean). forest.py dresses it.
 FOOT = ROOT / 'tools' / 'forest-foot.glb'
+# The same sculpt as it came, its roots not drawn in (about 7.8 across for trunk radius 1): the great root mass.
+FOOT_WIDE = ROOT / 'tools' / 'forest-elder.glb'
 FOOT_TOP = 3.9
 
 # Linear colours by role (concept 06: warm bark, yellow-green moss, teal shade, gold crowns of the Elder).
@@ -39,7 +41,7 @@ C = {'bark': (.36, .18, .08), 'barkDark': (.18, .09, .05), 'barkLight': (.50, .2
      'mossDark': (.18, .32, .07), 'crown': (.62, .44, .05), 'crownLight': (1.0, .70, .14), 'crownDark': (.10, .20, .12),
      'gold': (.80, .46, .06), 'goldLight': (1.0, .68, .16), 'fungus': (.62, .34, .12), 'gill': (.95, .62, .25),
      'lamp': (1.0, .52, .12), 'stem': (.62, .56, .42), 'reed': (.20, .30, .10), 'reedTip': (.38, .32, .12),
-     'ember': (.05, .03, .02), 'emberGlow': (1.0, .32, .04), 'stone': (.30, .27, .22), 'leaf': (.12, .36, .06), 'leafLight': (.34, .58, .10)}
+     'ember': (.05, .03, .02), 'emberGlow': (1.0, .32, .04), 'stone': (.30, .27, .22), 'hollow': (.025, .09, .10), 'silhouette': (.06, .16, .17), 'leaf': (.12, .36, .06), 'leafLight': (.34, .58, .10)}
 
 
 def game(x, y, z):
@@ -177,23 +179,25 @@ def buttress(angle, reach, high, width, rng):
     return tube(pts, rad, sides=8, rng=rng, wobble=.05)
 
 
-_foot = None
+_feet = {}
 
 
-def foot_mesh():
-    """The foot as imported once: a Blender mesh whose corners carry the grain in 'Col'."""
-    global _foot
-    if _foot is None:
+def foot_mesh(path=FOOT):
+    """A foot as imported once: a Blender mesh whose corners carry the grain in 'Col'."""
+    if path not in _feet:
         before = set(bpy.data.objects)
-        bpy.ops.import_scene.gltf(filepath=str(FOOT))
+        bpy.ops.import_scene.gltf(filepath=str(path))
         new = set(bpy.data.objects) - before
-        _foot = [o for o in new if o.type == 'MESH'][0].data.copy()
+        _feet[path] = [o for o in new if o.type == 'MESH'][0].data.copy()
         for o in new:
             bpy.data.objects.remove(o, do_unlink=True)
-    return _foot
+    return _feet[path]
 
 
-def foot(part, faces, top=FOOT_TOP, moss=.55, low=C['bark'], dark=C['barkDark'], turn=0.0, squash=1.0):
+HOLLOW_RAYS = [Vector((0, 0, 0))] + [Vector((math.cos(a) * .7, math.sin(a) * .7, .5)) for a in (0, 2.1, 4.2)]
+
+
+def foot(part, faces, top=FOOT_TOP, moss=.55, low=C['bark'], dark=C['barkDark'], turn=0.0, squash=1.0, path=FOOT, hollows=False):
     """The foot dressed: cut at `top`, turned, decimated to about `faces`, its corners given the fine sculpt's smooth
     normals (a light mesh that shades round), coloured per corner by its grain and the way it looks (moss thick on what
     looks up, the bark's grain on the sides, darker below)."""
@@ -208,7 +212,7 @@ def foot(part, faces, top=FOOT_TOP, moss=.55, low=C['bark'], dark=C['barkDark'],
         bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
         bm.normal_update()
         return bm
-    fine = shaped(foot_mesh())
+    fine = shaped(foot_mesh(path))
     fine.faces.ensure_lookup_table()
     tree = BVHTree.FromBMesh(fine)
     mesh = bpy.data.meshes.new('footwork')
@@ -247,9 +251,18 @@ def foot(part, faces, top=FOOT_TOP, moss=.55, low=C['bark'], dark=C['barkDark'],
                 n = loop.vert.normal.copy() if loop.vert.normal.dot(f.normal) > 0 else f.normal.copy()
             loop[nrm] = (n.x, n.y, n.z, 1)
             g = loop[src][0] if src else 1
-            k = max(0.0, min(1.0, (n.z - moss + .25) / .3))
+            shut = 0.0
+            if hollows:
+                # How shut in this corner is: of rays up and out round its normal, how many meet the sculpt soon.
+                for d in HOLLOW_RAYS:
+                    ray = (n + d).normalized()
+                    hit = tree.ray_cast(loop.vert.co + ray * .05, ray, 2.5)
+                    shut += hit[0] is not None
+                shut /= len(HOLLOW_RAYS)
+            k = max(0.0, min(1.0, (n.z - moss + .25) / .3)) * (1 - shut)
             base = dark if n.z < -.35 else low
             colour = [b * (.55 + .45 * g) * (1 - k) + m * (.8 + .2 * g) * k for b, m in zip(base, C['moss'])]
+            colour = [c + (h - c) * min(1.0, shut * 1.4) for c, h in zip(colour, C['hollow'])]
             loop[grain] = (*colour, 1)
     fine.free()
     mesh = bpy.data.meshes.new('tmp')
@@ -299,7 +312,7 @@ def bark(moss_dir, high=18.0):
     return tint
 
 
-def trunk(name, seed, fork=False, faces=1300):
+def trunk(name, seed, fork=False, faces=6000):
     """A giant of foot radius 1: the sculpted foot of arched roots, a trunk with a belly, a lean and a twist, fluted bark
     in big swellings, moss up one side; `fork`: it parts into two limbs at 12-18 m. Limbs go on into the roof."""
     rng, part = random.Random(seed), Part(name, smooth=True)
@@ -318,7 +331,7 @@ def trunk(name, seed, fork=False, faces=1300):
         rad.append((1.04 - .30 * k ** .7 + belly) * (1 - .12 * t if fork else 1))
         flu.append(.22 * (1 - k) + .06)
     part.add(fluted(pts, rad, lobes=5 + seed % 3, flute=flu, twist=.28, phase=seed), tint)
-    foot(part, faces, turn=seed * .7, squash=.8 + rng.random() * .35)
+    foot(part, faces, turn=seed * .7, squash=1.3 + rng.random() * .2)
     if fork:
         base, r0 = pts[-2], rad[-2]
         for k, sgn in enumerate((-1, 1)):
@@ -363,11 +376,36 @@ def root_wall():
 
 
 def root_mass():
-    """The foot of something huge (radius 1, the view scales it to 5 m): a wide trunk stump going up into the roof and
-    eight great buttresses."""
+    """The great root mass (06's hero object): the sculpt as it came, wide arches one sees under, dark teal inside them,
+    moss on top; a fluted trunk going on into the roof. Radius 1 at the trunk; the view scales it (about 3.5)."""
     rng, part = random.Random(11), Part('RootMass', smooth=True)
-    part.add(tube([[0, FOOT_TOP - .3, 0], [.1, 10, .05], [.2, 26, 0], [.25, 46, .1]], [1, .85, .78, .7], sides=16, rng=rng, wobble=.04), mossy(rng, top=.6))
-    foot(part, 6000, turn=2.4)
+    part.add(fluted([[0, FOOT_TOP - .3, 0], [.1, 8, .05], [.2, 14, 0], [.25, 20, .1]], [1, .9, .82, .74], lobes=7, flute=.12, sides=24), bark((-.7, .7)))
+    foot(part, 12000, top=4.3, path=FOOT_WIDE, turn=2.4, hollows=True)
+    return part.finish()
+
+
+def root_mass_lamps():
+    """Lamp mushrooms on the root mass's flank (06): plump caps standing out of its sides at the arches' height, their
+    undersides the lamp. Same frame as RootMass."""
+    part, rng = Part('RootMassLamps', smooth=True), random.Random(19)
+    mesh = foot_mesh(FOOT_WIDE)
+    c, si = math.cos(2.4), math.sin(2.4)
+    spots = []
+    for v in mesh.vertices:
+        n = v.normal
+        if 1.6 < v.co.z < 3.6 and abs(n.z) < .35 and math.hypot(v.co.x, v.co.y) < 1.6:
+            if all((v.co - q).length > .45 for q, _ in spots):
+                spots.append((v.co.copy(), n.copy()))
+    rng.shuffle(spots)
+    for co, n in spots[:7]:
+        x, y = co.x * c - co.y * si, co.x * si + co.y * c
+        nx, ny = n.x * c - n.y * si, n.x * si + n.y * c
+        if nx * x + ny * y < 0:
+            nx, ny = -nx, -ny
+        r = .16 + rng.random() * .1
+        # Blender (x, y, z) to game (x, z up, -y): the cap a little out from the bark, looking out and up.
+        gx, gy, gz = x + nx * r * .6, co.z, -(y + ny * r * .6)
+        part.add(lump(gx, gy, gz, r, 1.15, .55, 1.15, .03, 2, rng.randint(1, 99)), lambda f: C['fungus'] if up_of(f) > .1 else C['lamp'])
     return part.finish()
 
 
@@ -513,11 +551,20 @@ bpy.ops.wm.read_factory_settings(use_empty=True)
 for i in range(3):
     trunk(f'Trunk{i}', 101 + i * 17, fork=i == 1)
     crown(f'Crown{i}', 201 + i * 13)
-# The giants close by the road where one looks: the same giant on a finer foot.
-trunk('Trunk3', 135, faces=4500)
+# Behind the real giants: flat teal silhouettes, a few faces each, that the air finishes (no shadow, no light).
+far = Part('TrunkFar', smooth=True)
+far.add(tube([[0, -.3, 0], [0, 2.5, 0], [.2, 14, .1], [.5, 40, .3]], [2.2, 1.1, .95, .7], sides=6, cap=False), 'silhouette')
+far.finish()
+# Gold at eye level (06): a low limb out of a giant with three cushions on it, about 12-20 m up, backlit.
+low = Part('LowCrown', smooth=True)
+low.add(tube([[0, 0, 0], [2.5, 2.2, .3], [5.5, 3.4, -.2], [8, 3.8, .4]], [.55, .4, .28, .16], sides=8), bark((0, 1)))
+for k, (x, y, z, r) in enumerate([(4.5, 4.6, .8, 2.6), (7.6, 5.0, -.6, 2.2), (6.2, 6.2, 1.8, 1.9), (2.8, 4.4, -1.2, 1.7)]):
+    low.add(lump(x, y, z, r, 1.2, .72, 1.1, .05, 2, 500 + k), lambda f: C['goldLight'] if up_of(f) > .35 else C['gold'] if up_of(f) > -.3 else C['crownDark'])
+low.finish()
 crown('Lump', 301, r=11, n=3)
 root_wall()
 root_mass()
+root_mass_lamps()
 elder()
 elder_shelf()
 crown('ElderCrown', 401, r=28, n=9, tones=('gold', 'goldLight', 'fungus'))
