@@ -47,9 +47,18 @@ export const EMBER = { x: -158, z: -193.5, ring: 4.5 };
 /** The dry thicket where the flame is tried first: within 20 m of the burning tree, north of it. */
 export const THICKET = { x: -170, z: -186, r: 7 };
 /** The great mass of roots behind the burning tree (postcard 06): rock, the foot of something huge. */
-/** The root mass: the forest's hero object, 29 m from the riddle bank's eye, right of its middle, on the far bank (isle-wood's
- *  frame 3). Its trunk r 3.4 (the sculpt's); its roots are walls. */
-export const ROOT_MASS = { x: -147.5, z: -208.5, r: 3.4 };
+/**
+ * The great rooted tree of postcard 06 (the driver's word): the giant
+ * at the basin's south end by the riddle's bank, drawn as isle-wood's sculpt at 2.4x. Its trunk is r 2.4; its roots are
+ * walls but the one that runs to the bank's lip, which is the foot of the root that winds up round it to the bridge of
+ * the way above (RAMP): the way above begins in the riddle's frame. (Its old name stays for the pictures and the lab that read it.)
+ */
+export const ROOT_MASS = { x: -132, z: -214, r: 2.4 };
+export const GREAT_TREE = ROOT_MASS;
+/** The root one walks up round the great tree: a band from r0 to r1 round its middle, rising from the ground at angle
+ *  a0 (its root to the bank's lip) almost once round to the bridge of the way above at a1, which it meets at its top
+ *  (radians, x/z: 0 is +x, pi/2 is +z). */
+export const RAMP = { r0: 4.3, r1: 6.3, a0: 82 * Math.PI / 180, top: 382 * Math.PI / 180, a1: 434 * Math.PI / 180 };
 const rootWall = ({ x0, z0, x1, z1, w, top }) => ({ box: true, x: (x0 + x1) / 2, z: (z0 + z1) / 2, hx: Math.hypot(x1 - x0, z1 - z0) / 2, hz: w / 2,
   turn: Math.atan2(-(z1 - z0), x1 - x0), high: top, name: 'root' });
 /** A low rim of root along the glade's cliff at its south-west, where the sea and the shore lie 8-14 m under it: each a
@@ -136,8 +145,9 @@ export function land(x, z) {
     if (d < r + soft) y = mix(FLOOR, y, smoothstep(r, r + soft, d));
   }
   // The pool: dark water over a bed one wades on (a fall in costs nothing, the blade goes out); never a hole.
-  const basin = basinAt(x, z);
-  if (basin !== null) return basin;
+  const basin = basinAt(x, z), onRamp = rampAt(x, z);
+  // The great tree's root crosses the basin's edge as a ridge over the water.
+  if (basin !== null) return onRamp !== null ? Math.max(basin, onRamp) : basin;
   // The spit stands at the floor up to the pool.
   // The brook: a bed 4 m down, banks of 5 m one walks up and down.
   // (Where the riddle's water lies, its basin is the brook: no second channel beside it.)
@@ -154,6 +164,9 @@ export function land(x, z) {
   if (inBed(x, z)) {
     return x <= BED.ramp ? BED.floor : mix(BED.floor, BED.rim, (x - BED.ramp) / (BED.x1 - BED.ramp));
   }
+  // The great tree's root one walks up to the first deck.
+  const ramp = rampAt(x, z);
+  if (ramp !== null) y = Math.max(y, ramp);
   // The root ridge from the third deck down north to the floor: walked both ways.
   if (x >= RIDGE.x0 && x <= RIDGE.x1 && z >= RIDGE.z0 && z <= RIDGE.z1) y = Math.max(y, mix(UPPER, y, (RIDGE.z1 - z) / (RIDGE.z1 - RIDGE.z0)));
   const bed = Math.hypot(Math.max(BED.x0 - x, 0, x - BED.x1), Math.max(BED.z0 - z, 0, z - BED.z1));
@@ -162,6 +175,17 @@ export function land(x, z) {
   // and a hero who landed on it stood there under the water for ever instead of going back (sim.js: only no floor
   // under the sea is the sea).
   return y < 0 ? null : y;
+}
+
+/** The great tree's ramp at (x, z): rising along its band from the ground to the deck's top, or null off it. */
+function rampAt(x, z) {
+  const dx = x - GREAT_TREE.x, dz = z - GREAT_TREE.z, r = Math.hypot(dx, dz);
+  if (r < RAMP.r0 || r > RAMP.r1) return null;
+  let a = Math.atan2(dz, dx);
+  while (a < RAMP.a0) a += 2 * Math.PI;
+  if (a > RAMP.a1) return null;
+  // It is level at the top for its last stretch, where it passes beside the bridge (never a height under it).
+  return mix(FLOOR, UPPER, Math.min(1, (a - RAMP.a0) / (RAMP.top - RAMP.a0)));
 }
 
 /** Whether (x, z) lies in Old Antler's bed: his board's outline asleep, its corners rounded as the board's. */
@@ -203,7 +227,7 @@ export const WATER = Array.from({ length: Math.ceil((BROOK.z1 - BROOK.z0) / 2.5)
 // where the story wants them (two root knees close the spit at north and south; the decks' giants), and in second and
 // third rows by a seeded list that keeps every way, place and deck clear: one is inside a forest, not in a park.
 const PLACED = [
-  [-110, -230, 2.6], [-132, -214, 2.4], [-128, -232, 2.8], [-150, -220, 3],
+  [-110, -230, 2.6], [-128, -232, 2.8], [-150, -220, 3],
   [-120, -210, 2], [-143, -213, 1.4], [-155, -212.5, 1.6],
   [-184, -186, 2.8], [-150, -246, 3], [-112, -256, 2.4], [-142, -280, 2.6], [-190, -270, 2.8],
   // A curtain between the burning tree and the glade (the first blind player saw the open sky through it): the way
@@ -229,7 +253,7 @@ function clearOf(x, z, r) {
   for (const [x0, x1, z0, z1] of DECKS) if (x > x0 - r - 2 && x < x1 + r + 2 && z > z0 - r - 2 && z < z1 + r + 2) return false;
   // The riddle: from the bank to the root mass, nothing in the frame of postcard 06 but what belongs to it.
   if (x > -186 && x < -124 && z > -212 && z < -191) return false;
-  if (Math.hypot(x - ROOT_MASS.x, z - ROOT_MASS.z) < ROOT_MASS.r + r + 2) return false;
+  if (Math.hypot(x - ROOT_MASS.x, z - ROOT_MASS.z) < RAMP.r1 + r + 2) return false;
   if (z > BROOK.z0 - 6 && z < BROOK.z1 + 6 && Math.abs(x - brookX(z)) < BROOK.half + BROOK.bank + r + 1) return false;
   // Not in the fog of the way in: it is a passage, its trunks stand back.
   if (x > -96) return false;
@@ -280,17 +304,39 @@ export const ROOTS = roots();
 const trunk = ([x, z, r], high) => ({ x, z, r, high, name: 'trunk' });
 /** Its outer roots as isle-wood's sculpt lays them (3.4x), offsets from its middle: each a wall on the ground from
  *  (x0, z0) to (x1, z1), `w` wide, up to `top` over its ground. Its east side is drawn in: no root toward the water. The picture reads this list; the rules decide. */
-const ROOT_OFFSETS = [[2.51, 1.76, 4.16, 2.92, 2.21, 6.77], [3.05, -.22, 7.23, -.51, 1.66, 5.81], [-1.56, -2.63, -4.33, -7.33, 3.74, 5.39], [-3.05, -.29, -8.23, -.79, 2.11, 4.56]];
+// Root 2 (to the bank's lip) is the ramp's foot: walked, no wall. Where a root crosses the ramp's band, the ramp is
+// the root there: walls stand only inside the band and beyond it.
+const ROOT_OFFSETS = [[-1.56, 1.49, -6.59, 6.3, 2.64, 3.34], [1.64, 1.4, 6.44, 5.49, 2.64, 3.57], [.81, -2, 1.62, -4.01, 1.8, 4.23], [-.63, -2.07, -2.5, -8.2, 1.58, 3.63]];
 export const ROOT_MASS_ROOTS = ROOT_OFFSETS.map(([a, b, c, d, w, top]) => ({ x0: ROOT_MASS.x + a, z0: ROOT_MASS.z + b, x1: ROOT_MASS.x + c,
   z1: ROOT_MASS.z + d, w, top: rootGround() + top }));
 /** The ground the sculpt stands on (isle-wood places it .4 m into the land under its middle). */
 function rootGround() { return (land(ROOT_MASS.x, ROOT_MASS.z) ?? FLOOR) - .4; }
 
+/** The parts of a root that lie off the ramp's band (inside it and beyond it): on the band the ramp is the root. */
+function offRamp(root) {
+  const parts = [], n = 24, on = t => {
+    const x = root.x0 + (root.x1 - root.x0) * t, z = root.z0 + (root.z1 - root.z0) * t, r = Math.hypot(x - GREAT_TREE.x, z - GREAT_TREE.z);
+    return r >= RAMP.r0 - root.w / 2 && r <= RAMP.r1 + root.w / 2 && rampAt(x, z) !== null;
+  };
+  let from = null;
+  for (let i = 0; i <= n; i++) {
+    const t = i / n, free = !on(t);
+    if (free && from === null) from = t;
+    if ((!free || i === n) && from !== null) {
+      const to = free ? t : (i - 1) / n;
+      if (to - from > .05) parts.push({ ...root, x0: root.x0 + (root.x1 - root.x0) * from, z0: root.z0 + (root.z1 - root.z0) * from,
+        x1: root.x0 + (root.x1 - root.x0) * to, z1: root.z0 + (root.z1 - root.z0) * to });
+      from = null;
+    }
+  }
+  return parts;
+}
+
 export const EDGES = [
   ...GIANTS.map(g => trunk(g)),
   ...ROOTS.walls,
   { x: ROOT_MASS.x, z: ROOT_MASS.z, r: ROOT_MASS.r, name: 'trunk' },
-  ...ROOT_MASS_ROOTS.map(rootWall),
+  ...ROOT_MASS_ROOTS.flatMap(offRamp).map(rootWall),
   ...GLADE_RIM.map(r => ({ ...rootWall(r), low: FLOOR - 3, name: 'rim' })),
   { x: ELDER.x, z: ELDER.z, r: ELDER.r, high: ELDER.top ?? 55.5, name: 'elder' },
   // Pip's stump stands as a low wall.
