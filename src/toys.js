@@ -549,6 +549,12 @@ function land(run, index, thing, events) {
   events.push({ type: 'thud', id: thing.id, kind: thing.kind, dir: st.fall.dir, ...mid, rubble: onRoad(index, band), power: kind.falls === 'column' ? 1 : .7 });
   events.push({ type: 'noise', ...mid, y: thing.y, r: 16 });
   const reach = (body, radius) => bandGap(band, body.x, body.z) <= radius && overlap({ low: thing.y - .5, high: thing.y + 2.5 }, body);
+  // A dead tree that fell burning lights its own length where it lands: its fire goes on along the log.
+  if (kind.fuel && st.fall.ox !== undefined) {
+    const s1 = Math.min(1.5, spec.length / 2);
+    light(run, index, Math.floor((thing.x + band.fx * s1) / index.cell), Math.floor((thing.z + band.fz * s1) / index.cell),
+      { by: by, ox: st.fall.ox, oz: st.fall.oz }, events);
+  }
   hurtBodies(run, reach, { hearts: spec.hearts, foe: spec.foe, way: 'fall', source: thing.kind, id: thing.id, since: st.fall.at, by, weight: spec.weight, x: thing.x, z: thing.z }, events);
   for (const other of index.things) {
     if (other === thing || !whole(run, other)) continue;

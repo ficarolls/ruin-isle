@@ -6,6 +6,7 @@
 // over the deep pool, the way it leans; burning, it falls the same way), the dry grass beyond, the ring of thorns round
 // the burning tree. From the embers to the ring 22 m: under the fire's reach of 30.
 import { ELDER, EMBER, FLOOR, GLADE, POOL, SHELVES, UPPER, WATER, WELL, land } from './land.js';
+import { STATIONS } from './antler.js';
 
 const on = (x, z) => land(x, z) ?? FLOOR;
 const at = (id, kind, x, z, extra = {}) => ({ id, kind, x, z, y: extra.y ?? on(x, z), ...extra });
@@ -35,7 +36,9 @@ export const MUSHROOMS = {
   elder1: at(2091, 'mushroom', -152, -276, { y: SHELVES.s1 }),
   elder2: at(2092, 'mushroom', -156, -264, { y: SHELVES.s2 }),
   elder3: at(2093, 'mushroom', -153, -256, { y: SHELVES.s3 }),
-  well: at(2094, 'mushroom', WELL.x, WELL.z, { y: WELL.floor })
+  well: at(2094, 'mushroom', WELL.x, WELL.z, { y: WELL.floor }),
+  // Under his left flank at each station of his round: back up onto him in his first part.
+  ...Object.fromEntries(STATIONS.map((st, i) => [`station${i}`, at(2120 + i, 'mushroom', st.mushroom.x, st.mushroom.z)]))
 };
 
 export const THINGS = [

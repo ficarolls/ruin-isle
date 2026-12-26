@@ -101,6 +101,15 @@ export function points(a, s) {
 
 // ---------------------------------------------------------------- the guardian
 
+/** Four stations on his round, a quarter apart: where he waits for a hero who fell off. */
+export const STATIONS = [45, 135, 225, 315].map(d => d * Math.PI / 180).map(angle => {
+  const root = { x: GLADE.x + Math.cos(angle) * ROUND.r, z: GLADE.z + Math.sin(angle) * ROUND.r };
+  // He walks round counter-clockwise (x/z): his way is the circle's tangent.
+  const fx = -Math.sin(angle), fz = Math.cos(angle);
+  // The mushroom under the rear of his board on his left: 5 m behind the board's middle, 3.2 m to its left.
+  const yaw = yawOf(fx, fz), c = Math.cos(yaw), s = Math.sin(yaw), u = -6, w = -3.2;
+  return { angle, root, mushroom: { x: root.x + u * c + w * s, z: root.z - u * s + w * c } };
+});
 /** The torch names in the order of the board's corners. */
 export const TORCHES = ['FL', 'FR', 'HL', 'HR'];
 export const ROOTS = ['front', 'middle', 'rear'];

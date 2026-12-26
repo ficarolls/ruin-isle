@@ -12,6 +12,10 @@ import { keep as toyKeep, restore as toyRestore } from './toys.js';
 export const POWER_OF = { meadow: 'spear', forest: 'flame', cave: 'hammer', shore: 'dawn' };
 /** The parts with a fire, in no order: the player chooses the order of the last three. */
 export const FIRES = Object.keys(POWER_OF);
+/** The fires that can be lit in this build, in no order: a place adds its own when its fire can be lit. The chapter's
+ *  card ("The isle goes this far, for now") comes once all of them burn (`chapterOver`), not after the first. */
+export const LIGHTABLE = ['meadow', 'forest'];
+export const chapterOver = run => LIGHTABLE.every(part => run.lit?.includes(part));
 /** What memory n teaches: M1 the counter, M2 the plunge, M3 the finish, M4 nothing but knowing. */
 export const MEMORY_ART = [null, 'counter', 'plunge', 'finish', null];
 export const PHASES = ['shore', 'isle', 'bridge', 'temple', 'over'];

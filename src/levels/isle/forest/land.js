@@ -19,7 +19,7 @@ export const ROAD_IN = [[-72, -214], [-90, -217], [-108, -220], [-122, -222]];
 /** The hall of lanterns: the first view. */
 export const HALL = { x: -122, z: -222, r: 14 };
 /** The brook: its middle by z, its bed and water, how far it runs. */
-export const BROOK = { z0: -290, z1: -165, half: 3, bank: 1.6, bed: FLOOR - 4, water: FLOOR - 3 };
+export const BROOK = { z0: -290, z1: -165, half: 3, bank: 5, bed: FLOOR - 4, water: FLOOR - 3 };
 export const brookX = z => -143 + 2.5 * Math.sin((z + 200) * .06);
 /** The deep pool at the riddle: one cannot stand in it, so the dead tree on its spit is struck from the east alone. */
 export const POOL = { x0: -147, x1: -140, z0: -206, z1: -196 };
@@ -32,7 +32,7 @@ export const THICKET = { x: -176, z: -200, r: 9 };
 /** Old Antler's glade by the western cliff: flat, 62 m across. He sleeps in his bed in its middle, head to the sea. */
 export const GLADE = { x: -196, z: -232, r: 31 };
 /** His bed: the board's footprint asleep, 4.4 m deep, with a ramp up at its east (tail) end. */
-export const BED = { x0: -204.2, x1: -187.8, z0: -236.7, z1: -227.3, floor: FLOOR - 4.4, ramp: -196, rim: FLOOR + 2.5, mound: 6, corner: 2.5 };
+export const BED = { x0: -204.2, x1: -187.8, z0: -236.7, z1: -227.3, floor: FLOOR - 4.4, ramp: -196, rim: FLOOR + 2.5, mound: 8, corner: 2.5 };
 /** The great tree. Its trunk is rock to the rules; one climbs it by the shelf mushrooms on its east side. */
 export const ELDER = { x: -170, z: -272, r: 12 };
 /** The mushroom well: a pit of 8.6 m (a fall without harm) with a big mushroom on its floor. */
@@ -90,7 +90,7 @@ export function land(x, z) {
   if (x >= POOL.x0 && x <= POOL.x1 && z >= POOL.z0 && z <= POOL.z1) return null;
   // The spit stands at the floor up to the pool.
   if (x >= SPIT.x0 && x <= SPIT.x1 && z >= SPIT.z0 && z <= SPIT.z1) return FLOOR;
-  // The brook: a bed 4 m down, banks of 1.6 m.
+  // The brook: a bed 4 m down, banks of 5 m one walks up and down.
   if (z >= BROOK.z0 - 4 && z <= BROOK.z1 + 4) {
     const ends = Math.min(z - (BROOK.z0 - 4), BROOK.z1 + 4 - z);
     const half = BROOK.half * clamp(ends / 4, 0, 1);
@@ -105,7 +105,7 @@ export function land(x, z) {
     return x <= BED.ramp ? BED.floor : mix(BED.floor, BED.rim, (x - BED.ramp) / (BED.x1 - BED.ramp));
   }
   const bed = Math.hypot(Math.max(BED.x0 - x, 0, x - BED.x1), Math.max(BED.z0 - z, 0, z - BED.z1));
-  if (bed < BED.mound) y = Math.max(y, mix(BED.rim, y, smoothstep(0, BED.mound, bed)));
+  if (bed < BED.mound) y = Math.max(y, mix(BED.rim, y, smoothstep(2, BED.mound, bed)));
   return y;
 }
 
@@ -168,13 +168,13 @@ export const FIXED = [
 const spot = (x, z, y, fx = 0, fz = -1) => ({ x, z, y: y ?? land(x, z), fx, fz });
 export const SPOTS = {
   entry: spot(-90, -217, undefined, -1, 0),
-  hall: spot(-122, -222, FLOOR, -1, 0),
-  riddle: spot(-130, -205, FLOOR, -1, 0),
-  ember: spot(-152, -201, FLOOR, -1, 0),
-  thicket: spot(-176, -200, FLOOR, 0, -1),
-  glade: spot(-168, -226, FLOOR, -1, 0),
-  door: spot(-166, -232, FLOOR, -1, 0),
-  elder: spot(-152, -262, FLOOR, -1, 0),
-  well: spot(-124, -258, FLOOR, 0, -1),
+  hall: spot(-122, -222, undefined, -1, 0),
+  riddle: spot(-130, -205, undefined, -1, 0),
+  ember: spot(-152, -201, undefined, -1, 0),
+  thicket: spot(-176, -200, undefined, 0, -1),
+  glade: spot(-168, -226, undefined, -1, 0),
+  door: spot(-166, -232, undefined, -1, 0),
+  elder: spot(-152, -262, undefined, -1, 0),
+  well: spot(-124, -258, undefined, 0, -1),
   crown: spot(-162, -262, SHELVES.crown, 1, 0)
 };

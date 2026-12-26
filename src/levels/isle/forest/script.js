@@ -9,11 +9,11 @@ import { changeStep, heal, offer } from '../../../script.js';
 import { doors } from '../make.js';
 import { groundOf } from '../../ground.js';
 import { blowSpan, overlap } from '../../../space.js';
-import { settleBoard } from '../../../board.js';
-import { BED, ELDER, EMBER, FLOOR, GLADE, HALL, SHELVES, SPOTS, THICKET, WELL } from './land.js';
+import { local, settleBoard } from '../../../board.js';
+import { BED, ELDER, EMBER, FLOOR, GIANTS, GLADE, HALL, SHELVES, SPOTS, THICKET, WELL } from './land.js';
 import { GLADE_TREES, RIDDLE } from './toys.js';
 import { rollBack } from './foes.js';
-import { ANTLER, BOARD_ID, CLIP_OF, ROOTS, ROUND, SLEEP_ROOT, TORCHES, aheadOf, clipDone, clipTime, newAntler, newBoard, onBoard,
+import { ANTLER, BOARD_ID, CLIP_OF, ROOTS, ROUND, SLEEP_ROOT, STATIONS, TORCHES, aheadOf, clipDone, clipTime, newAntler, newBoard, onBoard,
   play, points, pose, yawOf } from './antler.js';
 import { CLIPS, sample, PLACES } from './antlerPath.js';
 
@@ -24,7 +24,7 @@ const reached = (name, target) => steps.indexOf(name) >= steps.indexOf(target);
 /** The burning tree's scene: how near, how long (at most 6 s), how long power is held to skip it. */
 export const FLAME = { near: 2.6, ticks: 300, skip: 30, hello: 30, rude: 150 };
 /** Torches and roots on his back: how near a blow must come, how many burning blows a root takes. */
-export const BACK = { torch: 1.1, root: 1.3, burns: 3, breathe: 240 };
+export const BACK = { torch: 1.1, root: 1.3, burns: 3, breathe: 240, walk: 150, again: 12, stand: 120 };
 /** The glade turns asleep (a half turn round its board's middle) only from these hidden places, at most three times. */
 export const HIDDEN = [
   { x: ELDER.x + 13, z: ELDER.z + 6, y: SHELVES.s2, r: 4, name: 'hollow' },
@@ -110,15 +110,6 @@ function antlerWalk(run, e) {
 }
 
 const angleGap = (a, b) => Math.atan2(Math.sin(a - b), Math.cos(a - b));
-/** Four stations on his round, a quarter apart: where he waits for a hero who fell off. */
-export const STATIONS = [45, 135, 225, 315].map(d => d * Math.PI / 180).map(angle => {
-  const root = { x: GLADE.x + Math.cos(angle) * ROUND.r, z: GLADE.z + Math.sin(angle) * ROUND.r };
-  // He walks round counter-clockwise (x/z): his way is the circle's tangent.
-  const fx = -Math.sin(angle), fz = Math.cos(angle);
-  // The mushroom under the rear of his board on his left: 5 m behind the board's middle, 3.2 m to its left.
-  const yaw = yawOf(fx, fz), c = Math.cos(yaw), s = Math.sin(yaw), u = -6, w = -3.2;
-  return { angle, root, mushroom: { x: root.x + u * c + w * s, z: root.z - u * s + w * c } };
-});
 const nearestStation = angle => STATIONS.reduce((best, st) => {
   const ahead = ((st.angle - angle) % (2 * Math.PI) + 2 * Math.PI) % (2 * Math.PI);
   return ahead < best.ahead ? { ...st, ahead } : best;
@@ -139,8 +130,8 @@ function antlerDrive(run, e, move) {
     const point = { x: e.x, z: e.z };
     groundOf(run).slide(point, e.fx * per, e.fz * per, e.radius, run.gates, run.solids);
     Object.assign(e, point);
-    if (distance(before, e) < per * .4 && e.stateTick > 4) {
-      // Into a trunk: he staggers and stands stunned, open.
+    if (distance(before, e) < per * .4 && e.stateTick > 4 && GIANTS.some(([x, z, r]) => Math.hypot(e.x - x, e.z - z) < r + e.radius + 1)) {
+      // Into a giant's trunk: he staggers and stands stunned, open.
       run.marks = run.marks.filter(m => m.enemyId !== e.id);
       Object.assign(e, { state: 'stun', stateTick: 0, stateTicks: ANTLER.stun, cast: null });
       run.story.events?.push({ type: 'kneel', id: e.id, enemyType: 'guardian' });
@@ -376,14 +367,24 @@ function antlerStep(run, events) {
       pose(a, s.board, run.tick, { ...a.root, x: e.x, z: e.z });
       return;
     }
-    // Calm in part 1 while the hero is not on his back: no blow, he walks to a station and waits.
+    // Calm in part 1 while the hero is not on his back: no blow, he walks to a station and waits. Between two moves
+    // on his back he walks a while: time to reach a root.
     if (e.part === 0 && !onHisBack(run)) e.calm = run.tick + 2;
+    if (e.part === 0 && e.state !== a.lastState && ['recover', 'open'].includes(e.state)) e.calm = run.tick + e.stateTicks + BACK.walk;
+    a.lastState = e.state;
+    // A new part begins: the hero thrown off (or his fire caught) gets two seconds to stand before the first blow.
+    if (events.some(x => x.type === 'guardianPart' && x.begun && x.id === e.id)) e.calm = run.tick + BACK.stand;
     const clip = clipFor(run, e);
     play(a, clip, run.tick, clip !== a.clip);
     const yaw = yawOf(e.fx, e.fz);
     const s2 = pose(a, s.board, run.tick, { x: e.x, y: FLOOR, z: e.z, yaw });
     // The throw: past the middle of the throw-off, whoever is on his back slides off his right side.
-    if (a.clip === 'ThrowOff' && clipTime(a, run.tick) >= CLIP_SHARE('ThrowOff') && onHisBack(run)) slideOff(run, events);
+    if (a.clip === 'ThrowOff' && clipTime(a, run.tick) >= CLIP_SHARE('ThrowOff') && onHisBack(run) && a.thrownAt !== a.since) {
+      a.thrownAt = a.since;
+      slideOff(run, events);
+    }
+    // After his first part he will not carry the hero: whoever lands on his back is shaken off at once.
+    if (e.part >= 1 && e.state !== 'shift' && onHisBack(run)) slideOff(run, events, false);
     // A fire under him in part 2: he panics, stands open.
     if (e.part === 1 && ['move', 'recover'].includes(e.state) && fireUnder(run, e)) {
       Object.assign(e, { state: 'stun', stateTick: 0, stateTicks: 120 });
@@ -442,12 +443,13 @@ function clipFor(run, e) {
 }
 
 /** Off his right side, a little way down: he lands on the grass. */
-function slideOff(run, events) {
-  const p = run.story.board.pose, right = { x: -Math.sin(p.yaw), z: Math.cos(p.yaw) };
-  const { hero } = run;
-  groundOf(run).slide(hero, right.x * 6, right.z * 6, run.tuning.hero.radius, run.gates, run.solids);
+function slideOff(run, events, say = true) {
+  const board = run.story.board, p = board.pose, right = { x: -Math.sin(p.yaw), z: Math.cos(p.yaw) };
+  const { hero } = run, far = board.hw - local(p, hero.x, hero.z).s + 1.2;
+  groundOf(run).slide(hero, right.x * far, right.z * far, run.tuning.hero.radius, run.gates, run.solids);
   Object.assign(hero, { air: 1, vy: 0, on: null, top: hero.y });
-  events.push({ type: 'say', line: 'antlerThrow' }, { type: 'thrown', ...position(hero) });
+  if (say) events.push({ type: 'say', line: 'antlerThrow' });
+  events.push({ type: 'thrown', ...position(hero) });
 }
 
 function fireUnder(run, e) {
@@ -487,6 +489,9 @@ function contact(run, shape, events) {
   for (const name of ROOTS) {
     const p = pts.roots[name];
     if (s.roots[name] >= BACK.burns || !near(p, BACK.root)) continue;
+    // One blow touches a root once (a blow is active several ticks).
+    if (run.tick - (s.rootAt?.[name] ?? -1e9) < BACK.again) continue;
+    (s.rootAt ??= {})[name] = run.tick;
     if (!fire) {
       // Steel on a root: sparks, a dead sound, and the torches flare: what it wants is fire.
       events.push({ type: 'spark', kind: 'root', root: name, ...p }, { type: 'flare', part: 'torches' });
