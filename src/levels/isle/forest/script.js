@@ -272,6 +272,18 @@ function update(run, events) {
     s.entered = true;
     if (Math.hypot(hero.x - SPOTS.entry.x, hero.z - SPOTS.entry.z) < ENTRANCE) events.push({ type: 'say', line: 'forestEnter' });
   }
+  const legs = run.enemies.find(f => f.guard === 'antler' && f.part === 0);
+  // Fallen off his back in his first part: once, Flick shows the way back up (the glowing mushroom under his flank).
+  if (legs && !s.upTold && s.wasOnBack && !onHisBack(run) && !run.hero.air) {
+    s.upTold = true;
+    events.push({ type: 'say', line: 'antlerUp' });
+  }
+  if (legs) s.wasOnBack = s.wasOnBack || onHisBack(run);
+  // Steel on his legs in his first part does nothing: once, Flick says where the thorns are.
+  if (legs && !s.backTold && events.some(e => e.type === 'hit' && e.id === legs.id)) {
+    s.backTold = true;
+    events.push({ type: 'say', line: 'antlerBack' }, { type: 'spark', kind: 'legs', x: legs.x, z: legs.z });
+  }
   for (const e of events) if (e.type === 'counter' && e.enemyType === 'thornling') {
     const foe = run.enemies.find(f => f.id === e.id);
     if (foe) rollBack(run, foe, events);

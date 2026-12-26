@@ -25,6 +25,8 @@ export const FOREST_LINES = {
   antlerThrow: banter('flick', 'Down we go!'),
   antlerBurn: banter('flick', 'He\'s on fire. Not me. Him.'),
   amberBorrowed: banter('flick', 'Borrowed fire. Not hot enough.'),
+  antlerBack: banter('flick', 'Not his legs. The thorns on his back!'),
+  antlerUp: banter('flick', 'The glowing mushroom! Under him! Jump!'),
   pipFound1: banter('pip', 'Okay, that one was easy.'),
   pipFound2: banter('pip', 'You peeked. Again!')
 };
@@ -33,5 +35,5 @@ export const FOREST_LINES = {
 export const FOREST_MOODS = {
   emberHello: 'proud', emberRude: 'sad', flameTaken: 'proud', antlerHealed: 'idle', forestEnter: 'laugh', forestBreath: 'scared',
   forestBreathF: 'laugh', gladeTurned: 'scared', mossOut: 'idle', antlerWake: 'shout', antlerThrow: 'scared', antlerBurn: 'scared',
-  amberBorrowed: 'idle'
+  amberBorrowed: 'idle', antlerBack: 'shout', antlerUp: 'shout'
 };
