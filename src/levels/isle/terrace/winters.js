@@ -6,12 +6,12 @@
 // skipped memory gives what a played one gives (src/story.js endMemory). The story controller begins it (`begin`)
 // once the hero stands calm in the part of his second fire, and he comes back there in the same tick.
 import { doors } from '../make.js';
-import { TERRACE, TOWARD } from './index.js';
+import { TERRACE, TOWARD } from './place.js';
 import { beginMemory, finishMemory } from './memory.js';
 
 const ENOUGH = 2;
 /** Ticks: the skip's hold, Orrin's first word, his own showing for one who never lands it, the scene's end after it. */
-export const WINTER = { skip: 60, speak: 125, demo: 2400, after: 600, snow: 90, walk: 1.2, near: 2.2, easy: 3, misses: 3 };
+export const WINTER = { skip: 60, speak: 125, demo: 2100, after: 600, snow: 90, walk: 1.4, near: 2.2, easy: 3, misses: 3 };
 
 // The terrace's frame, worked out when first asked (index.js and this file import each other).
 let frame = null;
@@ -22,10 +22,11 @@ export function wintersFrame() {
   const at = (f, s) => ({ x: C.x + t.x * f + l.x * s, z: C.z + t.z * f + l.z * s });
   frame = {
     start: at(-3, 0), orrin: at(.6, .9),
-    // The keepers come out of the temple's hall behind Halden, pass him on his left and go out by the gate.
-    hall: at(-8.6, 3.2), turn: at(-1.5, 5.6), gate: at(2.2, 9.2), out: at(3.4, 11.6),
-    // The four bowls on the balustrade Orrin lights at the end.
-    bowls: [-.75, -.25, .25, .75].map(a => ({ x: C.x + Math.cos(Math.atan2(t.z, t.x) + a) * (C.r + .35), z: C.z + Math.sin(Math.atan2(t.z, t.x) + a) * (C.r + .35) })),
+    // The keepers come out of the temple's hall door on Halden's left and walk across before him, past Orrin, to the
+    // gate in the balustrade on his right: in the eye of the lesson, against the sky.
+    hall: at(-4.5, 8.1), pass: at(4, 5.5), gate: at(8.1, 4.7), out: at(10.6, 5.6),
+    // The four bowls on the balustrade before him, Orrin lights them at the end.
+    bowls: [-.42, -.14, .14, .42].map(a => ({ x: C.x + Math.cos(Math.atan2(t.z, t.x) + a) * (C.r + .35), z: C.z + Math.sin(Math.atan2(t.z, t.x) + a) * (C.r + .35) })),
     toward: t, left: l
   };
   return frame;
@@ -63,12 +64,12 @@ function hold(run, orrin, s) {
 }
 
 function walkKeepers(run, s) {
-  const f = wintersFrame(), path = [f.hall, f.turn, f.gate, f.out];
+  const f = wintersFrame(), path = [f.hall, f.pass, f.gate, f.out];
   const legs = path.slice(1).map((p, i) => Math.hypot(p.x - path[i].x, p.z - path[i].z)), whole = legs.reduce((a, b) => a + b, 0);
   s.keepers.forEach((k, i) => {
     // Asked to go, each waits until the one before is past the middle of his way: they leave one by one.
     const before = s.keepers[i - 1];
-    if (k.walk === null && k.asked && (!before || before.gone || before.walk > .6)) k.walk = 0;
+    if (k.walk === null && k.asked && (!before || before.gone || before.walk > .55)) k.walk = 0;
     if (k.walk === null || k.gone) return;
     // The old woman waits in the gate while Halden and Orrin speak.
     const last = i === KEEPERS.length - 1, atGate = (legs[0] + legs[1]) / whole;
@@ -83,7 +84,7 @@ function walkKeepers(run, s) {
 export function keeperAt(s, i) {
   const k = s.keepers?.[i];
   if (!k || k.walk === null || k.gone) return null;
-  const f = wintersFrame(), path = [f.hall, f.turn, f.gate, f.out];
+  const f = wintersFrame(), path = [f.hall, f.pass, f.gate, f.out];
   const legs = path.slice(1).map((p, j) => Math.hypot(p.x - path[j].x, p.z - path[j].z)), whole = legs.reduce((a, b) => a + b, 0);
   let d = k.walk * whole;
   for (let j = 0; j < legs.length; j++) {
@@ -111,7 +112,9 @@ export const winters = {
   /** The gate stands in the balustrade by the hall's side: a solid of the rules while the memory lasts. */
   solids() {
     const f = wintersFrame();
-    return [{ x: f.gate.x + f.left.x * .4, z: f.gate.z + f.left.z * .4, r: .45, name: 'winter-gate-post' }];
+    // The hall's door stands on the balustrade behind Halden: nobody stands in it.
+    return [{ x: f.gate.x + f.left.x * .4, z: f.gate.z + f.left.z * .4, r: .45, name: 'winter-gate-post' },
+      { x: f.hall.x, z: f.hall.z, r: 1.6, name: 'winter-hall-door' }];
   },
   update(run, events) {
     const s = run.story;

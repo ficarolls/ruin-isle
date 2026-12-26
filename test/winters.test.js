@@ -116,12 +116,12 @@ test('memory 2 skipped gives the same art and the same tale; one who never lands
     assert.deepEqual([run.tale.hunt, run.tale.huntFrom, run.tale.memory], [played.tale.hunt, played.tale.huntFrom, played.tale.memory]);
     assert.equal(run.part, 'forest');
   }
-  // Standing still: at 40 s Orrin shows it himself, and the memory is over well inside 75 s.
+  // Standing still: at 35 s Orrin shows it himself, and the memory is over well inside 75 s.
   const shown = play(idle, ['none']);
   assert.ok(shown.some(e => e.type === 'shield' && e.demo));
   assert.equal(idle.arts.plunge, true);
   assert.ok(idle.tick / 60 < 75, `${(idle.tick / 60).toFixed(1)} s`);
-  assert.ok(WINTER.demo / 60 <= 40);
+  assert.ok(WINTER.demo / 60 <= 35);
 });
 
 test('the keepers walk out through the gate one by one, the old woman last', () => {

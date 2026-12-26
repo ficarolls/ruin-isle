@@ -25,7 +25,7 @@ export const MEMORY = {
 };
 
 /** Memory 2's winter dusk (winters.js). */
-const WINTER = winterHour(MEMORY);
+const WINTER = winterHour(MEMORY, TOWARD);
 
 const eyeAt = new THREE.Vector3(), lookAt = new THREE.Vector3();
 

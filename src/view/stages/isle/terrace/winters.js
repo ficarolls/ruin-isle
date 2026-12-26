@@ -7,9 +7,13 @@ import { TERRACE } from '../../../../levels/isle/terrace/index.js';
 import { KEEPERS, keeperAt, wintersFrame } from '../../../../levels/isle/terrace/winters.js';
 
 /** The winter dusk: the memory's light (passed in) turned blue, the warm left only in the door and the bowls. */
-export function winterHour(memory) {
+export function winterHour(memory, toward) {
   return {
     ...memory,
+    // The sun low before Halden, beyond the gate, through the columns: a cold sky with a warm rim at the sea.
+    sun: [toward.x * .96, .07, toward.z * .96],
+    skyTop: [.05, .07, .18], middleAway: [.16, .20, .36], middleSun: [.50, .38, .42],
+    horizonAway: [.38, .42, .60], horizonSun: [1.0, .62, .45], discColor: [2.4, 1.4, .8],
     sunlight: [.62, .52, .48], skylight: [.30, .38, .62], bounce: [.20, .22, .30], side: [.34, .36, .52],
     haloColor: [.9, .7, .5], halo: [8, .03, 70, .1],
     clouds: { ...memory.clouds, hotSun: [.8, .72, .7], tint: [.78, .84, 1.0] },
@@ -39,9 +43,10 @@ export function buildWinters({ toon }) {
   door.add(new THREE.Mesh(new THREE.BoxGeometry(3.4, 4.6, .6).translate(0, 2.3, 0), stone));
   const light = new THREE.Mesh(new THREE.PlaneGeometry(2.2, 3.4).translate(0, 1.7, .31), warm);
   door.add(light);
-  const back = { x: f.hall.x - f.toward.x * .8, z: f.hall.z - f.toward.z * .8 };
+  const out0 = Math.hypot(f.hall.x - TERRACE.x, f.hall.z - TERRACE.z);
+  const back = { x: TERRACE.x + (f.hall.x - TERRACE.x) / out0 * (TERRACE.r + .6), z: TERRACE.z + (f.hall.z - TERRACE.z) / out0 * (TERRACE.r + .6) };
   door.position.set(back.x, y0, back.z);
-  door.rotation.y = yaw(f.toward);
+  door.rotation.y = Math.atan2(TERRACE.x - back.x, TERRACE.z - back.z);
   group.add(door);
 
   // The gate in the balustrade: two posts, a lintel, two leaves that swing shut.

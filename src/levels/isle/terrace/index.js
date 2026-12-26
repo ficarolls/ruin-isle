@@ -9,9 +9,9 @@ import { bindTerrace } from './memory.js';
 /** The scenes of memories 2-4 by number (memory.js): one line each. */
 const SCENES = { 2: winters };
 
-export const TERRACE = { x: 330, z: 330, y: 240, r: 9 };
-/** The way to the isle from the terrace: Halden faces it, Orrin stands before him, the island lies beyond Orrin. */
-export const TOWARD = (() => { const x = -330, z = -480, d = Math.hypot(x, z); return { x: x / d, z: z / d }; })();
+// Where the terrace stands and which way the isle lies (place.js, so the memories' scenes import no cycle).
+import { TERRACE, TOWARD } from './place.js';
+export { TERRACE, TOWARD };
 // A little to the side of the hero's line, so the eye behind him sees them both.
 const ORRIN = { x: TERRACE.x + TOWARD.x * 3.4 - TOWARD.z * 1.2, z: TERRACE.z + TOWARD.z * 3.4 + TOWARD.x * 1.2 };
 const START = { x: TERRACE.x - TOWARD.x * 3, z: TERRACE.z - TOWARD.z * 3 };
