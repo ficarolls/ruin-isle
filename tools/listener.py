@@ -293,38 +293,48 @@ for side, name in ((1, 'L'), (-1, 'R')):
     across = (across * .6 + out * .4).normalized()
     normal = up.cross(across).normalized()
     def fan_point(t, r):
-        """t across the fan's width (-1..1), r up its length (0..1): a leaf, narrow at its foot, broadest high up."""
-        width = 1.45 * math.sin(math.pi * min(1.0, r / 1.0) ** .8) ** .9 + .12
-        return p2 + up * (r * 3.5) + across * (t * width) + normal * (.3 * math.sin(math.pi * r) * (1 - t * t))
-    # Panes between the veins: six sectors from the foot, each split once across, each a thin plate of its own colour.
-    for i in range(6):
-        t0, t1 = -1 + i / 3, -1 + (i + 1) / 3
-        for j, (r0, r1) in enumerate(((.03, .55), (.55, .985))):
-            rows = [[fan_point(t, r) for t in np.linspace(t0 + .02, t1 - .02, 4)] for r in np.linspace(r0 + .01, r1 - .01, 4)]
-            front = [[p + normal * .025 for p in row] for row in rows]
-            back = [[p - normal * .025 for p in row] for row in rows]
-            vs = B.grid([f + list(reversed(b)) for f, b in zip(front, back)], closed_u=True)
-            B.tag(vs, PANES[(i + 2 * j) % 3], f'Ear{name}3', glass=1.0)
-    # The raised net of veins: ribs from the foot out, one wavy arc across, and a thick pale rim round the leaf.
-    for t in np.linspace(-1, 1, 7)[1:-1]:
-        path = [fan_point(t, r) for r in np.linspace(.0, .99, 7)]
-        rib = tube(path, [.1, .085, .07, .06, .055, .05, .045], n=5)
-        B.tag(rib, VEIN, f'Ear{name}3')
-    path = [fan_point(t, .55 + .03 * math.sin(6 * t)) for t in np.linspace(-1, 1, 11)]
+        """t across the wing (-1..1), r up its length (0..1): a butterfly's wing, narrow at its foot, broad and round
+        at the top."""
+        top = 1.6 * math.sqrt(max(0.0, 1 - ((r - .62) / .38) ** 2))
+        width = top if r > .3 else .14 + (r / .3) * (1.6 * math.sqrt(1 - (.32 / .38) ** 2) - .14)
+        return p2 + up * (r * 3.4) + across * (t * width) + normal * (.3 * math.sin(math.pi * r) * (1 - t * t))
+    FORK = .45                                           # where the two side ribs fork
+    def branch(t0, t1):
+        return lambda r: t0 if r <= FORK else t0 + (t1 - t0) * min(1.0, (r - FORK) / (.99 - FORK))
+    lower = [branch(t, t) for t in (-1, -.5, 0, .5, 1)]
+    upper = [branch(-1, -1), branch(-.5, -.67), branch(-.5, -.33), branch(0, 0), branch(.5, .33), branch(.5, .67), branch(1, 1)]
+    panes = [(lower[i], lower[i + 1], .02, FORK) for i in range(4)] + [(upper[i], upper[i + 1], FORK, .99) for i in range(6)]
+    # Panes between the veins, each a thin plate of its own colour (pink, blue, violet), lit from inside in the game.
+    for i, (tl, tr, r0, r1) in enumerate(panes):
+        rows = []
+        for r in np.linspace(r0 + .012, r1 - .012, 5):
+            lo, hi = tl(r), tr(r)
+            pad = min(.02, (hi - lo) * .2)
+            rows.append([fan_point(t, r) for t in np.linspace(lo + pad, hi - pad, 4)])
+        front = [[p + normal * .025 for p in row] for row in rows]
+        back = [[p - normal * .025 for p in row] for row in rows]
+        vs = B.grid([f + list(reversed(b)) for f, b in zip(front, back)], closed_u=True)
+        B.tag(vs, PANES[i % 3], f'Ear{name}3', glass=1.0)
+    # The raised net of veins: a straight middle rib, two side ribs that fork, an arc at the fork, a thick pale rim.
+    for f in upper[1:-1]:
+        path = [fan_point(f(r), r) for r in np.linspace(0, .99, 9)]
+        B.tag(tube(path, list(np.linspace(.1, .045, 9)), n=5), VEIN, f'Ear{name}3')
+    path = [fan_point(t, FORK) for t in np.linspace(-1, 1, 11)]
     B.tag(tube(path, [.05] * 11, n=5), VEIN, f'Ear{name}3')
-    rim_path = [fan_point(-1, r) for r in np.linspace(0, 1, 12)] + [fan_point(t, 1) for t in np.linspace(-.85, .85, 6)] + [fan_point(1, r) for r in np.linspace(1, 0, 12)]
+    rim_path = [fan_point(-1, r) for r in np.linspace(0, .97, 12)] + [fan_point(t, 1.0 - .03 * (1 - t * t)) for t in np.linspace(-.6, .6, 5)] + [fan_point(1, r) for r in np.linspace(.97, 0, 12)]
     B.tag(tube(rim_path, [.12] * len(rim_path), n=6), VEIN, f'Ear{name}3')
     EARS[name] = (root, p1, p2, up)
 
 # --- crystals on the back --------------------------------------------------------------------------------------------
 # The picture's rhythm: a tall pair over plates 3-4, smaller ones stepping down to the rump and up front.
-CRYSTALS = [(2, -.15, 1.1), (2, .22, .7), (3, 0, 2.4), (3, .3, 1.5), (3, -.32, 1.2), (4, .1, 1.8), (4, -.25, 1.0),
-            (5, 0, 1.3), (5, .28, .8), (6, -.1, .9), (6, .2, .6), (1, .1, .7)]
+# Two clusters, as in the picture: the tallest over the third plate, a smaller one over the sixth; each crystal leans out.
+CRYSTALS = [(2, 0, 2.6), (2, .3, 1.7), (2, -.3, 1.5), (2, .12, 1.0), (3, -.15, 1.1),
+            (5, .05, 1.4), (5, -.28, .95), (5, .3, .8)]
 for n, (k, a, tall) in enumerate(CRYSTALS):
     _, front, back, _ = PLATES[k]
-    x = (front + back) / 2 + rng.normal(0, .15)
+    x = (front + back) / 2 + rng.normal(0, .3)
     base = shell_point(x, a, .2)
-    up = (base - shell_point(x, a, -1)).normalized().lerp(Vector((0, 0, 1)), .5).normalized()
+    up = (base - shell_point(x, a, -1)).normalized().lerp(Vector((0, 0, 1)), .35).normalized()   # leaning out
     r = .18 + .1 * tall / 2.4
     stump = tube([base - up * .25, base + up * .12], [r * 1.08, r * 1.05], n=6)
     B.tag(stump, STUMP, f'Plate{k + 1}', piece=-(n + 1))
