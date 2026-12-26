@@ -13,7 +13,9 @@ const AIR = {
   middleAway: [.05, .22, .22], middleSun: [.09, .27, .24], skyTop: [.03, .13, .14], skyHeights: [0, .3, .2, .9],
   airDensity: [.022, 2.4, .9, 1], airHeight: [1, 0, 70, 0], airRay: [0, 1, 0, 0],
   // No crimson band of the open sky's sunset in the air under the roof.
-  sunsetBands: 0
+  sunsetBands: 0,
+  // Soft, bluish shadow edges under the roof.
+  shadowRadius: 3.5
 };
 
 /** Under the roof the hour is bent: the sky's light comes down teal and dim, the sun through the holes amber, the air

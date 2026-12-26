@@ -166,6 +166,28 @@ function rope(a, b, sag, r = .05) {
   return new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 16, r, 5, false);
 }
 
+/** Gold leaves fallen on the road (06): small flat flakes scattered over the trodden way, a gold that is never far. */
+function fallenLeaves(itemSize) {
+  const parts = [];
+  for (const line of ROAD.lines) for (let i = 1; i < line.length; i++) {
+    const [ax, az] = line[i - 1], [bx, bz] = line[i], len = Math.hypot(bx - ax, bz - az);
+    for (let t = 0; t < len; t += .7) {
+      const k = hash(ax + t, az - t);
+      if (k < .35) continue;
+      const side = (hash(az + t, ax) - .5) * 3.2, x = ax + (bx - ax) * t / len - (bz - az) / len * side, z = az + (bz - az) * t / len + (bx - ax) / len * side;
+      const y = land(x, z);
+      if (y === null) continue;
+      const g = new THREE.PlaneGeometry(.22, .14).rotateX(-Math.PI / 2 + (k - .5) * .3).rotateY(k * 9).translate(x, y + .04, z);
+      g.deleteAttribute('uv');
+      const n = g.attributes.position.count, c = new Float32Array(n * itemSize), tone = .75 + .5 * hash(x, z);
+      for (let q = 0; q < n; q++) c.set(itemSize === 4 ? [.85 * tone, .52 * tone, .10 * tone, 1] : [.85 * tone, .52 * tone, .10 * tone], q * itemSize);
+      g.setAttribute('color', new THREE.BufferAttribute(c, itemSize));
+      parts.push(g);
+    }
+  }
+  return mergeGeometries(parts);
+}
+
 /** The decks of the way above as plank floors, and its bridges as rope bridges (06): slats across, two hand ropes on
  *  posts, the slats' top the rules' top (the rules do not sag: the picture sags its ropes only). */
 function deckGeometry() {
@@ -218,9 +240,9 @@ const m4 = (x, y, z, sx, sy, sz, yaw = 0) => new THREE.Matrix4().compose(new THR
 
 /** The giants drawn whole (06: fewer, real): at each place along the road the few nearest it within 16 m of the road.
  *  The rest of the rules' giants are drawn as flat teal silhouettes the air finishes. */
-// Each place along the road has its few: the riddle's bank, the hall of lanterns, the burning tree, the glade's edge, the
+// Each place along the road has its few: the gate at the way in (its two giants and their arch), the riddle's bank, the hall of lanterns, the burning tree, the glade's edge, the
 // brook under the Elder.
-const PLACES = [[-140, -205, 9], [-122, -222, 6], [-158, -193.5, 3], [-176, -226, 3], [-140, -258, 3]];
+const PLACES = [[-96, -218, 2], [-140, -205, 9], [-122, -222, 6], [-158, -193.5, 3], [-176, -226, 3], [-140, -258, 3]];
 const REAL = new Set(PLACES.flatMap(([px, pz, n]) => GIANTS.map(([x, z, r], i) => [i, toRoad(x, z) - r, Math.hypot(x - px, z - pz)])
   .filter(([, d, far]) => d < 16 && far < 30).sort((a, b) => a[2] - b[2]).slice(0, n).map(([i]) => i)));
 /** Where the gold limbs by the bank reach toward: the middle of the riddle's frame. */
@@ -234,12 +256,13 @@ const GREAT = GIANTS.findIndex(([x, z]) => Math.hypot(x + 132, z + 214) < 1);
 // Its roots are walls in the rules (levels/isle/forest/land.js ROOT_MASS_ROOTS), measured from this sculpt at this scale.
 
 function placements() {
-  const trunks = [[], [], []], far = [], low = [], crowns = [[], [], []], lumps = [], walls = [], lamps = [], reeds = [], leaves = [], vines = [], stones = [];
+  const trunks = [[], [], []], mid = [], far = [], low = [], crowns = [[], [], []], lumps = [], walls = [], lamps = [], reeds = [], leaves = [], vines = [], stones = [];
   GIANTS.forEach(([x, z, r], i) => {
     const y = (land(x, z) ?? FLOOR) - .3, tall = knee(x, z) ? .09 : .95 + hash(x, z) * .2;
     const matrix = m4(x, y, z, r, tall, r, hash(z, x) * 6.28);
     if (i === GREAT) return;
     if (REAL.has(i)) trunks[i % 3].push(matrix);
+    else if (toRoad(x, z) - r < 18) mid.push(matrix);
     else far.push(matrix);
     if (REAL.has(i) && !open(x, z) && !knee(x, z)) crowns[0].push(m4(x, y + 40 * tall + 3, z, .9 + r * .25, .9 + r * .2, .9 + r * .25, hash(x, z) * 6.28));
   });
@@ -335,7 +358,14 @@ function placements() {
     const a = deg * Math.PI / 180, top = rampTop(deg);
     if (top !== null) lamps.push(m4(RAMP.x + Math.cos(a) * (RAMP.r1 - .25), top - .05, RAMP.z + Math.sin(a) * (RAMP.r1 - .25), .38, .38, .38, a));
   }
-  return { trunks, far, low, crowns, lumps, walls, lamps, reeds, leaves, vines, stones };
+  // Gold at eye level at every place (06): a low limb with cushions from two of its whole giants, toward the road.
+  for (const [px, pz] of PLACES.slice(2)) {
+    for (const [x, z, r] of GIANTS.filter((g, i) => REAL.has(i)).sort((a, b) => Math.hypot(a[0] - px, a[1] - pz) - Math.hypot(b[0] - px, b[1] - pz)).slice(0, 2)) {
+      const dx = px - x, dz = pz - z, d = Math.hypot(dx, dz) || 1, y = (land(x, z) ?? FLOOR) + 7.5 + hash(x, z) * 3;
+      low.push(m4(x + dx / d * r * .85, y, z + dz / d * r * .85, 1, 1, 1, Math.atan2(-dz, dx)));
+    }
+  }
+  return { trunks, mid, far, low, crowns, lumps, walls, lamps, reeds, leaves, vines, stones };
 }
 
 // ---------------------------------------------------------------- the eye against what is drawn
@@ -423,6 +453,13 @@ export async function buildLand(group, toon, files) {
   const geo = (name, keepUv = false) => {
     const g = files.forest.scene.getObjectByName(name).geometry.clone();
     for (const n of Object.keys(g.attributes)) if (!['position', 'normal', 'color', ...keepUv ? ['uv'] : []].includes(n)) g.deleteAttribute(n);
+    // Colours as plain floats (the file may pack them as normalised shorts), so pieces made here merge with them.
+    const c = g.attributes.color;
+    if (c && !(c.array instanceof Float32Array)) {
+      const f = new Float32Array(c.count * c.itemSize);
+      for (let i = 0; i < c.count; i++) for (let k = 0; k < c.itemSize; k++) f[i * c.itemSize + k] = c.getComponent(i, k);
+      g.setAttribute('color', new THREE.BufferAttribute(f, c.itemSize));
+    }
     return g;
   };
   const barkMap = await new THREE.TextureLoader().loadAsync('./forest-wood.webp');
@@ -461,14 +498,16 @@ export async function buildLand(group, toon, files) {
   const silhouette = toon({ key: 'forest-silhouette', vertexColors: true, albedo: 'diffuseColor.rgb = vStone.rgb; ao = 1.;' });
   const far = instanced(geo('TrunkFar'), silhouette, at.far, 'forest-trunks-far', false);
   if (far) far.receiveShadow = false;
+  instanced(geo('TrunkMid', true), bark, at.mid, 'forest-trunks-mid', false);
   instanced(geo('LowCrown'), crownLook, at.low, 'forest-gold-limbs', false);
   instanced(geo('Crown0'), crownLook, at.crowns[0], 'forest-crowns', false);
   instanced(geo('Lump'), crownLook, at.lumps, 'forest-roof', false);
   instanced(geo('RootWall', true), bark, at.walls, 'forest-roots');
   // The small things of the floor in one draw (still: their places never change): reeds, leaves, vines, stones.
   const baked = (name, list) => list.map(mat => geo(name).applyMatrix4(mat));
-  const small = new THREE.Mesh(mergeGeometries([...baked('Reed', at.reeds), ...baked('Leaves', at.leaves), ...baked('Vine', at.vines),
-    ...baked('Stone', at.stones)]), wood);
+  const smallParts = [...baked('Reed', at.reeds), ...baked('Leaves', at.leaves), ...baked('Vine', at.vines), ...baked('Stone', at.stones)];
+  smallParts.push(fallenLeaves(smallParts[0].attributes.color.itemSize));
+  const small = new THREE.Mesh(mergeGeometries(smallParts), wood);
   small.receiveShadow = true;
   small.name = 'forest-small';
   group.add(small);

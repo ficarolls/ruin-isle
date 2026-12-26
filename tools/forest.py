@@ -689,6 +689,8 @@ low.add(tube([[0, 0, 0], [2.5, 2.2, .3], [5.5, 3.4, -.2], [8, 3.8, .4]], [.55, .
 for k, (x, y, z, r) in enumerate([(4.5, 4.6, .8, 2.6), (7.6, 5.0, -.6, 2.2), (6.2, 6.2, 1.8, 1.9), (2.8, 4.4, -1.2, 1.7)]):
     low.add(lump(x, y, z, r, 1.2, .72, 1.1, .05, 2, 500 + k), lambda f: C['goldLight'] if up_of(f) > .35 else C['gold'] if up_of(f) > -.3 else C['crownDark'])
 low.finish()
+# The giants near the road that are not whole: the same giant on a light foot.
+trunk('TrunkMid', 151, faces=1500)
 crown('Lump', 301, r=11, n=3, detail=(2, 1))
 root_wall()
 great_tree()
