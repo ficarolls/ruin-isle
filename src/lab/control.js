@@ -460,9 +460,9 @@ export function createLab(game) {
       const foe = run.enemies?.find(e => e.guardian && !['sleep', 'awake'].includes(e.state));
       // The share of the picture seen through a great foe (light.js SEE): its window, a disc of 2.4 m round the hero,
       // where his body (a capsule along his length, the story's board) crosses the line from the eye to the hero.
-      let through = 0;
+      let through = 0, between = false;
       const w = game.rig.under ?? 0, board = run.story?.board;
-      if (foe && w > .01) {
+      if (foe) {
         const yaw = board?.pose?.yaw ?? 0, half = board?.hl ?? foe.radius, ax = Math.cos(yaw), az = Math.sin(yaw);
         const a = { x: (board?.pose?.x ?? foe.x) - ax * half, z: (board?.pose?.z ?? foe.z) - az * half }, b = { x: a.x + ax * 2 * half, z: a.z + az * 2 * half };
         // Nearest approach of the two segments in the ground plane, sampled (the eye's line ends a step short of the hero).
@@ -472,14 +472,15 @@ export function createLab(game) {
           const u = Math.max(0, Math.min(1, ((px - a.x) * (b.x - a.x) + (pz - a.z) * (b.z - a.z)) / (4 * half * half || 1)));
           miss = Math.min(miss, Math.hypot(px - (a.x + (b.x - a.x) * u), pz - (a.z + (b.z - a.z) * u)));
         }
-        if (miss < foe.radius) {
+        between = miss < foe.radius;
+        if (between && w > .01) {
           const cam = game.rig.camera, d = Math.hypot(chest.x - c.x, chest.y - c.y, chest.z - c.z), px = 2.4 / d / Math.tan(cam.fov * Math.PI / 360);
           through = Math.min(1, Math.PI * px * px / (4 * cam.aspect)) * w;
         }
       }
       return { tick: run.tick, part: run.part, status: run.status, state: game.state, film: !!(run.film || game.scene),
         eye: [r(c.x), r(c.y), r(c.z)], hero: [r(h.x), r(h.y), r(h.z)], inside: !!forest?.eyeBlock(c.x, c.y, c.z), hidden,
-        framed: framed(chest), feetSeen: framed(feet) && !blocked(feet), near: r(game.rig.near ?? 0), through: r(through),
+        framed: framed(chest), feetSeen: framed(feet) && !blocked(feet), near: r(game.rig.near ?? 0), through: r(through), between,
         foe: foe ? { gap: r(Math.hypot(foe.x - h.x, foe.z - h.z) - foe.radius), state: foe.state, part: foe.part } : null };
     },
     /** Tavi stands at `at` {x, z} of any level of parts (the meadow's tower, the crag), as the yard command puts him. */

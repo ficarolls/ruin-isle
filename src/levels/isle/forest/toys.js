@@ -26,7 +26,8 @@ export const RIDDLE = {
 
 /** Trees round the glade's rim: Old Antler runs among them burning, and they fall where he runs. */
 export const GLADE_TREES = Array.from({ length: 8 }, (_, i) => {
-  const a = (-70 + i * 40) * Math.PI / 180, r = GLADE.r - 6;
+  // At the rim (out of the duel's eye, which stands behind the hero): they fall inward across his lap.
+  const a = (-70 + i * 40) * Math.PI / 180, r = GLADE.r - 2.5;
   return at(2110 + i, 'tree', GLADE.x + Math.cos(a) * r, GLADE.z + Math.sin(a) * r);
 });
 

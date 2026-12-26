@@ -6,6 +6,19 @@ import { flameHeroPose, flameShot, makeAntler, makeFlameScene, makePip, makeRise
 import { buildLand, drawnLand, eyeInTrunk } from './land.js';
 import { bend, lights } from './light.js';
 
+/**
+ * The forest's living circles: its fire on Old Antler's back wakes the whole forest (reach 170); before it, the four
+ * torches on his back, all burning, wake his glade alone (ARENA m round it, over the rise's seconds): green ground,
+ * brown trunks, gold light, the best fight in colour while the forest behind stays ash. A defeat keeps the torches (and
+ * the circle); leaving the forest puts them out (script.js leave), and the glade sleeps again.
+ */
+const BOX = { x0: BOUNDS.x0, z0: BOUNDS.z0, x1: BOUNDS.x1, z1: -158 }, ARENA = 34;
+function forestFire(run) {
+  if (run.lit?.includes('forest')) return { x: GLADE.x, y: FLOOR + 4, z: GLADE.z, reach: 170, box: BOX };
+  const s = run.part === 'forest' ? run.story : run.parts?.forest?.story;
+  return s?.torches?.every(Boolean) ? { x: GLADE.x, y: FLOOR + 4, z: GLADE.z, reach: ARENA, box: BOX } : null;
+}
+
 export const forestView = {
   name: 'forest',
   // The forest's foes, the most that stand at once (one group awake at a time; soldiers from two fires).
@@ -15,7 +28,7 @@ export const forestView = {
   // The land as drawn, for the lab's sight (src/lab/control.js): the lab page must not import the view's files twice.
   drawn: drawnLand,
   // Its fire on Old Antler's back in his glade: the colour wave runs from there over the whole forest.
-  fire: { x: GLADE.x, y: FLOOR + 4, z: GLADE.z, reach: 170, box: { x0: BOUNDS.x0, z0: BOUNDS.z0, x1: BOUNDS.x1, z1: -158 } },
+  fire: forestFire,
   bend,
   lights,
   // The scene of the power and the hero in it (beings.js, isle-forest's).

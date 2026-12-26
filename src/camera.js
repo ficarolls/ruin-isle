@@ -7,10 +7,13 @@ const wrap = a => Math.atan2(Math.sin(a), Math.cos(a));
 const RAD = Math.PI / 180;
 // The numbers below are for the apprentice, 1.65 m tall; a taller hero scales the height the eye looks at.
 const HERO = 1.65, EYE = 1.35;
-// A great foe (Old Antler, the Listener): tall GREAT m or more. Within NEAR m of his body the eye stands far and high,
-// some 16 m off and 8 m up (NEAR_PITCH degrees more, BACK m longer), so his feet, the hero and the ground between are in
-// the picture; only with the hero UNDER m from his body is the body between them seen through.
-const GREAT = 6, NEAR = 12, NEAR_PITCH = 17, BACK = { wide: 8.5, tall: 6 }, WIDER = { wide: 4, tall: 8 }, UNDER = 3;
+// A great foe (Old Antler, the Listener): tall GREAT m or more. Within NEAR m of his body it is a duel: the hero between
+// the eye and the foe. The eye drifts round to the line from the foe's middle through the hero, outward (DRIFT degrees a
+// second, FAST when the foe is off to the side or behind it), some 7 m behind the hero and 4 m up (NEAR_PITCH degrees
+// more, BACK m), looking at a point between the hero and the foe's head; the player's own turn holds it for .8 s
+// (`hand` under HAND). Only with the hero under his body (UNDER m) is what of it stands before the eye seen through.
+const GREAT = 6, NEAR = 12, NEAR_PITCH = 13, BACK = { wide: -.6, tall: -1.5 }, WIDER = { wide: 2, tall: 6 }, UNDER = .5;
+const DRIFT = 40, FAST = 120, HAND = 1.2;
 
 export function createCamera() {
   const camera = new THREE.PerspectiveCamera(48, 1, .1, 1400);
@@ -129,6 +132,11 @@ export function createCamera() {
         if (rest > 0 && h.state === 'move' && pace0 > 1 && !place.fighting?.(run)) rest = Math.max(0, rest - dt);
         if (rest > 0) hand = Math.max(hand, .01);
       }
+      // The duel with a great foe: the eye goes round behind the hero, onto the line from the foe through him.
+      if (boss && near > .01 && !aimOnly && !still && hand <= HAND) {
+        const side = wrap(Math.atan2(boss.x - x, boss.z - z) - yaw), rate = (Math.abs(side) > 1 ? FAST : DRIFT) * RAD * near;
+        yaw = wrap(yaw + Math.sign(side) * Math.min(Math.abs(side), rate * dt));
+      }
       spread = ease(spread, wide ? 1 : 0, 1.6, dt);
       // A high place with a view: the eye stands back, a little higher, with a wider lens.
       vista = ease(vista, far ? 1 : 0, h.cloak > 0 ? 5 : 1.1, dt);
@@ -170,7 +178,7 @@ export function createCamera() {
         // A stage can name the way to look where its own shapes would close the picture in.
         // On a narrow way the eye turns along it only while he walks: a standing hero's view (and so his keys) stays.
         if (aim !== null && !still && (!steady || walking)) { yaw = wrap(yaw + wrap(aim - yaw) * (1 - Math.exp(-aimRate * dt))); alongWay = steady; }
-        if (!aimOnly && !still && boss && (boss.state !== 'wake' || boss.type === 'shadow')) {
+        if (!aimOnly && !still && boss && near < .5 && (boss.state !== 'wake' || boss.type === 'shadow')) {
           // Keeps a large foe in the picture, slowly, so that your own steps still lead.
           // How far to the side he may stand before the eye turns. A stage may ask (tallBoss) that a tall screen, which
           // sees less to the sides, turns sooner; the old places keep their .30, so their recordings replay as they were.
@@ -235,7 +243,12 @@ export function createCamera() {
       // The hero stands a little below the middle so that the land ahead has the picture.
       look.copy(pivot);
       // A wide picture of a glide looks a little lower, so the whole flier sits in its lower third, his head near the middle.
-      look.y += (.25 + .45 * (1 - spread)) * tall + foe * .75 - near * .9 + vista * 1.6 - glide * (portrait ? 0 : .85);
+      look.y += (.25 + .45 * (1 - spread)) * tall + foe * .75 + vista * 1.6 - glide * (portrait ? 0 : .85);
+      // In the duel: toward a point between the hero and the foe's head, so he towers over the hero in the picture.
+      if (boss && near > .001) {
+        const k = .3 * near, head = (boss.y ?? foot) + (boss.tall ?? 6) * .75;
+        look.set(look.x + (boss.x - look.x) * k, look.y + (head - look.y) * k * .8, look.z + (boss.z - look.z) * k);
+      }
       let lens = (portrait ? place.portrait.lens : place.lens) + vista * 10 + glide * 2 + rush * 7 + fast * (place.sprint?.lens ?? 0) + near * (portrait ? WIDER.tall : WIDER.wide);
       if (place.follow) {
         heroAt.set(x, y, z);

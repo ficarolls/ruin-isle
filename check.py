@@ -1408,7 +1408,7 @@ def check_forest(browser, url, out):
 # Counted in the page every frame of Old Antler's live fight: the hero hidden behind a trunk or the drawn land, his chest
 # out of the frame, the ground under his feet unseen (the marks under him land there); the same within 6 m of his body.
 ANTLER_WATCH = """(() => {
-  const w = window.__eye = { frames: 0, ticks: 0, hidden: 0, unframed: 0, feet: 0, nearTicks: 0, nearFeet: 0, nearHidden: 0, dither: 0, ditherWide: 0, gap: [], at: [] };
+  const w = window.__eye = { frames: 0, ticks: 0, hidden: 0, unframed: 0, feet: 0, nearTicks: 0, nearFeet: 0, nearHidden: 0, dither: 0, ditherWide: 0, between: 0, gap: [], at: [] };
   let last = null;
   const loop = () => {
     requestAnimationFrame(loop);
@@ -1425,6 +1425,7 @@ ANTLER_WATCH = """(() => {
     if (!s.feetSeen) w.feet += dt;
     if (close) { w.nearTicks += dt; if (!s.feetSeen) w.nearFeet += dt; if (s.hidden) w.nearHidden += dt; }
     if (s.through > 0) w.dither += dt;
+    if (s.between) w.between += dt;
     if (s.through > .1) w.ditherWide += dt;
     if (dt && w.frames % 30 === 0) w.gap.push([Math.round(s.foe.gap), Math.round(Math.hypot(s.eye[0] - s.hero[0], s.eye[2] - s.hero[2])), Math.round(s.eye[1] - s.hero[1])]);
     if (miss && dt && w.at.length < 8) w.at.push({ tick: s.tick, eye: s.eye, hero: s.hero, foe: s.foe, hidden: s.hidden, framed: s.framed, feet: s.feetSeen, near: s.near });
@@ -1477,14 +1478,15 @@ def check_antler(browser, url, out):
         near = [g for g in w['gap'] if g[0] < 12]
         far = sorted(g[1] for g in near) if near else [0]
         up = sorted(g[2] for g in near) if near else [0]
-        facts = {'won': won, 'played_s': round(time.monotonic() - began), **{k: w[k] for k in ('frames', 'ticks', 'hidden', 'unframed', 'feet', 'nearTicks', 'nearFeet', 'nearHidden', 'dither', 'ditherWide')},
+        facts = {'won': won, 'played_s': round(time.monotonic() - began), **{k: w[k] for k in ('frames', 'ticks', 'hidden', 'unframed', 'feet', 'nearTicks', 'nearFeet', 'nearHidden', 'dither', 'ditherWide', 'between')},
                  'eye_off_median_m': far[len(far) // 2], 'eye_up_median_m': up[len(up) // 2], 'misses': w['at']}
         print(f'antler eye: {w["ticks"]} fight ticks; hidden {w["hidden"]}, unframed {w["unframed"]}, feet unseen {w["feet"]}; '
               f'within 6 m {w["nearTicks"]}: feet unseen {w["nearFeet"]}, hidden {w["nearHidden"]}; seen through {w["dither"]} ticks '
-              f'({100 * w["dither"] / max(1, w["ticks"]):.1f} %), over 10 % of the picture {w["ditherWide"]}; within 12 m the eye {facts["eye_off_median_m"]} m off, {facts["eye_up_median_m"]} m up (medians)', flush=True)
+              f'({100 * w["dither"] / max(1, w["ticks"]):.1f} %), over 10 % of the picture {w["ditherWide"]}; his body between the eye and the hero {w["between"]} ({100 * w["between"] / max(1, w["ticks"]):.1f} %); within 12 m the eye {facts["eye_off_median_m"]} m off, {facts["eye_up_median_m"]} m up (medians)', flush=True)
         assert w['ticks'] > 600, f'too little of his fight seen: {facts}'
         assert w['hidden'] == 0 and w['nearFeet'] == 0, f'the eye lost the hero or the ground under him: {facts}'
         assert w['dither'] <= w['ticks'] * .1 and w['ditherWide'] <= w['ticks'] * .05, f'too much of him seen through: {facts}'
+        assert w['between'] <= w['ticks'] * .02, f'his body stood between the eye and the hero too often: {facts}'
         done(page, 'antler', **facts)
 
 def main():
