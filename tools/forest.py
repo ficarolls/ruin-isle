@@ -44,10 +44,10 @@ FOOT_FACES = int(os.environ.get('FOREST_FOOT_FACES', 4000))
 
 # Linear colours by role (concept 06: warm bark, yellow-green moss, teal shade, gold crowns of the Elder).
 C = {'bark': (.36, .18, .08), 'barkDark': (.18, .09, .05), 'barkLight': (.50, .28, .12), 'moss': (.40, .58, .08),
-     'mossDark': (.18, .32, .07), 'crown': (.62, .44, .05), 'crownLight': (1.0, .70, .14), 'crownDark': (.10, .20, .12),
+     'mossDark': (.18, .32, .07), 'crown': (.62, .44, .05), 'crownLight': (1.0, .70, .14), 'crownDark': (.42, .20, .04),
      'gold': (.80, .46, .06), 'goldLight': (1.0, .68, .16), 'fungus': (.62, .34, .12), 'gill': (.95, .62, .25),
      'lamp': (1.0, .52, .12), 'stem': (.62, .56, .42), 'reed': (.20, .30, .10), 'reedTip': (.38, .32, .12),
-     'ember': (.05, .03, .02), 'emberGlow': (1.0, .32, .04), 'stone': (.30, .27, .22), 'barkTrunk': (.30, .13, .056), 'hollow': (.025, .09, .10), 'silhouette': (.06, .16, .17), 'leaf': (.08, .26, .05), 'leafLight': (.30, .52, .10)}
+     'ember': (.05, .03, .02), 'emberGlow': (1.0, .32, .04), 'stone': (.30, .27, .22), 'goldUnder': (.62, .30, .05), 'barkTrunk': (.30, .13, .056), 'hollow': (.025, .09, .10), 'silhouette': (.06, .16, .17), 'leaf': (.08, .26, .05), 'leafLight': (.30, .52, .10)}
 
 
 def game(x, y, z):
@@ -655,7 +655,8 @@ def ember_trunk():
     def cracked(f):
         at = f.calc_center_median()
         seam = math.sin(math.atan2(at.y, at.x) * 5 + at.z * .9)
-        return C['emberGlow'] if seam > .82 and at.z < 6.5 else C['ember']
+        # Thin seams near the eye (under 3 m the scene's close shots look at the hollow), wider up the trunk.
+        return C['emberGlow'] if seam > (.95 if at.z < 3 else .84) and at.z < 6.5 else C['ember']
     part.add(tube(pts, [.95 - i * .07 for i in range(8)], sides=16, rng=rng, wobble=.06), cracked)
     for k in range(4):
         part.add(buttress(k / 4 * math.tau + .3, 1.8, 2.2, .3, rng), lambda f: C['ember'])
@@ -686,11 +687,21 @@ far.finish()
 # Gold at eye level (06): a low limb out of a giant with three cushions on it, about 12-20 m up, backlit.
 low = Part('LowCrown', smooth=True)
 low.add(tube([[0, 0, 0], [2.5, 2.2, .3], [5.5, 3.4, -.2], [8, 3.8, .4]], [.55, .4, .28, .16], sides=8), bark((0, 1)))
-for k, (x, y, z, r) in enumerate([(4.5, 4.6, .8, 2.6), (7.6, 5.0, -.6, 2.2), (6.2, 6.2, 1.8, 1.9), (2.8, 4.4, -1.2, 1.7)]):
-    low.add(lump(x, y, z, r, 1.2, .72, 1.1, .05, 2, 500 + k), lambda f: C['goldLight'] if up_of(f) > .35 else C['gold'] if up_of(f) > -.3 else C['crownDark'])
+def gold_tint(n, at):
+    """Gold by the way a corner looks, blended softly: bright on top where the light comes through, amber below."""
+    return blend(blend(C['goldUnder'], C['gold'], (n.z + .5) / .6), C['goldLight'], (n.z - .25) / .5)
+
+
+gold_tint.corner = True
+# A round cloud of gold: many soft puffs round the limb's end, not one lump.
+rng_gold = random.Random(77)
+for k in range(11):
+    a, d = rng_gold.random() * math.tau, rng_gold.random()
+    x, y, z = 6.2 + math.cos(a) * 2.6 * d, 5.2 + (rng_gold.random() - .3) * 2.2, math.sin(a) * 2.4 * d
+    low.add(lump(x, y, z, .95 + rng_gold.random() * .8, 1.1, .9, 1.1, .04, 2, 500 + k), gold_tint)
 low.finish()
 # The giants near the road that are not whole: the same giant on a light foot.
-trunk('TrunkMid', 151, faces=1500)
+trunk('TrunkMid', 151, faces=2200)
 crown('Lump', 301, r=11, n=3, detail=(2, 1))
 root_wall()
 great_tree()

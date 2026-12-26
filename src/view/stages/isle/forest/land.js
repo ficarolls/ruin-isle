@@ -173,14 +173,20 @@ function fallenLeaves(itemSize) {
     const [ax, az] = line[i - 1], [bx, bz] = line[i], len = Math.hypot(bx - ax, bz - az);
     for (let t = 0; t < len; t += .7) {
       const k = hash(ax + t, az - t);
-      if (k < .35) continue;
+      if (k < .62) continue;
       const side = (hash(az + t, ax) - .5) * 3.2, x = ax + (bx - ax) * t / len - (bz - az) / len * side, z = az + (bz - az) * t / len + (bx - ax) / len * side;
       const y = land(x, z);
       if (y === null) continue;
-      const g = new THREE.PlaneGeometry(.22, .14).rotateX(-Math.PI / 2 + (k - .5) * .3).rotateY(k * 9).translate(x, y + .04, z);
-      g.deleteAttribute('uv');
-      const n = g.attributes.position.count, c = new Float32Array(n * itemSize), tone = .75 + .5 * hash(x, z);
-      for (let q = 0; q < n; q++) c.set(itemSize === 4 ? [.85 * tone, .52 * tone, .10 * tone, 1] : [.85 * tone, .52 * tone, .10 * tone], q * itemSize);
+      // A leaf: a pointed oval of five corners round its middle, a little cupped.
+      const g = new THREE.BufferGeometry();
+      g.setAttribute('position', new THREE.Float32BufferAttribute([0, .012, 0, .16, 0, 0, .05, .006, .07, -.1, .006, .05, -.1, .006, -.05, .05, .006, -.07], 3));
+      g.setIndex([0, 1, 2, 0, 2, 3, 0, 3, 4, 0, 4, 5, 0, 5, 1]);
+      g.computeVertexNormals();
+      const size = 1 + hash(x * 2, z) * .6;
+      g.scale(size, size, size).rotateX((k - .5) * .3).rotateY(k * 9).translate(x, y + .04, z);
+      const n = g.attributes.position.count, c = new Float32Array(n * itemSize);
+      const tone = [[.80, .50, .09], [.62, .30, .06], [.86, .66, .20]][Math.floor(hash(z, x) * 3)];
+      for (let q = 0; q < n; q++) c.set(itemSize === 4 ? [...tone, 1] : tone, q * itemSize);
       g.setAttribute('color', new THREE.BufferAttribute(c, itemSize));
       parts.push(g);
     }
@@ -247,6 +253,9 @@ const REAL = new Set(PLACES.flatMap(([px, pz, n]) => GIANTS.map(([x, z, r], i) =
   .filter(([, d, far]) => d < 16 && far < 30).sort((a, b) => a[2] - b[2]).slice(0, n).map(([i]) => i)));
 /** Where the gold limbs by the bank reach toward: the middle of the riddle's frame. */
 const RIDDLE_MID = { x: -142, z: -203 };
+/** Where gold hangs at eye height beside the road (06), 4-8 m up from the nearest giant: the gate, the hall, the bank,
+ *  the burning tree, the thicket, the glade's edge. */
+const GOLD_SPOTS = [[-99, -217], [-117, -219], [-125, -207], [-149, -194], [-166, -193], [-173, -221]];
 /** The root mass's sculpt to metres: its trunk 3.4 m in radius, its roots reaching about 10 m. */
 const MASS_SCALE = 3.4;
 /** The great tree (06's hero object): the giant right of the riddle's bank, at the basin's south end, drawn as the sculpt
@@ -273,7 +282,7 @@ function placements() {
   }
   for (const w of ROOTWORK.walls) {
     const h = w.high - w.low;
-    walls.push(m4(w.x, w.low + .4 * h / 1.4, w.z, w.hx, h / 1.4, w.hz * 1.6, w.turn));
+    walls.push(m4(w.x, w.low + .4 * h / 1.4, w.z, w.hx, h / 1.4, Math.max(.9, w.hz * 1.6), w.turn));
   }
   // Arches of root over the ways (picture only: walked under): a wall-root stood up into a bow between two giants;
   // vines hang from them, short enough to pass under.
@@ -359,12 +368,15 @@ function placements() {
     if (top !== null) lamps.push(m4(RAMP.x + Math.cos(a) * (RAMP.r1 - .25), top - .05, RAMP.z + Math.sin(a) * (RAMP.r1 - .25), .38, .38, .38, a));
   }
   // Gold at eye level at every place (06): a low limb with cushions from two of its whole giants, toward the road.
-  for (const [px, pz] of PLACES.slice(2)) {
-    for (const [x, z, r] of GIANTS.filter((g, i) => REAL.has(i)).sort((a, b) => Math.hypot(a[0] - px, a[1] - pz) - Math.hypot(b[0] - px, b[1] - pz)).slice(0, 2)) {
-      const dx = px - x, dz = pz - z, d = Math.hypot(dx, dz) || 1, y = (land(x, z) ?? FLOOR) + 7.5 + hash(x, z) * 3;
-      low.push(m4(x + dx / d * r * .85, y, z + dz / d * r * .85, 1, 1, 1, Math.atan2(-dz, dx)));
-    }
+  for (const [px, pz] of GOLD_SPOTS) {
+    const [x, z, r] = GIANTS.filter(([gx, gz]) => Math.hypot(gx - px, gz - pz) < 14).sort((a, b) => Math.hypot(a[0] - px, a[1] - pz) - Math.hypot(b[0] - px, b[1] - pz))[0] ?? [];
+    if (x === undefined) continue;
+    const dx = px - x, dz = pz - z, d = Math.hypot(dx, dz) || 1, y = (land(x, z) ?? FLOOR) + 3.2 + hash(x, z) * 1.8;
+    low.push(m4(x + dx / d * r * .85, y, z + dz / d * r * .85, .85, .85, .85, Math.atan2(-dz, dx)));
   }
+  // The way in: its first pair of lamps before the gate, and one gold crown high over a hole in the roof past it.
+  for (const side of [-1, 1]) lamps.push(m4(-88, (land(-88, -215.5 + side * 2.4) ?? FLOOR) - .05, -215.5 + side * 2.4, .8, .8, .8, side));
+  crowns[0].push(m4(-108, FLOOR + 30, -219, 1.6, 1.3, 1.6, .7));
   return { trunks, mid, far, low, crowns, lumps, walls, lamps, reeds, leaves, vines, stones };
 }
 
@@ -379,9 +391,9 @@ export function drawnLand(x, z) {
   if ([h00, h10, h01, h11].includes(null)) return null;
   return fu + fv <= 1 ? h00 + (h10 - h00) * fu + (h01 - h00) * fv : h11 + (h01 - h11) * (1 - fu) + (h10 - h11) * (1 - fv);
 }
-/** A drawn giant's radius at a height over its foot (tools/forest.py trunk: 1 at the foot to .68 at 40 m; its
- *  buttresses widen it toward the ground up to about 2.9 at the moss). */
-const trunkRadius = h => h < 0 || h > 44 ? 0 : (1 - .32 * Math.min(1, h / 40) ** .7) + Math.max(0, 1.2 * (1 - h / 5)) ** 1.3;
+/** A drawn giant's solid radius at a height over its foot (tools/forest.py trunk: 1 at the foot to .68 at 40 m); its
+ *  sculpted foot swells it to about 1.6 at the moss: the roots beyond are arches with room between them. */
+const trunkRadius = h => h < 0 || h > 44 ? 0 : (1 - .32 * Math.min(1, h / 40) ** .7) + Math.max(0, .6 * (1 - h / 4));
 const EYE_TRUNKS = [...GIANTS.map(([x, z, r]) => ({ x, z, r, y: (land(x, z) ?? FLOOR) - .3, tall: knee(x, z) ? .09 : 1.15 })),
   { x: ROOT_MASS.x, z: ROOT_MASS.z, r: MASS_SCALE, y: (land(ROOT_MASS.x, ROOT_MASS.z) ?? FLOOR) - .4, tall: 1.75 },
   { x: ELDER.x, z: ELDER.z, r: ELDER.r, y: (land(ELDER.x + ELDER.r + 2, ELDER.z) ?? FLOOR) - .3, tall: 1.5 }];
@@ -405,10 +417,11 @@ export const EMBER_TIPS = [[2.2, 8.96, .8], [.13, 7.85, 1.37], [-2.11, 7.84, 1.4
 const WOOD = `diffuseColor.rgb = vStone.rgb * (.86 + .28 * vnoise(vAt.xz * .35 + vAt.y * .25));
 float warm = 1. - clamp(uAsh.x, 0., 1.);
 glow += diffuseColor.rgb * vec3(.95, .58, .26) * (pow(max(dot(n, vec3(-.33, .9, -.26)), 0.), 1.6) * .45 + pow(1. - max(dot(n, v), 0.), 3.) * .35) * warm;`;
-// Crowns glow from within (06): gold cushions lit through, a little more where they face the sky, the dark undersides
-// teal.
+// Crowns glow from within (06): gold cushions lit through, a little more where they face the sky, amber undersides
+// never dark.
 const CROWN = `diffuseColor.rgb = vStone.rgb;
-glow += vStone.rgb * vec3(.42, .32, .10) * (.55 + .45 * vnoise(vAt.xz * .12 + vAt.y * .1)) * smoothstep(-.4, .7, n.y);`;
+ao = 1.;
+glow += vStone.rgb * vec3(.48, .36, .12) * (.55 + .45 * vnoise(vAt.xz * .12 + vAt.y * .1)) * (.55 + .45 * smoothstep(-.4, .7, n.y));`;
 // The giants' wood (06): the sculpt's own picture (its colour and occlusion, public/forest-wood.webp) on its UVs, bark
 // grain drawn along the trunks (their UV v over 1.5), moss as a soft cushion on what looks up, never by face; the warm
 // light from above and the warm edge as on all wood.
