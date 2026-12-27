@@ -400,7 +400,10 @@ export const GIANTS = BAKED.giants;
  *  (the model's 40 m times this). The picture's feet are pressed onto the rules' circle (trunkWall), so the turn changes
  *  only the bark, not the wall. */
 const lookHash = (x, z) => { const v = Math.sin(x * 12.9898 + z * 78.233) * 43758.5453; return v - Math.floor(v); };
-export const giantLook = (x, z) => ({ yaw: lookHash(z, x) * 6.28, tall: .95 + lookHash(x, z) * .2 });
+/** A giant's look from its place: its turn as tools/forest-giants.mjs wrote it (`looks`, so no gap between its foot's
+ *  roots faces walked ground), else from the hash; `looks` null asks the hash alone (what the tool starts from). */
+export const giantLookOf = (x, z, looks = BAKED.looks) => ({ yaw: looks?.[`${x},${z}`] ?? lookHash(z, x) * 6.28, tall: .95 + lookHash(x, z) * .2 });
+export const giantLook = (x, z) => giantLookOf(x, z);
 /** The rims' trunks the rules hold (not by the great tree's walk-up root). */
 export const RIM_WALLS = RIM_TRUNKS.filter(([x, z]) => rampAt(x, z) === null && !inRampBand(x, z)).map(([x, z, r]) => ({ x, z, r, name: 'rim-trunk' }));
 

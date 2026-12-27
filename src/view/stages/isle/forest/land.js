@@ -501,6 +501,15 @@ const GREAT = GIANTS.findIndex(([x, z]) => Math.hypot(x + 132, z + 214) < 1);
 /** The gates' bows (tools/forest.py root_arch): from the middle to a foot, and the top over the ground, in metres. */
 const GATE = { road: [5.1, 7.2], above: [3.4, 6.2], secret: [2.8, 4.4] };
 
+/** Which mesh draws giant `i` (as placements does), or null where none is pressed (wings, the great tree): for the
+ *  rules' tool that turns the giants so no gap between a foot's roots faces walked ground (tools/forest-giants.mjs). */
+export function giantMeshOf(i, phone = false) {
+  const [x, z, r] = GIANTS[i];
+  if (inWings(x, z, r) || i === GREAT) return null;
+  if (REAL.has(i)) return `Trunk${i % 3}`;
+  return toRoad(x, z) - r < 18 ? (phone ? 'TrunkLite' : 'TrunkMid') : null;
+}
+
 function placements() {
   const trunks = [[], [], []], mid = [], far = [], edge = [], tufts = [], low = [], crowns = [[], [], []], lumps = [], walls = [], rims = [[], []], rimRoots = [], outRow = [], arches = { road: [], above: [], secret: [] }, lamps = [], coldLamps = [], reeds = [], leaves = [], vines = [], stones = [];
   GIANTS.forEach(([x, z, r], i) => {
