@@ -6,7 +6,7 @@
 // its goal. Before its fire the stage's ash pales it all; its fire's wave brings the colours.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { BANK, BED, BOUNDS, BROOK, ELDER, EMBER, FIXED, FLOOR, GIANTS, GLADE, GRID, HALL, POOL, RAMP, ROOTS as ROOTWORK, ROOT_MASS, SPIT, WATER, brookX, fineAt, land as ruleLand, rampAt, rampTop, rawLand }
+import { BANK, BED, BOUNDS, BROOK, ELDER, EMBER, FIXED, FLOOR, GIANTS, GLADE, GLADE_RIM, GRID, HALL, POOL, RAMP, ROOTS as ROOTWORK, ROOT_MASS, SPIT, WATER, brookX, fineAt, land as ruleLand, rampAt, rampTop, rawLand }
   from '../../../../levels/isle/forest/land.js';
 import { FIELDS, MUSHROOMS, ROAD } from '../../../../levels/isle/forest/toys.js';
 import { RIM_TRUNKS, WINGS, outside, wallAt } from '../../../../levels/isle/forest/rooms.js';
@@ -440,6 +440,11 @@ function placements() {
     const jx = x + (hash(x, z) - .5) * 7, jz = z + (hash(z, x) - .5) * 7, y = floorAt(jx, jz);
     if (y === null || open(jx, jz) || hash(jx * .3, jz * .7) < .1) continue;
     lumps.push(m4(jx, Math.max(y, FLOOR) + 40 + hash(jx, jz * 2) * 5, jz, 1, 1, 1, hash(jz, jx) * 6.28));
+  }
+  // The glade's low rim of root along its cliff to the sea (land.js GLADE_RIM, 1.1 m): one root along each piece.
+  for (const r of GLADE_RIM) {
+    const mx = (r.x0 + r.x1) / 2, mz = (r.z0 + r.z1) / 2, len = Math.hypot(r.x1 - r.x0, r.z1 - r.z0), ground = land(mx, mz) ?? FLOOR;
+    walls.push(m4(mx, ground - .25, mz, len / 2 + .45, (r.top - ground + .25) / 1.55, r.w * 1.25, Math.atan2(-(r.z1 - r.z0), r.x1 - r.x0)));
   }
   for (const w of ROOTWORK.walls) {
     if (inWings(w.x, w.z, 0)) continue;
