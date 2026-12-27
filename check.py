@@ -6,6 +6,7 @@ forest (asked by name only) lets the lab's walker play the forest live to its fi
 the walk: a picture every FOREST_EVERY seconds of game time (default 10) in FOREST_FRAMES, else --out/forest-walk, else
 .local/check/forest-walk, with an index.html that lays them out.
 antler (asked by name only) lets the careful bot fight Old Antler live and measures the eye, up to 7 minutes.
+lean (asked by name only) presses the hero against giants, roots and rims of the forest, the eye turned all round.
 wander (asked by name only) lets the wanderer roam every room and deck of the forest 6 minutes, the eye turning, and
 judges the blind picture.
 power builds the lab page (dist-lab) and plays it on its own loopback port.
@@ -1848,6 +1849,50 @@ def check_wander(browser, url, out):
         assert fine, f'the picture judge found the hero unseen too often: {eye}'
         assert w['hidden'] == 0 and w['over'] == 0, f'the eye went blind or lost the hero: {facts}'
         done(page, 'wander', **facts)
+
+
+def check_lean(browser, url, out):
+    """The eye when the hero LEANS on what stands in the forest (the driver's check of isle-wood's eye fix: the hero's
+    own space free in the eye's grid must not put the eye inside a trunk): pressed against three giants, two roots and
+    three rooms' rims (tools/lean-points.mjs), the eye turned all round in eight steps at each. Judged by the picture
+    alone (tools/blindeye.py): the hero unseen in at most 2 % of the frames, never two in a row. Frames in --out's
+    forest-lean, else .local/check/forest-lean."""
+    built = subprocess.run(['node', 'build.mjs', '--lab'], cwd=HERE, capture_output=True, text=True, timeout=180)
+    assert built.returncode == 0, f'lab build failed: {(built.stderr or built.stdout)[-400:]}'
+    made = subprocess.run(['node', 'tools/lean-points.mjs'], cwd=HERE, capture_output=True, text=True, timeout=120)
+    assert made.returncode == 0, made.stderr[-400:]
+    points = json.loads(made.stdout)
+    sys.path.insert(0, str(HERE / 'tools'))
+    from site_server import site
+    frames_dir = (out or HERE / '.local' / 'check') / 'forest-lean'
+    frames_dir.mkdir(parents=True, exist_ok=True)
+    for old in frames_dir.glob('lean-*.png'):
+        old.unlink()
+    with site(HERE / 'dist-lab') as lab:
+        page = open_page(browser, lab + '?lab=1&level=isle&seed=7', size=(1280, 720), states=('playing', 'menu', 'shore'))
+        for _ in range(60):
+            if page.evaluate('() => __game.state') not in ('water', 'shore'):
+                break
+            page.evaluate('() => __lab.advance(15, { draw: false })')
+        if page.evaluate('() => __game.state') == 'menu':
+            page.keyboard.press('Enter')
+            page.evaluate('() => __lab.advance(5)')
+        page.evaluate("() => __lab.forest('hall')")
+        page.evaluate('() => __lab.advance(60)')
+        page.wait_for_timeout(2000)
+        for k, p in enumerate(points):
+            page.evaluate('p => __lab.stand({ at: { x: p.x, z: p.z }, face: { fx: p.fx, fz: p.fz } })', p)
+            # Pressed into it: a moment of walking at it.
+            page.evaluate('() => __lab.advance(90)')
+            for turn in range(8):
+                page.evaluate('() => __lab.turnView(Math.PI / 4, 0)')
+                page.evaluate('() => __lab.advance(30)')
+                page.screenshot(path=str(frames_dir / f'lean-{k:02d}-{p["what"]}-{turn}.png'))
+            assert not page.problems, f'errors: {page.problems[:5]}'
+        eye, fine = blind_strip(frames_dir)
+        print(f'forest lean: {len(points)} places, {eye}', flush=True)
+        assert fine, f'the picture judge found the hero unseen too often while he leans: {eye}'
+        done(page, 'lean', places=len(points), **eye)
 
 def main():
     parser = argparse.ArgumentParser()
