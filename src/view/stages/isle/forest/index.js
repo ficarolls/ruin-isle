@@ -29,6 +29,19 @@ function foeBody(run, e) {
   return { x, z, gap: Math.hypot(h.x - (x + ax * u), h.z - (z + az * u)) - e.radius };
 }
 
+/**
+ * The forest's things for the eye (isle-wood's eyeBlock asks it after its grid): what the rules hold solid now, the
+ * standing trees, felled logs, thorns, braziers, mushrooms (run.solids: circles and boxes with their heights), with a
+ * margin of .3 m. Cheap: a distance test per solid, the solids of the run only.
+ */
+function thingBlock(run, x, y, z) {
+  for (const c of run?.solids ?? []) {
+    if (y < (c.low ?? -Infinity) - .3 || y > (c.high ?? Infinity) + .3) continue;
+    if (c.r !== undefined ? (x - c.x) ** 2 + (z - c.z) ** 2 < (c.r + .3) ** 2 : Math.abs(x - c.x) < (c.hx ?? 0) + .3 && Math.abs(z - c.z) < (c.hz ?? 0) + .3) return true;
+  }
+  return false;
+}
+
 export const forestView = {
   name: 'forest',
   // The forest's foes, the most that stand at once (one group awake at a time; soldiers from two fires).
@@ -40,6 +53,7 @@ export const forestView = {
   // Its fire on Old Antler's back in his glade: the colour wave runs from there over the whole forest.
   fire: forestFire,
   foeBody,
+  thingBlock,
   bend,
   lights,
   // The scene of the power and the hero in it (beings.js, isle-forest's).

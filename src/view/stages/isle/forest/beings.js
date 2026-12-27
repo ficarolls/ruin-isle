@@ -231,6 +231,30 @@ void main() {
     crown.add(m);
   }
   group.add(crown);
+  // Over the crowns: a column of warm light and sparks rising from the burning tree, seen from the hall, the bank and
+  // the decks above the roof of the wood (the driver's plan: every room's far end shows the next bright thing).
+  const COLUMN = { from: FLOOR + 9, to: FLOOR + 64, r: 2.2 }, SPARKS = 40;
+  const columnMat = new THREE.ShaderMaterial({
+    uniforms: { uTime: shared.uTime }, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide,
+    vertexShader: `varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }`,
+    fragmentShader: `uniform float uTime; varying vec2 vUv;
+void main() {
+  float up = vUv.y, side = 1. - abs(vUv.x * 2. - 1.);
+  float ripple = .75 + .25 * sin(up * 14. - uTime * 2.3 + vUv.x * 9.);
+  float a = smoothstep(0., .12, up) * pow(1. - up, 1.6) * side * side * ripple * .5;
+  gl_FragColor = vec4(vec3(1., .66, .26) * a, a);
+}`
+  });
+  const column = new THREE.Mesh(new THREE.CylinderGeometry(COLUMN.r * .6, COLUMN.r, COLUMN.to - COLUMN.from, 16, 1, true).translate(0, (COLUMN.to - COLUMN.from) / 2, 0), columnMat);
+  column.position.set(EMBER.x, COLUMN.from, EMBER.z);
+  column.frustumCulled = false;
+  column.name = 'forest-fire-column';
+  const sparks = new THREE.InstancedMesh(new THREE.OctahedronGeometry(.12, 0),
+    new THREE.MeshBasicMaterial({ color: 0xffc060, transparent: true, opacity: .9, blending: THREE.AdditiveBlending, depthWrite: false }), SPARKS);
+  sparks.frustumCulled = false;
+  sparks.name = 'forest-fire-sparks';
+  group.add(column, sparks);
+  const sm = new THREE.Matrix4(), sq = new THREE.Quaternion(), sv = new THREE.Vector3(), ss = new THREE.Vector3();
   // The White Flame: its own file and motions, lit as Flick is lit (GLOW_FLAME with uWhite 1).
   const file = files.whiteflame ?? files.flick, model = cloneSkinned(file.scene), person = new THREE.Group(), spin = new THREE.Group();
   model.traverse(o => {
@@ -270,6 +294,18 @@ void main() {
       hollow.rotation.set(0, Math.atan2(o.fx, o.fz), 0);
       tongues.forEach((m, i) => m.scale.set(1, .8 + .35 * Math.abs(Math.sin(now * (5 + i) + i)), 1));
       crown.children.forEach((m, i) => m.scale.set(1, .75 + .4 * Math.abs(Math.sin(now * (3 + i * .7) + i)), 1));
+      // The column burns while the tree does: until the forest's fire is lit (then the whole wood is alight).
+      const tall = !run.lit?.includes('forest');
+      column.visible = sparks.visible = tall;
+      if (tall) {
+        for (let i = 0; i < SPARKS; i++) {
+          const t = (now * (.06 + (i % 7) * .008) + i / SPARKS) % 1, a = i * 2.39 + now * .3;
+          sv.set(EMBER.x + Math.cos(a) * (1 + t * 3) + Math.sin(now * .7 + i) * .6, COLUMN.from + t * (COLUMN.to - COLUMN.from), EMBER.z + Math.sin(a) * (1 + t * 3));
+          sm.compose(sv, sq, ss.setScalar((1 - t) * (1.4 + (i % 3) * .5)));
+          sparks.setMatrixAt(i, sm);
+        }
+        sparks.instanceMatrix.needsUpdate = true;
+      }
       const scene = run.part === 'forest' && s.flame === 'scene';
       // Before the scene the flame sits unseen in the fire of the hollow; after it, it is in the blade.
       person.visible = scene;
