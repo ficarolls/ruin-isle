@@ -288,7 +288,7 @@ if (!gl_FrontFacing) diffuseColor.rgb *= .35;` });
   root.position.set(-hipsAt.x, -sole, -hipsAt.z);
   turner.rotation.y = -Math.PI / 2;
   turner.add(root);
-  group.add(turner);
+  turner.name ||= 'winter-turner'; group.add(turner);
   group.visible = false;
   const restQ = bones.map(b => b.quaternion.clone()), restP = bones.map(b => b.position.clone());
   const legs = ['Left', 'Right'].map(s => ({ up: B(`${s}UpLeg`), knee: B(`${s}Leg`), foot: B(`${s}Foot`), toe: B(`${s}ToeBase`) }));
@@ -402,14 +402,14 @@ diffuseColor.rgb = vec3(.58, .53, .47) * (.84 + .18 * k) * (.9 + .14 * vnoise(vA
   const masonry = new THREE.Mesh(mergeAll(parts), wallStone);
   masonry.castShadow = masonry.receiveShadow = true;
   masonry.name = 'winter-wall';
-  group.add(masonry);
+  masonry.name ||= 'winter-masonry'; group.add(masonry);
 
   // The balustrade again, with a gap at the gate (the terrace's own whole ring hides while this memory lasts).
   const gapFrom = gateA + gapHalf, gap = gapHalf * 2;
   const railGeometry = (y, tube) => new THREE.TorusGeometry(railR, tube, 6, 64, Math.PI * 2 - gap).rotateX(Math.PI / 2).rotateY(-gapFrom).translate(C.x, y0 + y, C.z);
   const rails = new THREE.Mesh(mergeAll([railGeometry(1.1, .2), railGeometry(.14, .2)]), stone);
   rails.castShadow = rails.receiveShadow = true;
-  group.add(rails);
+  rails.name ||= 'winter-rails'; group.add(rails);
   if (baluster) {
     const turnY = Math.atan2(-f.toward.x, -f.toward.z), keep = [];
     for (let i = 0; i < 72; i++) {
@@ -420,7 +420,7 @@ diffuseColor.rgb = vec3(.58, .53, .47) * (.84 + .18 * k) * (.9 + .14 * vnoise(vA
     const posts = new THREE.InstancedMesh(baluster, stone, keep.length);
     keep.forEach((a, i) => posts.setMatrixAt(i, m1.makeTranslation(C.x + Math.cos(a) * railR, y0 + .14, C.z + Math.sin(a) * railR)));
     posts.castShadow = posts.receiveShadow = true;
-    group.add(posts);
+    posts.name ||= 'winter-posts'; group.add(posts);
   }
 
   // --- Snow lying: on the floor, the rail, the wall's top, the landing and the stair, the lintel ring: one mesh. ---
@@ -460,7 +460,7 @@ diffuseColor.rgb = vec3(.58, .53, .47) * (.84 + .18 * k) * (.9 + .14 * vnoise(vA
   const lying = new THREE.Mesh(mergeAll(snowParts), snowMat);
   lying.receiveShadow = true;
   lying.name = 'winter-snow';
-  group.add(lying);
+  lying.name ||= 'winter-lying'; group.add(lying);
 
   // The hall's door behind Halden: a dark stone frame, the hall cold and empty within.
   const door = new THREE.Group();
@@ -471,7 +471,7 @@ diffuseColor.rgb = vec3(.58, .53, .47) * (.84 + .18 * k) * (.9 + .14 * vnoise(vA
   door.position.set(back.x, y0, back.z);
   door.rotation.y = Math.atan2(C.x - back.x, C.z - back.z);
   for (const o of door.children) o.castShadow = o.receiveShadow = true;
-  group.add(door);
+  door.name ||= 'winter-door'; group.add(door);
 
   // --- The gate's two leaves, hung in the opening: one draw. ---
   const leafShape = new THREE.Shape();
@@ -485,7 +485,7 @@ diffuseColor.rgb = vec3(.58, .53, .47) * (.84 + .18 * k) * (.9 + .14 * vnoise(vA
   const leaves = new THREE.InstancedMesh(leafGeometry, wood, 2);
   leaves.castShadow = leaves.receiveShadow = true;
   leaves.frustumCulled = false;
-  group.add(leaves);
+  leaves.name ||= 'winter-leaves'; group.add(leaves);
   const tangent = new THREE.Vector3(-Math.sin(gateA), 0, Math.cos(gateA)), outward = new THREE.Vector3(Math.cos(gateA), 0, Math.sin(gateA));
   const hinges = [1, -1].map(s => {
     const at = ring(gateA, WALL.r).addScaledVector(tangent, s * WALL.open / 2);
@@ -538,7 +538,8 @@ void main() {
     g1.setAttribute('aKind', new THREE.Float32BufferAttribute(new Array(4).fill(0), 1));
     // The fan: a quad on the snow from the threshold 5 m in.
     const near = ring(gateA, C.r - .1, .05), farW = 3.6, len = 5.5;
-    const g2 = new THREE.BufferGeometry(), sideW = tangent.clone();
+    // Across the way in, on the ground (from the way in itself: the fan must not fold into a line).
+    const g2 = new THREE.BufferGeometry(), sideW = new THREE.Vector3(-inward.z, 0, inward.x).normalize();
     const P = (w, l) => near.clone().addScaledVector(inward, l).addScaledVector(sideW, w);
     const corners = [P(-WALL.open * .5, 0), P(WALL.open * .5, 0), P(farW, len), P(-farW, len)];
     g2.setAttribute('position', new THREE.Float32BufferAttribute(corners.flatMap(c => [c.x, c.y, c.z]), 3));
@@ -546,10 +547,18 @@ void main() {
     g2.setAttribute('normal', new THREE.Float32BufferAttribute(new Array(12).fill(0).map((_, i) => i % 3 === 1 ? 1 : 0), 3));
     g2.setAttribute('aKind', new THREE.Float32BufferAttribute([1, 1, 1, 1], 1));
     g2.setIndex([0, 1, 2, 0, 2, 3]);
-    const gold = new THREE.Mesh(mergeAll([g1, g2]), goldMaterial);
-    gold.frustumCulled = false;
-    gold.renderOrder = 3;
-    group.add(gold);
+    // Two meshes, not merged: mergeAll keeps position, normal and uv only, and without aKind the fan drew as a long bright
+    // sliver across the snow.
+    // The fan on the snow is not drawn: flat on the floor, seen from eye height, it read as one hard bright line across
+    // the terrace. The gate's warm light (lights) spreads its gold on the snow instead.
+    g2.dispose();
+    for (const [g, name] of [[g1, 'winter-gold-door']]) {
+      const gold = new THREE.Mesh(g, goldMaterial);
+      gold.frustumCulled = false;
+      gold.renderOrder = 3;
+      gold.name = name;
+      group.add(gold);
+    }
   }
   const goldLight = ring(gateA, WALL.r - .4, 1.6);
 
@@ -561,13 +570,13 @@ void main() {
   const shield = new THREE.Mesh(new THREE.CylinderGeometry(.55, .55, .08, 20), wood);
   const shieldSnow = new THREE.Mesh(new THREE.SphereGeometry(.42, 12, 6, 0, Math.PI * 2, 0, Math.PI / 2).scale(1, .5, 1), snowMat);
   shield.castShadow = shieldSnow.castShadow = true;
-  group.add(shield, shieldSnow);
+  shield.name ||= 'winter-shield'; shieldSnow.name ||= 'winter-shield-snow'; group.add(shield, shieldSnow);
 
   // --- The bowls' snow (it melts as each is lit) and their flames: one draw each. ---
   const bowlSnow = new THREE.InstancedMesh(new THREE.SphereGeometry(.3, 12, 5, 0, Math.PI * 2, 0, Math.PI / 2).scale(1, .45, 1), snowMat, 4);
   f.bowls.forEach((b, i) => bowlSnow.setMatrixAt(i, m1.makeTranslation(b.x, y0 + 1.47, b.z)));
   bowlSnow.frustumCulled = false;
-  group.add(bowlSnow);
+  bowlSnow.name ||= 'winter-bowl-snow'; group.add(bowlSnow);
   const flameUniforms = { uTime: { value: 0 } };
   const flames = new THREE.InstancedMesh(new THREE.ConeGeometry(.16, .55, 10, 4, true).translate(0, .3, 0), new THREE.ShaderMaterial({
     uniforms: flameUniforms, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
@@ -582,7 +591,7 @@ void main() {
   }), 4);
   flames.frustumCulled = false;
   flames.count = 0;
-  group.add(flames);
+  flames.name ||= 'winter-flames'; group.add(flames);
 
   // --- Falling snow: soft flakes drifting down round the terrace, moved in the shader. ---
   const FLAKES = 900, flakePos = new Float32Array(FLAKES * 3), flakeSeed = new Float32Array(FLAKES);
@@ -611,7 +620,7 @@ void main() {
     fragmentShader: 'varying float vA; void main() { float d = length(gl_PointCoord - .5); gl_FragColor = vec4(vec3(.82, .88, 1.05), smoothstep(.5, .1, d) * .85 * vA); }'
   }));
   flakes.frustumCulled = false;
-  group.add(flakes);
+  flakes.name ||= 'winter-flakes'; group.add(flakes);
 
   // --- Breath and the shield's snow: one pool of soft points, moved here. ---
   const PUFFS = 220, puffPos = new Float32Array(PUFFS * 3), puffSize = new Float32Array(PUFFS), puffAlpha = new Float32Array(PUFFS);
@@ -625,7 +634,7 @@ void main() { vec4 mv = modelViewMatrix * vec4(position, 1.); vA = aAlpha; gl_Po
     fragmentShader: 'varying float vA; void main() { float d = length(gl_PointCoord - .5); float a = smoothstep(.5, .0, d); gl_FragColor = vec4(vec3(.80, .86, 1.0), a * a * vA); }'
   }));
   puffPoints.frustumCulled = false;
-  group.add(puffPoints);
+  puffPoints.name ||= 'winter-puffs'; group.add(puffPoints);
   let puffNext = 0;
   const emit = (x, y, z, o) => {
     const p = puffs[puffNext = (puffNext + 1) % PUFFS];
@@ -670,7 +679,7 @@ void main() {
   prints.count = 0;
   prints.frustumCulled = false;
   prints.renderOrder = 2;
-  group.add(prints);
+  prints.name ||= 'winter-prints'; group.add(prints);
   let printAt = 0;
   const lay = (x, z, yaw, w, l, mirror = 1) => {
     const y = ground(x, z) + .005;
