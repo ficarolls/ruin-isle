@@ -59,7 +59,7 @@ export const forestView = {
   // `core`: only the drawing itself, not the grid's margin (isle camera.js: a line that begins in the margin may leave it).
   eyeBlock(x, y, z, run, core = false) {
     const h = run?.hero, own = !!h && (x - h.x) ** 2 + (z - h.z) ** 2 < 1 && y > h.y - .5 && y < h.y + 1.3, r = core ? .05 : .45;
-    return !own && (eyeInTrunk(x, y, z, r) || !!sleeper.on && (core ? sleeper.grid.at(x, y, z) : sleeper.grid.touches(x, y, z, r))) || !!(run && forestView.thingBlock?.(run, x, y, z));
+    return !own && (eyeInTrunk(x, y, z, r) || !!sleeper.on && (core ? sleeper.grid.at(x, y, z) : sleeper.grid.touches(x, y, z, r))) || !!(run?.part === 'forest' && forestView.thingBlock?.(run, x, y, z));
   },
   // The land as drawn, for the lab's sight (src/lab/control.js): the lab page must not import the view's files twice.
   drawn: drawnLand,

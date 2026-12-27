@@ -566,3 +566,9 @@ test("walked over the Elder's ground mushroom toward him, the hop never sets him
     }
   }
 });
+
+test('the giants and root walls written in giants.js are the ones land.js places, to the bit (tools/forest-giants.mjs)', async () => {
+  const { reckon } = await import('../tools/forest-giants.mjs');
+  const { BAKED } = await import('../src/levels/isle/forest/giants.js');
+  assert.equal(JSON.stringify(await reckon()), JSON.stringify(BAKED), 'run node tools/forest-giants.mjs');
+});

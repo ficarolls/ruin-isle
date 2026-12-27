@@ -4,6 +4,7 @@
 // from the Hearth through a passage of fog 50 m long. Plane x/z, y up, 1 unit is about 1 m; north is -z.
 // The picture is made from these very numbers: nothing drawn decides a rule.
 
+import { BAKED } from './giants.js';
 import { RIM_TRUNKS, ROAD_LINES, WINGS, depth, inWay, outside, wallAt } from './rooms.js';
 import { clamp, fbm, mix, smoothstep } from '../../../geometry.js';
 import { body } from '../body.js';
@@ -95,7 +96,8 @@ export const elderFoot = a => ELDER.feet[Math.round(((a * 180 / Math.PI) % 360 +
 export const ELDER_RISE = 2.6;
 export function elderRise(x, z) {
   const dx = x - ELDER.x, dz = z - ELDER.z, r = Math.hypot(dx, dz);
-  if (r > ELDER.foot) return null;
+  // (Inside his bark, r 12, the trunk itself is the wall: no slope there to stand a body on in the rules' sums.)
+  if (r > ELDER.foot || r < ELDER.r) return null;
   const t = elderFoot(Math.atan2(dz, dx)) - r;
   return t > 0 ? Math.min(6, t * ELDER_RISE) : null;
 }
@@ -114,9 +116,23 @@ export const PIP = { x: -118, z: -248 };
 const inBox = (x, z) => x >= BOUNDS.x0 && x <= BOUNDS.x1 && z >= BOUNDS.z0 && z <= BOUNDS.z1;
 
 /** Distance from (x, z) to a polyline, and how far along it the nearest point lies (0..1 of its length). */
+// (Each line's length and box are reckoned once: loading the module asks a hundred thousand times.)
+const LINES = new WeakMap();
+function lineOf(line) {
+  let m = LINES.get(line);
+  if (!m) {
+    let total = 0, x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity;
+    for (let i = 1; i < line.length; i++) total += Math.hypot(line[i][0] - line[i - 1][0], line[i][1] - line[i - 1][1]);
+    for (const [x, z] of line) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); z0 = Math.min(z0, z); z1 = Math.max(z1, z); }
+    LINES.set(line, m = { total, x0, x1, z0, z1 });
+  }
+  return m;
+}
+/** Whether (x, z) lies more than `r` outside a line's box, so surely more than `r` from the line. */
+const farFrom = (line, x, z, r) => { const b = lineOf(line); return x < b.x0 - r || x > b.x1 + r || z < b.z0 - r || z > b.z1 + r; };
 function toLine(line, x, z) {
-  let best = Infinity, along = 0, total = 0, run = 0;
-  for (let i = 1; i < line.length; i++) total += Math.hypot(line[i][0] - line[i - 1][0], line[i][1] - line[i - 1][1]);
+  let best = Infinity, along = 0, run = 0;
+  const total = lineOf(line).total;
   for (let i = 1; i < line.length; i++) {
     const [ax, az] = line[i - 1], [bx, bz] = line[i], dx = bx - ax, dz = bz - az, l2 = dx * dx + dz * dz, l = Math.sqrt(l2);
     const t = clamp(((x - ax) * dx + (z - az) * dz) / l2, 0, 1);
@@ -340,7 +356,7 @@ const DECKS = [[-124, -116, -214, -206], [-140, -124, -211, -209], [-146, -140, 
   [-183, -158, -212, -208], [-160, -150, -278, -254], [-184, -156, -286, -258]];
 const seeded = seed => () => (seed = (seed * 1664525 + 1013904223) >>> 0) / 4294967296;
 function clearOf(x, z, r) {
-  for (const way of WAYS) if (toLine(way, x, z).d < r + 3) return false;
+  for (const way of WAYS) if (!farFrom(way, x, z, r + 3) && toLine(way, x, z).d < r + 3) return false;
   for (const [cx, cz, cr] of OPEN) if (Math.hypot(x - cx, z - cz) < cr + r) return false;
   for (const [x0, x1, z0, z1] of DECKS) if (x > x0 - r - 2 && x < x1 + r + 2 && z > z0 - r - 2 && z < z1 + r + 2) return false;
   // The riddle: from the bank to the root mass, nothing in the frame of postcard 06 but what belongs to it.
@@ -375,13 +391,19 @@ export const trunkWall = r => r * trunkRadius(TRUNK_BODY / 1.15);
 // Nor in a room's wings (the empty floor 9 m behind its rim, rooms.js WINGS): those belong to the eye.
 // A giant stands wholly inside a room (its trunk off the rim), or wholly behind the wings: none straddles a rim, where
 // it would close the room's edge to one sliding in from the wings.
-export const GIANTS = rows().filter(([x, z, r]) => !inWay(x, z, trunkWall(r)) &&
+export const placeGiants = () => rows().filter(([x, z, r]) => !inWay(x, z, trunkWall(r)) &&
   (depth(x, z) >= trunkWall(r) + .5 || outside(x, z) - trunkWall(r) >= WINGS));
+// Placed once and written down (giants.js, by tools/forest-giants.mjs): reckoned at every page's load they cost a phone
+// a second on the title screen. test/isle-forest.test.js holds that the written list is the reckoned one to the bit.
+export const GIANTS = BAKED.giants;
 /** How a giant is drawn, shared by the rules and the picture (isle-wood): its turn about its middle and its height
  *  (the model's 40 m times this). The picture's feet are pressed onto the rules' circle (trunkWall), so the turn changes
  *  only the bark, not the wall. */
 const lookHash = (x, z) => { const v = Math.sin(x * 12.9898 + z * 78.233) * 43758.5453; return v - Math.floor(v); };
-export const giantLook = (x, z) => ({ yaw: lookHash(z, x) * 6.28, tall: .95 + lookHash(x, z) * .2 });
+/** A giant's look from its place: its turn as tools/forest-giants.mjs wrote it (`looks`, so no gap between its foot's
+ *  roots faces walked ground), else from the hash; `looks` null asks the hash alone (what the tool starts from). */
+export const giantLookOf = (x, z, looks = BAKED.looks) => ({ yaw: looks?.[`${x},${z}`] ?? lookHash(z, x) * 6.28, tall: .95 + lookHash(x, z) * .2 });
+export const giantLook = (x, z) => giantLookOf(x, z);
 /** The rims' trunks the rules hold (not by the great tree's walk-up root). */
 export const RIM_WALLS = RIM_TRUNKS.filter(([x, z]) => rampAt(x, z) === null && !inRampBand(x, z)).map(([x, z, r]) => ({ x, z, r, name: 'rim-trunk' }));
 
@@ -390,13 +412,18 @@ export const RIM_WALLS = RIM_TRUNKS.filter(([x, z]) => rampAt(x, z) === null && 
  * way passes: turned boxes `{ x, z, hx, hz, turn, low, high }`. Arches: two giants either side of a way with a root
  * drawn over it, walked under (picture only).
  */
-function roots() {
+export function placeRoots(giants = GIANTS) {
   const walls = [], arches = [];
-  for (let i = 0; i < GIANTS.length; i++) for (let j = i + 1; j < GIANTS.length; j++) {
-    const [ax, az, ar] = GIANTS[i], [bx, bz, br] = GIANTS[j], d = Math.hypot(bx - ax, bz - az);
+  for (let i = 0; i < giants.length; i++) for (let j = i + 1; j < giants.length; j++) {
+    const [ax, az, ar] = giants[i], [bx, bz, br] = giants[j], d = Math.hypot(bx - ax, bz - az);
     const mx = (ax + bx) / 2, mz = (az + bz) / 2;
+    // (Nearer than 5 m or farther than 15 m a pair is passed whether a way crosses it or not: not asked.)
+    if (d <= 5 || d >= 15) continue;
     let crossing = false;
-    for (const way of WAYS) for (let t = .1; t <= .9; t += .05) if (toLine(way, ax + (bx - ax) * t, az + (bz - az) * t).d < 3) crossing = true;
+    for (const way of WAYS) for (let t = .1; t <= .9; t += .05) {
+      const px = ax + (bx - ax) * t, pz = az + (bz - az) * t;
+      if (!farFrom(way, px, pz, 3) && toLine(way, px, pz).d < 3) crossing = true;
+    }
     if (crossing) {
       if (d > 5 && d < 15 && arches.length < 10 && !arches.some(a => a.a === i || a.b === i || a.a === j || a.b === j)) arches.push({ a: i, b: j });
       continue;
@@ -412,7 +439,7 @@ function roots() {
   }
   return { walls, arches };
 }
-export const ROOTS = roots();
+export const ROOTS = BAKED.roots;
 
 const trunk = ([x, z, r], high) => ({ x, z, r: trunkWall(r), high, name: 'trunk' });
 /** Its outer roots as isle-wood's sculpt lays them (3.4x), offsets from its middle: each a wall on the ground from
