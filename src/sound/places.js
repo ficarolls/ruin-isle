@@ -27,7 +27,10 @@ export const PLACES = {
     'chest', 'waveClear', 'stone', 'tellBlob', 'tellRaider', 'tellTusker', 'strikeBlob', 'strikeRaider', 'strikeTusker',
     'hitBlob', 'hitRaider', 'wake', 'tired', 'tellWarden', 'strikeWarden', 'hitWarden',
     // Its folk, the Hearth's bell in the wind and the gulls.
-    'bees', 'hive', 'goatBleat', 'goatButt', 'goatBell', 'nibWave', 'nibGone', 'bell', 'gulls', 'fireBreath', 'fireTake', 'waveWind']
+    'bees', 'hive', 'goatBleat', 'goatButt', 'goatBell', 'nibWave', 'nibGone', 'bell', 'gulls', 'fireBreath', 'fireTake', 'waveWind',
+    // The isle's shades (forest, cave, shore) and the forest's foes who speak with the vigil's voices: until these lines
+    // they played silent on the isle, as their sounds were the vigil's alone.
+    'shadeTell', 'shadeStrike', 'shadeHit', 'shadeKill', 'slam', 'shadowHurt*']
 };
 // The lab's yard plays with the isle's sounds.
 PLACES.yard = PLACES.isle;
@@ -36,18 +39,22 @@ PLACES.yard = PLACES.isle;
  * Inside the isle, the sounds of one part: they live while the hero is in that part or near it (where.js says which
  * parts are near) and leave memory a while after he has gone. A name in none of these lists is the whole isle's: the
  * hero's blows, steps and voices, the guardians, fire, the ambience. `court` is the meadow's court, where the only
- * fight scene plays its parts; `none` is never heard on the isle (the King's score). Which part plays what is found
+ * fight scene plays its parts; `fire` is near a fire still cold (where.js); `none` is never heard on the isle (the
+ * King's score). Which part plays what is found
  * by letting every part's bots play (test/sound-parts.test.js); a cue played in a part whose list lacks it fails there.
  */
+const SHADES = ['shadeTell', 'shadeStrike', 'shadeHit', 'shadeKill'];
 export const ISLE_PARTS = {
   meadow: ['bushCut', 'swingCut', 'seeker', 'birds', 'mirror', 'fed', 'fedEye', 'solved', 'tellBlob', 'tellRaider', 'tellTusker',
     'strikeBlob', 'strikeRaider', 'strikeTusker', 'hitBlob', 'hitRaider', 'bees', 'hive', 'goatBleat', 'goatButt', 'goatBell',
-    'nibWave', 'nibGone', 'waveWind', 'toyPot*', 'theme'],
+    'nibWave', 'nibGone', 'waveWind', 'toyPot*'],
+  // Near a fire still cold, and over the title and the shore scene: the films of a fire taking play the theme.
+  fire: ['theme'],
   court: ['drone', 'drum', 'pulse'],
   hearth: ['toyPot*'],
-  forest: ['toyHiss', 'toyLaunch', 'toyCatch', 'toyKnock*', 'toyGrass*', 'toyClang', 'toyLeaves*', 'theme'],
-  cave: ['toyGlass*', 'toyGlow', 'toyChime', 'toyBoom', 'toyRope*', 'toyClack'],
-  shore: ['toyCannon'],
+  forest: ['toyHiss', 'toyLaunch', 'toyCatch', 'toyKnock*', 'toyGrass*', 'toyClang', 'toyLeaves*', ...SHADES, 'slam', 'shadowHurt*'],
+  cave: ['toyGlass*', 'toyGlow', 'toyChime', 'toyBoom', 'toyRope*', 'toyClack', ...SHADES],
+  shore: ['toyCannon', ...SHADES],
   none: ['shadow']
 };
 /** The levels whose sounds are kept by part: the parts' names are those of `ISLE_PARTS`. */

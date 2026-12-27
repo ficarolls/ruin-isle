@@ -1160,7 +1160,7 @@ export function advance(ms, draw = true) {
   listenFromCamera();
   syncSoundScene();
   // The isle's sounds are kept by part: the parts he is in or near (src/sound/where.js) load, the others leave.
-  soundParts = flow && run ? partsWhere(run, LEVELS[run.level], BY_PART.has(run.level)) : null;
+  soundParts = flow && run ? partsWhere(run, LEVELS[run.level], BY_PART.has(run.level), ['menu', 'shore', 'ready'].includes(flow.state)) : null;
   sound.where(soundParts);
   listenToSteps(0);
   if (playable(flow)) hud(real);
