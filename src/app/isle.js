@@ -221,6 +221,13 @@ export function createIsle({ ui, storage, settings, cue = () => {}, report = () 
       if (run?.part === 'terrace' && run.story?.phase === 'lesson') return 'counter';
       // Outside its lesson a memory can be passed over: held, the power button skips it.
       if (run?.part === 'terrace') return 'skip';
+      // The cloak's lesson only where it is meant: at the crag's edge once Flick has said "Jump.". It is the line he
+      // needs there: a lesson taught again after a reload is not shown on the crag's top, nor after it (it stood over
+      // the leap, then would stand over the landing by the fire).
+      if (run && run.lit?.length && !taught.has('glide') && !run.hero.air && run.part === 'meadow' && run.hero.y > 40) {
+        pending = []; shownLesson = null;
+        return run.story?.jumpTold ? 'glide' : '';
+      }
       // A lesson taught again after a reload, once shown, goes when he leaves the ground or after six seconds, and does
       // not come back (the spear's stood over the whole first flight).
       while (pending.length && run) {
@@ -229,8 +236,6 @@ export function createIsle({ ui, storage, settings, cue = () => {}, report = () 
         return pending[0];
       }
       if (atColdBowl(run)) return 'bowl';
-      // The cloak's lesson only where it is meant: at the crag's edge once Flick has said "Jump.".
-      if (run && run.lit?.length && !taught.has('glide') && !run.hero.air && run.part === 'meadow' && run.story?.jumpTold && run.hero.y > 40) return 'glide';
       // Granny Odd's hive in his arms, the first time: three words, while he carries it.
       if (run && run.hero.burden < 1 && !taught.has('hive')) return 'hive';
       return '';

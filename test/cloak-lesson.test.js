@@ -77,3 +77,29 @@ test('the first flight, holding only forward from the crag, lands him on the squ
     assert.ok(Math.hypot(h.x, h.z + 180) < 6, `turn ${turn}: landed at ${h.x.toFixed(1)}, ${h.z.toFixed(1)}`);
   }
 });
+
+test('on the crag\'s top after a reload the glide line comes first; the lessons taught again wait no more, not even after the landing', async () => {
+  const { createIsle } = await import('../src/app/isle.js');
+  const level = LEVELS.isle, run = createRun({ level: 'isle' });
+  const bowl = level.parts.find(p => p.name === 'meadow').anchors.find(p => p.y === 46);
+  for (const c of level.colliders) if (c.gate && !c.gate.startsWith('door-')) run.gates[c.gate] = 'open';
+  Object.assign(run.tale, { phase: 'isle', memory: null });
+  run.lit = ['meadow'];
+  run.powers.spear = true;
+  Object.assign(run.story, { bowl: 'lit', jumpTold: false, flown: false });
+  run.stepName = 'free';
+  Object.assign(run.hero, { x: bowl.x, z: bowl.z, y: bowl.y, px: bowl.x, pz: bowl.z, py: bowl.y, safe: { x: bowl.x, z: bowl.z, y: bowl.y, support: 0 } });
+  const isle = createIsle({ ui: { live: {} }, storage: () => null, settings: () => ({ flick: 'often' }) });
+  // What was won but not yet tried is taught again after a reload (isle.start): the spear waits.
+  isle.events([{ type: 'power', name: 'spear', won: true }], run);
+  assert.equal(isle.want(run), '', 'before "Jump." nothing stands over the edge, not the spear');
+  run.story.jumpTold = true;
+  assert.equal(isle.want(run), 'glide');
+  const d = Math.hypot(bowl.x, 180 + bowl.z), a = Math.atan2(-bowl.x / d, (-180 - bowl.z) / d);
+  Object.assign(run.hero, { fx: Math.sin(a), fz: Math.cos(a) });
+  for (let t = 0; t < 40; t++) step(run, { x: run.hero.fx, z: run.hero.fz });
+  step(run, { x: run.hero.fx, z: run.hero.fz, jump: true, jumpHeld: true });
+  for (let t = 0; t < 4000 && (run.hero.air || t < 60); t++) step(run, { x: run.hero.fx, z: run.hero.fz });
+  assert.equal(run.part, 'hearth');
+  assert.ok(!['spear', 'glide'].includes(isle.want(run)), `by the fire: ${isle.want(run)}`);
+});
