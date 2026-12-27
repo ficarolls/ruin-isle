@@ -113,7 +113,8 @@ export function createLab(game) {
     for (const name of Object.keys(run.powers)) run.powers[name] = powers.includes(name);
     const { hero } = run;
     if (at) {
-      const under = floor(run, at.x, at.z, 99), y = under?.y ?? hero.y;
+      // `at.y`: the floor at or under that height (a room under its roof), else the highest.
+      const under = floor(run, at.x, at.z, at.y ?? 99), y = under?.y ?? hero.y;
       Object.assign(hero, { x: at.x, z: at.z, y, px: at.x, pz: at.z, py: y, top: y, on: under?.id ?? 0, air: 0, vy: 0,
         safe: { x: at.x, z: at.z, y, support: under?.id ?? 0 } });
       if (over > 0) Object.assign(hero, { y: y + over, py: y + over, top: y + over, air: 1 });

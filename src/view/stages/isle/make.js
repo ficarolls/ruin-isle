@@ -31,6 +31,8 @@ function samePatch(a, b) {
 }
 
 // Plain: the true shapes in a few flat colours, faces told apart by light alone. Tops a little warmer than sides.
+// A plain picture made later: begun after this many frames of play, at most this many milliseconds a frame.
+const LATER = { after: 30, ms: 4 };
 const PLAIN_TINTS = {
   ground: [.35, .34, .32], floor: [.27, .27, .29], pool: [.23, .26, .28], stair: [.38, .37, .35], deck: [.41, .39, .37],
   tower: [.43, .42, .39], post: [.37, .36, .34], cliff: [.24, .24, .26], lift: [.26, .34, .36],
@@ -152,6 +154,28 @@ async function build(isle, parts, camera, hours, kit, files, breathe) {
     mesh.name = `plain-${view.name}`;
     plain[view.name] = mesh;
     group.add(mesh);
+  }
+  // A part whose true plain picture takes long to make gives a stand-in in `shapes` and the rest as `later(files)`: a
+  // generator that returns the whole picture's geometry (position, normal, `_tint`), run a few milliseconds a frame
+  // once play has begun, then put in the stand-in's place.
+  const later = parts.filter(view => view.later && plain[view.name]).map(view => ({ view, slices: view.later(files) }));
+  let laterFrames = 0;
+  function makeLater() {
+    if (!later.length || ++laterFrames < LATER.after) return;
+    const end = performance.now() + LATER.ms;
+    while (later.length && performance.now() < end) {
+      const job = later[0], { done, value } = job.slices.next();
+      if (!done) continue;
+      later.shift();
+      const mesh = plain[job.view.name], old = mesh.geometry;
+      // Its lighter shadow twin (view/shadows.js) belongs to the old geometry: it goes, and the next scan asks anew.
+      const twin = mesh.userData.shadowTwin;
+      if (twin?.isMesh) { mesh.remove(twin); mesh.castShadow = true; }
+      delete mesh.userData.shadowTwin;
+      value.computeBoundingSphere();
+      mesh.geometry = value;
+      old.dispose();
+    }
   }
   // The black wall round every closed box: one draw for all.
   const wall = isle.closed.length ? new THREE.Mesh(smokeGeometry(isle.closed), new THREE.ShaderMaterial({
@@ -513,6 +537,7 @@ void main() {
       wind.update(run, frame);
       warm.resize(frame.tall / 720);
       toys.update(run, frame);
+      makeLater();
     }
   };
 }
