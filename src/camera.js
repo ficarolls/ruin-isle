@@ -12,7 +12,7 @@ const HERO = 1.65, EYE = 1.35;
 // second, FAST when the foe is off to the side or behind it), some 7 m behind the hero and 4 m up (NEAR_PITCH degrees
 // more, BACK m), looking at a point between the hero and the foe's head; the player's own turn holds it for .8 s
 // (`hand` under HAND). Only with the hero under his body (UNDER m) is what of it stands before the eye seen through.
-const GREAT = 6, NEAR = 12, NEAR_PITCH = 13, BACK = { wide: -.6, tall: -1.5 }, WIDER = { wide: 2, tall: 6 }, UNDER = 1.5;
+const GREAT = 6, NEAR = 12, NEAR_PITCH = 13, BACK = { wide: -.6, tall: -1.5 }, WIDER = { wide: 2, tall: 6 }, UNDER = 2;
 // Under his body (a long foe's belly over the hero): the eye goes out low, under the belly, between the legs: LOW degrees
 // over the level instead of the duel's height, a little nearer (LOW_BACK m).
 const LOW = 3, LOW_BACK = { wide: -1.4, tall: -2.4 };
@@ -150,7 +150,7 @@ export function createCamera() {
       const gap = boss && afoot && (boss.tall ?? 0) >= GREAT ? boss.gap ?? Math.hypot(boss.x - x, boss.z - z) - (boss.radius ?? 0) : Infinity;
       close = gap < (close ? NEAR + 2 : NEAR) && !aimOnly;
       near = ease(near, close ? 1 : 0, 1.6, dt);
-      under = ease(under, gap < UNDER ? 1 : 0, 4, dt);
+      under = ease(under, gap < UNDER ? 1 : 0, 8, dt);
       pivot.x = ease(pivot.x, x + h.vx * .10, 11, dt);
       pivot.z = ease(pivot.z, z + h.vz * .10, 11, dt);
       // The land leads the eye: of a jump it takes a small part, down a hole it goes with him, but not under the stage's water.

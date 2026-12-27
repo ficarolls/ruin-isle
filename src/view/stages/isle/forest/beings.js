@@ -87,7 +87,7 @@ function stageOf(run, blocked = sideOf?.blocked ?? (() => false)) {
     bowEye: { x: white.x + S.x * 1.3 + D.x * .1, y: h.y + 1.1, z: white.z + S.z * 1.3 + D.z * .1 },
     // IntoBlade and the lift: from his side at the height of his chest, the whole blade over his head in the picture
     // (lower, the grass and the mushrooms' stems stood before him).
-    liftEye: at(.3, 2.9, -.2),
+    liftEye: at(1, 2.6, -.2),
     hand: at(.35, .25, -.35),
     tip: at(.3, 0, 1.15)
   };
@@ -131,7 +131,7 @@ function flickAt(run, t) {
 }
 
 /** The eye and lens of each beat: wide screens the shore meeting's 36 mm, tall ones 50 (more of the body in a narrow frame). */
-const LENS = { wide: { hollow: 36, two: 34, look: 40, back: 40, bow: 34, lift: 36 }, tall: { hollow: 50, two: 46, look: 54, back: 54, bow: 46, lift: 50 } };
+const LENS = { wide: { hollow: 36, two: 34, look: 40, back: 40, bow: 34, lift: 30 }, tall: { hollow: 50, two: 46, look: 54, back: 54, bow: 46, lift: 42 } };
 
 /**
  * The scene of the power, a held shot for each beat (cut, softened over a tenth of a second): the hollow, the two
