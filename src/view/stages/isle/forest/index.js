@@ -58,7 +58,8 @@ export const forestView = {
   // hump, a fern) must not pull the eye into him. At the eye's height the grid always holds (the Elder's bark).
   eyeBlock(x, y, z, run) {
     const h = run?.hero, own = !!h && (x - h.x) ** 2 + (z - h.z) ** 2 < 1 && y > h.y - .5 && y < h.y + 1.3;
-    return !own && (eyeInTrunk(x, y, z) || !!sleeper.on && sleeper.grid.touches(x, y, z, .45)) || !!(run && forestView.thingBlock?.(run, x, y, z));
+    // The run's solids are the current part's: in the cave they are the Listener's columns, not the forest's things.
+    return !own && (eyeInTrunk(x, y, z) || !!sleeper.on && sleeper.grid.touches(x, y, z, .45)) || !!(run?.part === 'forest' && forestView.thingBlock?.(run, x, y, z));
   },
   // The land as drawn, for the lab's sight (src/lab/control.js): the lab page must not import the view's files twice.
   drawn: drawnLand,
