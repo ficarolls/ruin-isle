@@ -721,6 +721,11 @@ export const SOUNDS = {
   nib: sound(e => e.state === 'gone' ? 'nibGone' : 'nibWave', 1),
   goat: sound(e => e.state === 'butt' ? 'goatButt' : e.state === 'tell' ? 'goatBell' : 'goatBleat', 2),
   bell: fixed('bell', 1), gulls: fixed('gulls', 1),
+  // The shore's tide changing its way (src/levels/isle/shore/tide.js): the sea's own breath and roar are the place's
+  // sound, drawn from its state (the shore's stage), not one cue.
+  tide: null,
+  // The floater settles across the gut: its creak and thump come with the shore's own sounds (shore stage).
+  floated: null,
   bench: null, // Resting at the Hearth's bench: the save's own soft sound and the hearts filling say it.
   // The Hearth wakes (isle-hearth): its camp fire takes from the lantern, a door opens (wood, as a chest's lid), the
   // window lamp takes fire, the lectern's book opens a page.

@@ -1,0 +1,196 @@
+// The wreck coast as a part of the isle (see make.js for what a part gives): its land, the tower of bells, the decks of
+// the wrecks, the floater, the tide that covers and uncovers its floor, where one comes back to from the water.
+// The guardian, the foes, the cannons, the Dawn and the folk come in their own commits (plan.md, step B).
+import { touches } from '../../../enemies.js';
+import { BOUNDS, CROWN, FLOATER, FLOATER_AT, LEDGE, MAST, SPOTS, TOWER, land } from './land.js';
+import { LEVEL, front, newTide, readTide, keepTide, ring, stage, step, surface } from './tide.js';
+
+/** Water deeper than this over the ground (m) and one goes under; less, one wades. */
+export const WADE = .9;
+
+// ---------------------------------------------------------------- fixed things: the tower's deck and stair, the wrecks' decks
+
+const stair = (id, x0, z0, z1, from, to, steps, dx = .85) => Array.from({ length: steps }, (_, k) => ({
+  id: id + k, x0: x0 + k * dx, x1: x0 + (k + 1) * dx, z0, z1, top: from + (to - from) * (k + 1) / steps, low: -14 }));
+
+/** A wreck lying on the sand: its deck, and a stair of wreckage up to it from the west. */
+const wreck = (id, name, x, z, top, half = [6, 2.5]) => [
+  { id, name, x0: x - half[0], x1: x + half[0], z0: z - half[1], z1: z + half[1], top, low: -14 },
+  ...stair(id + 1, x - half[0] - 6 * .85, z - 1, z + 1, -.5, top - .5, 6)
+];
+
+export const WRECKS = {
+  kettle: { x: 34, z: -386, top: 3 },
+  gull: { x: -82, z: -398, top: 3 },
+  barrow: { x: 96, z: -376, top: 3 }
+};
+
+export const FIXED = [
+  // The bell tower: its deck over the rock, and a stair up its south side.
+  { id: 4001, name: 'tower-deck', x0: TOWER.x - 4.5, x1: TOWER.x + 4.5, z0: TOWER.z - 5, z1: TOWER.z - 1, top: TOWER.deck, low: TOWER.rock },
+  ...stair(4002, TOWER.x - 3, TOWER.z - 1, TOWER.z + .6, TOWER.rock, TOWER.deck - .5, 6),
+  ...wreck(4010, 'kettle', WRECKS.kettle.x, WRECKS.kettle.z, WRECKS.kettle.top),
+  ...wreck(4020, 'gull', WRECKS.gull.x, WRECKS.gull.z, WRECKS.gull.top),
+  ...wreck(4030, 'barrow', WRECKS.barrow.x, WRECKS.barrow.z, WRECKS.barrow.top)
+];
+
+/** The three bells on the tower's beam, over its deck's sea side, struck from the deck. */
+export const BELLS = {
+  low: { x: TOWER.x - 3.5, z: TOWER.z - 4.5, low: TOWER.deck + .4, high: TOWER.deck + 1.7, r: .6 },
+  middle: { x: TOWER.x, z: TOWER.z - 4.6, low: TOWER.deck + .7, high: TOWER.deck + 1.7, r: .45 },
+  high: { x: TOWER.x + 3.5, z: TOWER.z - 4.5, low: TOWER.deck + .4, high: TOWER.deck + 1.7, r: .6 }
+};
+
+/** Places to come back to from the water: fixed ground, dry at high water, each with a way to an anchor. */
+export const REFUGES = [
+  { x: TOWER.x, z: TOWER.z - 3, y: TOWER.deck },
+  { x: TOWER.x + 1.5, z: TOWER.z + 2.5, y: TOWER.rock },
+  ...Object.values(WRECKS).map(w => ({ x: w.x, z: w.z, y: w.top })),
+  { x: (LEDGE.x0 + LEDGE.x1) / 2, z: (LEDGE.z0 + LEDGE.z1) / 2, y: LEDGE.y }
+];
+
+// ---------------------------------------------------------------- the floater: on the bar, afloat, across the gut
+
+const FLOATER_ID = 4100, RAMP_ID = 4101;
+/** How high it floats on water this deep over the bar's own floor; it lies on the bar under that. */
+const DRAFT = 1.1;
+
+/** The part's notes, whether the hero is here or not. */
+export const notesOf = run => run.part === 'shore' ? run.story : run.parts?.shore?.story;
+
+/** The floater's pose this tick from its notes and the tide. */
+function floaterPose(notes) {
+  const { share } = notes.floater, a = FLOATER_AT.bar, b = FLOATER_AT.gut;
+  const x = a.x + (b.x - a.x) * share, z = a.z + (b.z - a.z) * share;
+  // Afloat: water over the bar's floor (-.5) deeper than its draft lifts it.
+  const water = notes.floater.floated ? 0 : surface(notes.tide, a.x, a.z);
+  const lift = Math.max(0, water + .5 - DRAFT);
+  const top = notes.floater.floated ? b.top : a.top + lift;
+  return { x, y: top, z, yaw: a.yaw, pitch: 0, roll: 0 };
+}
+
+function floaterBoards(run) {
+  const notes = notesOf(run);
+  if (!notes?.floater) return [];
+  const pose = notes.floater.pose ?? floaterPose(notes), prev = notes.floater.prev ?? pose;
+  const boards = [{ id: FLOATER_ID, hl: FLOATER.long / 2, hw: FLOATER.beam / 2, pose, prev, fixed: notes.floater.floated }];
+  // A slope of wreckage from the sand up to its walk at its stern: on the shallows' edge where it lies, on the bar
+  // across the gut. Lying, it rises and falls with it (a ride on the flood); across the gut it stands for good.
+  const end = pose.z + FLOATER.long / 2, low = -.5, rise = pose.y - low, run_ = 7;
+  const ramp = { x: pose.x, y: (pose.y + low) / 2, z: end + run_ / 2, yaw: pose.yaw, pitch: Math.atan(rise / run_), roll: 0 };
+  const rampPrev = { ...ramp, x: prev.x, y: (prev.y + low) / 2, z: prev.z + FLOATER.long / 2 + run_ / 2, pitch: Math.atan((prev.y - low) / run_) };
+  boards.push({ id: RAMP_ID, hl: run_ / 2, hw: FLOATER.beam / 2, pose: ramp, prev: notes.floater.floated ? ramp : rampPrev, fixed: notes.floater.floated });
+  return boards;
+}
+
+/** The floater's hull as a wall from the sand to under its walk, so nobody walks through it. */
+function floaterSolids(run) {
+  const notes = notesOf(run);
+  if (!notes?.floater) return [];
+  const p = notes.floater.pose ?? floaterPose(notes);
+  return [{ box: true, x: p.x, z: p.z, hx: FLOATER.beam / 2, hz: FLOATER.long / 2, low: -14, high: p.y - .5, name: 'floater-hull' }];
+}
+
+// ---------------------------------------------------------------- the water and the hero
+
+/** The highest the water will stand at (x, z) before the sea is still again, the bells that wait included. */
+function highest(tide, x, z) {
+  let level = surface(tide, x, z);
+  if (tide.phase === 'low') level = Math.max(level, LEVEL.middle);
+  if (tide.phase === 'high' && stage(tide) !== 'drain' || tide.queue.includes('high')) level = Math.max(level, LEVEL.high);
+  return level;
+}
+
+const shore = {
+  name: 'shore',
+  bounds: BOUNDS,
+  reach: BOUNDS,
+  land,
+  fixed: FIXED,
+  boards: floaterBoards,
+  anchor: SPOTS.beach,
+  anchors: [SPOTS.seam, SPOTS.beach, { ...SPOTS.tower, y: TOWER.rock }, { x: WRECKS.kettle.x, z: WRECKS.kettle.z, y: WRECKS.kettle.top },
+    { x: SPOTS.ledge.x, z: SPOTS.ledge.z, y: SPOTS.ledge.y }],
+  // Named starts of the lab, with the part's prefix: `shore` alone is the prologue's beach in the meadow.
+  from: { shoreBeach: SPOTS.beach, shoreTower: { ...SPOTS.tower, y: TOWER.rock }, shoreLedge: SPOTS.ledge, shoreHole: SPOTS.hole, shoreTrench: SPOTS.trench },
+
+  /** Deep water over the ground he stands on, and how it came: walked in, a wall, or risen round him. */
+  drowns(run, hero) {
+    const notes = notesOf(run);
+    if (!notes?.tide) return null;
+    const t = notes.tide, depth = surface(t, hero.x, hero.z) - hero.y;
+    if (depth <= WADE) return null;
+    const at = front(t);
+    if (at !== null && hero.z <= at + 3 && hero.z >= at - 6) {
+      if (t.free) { t.free = false; return 'free'; }
+      return 'wave';
+    }
+    // The water rose at his feet since the tick before: it came to him; else he came to it.
+    const was = t.t > 0 ? surface({ ...t, t: t.t - 1 }, hero.x, hero.z) : surface(t, hero.x, hero.z);
+    return !hero.air && surface(t, hero.x, hero.z) > was + 1e-9 ? 'rise' : 'deep';
+  },
+
+  /** Ground the water will cover before it is still: no safe place there. */
+  wetAt(run, x, z, y) {
+    const notes = notesOf(run);
+    return notes?.tide ? highest(notes.tide, x, z) - y > WADE : false;
+  },
+
+  /** Back from the water: the nearest refuge it will not cover; after a wall, the nearest on the shore's side of it. */
+  backAt(run, hero) {
+    const notes = notesOf(run);
+    if (!notes?.tide || run.part !== 'shore') return null;
+    const t = notes.tide, wave = front(t) !== null;
+    const dry = REFUGES.filter(r => highest(t, r.x, r.z) - r.y <= WADE);
+    const ahead = wave ? dry.filter(r => r.z >= hero.z - 2) : [];
+    const pool = ahead.length ? ahead : dry;
+    let best = null, gap = Infinity;
+    for (const r of pool) {
+      const d = Math.hypot(r.x - hero.x, r.z - hero.z);
+      if (d < gap) { gap = d; best = r; }
+    }
+    return best ? { x: best.x, z: best.z, y: best.y } : null;
+  },
+
+  script: {
+    steps: ['play'],
+    story: () => ({ tide: newTide(), floater: { share: 0, floated: false, pose: null, prev: null } }),
+    solids: floaterSolids,
+    enter(run) {
+      // The tide went on while he was away: it never waits for him.
+      const t = run.story.tide;
+      if (t && t.seen !== null && run.tick > t.seen) step(t, [], Math.min(run.tick - t.seen, 200 * 60));
+    },
+    update(run, events) {
+      const notes = run.story, t = notes.tide;
+      step(t, events);
+      t.seen = run.tick;
+      // The floater: lifted by the flood, carried into the gut by its fall, laid there for good.
+      const f = notes.floater;
+      if (!f.floated && (t.phase === 'high' && stage(t) === 'drain' || f.share > 0)) {
+        f.share = Math.min(1, f.share + 1 / (10 * 60));
+        if (f.share >= 1) {
+          f.floated = true;
+          events.push({ type: 'floated' }, { type: 'save', why: 'floater' });
+        }
+      }
+      f.prev = f.pose ?? floaterPose(notes);
+      f.pose = floaterPose(notes);
+    },
+    contact(run, shape, events) {
+      const { hero } = run;
+      if (Math.abs(hero.y - TOWER.deck) > .6) return;
+      for (const [bell, at] of Object.entries(BELLS)) if (touches(shape, at, at.r)) ring(run.story.tide, bell, events);
+    }
+  }
+};
+
+export { shore };
+export const keepShore = notes => ({ tide: keepTide(notes.tide), floater: { share: notes.floater.share, floated: notes.floater.floated } });
+export function readShore(value) {
+  const tide = readTide(value?.tide);
+  if (!tide) return null;
+  const share = Number(value.floater?.share);
+  return { tide, floater: { share: Number.isFinite(share) ? Math.min(1, Math.max(0, share)) : 0, floated: !!value.floater?.floated, pose: null, prev: null } };
+}
+export { CROWN, MAST };

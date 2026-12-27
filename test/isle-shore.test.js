@@ -1,0 +1,194 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { createRun, step } from '../src/sim.js';
+import { floor } from '../src/levels/ground.js';
+import { LEVELS } from '../src/levels/index.js';
+import { BELLS, REFUGES, WADE, keepShore, notesOf, readShore } from '../src/levels/isle/shore/index.js';
+import { FLOATER_AT, LEDGE, MAST, SPOTS, TOWER } from '../src/levels/isle/shore/land.js';
+import { BOX, SECOND, ring, stage } from '../src/levels/isle/shore/tide.js';
+import { TIDE_BOX } from '../src/view/stages/isle/shore/water.js';
+
+const play = (run, order, ticks) => { const events = []; for (let i = 0; i < ticks; i++) events.push(...step(run, order)); return events; };
+function put(run, x, z, y = floor(run, x, z, 99)?.y, facing = [0, -1]) {
+  const under = floor(run, x, z, y);
+  Object.assign(run.hero, { x, z, y, px: x, pz: z, py: y, fx: facing[0], fz: facing[1], vx: 0, vz: 0, vy: 0, air: 0, on: under?.id ?? 0,
+    top: y, cloak: 0, state: 'move', stateTick: 0, immune: 0 });
+  return run.hero;
+}
+/** An isle run with the meadow lit, standing in the shore. */
+function onShore(x = SPOTS.beach.x, z = SPOTS.beach.z, seed = 7) {
+  const run = createRun({ level: 'isle', seed });
+  run.enemies = [];
+  run.lit = ['meadow'];
+  put(run, x, z);
+  play(run, {}, 2);
+  assert.equal(run.part, 'shore');
+  return run;
+}
+const tideOf = run => notesOf(run).tide;
+
+test('shore anchors stand on fixed support and lie within 20 s of each other', () => {
+  const run = onShore();
+  const level = LEVELS.isle, anchors = level.anchors('shore');
+  assert.ok(anchors.length >= 4);
+  for (const a of anchors) {
+    const f = floor(run, a.x, a.z, a.y + .1);
+    assert.ok(f && Math.abs(f.y - a.y) < 1e-6, `anchor at ${a.x},${a.z} stands at ${f?.y}, not ${a.y}`);
+    assert.ok(level.fixedSupport(f.id, run), `anchor at ${a.x},${a.z} on a support that moves`);
+  }
+  // In a line from the seam to the ledge, each within 20 s of walking (5.5 m/s) of the one before.
+  for (let k = 1; k < anchors.length; k++) {
+    const d = Math.hypot(anchors[k].x - anchors[k - 1].x, anchors[k].z - anchors[k - 1].z);
+    assert.ok(d <= 20 * 5.5, `anchors ${k - 1} and ${k} are ${Math.round(d)} m apart`);
+  }
+});
+
+test('the drawn tide is the ruled tide: one box and one fade', () => {
+  assert.deepEqual([TIDE_BOX.x0, TIDE_BOX.x1, TIDE_BOX.z0, TIDE_BOX.z1, TIDE_BOX.fade], [BOX.x0, BOX.x1, BOX.z0, BOX.z1, BOX.fade]);
+});
+
+test('a bell struck from the tower deck rings; struck from below it does not', () => {
+  const run = onShore(TOWER.x - 2, TOWER.z - 3, 7);
+  put(run, BELLS.low.x, BELLS.low.z + 1.4, TOWER.deck, [0, -1]);
+  play(run, {}, 1);
+  const events = play(run, { strike: true }, 1).concat(play(run, {}, 30));
+  assert.ok(events.some(e => e.type === 'bell' && e.bell === 'low'), 'the great bell rang');
+  assert.equal(tideOf(run).phase, 'low');
+  const other = onShore(TOWER.x - 2, TOWER.z + 2.5);
+  const below = play(other, { strike: true }, 1).concat(play(other, {}, 30));
+  assert.ok(!below.some(e => e.type === 'bell'));
+});
+
+test('deep and wading: under .9 m he wades; deeper he goes under and comes back near, one heart; water rising round him costs none', () => {
+  // Wading: the shallows at the middle level are half a metre deep.
+  const run = onShore(0, -366);
+  const hearts = run.hero.hearts;
+  play(run, { x: 0, z: -1 }, 60);
+  assert.equal(run.hero.state === 'fallen', false);
+  assert.ok(run.hero.z < -370, `he waded on (${run.hero.z})`);
+  // Deep: off the bar into the wreck field's water (2 m), he goes under and comes back on a refuge, one heart less.
+  const deep = onShore(-10, -380);
+  const h0 = deep.hero.hearts;
+  const events = play(deep, { x: 0, z: -1 }, 40).concat(play(deep, {}, 120));
+  const fell = events.find(e => e.type === 'fell' && e.water);
+  assert.ok(fell, 'he went under');
+  assert.equal(fell.tide, 'deep');
+  const back = events.find(e => e.type === 'back');
+  assert.ok(back && REFUGES.some(r => Math.hypot(r.x - back.x, r.z - back.z) < 1e-6), 'back on a refuge');
+  assert.ok(Math.hypot(back.x - fell.x, back.z - fell.z) < 60, 'near where he went in');
+  assert.equal(deep.hero.hearts, h0 - 1);
+  // Rising: he stands on the beach and the flood rises over him: he is set on a refuge, no heart lost.
+  const flood = onShore(-20, -352);
+  const h1 = flood.hero.hearts;
+  ring(tideOf(flood), 'high');
+  const risen = play(flood, {}, 12 * SECOND);
+  const under = risen.find(e => e.type === 'fell');
+  assert.ok(under && under.tide === 'rise', 'the water rose round him');
+  assert.equal(flood.hero.hearts, h1, 'no heart for the water that rose');
+  assert.ok(flood.hero.y - (tideOf(flood) && 0) >= 2.4 - WADE, 'he stands above the flood');
+  assert.ok(hearts > 0);
+});
+
+test('the wave: a hero caught on the floor is set on the nearest refuge shoreward, one heart; the first wave of a game is free', () => {
+  const run = onShore(SPOTS.ledge.x, SPOTS.ledge.z);
+  const t = tideOf(run);
+  ring(t, 'low');
+  play(run, {}, 10 * SECOND);
+  // Down the reef stair onto the reef floor, and wait there for the wall.
+  put(run, 10, -440);
+  play(run, {}, 2);
+  const h0 = run.hero.hearts;
+  const first = play(run, {}, 80 * SECOND);
+  const took = first.find(e => e.type === 'fell' && e.water);
+  assert.ok(took, 'the wall took him');
+  assert.equal(took.tide, 'free');
+  assert.equal(run.hero.hearts, h0, 'the first wave costs nothing');
+  const back = first.find(e => e.type === 'back');
+  assert.ok(back.z >= took.z - 2, 'set on the shore side of the wall');
+  assert.ok(!run.hero.state.startsWith('fall'));
+  // The second wall costs a heart.
+  ring(t, 'low');
+  play(run, {}, 10 * SECOND);
+  put(run, 10, -440);
+  play(run, {}, 2);
+  const h1 = run.hero.hearts;
+  const second = play(run, {}, 80 * SECOND);
+  assert.equal(second.find(e => e.type === 'fell' && e.water)?.tide, 'wave');
+  assert.equal(run.hero.hearts, h1 - 1);
+  play(run, {}, 20 * SECOND);
+  assert.equal(stage(t), 'still');
+});
+
+test('the floater: high floats it, the falling flood carries it into the gut, it lies there as a bridge for good; a reload mid-drift goes on', () => {
+  const run = onShore();
+  const notes = notesOf(run);
+  ring(notes.tide, 'high');
+  play(run, {}, 25 * SECOND);
+  const afloat = notes.floater.pose;
+  assert.ok(afloat.y > FLOATER_AT.bar.top + .5, `it floats (${afloat.y})`);
+  play(run, {}, 10 * SECOND);
+  // Saved half way along its drift, read back: it goes on from there.
+  const saved = readShore(JSON.parse(JSON.stringify(keepShore(notes))));
+  assert.ok(notes.floater.share > 0 && notes.floater.share < 1, `half way (${notes.floater.share})`);
+  play(run, {}, 12 * SECOND);
+  assert.equal(notes.floater.floated, true);
+  assert.ok(saved.floater.share > 0 && !saved.floater.floated);
+  // Across the gut: from the bar up its stern's slope, along its walk to the Crown ledge, at the middle level.
+  put(run, FLOATER_AT.gut.x, FLOATER_AT.gut.z + 18);
+  const walk = play(run, { x: 0, z: -1 }, 9 * SECOND);
+  assert.ok(!walk.some(e => e.type === 'fell'), 'no fall on the way');
+  assert.ok(run.hero.z < LEDGE.z1 && Math.abs(run.hero.y - LEDGE.y) < .6, `on the ledge (${run.hero.x.toFixed(1)}, ${run.hero.y.toFixed(1)}, ${run.hero.z.toFixed(1)})`);
+  // Struck again, the flood moves it no more.
+  ring(notes.tide, 'high');
+  play(run, {}, 45 * SECOND);
+  assert.equal(notes.floater.share, 1);
+});
+
+/**
+ * The walkable ground of the shore on a 1 m grid at one water level: each cell's top (land, decks, boards), whether
+ * the water there is deep, and the moves between neighbours: a step up of half a metre, a jump of 1.2 m, any drop.
+ */
+function grid(run, level) {
+  const { x0, x1, z0, z1 } = { x0: -150, x1: 150, z0: -460, z1: -334 };
+  const nx = x1 - x0 + 1, nz = z1 - z0 + 1, top = new Float64Array(nx * nz), dry = new Uint8Array(nx * nz);
+  for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) {
+    const x = x0 + i, z = z0 + j, f = floor(run, x, z, 40);
+    const k = j * nx + i;
+    top[k] = f ? f.y : NaN;
+    dry[k] = f && level * maskAt(x, z) - f.y <= WADE ? 1 : 0;
+  }
+  const near = k => { const i = k % nx, j = (k - i) / nx, out = []; if (i > 0) out.push(k - 1); if (i < nx - 1) out.push(k + 1); if (j > 0) out.push(k - nx); if (j < nz - 1) out.push(k + nx); return out; };
+  const can = (a, b) => dry[a] && dry[b] && top[b] - top[a] <= 1.2;
+  const at = (x, z) => (Math.round(z) - z0) * nx + (Math.round(x) - x0);
+  return { nx, nz, top, dry, near, can, at, x0, z0 };
+}
+import { mask as maskAt } from '../src/levels/isle/shore/tide.js';
+
+/** Breadth first over the grid: metres from the sources, along `can` (or against it). */
+function spread(g, sources, back = false) {
+  const dist = new Float64Array(g.top.length).fill(Infinity), queue = [];
+  for (const s of sources) if (g.dry[s]) { dist[s] = 0; queue.push(s); }
+  for (let q = 0; q < queue.length; q++) {
+    const a = queue[q];
+    for (const b of g.near(a)) if (dist[b] === Infinity && (back ? g.can(b, a) : g.can(a, b))) { dist[b] = dist[a] + 1; queue.push(b); }
+  }
+  return dist;
+}
+
+test('no level strands the hero: what he reaches at low, middle or high has a way back to an anchor once the sea is still', () => {
+  // Low and high last a minute at most and end at the middle on their own; the water they leave over him brings him
+  // to a refuge (backAt). So: all he can reach at any level must, at the middle level, either be dry with a way home,
+  // or be under the water, which brings him to a refuge with a way home.
+  const run = onShore();
+  const anchors = LEVELS.isle.anchors('shore');
+  const middle = grid(run, 0), sources = anchors.map(a => middle.at(a.x, a.z)), home = spread(middle, sources, true);
+  for (const [name, level] of [['low', -6], ['middle', 0], ['high', 2.4]]) {
+    const g = grid(run, level), reached = spread(g, anchors.map(a => g.at(a.x, a.z)).concat(REFUGES.map(r => g.at(r.x, r.z))));
+    const stranded = [];
+    // The mast's nest and rigging: its way home at the middle level is cannon C4 (task 7.2), not built yet.
+    const mast = k => Math.abs(g.x0 + k % g.nx - MAST.x) <= 2.5 && g.z0 + Math.floor(k / g.nx) - MAST.z >= -2.5 && g.z0 + Math.floor(k / g.nx) - MAST.z <= 18;
+    for (let k = 0; k < reached.length; k++) if (reached[k] < Infinity && middle.dry[k] && home[k] === Infinity && !mast(k)) stranded.push(k);
+    assert.equal(stranded.length, 0, `${name}: ${stranded.length} cells reached with no way home at the middle level, first at ${stranded.slice(0, 3).map(k => `${g.x0 + k % g.nx},${g.z0 + Math.floor(k / g.nx)}`).join(' ')}`);
+  }
+  for (const r of REFUGES) assert.ok(home[middle.at(r.x, r.z)] < Infinity, `the refuge at ${r.x},${r.z} has no way home`);
+});

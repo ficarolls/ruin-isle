@@ -1,0 +1,124 @@
+// The wreck coast's land in the rules: the beach under the Hearth, the shallows and the wreck field with their sand
+// bars, the gut that never dries, the Crown Rock with its ledge and bowl, the reef with the Dawn's hole, the mast's
+// isle, the trench where Mother Tide holds the sea. Heights over the sea's middle level (0); under the water it is the
+// sea floor, a real support: whether the water over it is deep is the tide's (tide.js, `deep` in index.js).
+// Plane x/z, y up, metres; north is -z. Plain blocks for now (plan.md section 1): the picture's big forms trace these.
+import { land as hearthLand } from '../hearth/land.js';
+
+export const BOUNDS = { x0: -240, x1: 240, z0: -460, z1: -334 };
+
+// Places of the plan, metres.
+export const TOWER = { x: 28, z: -350, rock: 3, r: 8, deck: 6.5 };                   // the bell tower on its rock
+export const BEACH = { z0: -356, z1: -334, top: 1.2, low: -.4 };
+export const GUT = { z0: -418, z1: -400, x0: -150, x1: 150, y: -12 };
+export const LEDGE = { x0: 40, x1: 58, z0: -424, z1: -418, y: 3.5 };                 // the Crown ledge: the fight's door
+export const CROWN = { x0: 38, x1: 58, z0: -432, z1: -424, y: 26 };                  // the Crown Rock and its bowl
+export const TRENCH = { x0: 34, x1: 62, z0: -458, z1: -432, y: -9 };                 // where the walls stand
+export const HOLE = { x: -34, z: -440, r: 8, inner: 6, rim: -6, y: -11 };           // the Dawn's hole
+export const MAST = { x: -96, z: -450, nest: 8, half: 2.5 };                          // the isle on one mast
+export const REEF = { z0: -458, z1: -418, y: -5 };
+export const FLOATER = { long: 26, beam: 3.2 };
+/** The floater lies on the bar (before), and across the gut (after): middle, turn and the height of its walk. */
+export const FLOATER_AT = {
+  bar: { x: 46, z: -392, yaw: -Math.PI / 2, top: 3.6 },
+  gut: { x: 44, z: -409, yaw: -Math.PI / 2, top: 3.5 }
+};
+
+const smooth = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+const inBox = (b, x, z) => x >= b.x0 && x <= b.x1 && z >= b.z0 && z <= b.z1;
+// A gentle swell of the sea floor: the same everywhere a test or the picture reads it.
+const swell = (x, z) => Math.sin(x * .11) * Math.cos(z * .13) * .3 + Math.sin(x * .031 + z * .027) * .2;
+
+/** The sand bars of the wreck field: walkable at the middle level (-.5), 4 m wide, from the shallows to the gut's lip. */
+export const BARS = [
+  [[-10, -378], [10, -386], [22, -386]],                      // to the Kettle's stair
+  [[14, -386], [24, -394], [40, -398]],                       // past the Kettle's bow to the gut's lip (the floater's foot)
+  [[-40, -378], [-62, -392], [-82, -398]],                    // to the Gull
+  [[60, -378], [80, -376], [96, -376]]                        // to the Barrow
+];
+const BAR = { half: 2, y: -.5 };
+function nearBar(x, z) {
+  let best = Infinity;
+  for (const line of BARS) for (let k = 0; k < line.length - 1; k++) {
+    const [ax, az] = line[k], [bx, bz] = line[k + 1], dx = bx - ax, dz = bz - az;
+    const t = Math.min(1, Math.max(0, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz)));
+    best = Math.min(best, Math.hypot(x - ax - dx * t, z - az - dz * t));
+  }
+  return best;
+}
+
+/** The headlands west and east: cliffs from the sea floor to their tops. */
+const headland = (x, z) => x < -150 ? 5 : x > 150 ? 6 : x > TRENCH.x1 && z < GUT.z0 ? 6 : null;
+
+/** The Dawn's hole: the pit and its spiral ramp, one turn from the rim down to its floor. */
+function hole(x, z) {
+  const dx = x - HOLE.x, dz = z - HOLE.z, r = Math.hypot(dx, dz);
+  if (r > HOLE.r) return null;
+  if (r < HOLE.inner) return HOLE.y;
+  // On the ramp: from the rim (angle 0, due east) round clockwise from above, down 5 m in one turn.
+  let a = Math.atan2(dz, dx);
+  if (a < 0) a += 2 * Math.PI;
+  return HOLE.rim + (HOLE.y - HOLE.rim) * (a / (2 * Math.PI));
+}
+
+/** The ramp from the ledge down to the trench round the rock's east side, and the stair from it west to the reef. */
+function ramps(x, z) {
+  // East: from the ledge's east end north beside the rock down into the trench, 4 m wide.
+  if (x > LEDGE.x1 && x <= TRENCH.x1 && z < LEDGE.z1 && z >= TRENCH.z1) return LEDGE.y + (TRENCH.y - LEDGE.y) * (LEDGE.z1 - z) / (LEDGE.z1 - TRENCH.z1);
+  // West: from the ledge's west end down to the reef.
+  if (z >= -424 && z <= -418 && x < LEDGE.x0 && x >= 30) return LEDGE.y + (REEF.y - LEDGE.y) * (LEDGE.x0 - x) / (LEDGE.x0 - 30);
+  return null;
+}
+
+/** The rigging of the mast: a stair of rope from the reef floor up to the nest, 2 m wide, on its south side. */
+function rigging(x, z) {
+  if (Math.abs(x - MAST.x) > 1 || z < MAST.z + MAST.half || z > MAST.z + 18) return null;
+  const share = (MAST.z + 18 - z) / (18 - MAST.half);
+  return REEF.y + (MAST.nest - REEF.y) * share;
+}
+
+/** The height of the shore's land at (x, z): every point of its box has one (the sea floor under the sea). */
+export function land(x, z) {
+  if (!inBox(BOUNDS, x, z)) return null;
+  const head = headland(x, z);
+  if (head !== null) return head;
+  if (inBox(CROWN, x, z)) return CROWN.y;
+  if (inBox(LEDGE, x, z)) return LEDGE.y;
+  const ramp = ramps(x, z);
+  if (ramp !== null) return ramp;
+  if (inBox(TRENCH, x, z)) return TRENCH.y;
+  if (Math.hypot(x - TOWER.x, z - TOWER.z) <= TOWER.r) return TOWER.rock;
+  if (Math.abs(x - MAST.x) <= MAST.half && Math.abs(z - MAST.z) <= MAST.half) return MAST.nest;
+  const rope = rigging(x, z);
+  if (rope !== null) return rope;
+  const pit = hole(x, z);
+  if (pit !== null && z <= REEF.z1) return pit;
+  if (z > BEACH.z0) {
+    // The beach: from the body's own height at the seam down to the water's edge.
+    const top = BEACH.top + (BEACH.low - BEACH.top) * smooth(-340, BEACH.z0, z);
+    // At the seam it meets the Hearth's own ground where there is any (else the beach goes on under the sea's edge).
+    if (z > -340 && Math.abs(x) <= 72) return top + ((hearthLand(x, BOUNDS.z1 + .01) ?? top) - top) * smooth(-340, BOUNDS.z1, z);
+    return top;
+  }
+  if (z > -378) return -.5 + swell(x, z);
+  if (z > GUT.z1) {
+    // The wreck field: two metres down, its sand bars rising out of it in slopes one walks, the shallows' edge too.
+    const field = -2.2 + swell(x, z) * 2, bar = 1 - smooth(BAR.half, BAR.half + 3, nearBar(x, z)), edge = smooth(-384, -378, z);
+    return field + (BAR.y - field) * Math.max(bar, edge);
+  }
+  if (z >= GUT.z0 && x >= GUT.x0 && x <= GUT.x1) return GUT.y;
+  if (z >= REEF.z0) return REEF.y + swell(x, z);
+  return REEF.y - (REEF.z0 - z) * .2;
+}
+
+/** The lab's and the bots' named places, and the anchors (fixed ground at most 20 s apart). */
+export const SPOTS = {
+  seam: { x: -4, z: -340, y: land(-4, -340), fx: 0, fz: -1 },
+  beach: { x: 20, z: -344, y: land(20, -344), fx: 0, fz: -1 },
+  tower: { x: TOWER.x, z: TOWER.z, y: TOWER.rock, fx: 0, fz: -1 },
+  ledge: { x: 46, z: -421, y: LEDGE.y, fx: 0, fz: -1 },
+  nest: { x: MAST.x, z: MAST.z, y: MAST.nest, fx: 1, fz: 1 },
+  bowl: { x: (CROWN.x0 + CROWN.x1) / 2, z: (CROWN.z0 + CROWN.z1) / 2, y: CROWN.y, fx: 0, fz: 1 },
+  hole: { x: HOLE.x, z: HOLE.z, y: HOLE.y, fx: 0, fz: -1 },
+  trench: { x: 48, z: -440, y: TRENCH.y, fx: 0, fz: -1 }
+};
