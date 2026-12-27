@@ -169,10 +169,15 @@ const shore = {
     const t = notes.tide, wave = front(t) !== null;
     // While the sea lies out, one wrong step off a lip costs no walk back: the last safe ground he stood on, if the
     // wall stays off it 10 s more (the driver: the tower for one step was a punishment for looking round).
-    const safe = notes.lastDry;
-    if (t.phase === 'low' && stage(t) === 'out' && safe) {
+    // Fallen again within 5 s of being set back there, he goes one step further: the refuge (a key held too long walks
+    // him off the same lip again and again, found by hand at the floater's ramp).
+    const safe = notes.lastDry, again = run.tick - (notes.setBack ?? -1e9) < 5 * SECOND;
+    if (t.phase === 'low' && stage(t) === 'out' && safe && !again) {
       const reaches = TIMES.wave + Math.max(0, safe.z - WALL.from) / WALL.speed;
-      if (reaches - t.t >= 10 * SECOND && surface(t, safe.x, safe.z) < safe.y - .05) return { x: safe.x, z: safe.z, y: safe.y };
+      if (reaches - t.t >= 10 * SECOND && surface(t, safe.x, safe.z) < safe.y - .05) {
+        notes.setBack = run.tick;
+        return { x: safe.x, z: safe.z, y: safe.y };
+      }
     }
     // Only refuges he has stood on himself (the beach and the tower always): the water is no ferry ahead past the bells
     // and the floater.

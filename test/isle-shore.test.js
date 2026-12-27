@@ -107,6 +107,9 @@ test('the wave: a hero caught on the floor is set on the nearest refuge shorewar
   assert.ok(slip.some(e => e.type === 'fell' && e.water) && set, 'off the lip and back');
   assert.ok(Math.hypot(set.x - 20, set.z + 399) < 2.5, `back on the lip (${set.x.toFixed(1)}, ${set.z.toFixed(1)})`);
   assert.equal(run.hero.hearts, lipHearts);
+  // Off the same lip again at once: one step further, the refuge, not the lip a third time.
+  const again = play(run, { x: 0, z: -1 }, 3 * SECOND).find(e => e.type === 'back');
+  assert.ok(again && Math.hypot(again.x - 20, again.z + 399) > 10, `the second time a refuge (${again?.x.toFixed(1)}, ${again?.z.toFixed(1)})`);
   // Down the reef stair onto the reef floor, and wait there for the wall.
   put(run, 10, -440);
   play(run, {}, 2);
