@@ -80,7 +80,7 @@ export function glide(run, level, input, events) {
     hero.cloak = 0;
     // A fall with the cloak shut, 6 m after a glide let go or 12 m from any height: Flick shouts that it opens again, and
     // the cloak flutters, the first three times a game (run.taught.reopen counts them). The rule stays: a fall is a fall.
-    if (!hero.air) { delete hero.fallTaught; delete hero.warmFall; }
+    if (!hero.air) { delete hero.fallTaught; delete hero.warmFall; delete hero.warmHeld; }
     if (hero.closedAt !== undefined && (!hero.air || held || forced)) delete hero.closedAt;
     const taught = run.taught?.reopen === true ? 1 : run.taught?.reopen ?? 0;
     const canFly = level.isle && level.rules.glide && run.lit?.length > 0 && !run.story?.young && run.status === 'play';
@@ -165,8 +165,10 @@ export function warmCatch(run, level, vy, under, events) {
   const above = hero.y - under.y;
   if (!(hero.warmFall || columnAt(run, level)) || above > GLIDE.held || above <= 0) return vy;
   // Slowed so that he comes down at an open cloak's speed; the height of the fall counts from here, as in a glide.
-  if (hero.top > hero.y) events?.push({ type: 'warmCatch', x: hero.x, z: hero.z, y: hero.y });
+  if (!hero.warmHeld) events?.push({ type: 'warmCatch', x: hero.x, z: hero.z, y: hero.y, ground: under.y });
   hero.top = hero.y;
+  // For the picture: the shut cloak flutters half open while the air holds him.
+  hero.warmHeld = true;
   const slow = (vy * vy - GLIDE.fall * GLIDE.fall) / (2 * Math.max(.5, above - .3));
   return Math.min(-GLIDE.fall, vy + slow * DT);
 }

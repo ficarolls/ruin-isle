@@ -801,6 +801,14 @@ export function makeEffects() {
     group, bits, sparks, dust, dustRing, motes, slash, makeShaft,
     /** A stone villager knocked on: a little dust off the stone. */
     knock(e) { dust(e.x, e.y, e.z, 8, .35, .3); },
+    /** The warm air takes a falling cloak (glide.js warmCatch): a breath of its dust rises from the ground under him. */
+    warmBreath(e) {
+      burst(10, a => {
+        const r = rand(.3, 1.3);
+        bits.add('dust', e.x + Math.cos(a) * r, e.ground + rand(.05, .3), e.z + Math.sin(a) * r, { vx: Math.cos(a) * rand(.2, .6), vy: rand(2.2, 4.2),
+          vz: Math.sin(a) * rand(.2, .6), size: rand(.2, .35), grow: .6, life: rand(.6, 1), color: DUST, alpha: .28, drag: 1.6 });
+      });
+    },
     wayHint(hero, target) {
       const dx = target.x - hero.x, dz = target.z - hero.z, gap = Math.hypot(dx, dz);
       if (gap < .01) return;

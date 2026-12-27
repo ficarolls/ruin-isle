@@ -938,6 +938,7 @@ export async function createView(canvas, rig, { quality = null, picture = 'auto'
         case 'hearthLook': rig.glance(new THREE.Vector3(e.x, e.y, e.z), { long: 3, back: 9, up: 3.4 }); break;
         // The Hearth's camp fire takes: the eye turns to it (a player walking on to the people missed it behind him).
         case 'stoneKnock': effects.knock?.(e); break;
+        case 'warmCatch': effects.warmBreath?.(e); break;
         case 'hearthFire': rig.glance(new THREE.Vector3(e.x, (e.y ?? run.hero.y) + 1.4, e.z), { long: 2.6, back: 8, up: 3 }); break;
         // Back from a memory: the eye stands behind him as he stands (the meadow turns him to the Hearth's way).
         case 'memory': if (e.over) rig.reset(run.hero); break;

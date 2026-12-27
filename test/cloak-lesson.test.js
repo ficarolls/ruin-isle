@@ -150,3 +150,22 @@ test('let go high in the camp fire\'s warm air, the air sets him down softly; le
   assert.ok(run.hero.y > 20, `still ${run.hero.y.toFixed(1)} up`);
   assert.ok(fall(run).hurt > 0, 'a fall long after the warm air is a fall');
 });
+
+test('the warm air\'s catch is one event, and the shut cloak shows held while it sets him down', async () => {
+  const { FIRE_PLACE } = await import('../src/levels/isle/hearth/village.js');
+  const level = LEVELS.isle, run = createRun({ level: 'isle' });
+  level.goTo(run, 'hearth', []);
+  level.setup(run, 'play');
+  run.tale.phase = 'isle';
+  run.lit = ['meadow'];
+  Object.assign(run.story, { kindled: true, flame: true });
+  const at = { x: FIRE_PLACE.x, z: FIRE_PLACE.z + 3.5 }, y = level.land(at.x, at.z) + 24;
+  Object.assign(run.hero, { ...at, y, px: at.x, pz: at.z, py: y, air: 1, vy: -2, top: y, warmFall: true });
+  let held = 0;
+  const events = [];
+  for (let t = 0; t < 300 && run.hero.air; t++) { events.push(...step(run, {})); if (run.hero.warmHeld) held++; }
+  events.push(...step(run, {}));
+  assert.equal(events.filter(e => e.type === 'warmCatch').length, 1);
+  assert.ok(held > 5 && run.hero.warmHeld === undefined, `held ${held} ticks, then landed`);
+  assert.ok(!events.some(e => e.type === 'hurt'));
+});

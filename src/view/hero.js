@@ -1096,7 +1096,7 @@ glow = vStone.b * vec3(1.15, .98, .58) * (.22 + uHot * 1.4) * (1. - uBroken) * (
   let bite = 0, biteAt = null, holding = false, hitFrom = .34, harmed = null, yaw = null, strike = -1, lean = 0, run_ = 0, state = '', heat = 0, hit = 0, cheer = 0, bank = 0, haste = 0, rollTick = 0;
   // wing: the cloak open in a glide, 0 to 1 (the isle). The arms go out, the cloth spans between hands and back.
   // caught: what is left of the dip and kick when the cloak catches the air; look: the head into the turn.
-  let wing = 0, caught = 0, lookTurn = 0, neckTurned = false, cloakWas = 0;
+  let wing = 0, caught = 0, lookTurn = 0, neckTurned = false, cloakWas = 0, flutter = 0;
   const palmR = bones[BONE.palmR], palmL = bones[BONE.palmL], hips = bones[BONE.hips], neck = bones[BONE.head];
   const neckSaved = new THREE.Quaternion();
   const trails = makeTrails();
@@ -1232,7 +1232,9 @@ glow = vStone.b * vec3(1.15, .98, .58) * (.22 + uHot * 1.4) * (1. - uBroken) * (
       // The cloak opens in about ten ticks and folds back as fast on landing; its catching dips the body once.
       if (h.cloak > 0 && !cloakWas && dt > 0) caught = .45;
       cloakWas = h.cloak ?? 0;
-      wing = ease(wing, h.cloak > 0 ? 1 : 0, 14, dt);
+      // Held by the warm air with the cloak shut, it flutters half open (glide.js warmCatch).
+      flutter += dt;
+      wing = ease(wing, h.cloak > 0 ? 1 : h.warmHeld && h.air ? .5 + .12 * Math.sin(flutter * 26) : 0, 14, dt);
       caught = Math.max(0, caught - dt);
       cape.spread = 1 + 2.4 * wing;
       cape.grow = 1 + .9 * wing;
