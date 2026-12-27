@@ -187,8 +187,10 @@ export const caveView = {
     const wood = toon({ key: 'cave-hammer-haft', ash: false, albedo: 'diffuseColor.rgb = vec3(.32, .22, .14);' });
     const hammer = new THREE.Group();
     hammer.add(new THREE.Mesh(new THREE.BoxGeometry(1.1, .62, .62), steel), new THREE.Mesh(new THREE.CylinderGeometry(.07, .08, 1.6, 8).rotateZ(Math.PI / 2).translate(1.2, 0, 0), wood));
-    hammer.position.set(HAMMER.x, CRATER.floor + .3, HAMMER.z);
-    hammer.rotation.set(0, .6, .35);
+    // Lying on its side, lower than a step: no stone at body height over the floor (check.py ground).
+    hammer.position.set(HAMMER.x, CRATER.floor + .22, HAMMER.z);
+    hammer.scale.set(1, .7, 1);
+    hammer.rotation.set(0, .6, .1);
     group.add(hammer);
     // A digger's heap of earth where it runs under the floor (its body is under the ground then): two at most.
     const earth = toon({ key: 'cave-heap', ash: false, albedo: 'diffuseColor.rgb = vec3(.3, .25, .27) * (.8 + .4 * vnoise(vAt.xz * 4.));' });

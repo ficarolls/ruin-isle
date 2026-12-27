@@ -136,7 +136,9 @@ export const inRoom = (x, z) => roomFloor(x, z) !== null || inDeep(x, z);
 /** The mountain's footprint: an oval round its rooms. Out of it the isle's body goes on (drawn as the Hearth draws it). */
 const FOOT = { x: 156, z: -266, rx: 62, rz: 70 };
 const footOf = (x, z) => Math.hypot((x - FOOT.x) / FOOT.rx, (z - FOOT.z) / FOOT.rz);
-export const inMountain = (x, z) => footOf(x, z) <= 1 || Math.hypot(x - HALL.x, z - HALL.z) <= HALL.r + 7;
+export const inMountain = (x, z) => footOf(x, z) <= 1 || Math.hypot(x - HALL.x, z - HALL.z) <= HALL.r + 7 ||
+  // The upper mine reaches out of the oval: the mountain round it too, so its floor has walls, not a drop to the body.
+  x >= MINE.x0 - 4 && x <= MINE.x1 + 4 && z >= MINE.z0 - 4 && z <= MINE.z1 + 4;
 /** Its two peaks (the far picture's): the high one over the crater with the hammer's hole, the lower one west of it. */
 const PEAKS = [{ x: 176, z: -236, y: 76, fall: 1.15 }, { x: 140, z: -250, y: 64, fall: 1.05 }];
 
