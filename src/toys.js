@@ -1070,8 +1070,10 @@ function shoot(run, cannon, st, fuse, events) {
   events.push({ type: 'shot', id: cannon.id, ...mouth, fx: cannon.fx, fz: cannon.fz });
   events.push({ type: 'noise', ...mouth, y: cannon.y, r: 24 });
   if (!hero.air && hero.on === cannon.id) {
-    Object.assign(hero, { vy: t.fly.up, air: 1, on: null, top: hero.y, leap: true, fx: cannon.fx, fz: cannon.fz });
-    run.world.flung = { vx: cannon.fx * t.fly.ahead, vz: cannon.fz * t.fly.ahead };
+    // A cannon may be aimed at its own mark (the shore's): its own rise and speed ahead.
+    const fly = cannon.fly ?? t.fly;
+    Object.assign(hero, { vy: fly.up, air: 1, on: null, top: hero.y, leap: true, fx: cannon.fx, fz: cannon.fz });
+    run.world.flung = { vx: cannon.fx * fly.ahead, vz: cannon.fz * fly.ahead };
     events.push({ type: 'launch', x: hero.x, z: hero.z, by: 'cannon' });
     return;
   }

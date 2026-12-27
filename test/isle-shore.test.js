@@ -165,29 +165,35 @@ function grid(run, level) {
 import { mask as maskAt } from '../src/levels/isle/shore/tide.js';
 
 /** Breadth first over the grid: metres from the sources, along `can` (or against it). */
-function spread(g, sources, back = false) {
+function spread(g, sources, back = false, flights = []) {
   const dist = new Float64Array(g.top.length).fill(Infinity), queue = [];
   for (const s of sources) if (g.dry[s]) { dist[s] = 0; queue.push(s); }
+  // A cannon is a way too: from the cells round its seat to its mark (the cannons' own test proves the flight).
+  const jumps = new Map();
+  const add = (k, b) => jumps.set(k, [...(jumps.get(k) ?? []), b]);
+  for (const [from, to] of flights) for (const k of from) back ? add(to, k) : add(k, to);
   for (let q = 0; q < queue.length; q++) {
     const a = queue[q];
     for (const b of g.near(a)) if (dist[b] === Infinity && (back ? g.can(b, a) : g.can(a, b))) { dist[b] = dist[a] + 1; queue.push(b); }
+    for (const b of jumps.get(a) ?? []) if (dist[b] === Infinity && g.dry[b]) { dist[b] = dist[a] + 30; queue.push(b); }
   }
   return dist;
 }
 
-test('no level strands the hero: what he reaches at low, middle or high has a way back to an anchor once the sea is still', () => {
+test('no level strands the hero: what he reaches at low, middle or high has a way back to an anchor once the sea is still', async () => {
   // Low and high last a minute at most and end at the middle on their own; the water they leave over him brings him
   // to a refuge (backAt). So: all he can reach at any level must, at the middle level, either be dry with a way home,
   // or be under the water, which brings him to a refuge with a way home.
   const run = onShore();
   const anchors = LEVELS.isle.anchors('shore');
-  const middle = grid(run, 0), sources = anchors.map(a => middle.at(a.x, a.z)), home = spread(middle, sources, true);
+  const { CANNONS, MARKS } = await import('../src/levels/isle/shore/toys.js');
+  const marks = [MARKS.c1, MARKS.c2, MARKS.c3, MARKS.c4];
+  const flightsOf = g => CANNONS.map((c, k) => [[-1, 0, 1].flatMap(dx => [-1, 0, 1].map(dz => g.at(c.x + dx * 1.5, c.z + dz * 1.5))), g.at(marks[k].x, marks[k].z)]);
+  const middle = grid(run, 0), sources = anchors.map(a => middle.at(a.x, a.z)), home = spread(middle, sources, true, flightsOf(middle));
   for (const [name, level] of [['low', LEVEL.low], ['middle', 0], ['high', LEVEL.high]]) {
-    const g = grid(run, level), reached = spread(g, anchors.map(a => g.at(a.x, a.z)).concat(REFUGES.map(r => g.at(r.x, r.z))));
+    const g = grid(run, level), reached = spread(g, anchors.map(a => g.at(a.x, a.z)).concat(REFUGES.map(r => g.at(r.x, r.z))), false, flightsOf(g));
     const stranded = [];
-    // The mast's nest and rigging: its way home at the middle level is cannon C4 (task 7.2), not built yet.
-    const mast = k => Math.abs(g.x0 + k % g.nx - MAST.x) <= 2.5 && g.z0 + Math.floor(k / g.nx) - MAST.z >= -2.5 && g.z0 + Math.floor(k / g.nx) - MAST.z <= 18;
-    for (let k = 0; k < reached.length; k++) if (reached[k] < Infinity && middle.dry[k] && home[k] === Infinity && !mast(k)) stranded.push(k);
+    for (let k = 0; k < reached.length; k++) if (reached[k] < Infinity && middle.dry[k] && home[k] === Infinity) stranded.push(k);
     assert.equal(stranded.length, 0, `${name}: ${stranded.length} cells reached with no way home at the middle level, first at ${stranded.slice(0, 3).map(k => `${g.x0 + k % g.nx},${g.z0 + Math.floor(k / g.nx)}`).join(' ')}`);
   }
   for (const r of REFUGES) assert.ok(home[middle.at(r.x, r.z)] < Infinity, `the refuge at ${r.x},${r.z} has no way home`);
@@ -236,4 +242,26 @@ test('the Dawn: its scene under 6 s holds the sea a minute; skip gives it at onc
   play(quick, {}, 2);
   play(quick, { powerHeld: true }, DAWN_SCENE.skip + 1);
   assert.equal(quick.powers.dawn, true, 'skipped: the power at once');
+});
+
+test('the four cannons: lit by any flame; with the hero inside each lands on its own mark, clear of everything, dry at high water', async () => {
+  const { CANNONS, MARKS } = await import('../src/levels/isle/shore/toys.js');
+  const { apply } = await import('../src/toys.js');
+  const marks = [MARKS.c1, MARKS.c2, MARKS.c3, MARKS.c4];
+  for (const [k, cannon] of CANNONS.entries()) for (const seed of [1, 2, 3, 5, 8, 13, 21, 34, 55, 89, 144, 233, 377, 610, 987, 1597, 2584, 4181, 6765, 10946]) {
+    const run = onShore(cannon.x, cannon.z, seed);
+    put(run, cannon.x, cannon.z, cannon.y + 1.1);
+    play(run, {}, 2);
+    assert.equal(run.hero.on, cannon.id, `seated in cannon ${k + 1}`);
+    // Any flame: a lit fuse as a brazier's blade gives it.
+    apply(run, cannon, 'fire', { by: 'hero', x: cannon.x - 1, z: cannon.z, ox: cannon.x, oz: cannon.z }, []);
+    const events = play(run, {}, 6 * SECOND);
+    const landing = events.find(e => e.type === 'land');
+    assert.ok(events.some(e => e.type === 'launch' && e.by === 'cannon'), `cannon ${k + 1} shot him (seed ${seed})`);
+    assert.ok(landing, `cannon ${k + 1} landed him`);
+    const m = marks[k];
+    assert.ok(Math.hypot(landing.x - m.x, landing.z - m.z) <= 1.5 && Math.abs(landing.y - m.y) < .6,
+      `cannon ${k + 1} landed at ${landing.x.toFixed(1)},${landing.y.toFixed(1)},${landing.z.toFixed(1)}, not on its mark (seed ${seed})`);
+    assert.ok(m.y - 2.4 > -WADE, 'its mark is dry at high water');
+  }
 });

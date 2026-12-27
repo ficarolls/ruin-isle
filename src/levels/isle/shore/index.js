@@ -4,6 +4,7 @@
 import { BOUNDS, CROWN, FLOATER, FLOATER_AT, LEDGE, MAST, SPOTS, TOWER, land } from './land.js';
 import { LEVEL, front, readTide, keepTide, stage, surface } from './tide.js';
 import { contact, enter, leave, mistSolids, newStory, setup, update } from './script.js';
+import { MIREL_HULL, shoreToys } from './toys.js';
 
 /** Water deeper than this over the ground (m) and one goes under; less, one wades. */
 export const WADE = .9;
@@ -31,7 +32,10 @@ export const FIXED = [
   ...stair(4002, TOWER.x - 3, TOWER.z - 1, TOWER.z + .6, TOWER.rock, TOWER.deck - .5, 6),
   ...wreck(4010, 'kettle', WRECKS.kettle.x, WRECKS.kettle.z, WRECKS.kettle.top),
   ...wreck(4020, 'gull', WRECKS.gull.x, WRECKS.gull.z, WRECKS.gull.top),
-  ...wreck(4030, 'barrow', WRECKS.barrow.x, WRECKS.barrow.z, WRECKS.barrow.top)
+  ...wreck(4030, 'barrow', WRECKS.barrow.x, WRECKS.barrow.z, WRECKS.barrow.top),
+  MIREL_HULL,
+  // Up Mirel's hull from the bar: a stair of its own broken planks.
+  ...stair(4041, MIREL_HULL.x0 - 9 * .85, -387, -385, -.5, MIREL_HULL.top - .5, 9)
 ];
 
 /** The three bells on the tower's beam, over its deck's sea side, struck from the deck. */
@@ -108,6 +112,7 @@ const shore = {
   land,
   fixed: FIXED,
   boards: floaterBoards,
+  toys: shoreToys,
   anchor: SPOTS.beach,
   anchors: [SPOTS.seam, SPOTS.beach, { ...SPOTS.tower, y: TOWER.rock }, { x: WRECKS.kettle.x, z: WRECKS.kettle.z, y: WRECKS.kettle.top },
     { x: SPOTS.ledge.x, z: SPOTS.ledge.z, y: SPOTS.ledge.y }],

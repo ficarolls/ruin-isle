@@ -34,7 +34,8 @@ export const BARS = [
   [[-10, -378], [10, -386], [22, -386]],                      // to the Kettle's stair
   [[14, -386], [24, -394], [40, -398]],                       // past the Kettle's bow to the gut's lip (the floater's foot)
   [[-40, -378], [-62, -392], [-82, -398]],                    // to the Gull
-  [[60, -378], [80, -376], [96, -376]]                        // to the Barrow
+  [[60, -378], [80, -376], [96, -376]],                       // to the Barrow
+  [[96, -374], [104, -386], [114, -386]]                      // on to the stair up Mirel's hull
 ];
 const BAR = { half: 2, y: -.5 };
 function nearBar(x, z) {
