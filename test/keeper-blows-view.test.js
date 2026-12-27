@@ -73,7 +73,8 @@ test('a weapon that comes into the hand gathers gold into it, and the hammer sin
   };
   let deepest = Infinity, smashed = false;
   for (let i = 0; i < 400 && !smashed; i++) {
-    step(run, { strike: i % 6 === 0 });
+    // The player takes the hammer (keeper-weapons), then taps.
+    step(run, i === 0 ? { weapon: 'hammer' } : { strike: i % 6 === 0 });
     look(run);
     const h = run.hero;
     if (h.state === 'strike' && h.move?.name === 'smash' && h.strikePhase === 'active') deepest = Math.min(deepest, lowest() - run.hero.y);

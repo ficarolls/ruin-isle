@@ -2,44 +2,34 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
-import { defaultWorld, shared, stone, toon } from './light.js';
-import { makeMood } from './mood.js';
+import { defaultWorld, shared, stone, toon, viewState } from './light.js';
+import { makeMood, air } from './mood.js';
 import { STAGES } from './stages/index.js';
 import { makeHero } from './hero.js';
 import { lightGlow } from './shard.js';
 import { makeFoes } from './foes.js';
-import { makeEffects } from './effects.js';
+import { makeEffects, WEAPON_COLOR } from './effects.js';
 import { makePost } from './post.js';
 import { makeShadowTwins } from './shadows.js';
 import { createPace } from './pace.js';
+import { faces } from './face.js';
 import { MEMORY, batchCost, chooseTier, highest, pictureTiers, startTier } from './tiers.js';
+import { makeWarmUp, materials, textures } from './warm.js';
 import { holdDeletes } from './programs.js';
 
 // Every place loads the kit and a hero: the apprentice (hero.glb), or the model its stage names (`hero: 'keeper'`).
-const COMMON = ['kit'];
+const COMMON = ['kit', 'faces'];
+// The guardian's optional maps may come this long after his body; later, he is plain stone for the stage.
+const MAP_WAIT = 4000;
 const heroFile = name => STAGES[name].hero ?? 'hero';
 // A stage may also carry other bodies for the hero (`bodies: ['keeper']`) and say per run which one is shown
 // (`bodyOf(run)`): the isle's memories are played as young Halden.
 const bodyFiles = name => STAGES[name].bodies ?? [];
 
-function textures(material, add) {
-  for (const value of Object.values(material)) if (value?.isTexture) add(value);
-  for (const uniforms of [material.uniforms, material.userData.uniforms]) {
-    if (uniforms) for (const { value } of Object.values(uniforms)) if (value?.isTexture) add(value);
-  }
-}
-
 // Bytes of one texel: channels by format times bytes by type.
 const CHANNELS = { [THREE.RedFormat]: 1, [THREE.RedIntegerFormat]: 1, [THREE.RGFormat]: 2, [THREE.RGIntegerFormat]: 2, [THREE.RGBFormat]: 3 };
 const SIZE = { [THREE.UnsignedByteType]: 1, [THREE.ByteType]: 1, [THREE.HalfFloatType]: 2, [THREE.UnsignedShortType]: 2, [THREE.ShortType]: 2 };
 const texelBytes = t => t.type === THREE.UnsignedInt101111Type ? 4 : (CHANNELS[t.format] ?? 4) * (SIZE[t.type] ?? 4);
-
-function materials(o, visit) {
-  if (Array.isArray(o.material)) for (const m of o.material) visit(m);
-  else if (o.material) visit(o.material);
-  if (o.customDepthMaterial) visit(o.customDepthMaterial);
-  if (o.customDistanceMaterial) visit(o.customDistanceMaterial);
-}
 
 function dispose(roots, uploaded) {
   const resources = new Set();
@@ -118,6 +108,10 @@ export async function createView(canvas, rig, { quality = null, picture = 'auto'
   let twinScan = 0;
   const gl = renderer.getContext(), eye = new THREE.PerspectiveCamera(48, 1, .1, 1400), aim = new THREE.Vector3();
   let stage, hero, bodies = {}, foes, roots, uploaded, show = false, reach = 30, onCue, pending = Promise.resolve();
+  let later = null, stageDepth = null, lateBodies = null;
+  const LATE_TRIES = 4;
+  // The stage's work that outlives a call (warm-ups of later files): dropped before anything of the stage is disposed.
+  let job = null;
   const kick = kicker(rig);
   let width, tall, phone, tier, costs = [], selecting = false, lastRun, lastMix, lastCalm;
   const hidden = {};
@@ -186,6 +180,16 @@ export async function createView(canvas, rig, { quality = null, picture = 'auto'
     return file;
   }
 
+  const optionalVillagers = globalThis.VILLAGER_FILES ?? [];
+  async function optionalModel(name, signal) {
+    if (!optionalVillagers.includes(name)) return null;
+    const response = await fetch(`./${name}.glb`, { signal });
+    if (!response.ok) return null;
+    const data = await response.arrayBuffer();
+    if (data.byteLength < 12 || new DataView(data).getUint32(0, true) !== 0x46546c67) return null;
+    return loader.parseAsync(data, './');
+  }
+
   async function fetchStage(name, progress) {
     const names = [...new Set([heroFile(name), ...bodyFiles(name), ...COMMON, ...STAGES[name].files])], files = names.map(asset);
     let last = 0;
@@ -209,8 +213,17 @@ export async function createView(canvas, rig, { quality = null, picture = 'auto'
     }
   }
 
+  /** The faces, actors and cloth checks a place left (globalThis registries): none may keep a disposed object. */
+  function forget() {
+    for (const key of Object.keys(faces.live)) delete faces.live[key];
+    for (const key of Object.keys(globalThis.__actors ?? {})) delete globalThis.__actors[key];
+    for (const key of Object.keys(globalThis.__clothChecks ?? {})) delete globalThis.__clothChecks[key];
+  }
+
   function drop(name) {
     if (!stage || stage.name !== name) return;
+    if (job) job.live = false;
+    foes.dispose?.();
     scene.remove(stage.group, foes.group);
     for (const body of Object.values(bodies)) scene.remove(body.group, body.world);
     effects.place(null);
@@ -218,7 +231,11 @@ export async function createView(canvas, rig, { quality = null, picture = 'auto'
     shared.uWorld.value = defaultWorld;
     shared.uArea.value.set(0, 0, 1, 1);
     shared.uFire.value.set(0, 0, 0, 0);
+    shared.uShard.value.set(0, 0, 0, 0);
+    shared.uRose.value.set(0, 0, 0, 0);
     shared.uStorm.value = 0;
+    forget();
+    faces.source = null;
     defaultWorld.dispose();
     dispose([...roots, effects.group], uploaded);
     effects.group.traverse(o => { if (o.customDepthMaterial) delete o.customDepthMaterial; });
@@ -230,10 +247,12 @@ export async function createView(canvas, rig, { quality = null, picture = 'auto'
     if (show) rig.place(null);
     stage = hero = foes = roots = uploaded = null;
     bodies = {};
+    later = stageDepth = lateBodies = job = null;
     lastRun = null;
     costs = [];
     memory = { shadows: 0, textures: 0, buffers: 0 };
     show = false;
+    laterAsked = false;
   }
 
   function clearBodies() { foes.reset(); effects.reset(); for (const body of Object.values(bodies)) body.reset(); }
@@ -271,7 +290,10 @@ export async function createView(canvas, rig, { quality = null, picture = 'auto'
       }
       const parts = {};
       files.kit.scene.traverse(o => { if (o.isMesh) parts[o.name] = o; });
-      const kit = { renderer, shared, toon, stone, effects, rig, parts, phone, cue: e => { if (show && !selecting) onCue?.(e); } };
+      faces.source = files.faces.scene;
+      // The faces, actors and cloth checks of the place before are gone with it: none may be looked at or acted on.
+      forget();
+      const kit = { renderer, shared, toon, stone, effects, rig, parts, phone, optionalModel, disposeModel: model => dispose([model]), cue: e => { if (show && !selecting) onCue?.(e); } };
       const spec = STAGES[name], stageFiles = Object.fromEntries(spec.files.map(file => [file, files[file]]));
       report(.69);
       nextStage = await spec.build(kit, stageFiles, breathe);
@@ -283,11 +305,13 @@ export async function createView(canvas, rig, { quality = null, picture = 'auto'
         nextBodies[file].group.visible = nextBodies[file].world.visible = false;
       }
       nextFoes = await makeFoes({ kinds: spec.foes, parts, files: stageFiles, ground: nextStage.ground, cue: kit.cue,
-        stage: nextStage, effects, hammer: nextHero.hammer }, breathe);
+        stage: nextStage, effects, hammer: nextHero.hammer, spear: nextHero.spear }, breathe);
     } catch (error) {
       const built = [nextStage?.group, ...Object.values(nextBodies).flatMap(b => [b.group, b.world]), nextHero?.group, nextHero?.world, ...Object.values(files).map(f => f.scene)];
       dispose(built.filter(Boolean));
       nextStage?.dispose();
+      forget();
+      faces.source = null;
       depth.dispose();
       shared.uWorld.value = defaultWorld;
       shared.uArea.value.set(0, 0, 1, 1);
@@ -297,6 +321,8 @@ export async function createView(canvas, rig, { quality = null, picture = 'auto'
     hero = nextHero;
     bodies = nextBodies;
     foes = nextFoes;
+    uploaded = new Set();
+    job = { live: true, uploaded };
     const bodyRoots = Object.values(bodies).flatMap(b => [b.group, b.world]);
     for (const root of [stage.group, ...bodyRoots, foes.group, effects.group]) root.traverse(o => {
       if (o.isMesh && o.castShadow) o.customDepthMaterial ??= depth;
@@ -321,7 +347,81 @@ export async function createView(canvas, rig, { quality = null, picture = 'auto'
       depth.dispose();
       throw error;
     }
+    stageDepth = depth;
+    // Until the later files come, the stage keeps its still guardian; they are asked for after the first picture.
+    if (STAGES[name].later?.length) stage.guardianBody?.(false);
     report(1);
+  }
+
+  /**
+   * The stage's later files (the moving guardian) load behind the first picture. His bodies are built aside, out of
+   * the pool; the optional maps are chosen once (they come, or he stays plain stone); the bodies are warmed; only then
+   * do they join the pool, in the same moment the still guardian gives way. Until then he stays a statue.
+   */
+  function fetchLater(tries = 0) {
+    const files = STAGES[stage?.name]?.later ?? [];
+    if (!files.length || later) return later;
+    const owner = stage, ownFoes = foes, own = job;
+    ownFoes.fetchMaps?.();                               // the maps come along with the body file
+    later = Promise.all(files.map(async name => {
+      let made = lateBodies?.[name];
+      if (!made) {
+        const data = await asset(name).ready;
+        if (!own.live) return;
+        const file = await loader.parseAsync(data, './');
+        made = own.live ? await ownFoes.attach?.(name, file, yieldTask) ?? [] : [];
+        if (!own.live || !made.length) { dispose([file.scene]); return; }
+        roots.push(file.scene);
+        for (const f of made) for (const root of [f.group, f.world]) root?.traverse(o => {
+          if (o.isMesh && o.castShadow) o.customDepthMaterial ??= stageDepth;
+        });
+        (lateBodies ??= {})[name] = made;                  // a retry warms these again, it builds no others
+      }
+      const meshes = [];
+      for (const f of made) for (const root of [f.group, f.world]) root?.traverse(o => { if (o.geometry) meshes.push(o); });
+      try {
+        // Decided once, before any program is made: with the maps, or plain stone for good.
+        const maps = await ownFoes.chooseMaps(MAP_WAIT);
+        if (!own.live) return;
+        // What he becomes at his end (both sides' parts) is built now, in slices between pictures, and warmed with him.
+        for (const f of made) await f.prepare?.(yieldTask);
+        if (!own.live) return;
+        meshes.length = 0;
+        for (const f of made) for (const root of [f.group, f.world]) root?.traverse(o => { if (o.geometry) meshes.push(o); });
+        for (const f of made) f.useMaps?.(maps);
+        // Behind play every big picture goes up between two pictures of its own.
+        const frame = () => new Promise(resolve => requestAnimationFrame(() => setTimeout(resolve, 0)));
+        if (!await warmUp(meshes, makeBreathe(), own, undefined, frame)) return;
+        // The card finishes the warm draws before he can be drawn in play: a run that waits for him starts only then.
+        await waitForCard();
+        if (!own.live) return;
+      } catch (error) {
+        if (!own.live) return;
+        if (tries < LATE_TRIES) throw error;
+        console.error(error);
+        // The last try readies him in one go, while the statue still shows: a stop, if any, falls here and not at
+        // the wake. A guardian nobody sees would be worse than that one stop.
+        try {
+          warmUp.now(meshes, own);
+        } catch (again) {
+          console.error(again);
+        }
+        console.warn('The guardian was readied in one go after his warm-up failed: the picture may have stopped once');
+      }
+      delete lateBodies[name];
+      ownFoes.publish(made);
+      owner.guardianBody?.(true);
+      accountMemory();
+    })).catch(error => {
+      if (!own.live) return;
+      later = null;
+      console.error(error);
+      // Ask again a little later; a run that waits for the body (view.ready) asks at once.
+      if (tries < LATE_TRIES) setTimeout(() => { if (own.live && !later) fetchLater(tries + 1); }, 2000 * 2 ** tries);
+      throw error;
+    });
+    later.catch(() => {});
+    return later;
   }
 
   const at = new THREE.Vector3(), right = new THREE.Vector3(), up = new THREE.Vector3(), center = new THREE.Vector3();
@@ -341,6 +441,7 @@ export async function createView(canvas, rig, { quality = null, picture = 'auto'
   }
   function shadow(yaw) {
     const r = filmReach || reach, back = filmReach ? 280 : 75;
+    sun.shadow.radius = shared.uShadowRadius.value;
     // Move the shadow box in whole texels so its edges stay still.
     center.set(Math.sin(yaw), 0, Math.cos(yaw)).multiplyScalar(filmReach ? 0 : 12).add(at);
     const direction = shared.uSun.value;
@@ -360,9 +461,12 @@ export async function createView(canvas, rig, { quality = null, picture = 'auto'
     hero.dress(stage.shore?.look ?? null);               // a scene's look of the hero (the shore), never the rules'
     // The leap meets the brow in this picture. The King catches the Keeper's already posed hammer.
     const finishing = run.stepName === 'colossus' && run.enemies.some(e => e.type === 'colossus' && e.state === 'finish');
+    viewState.calm = calm;
     if (finishing) foes.update(run, mix, dt, real, camera);
     hero.update(run, at.x, at.y, at.z, dt, real, mix, stage.heroPose?.(run, at, mix, hero));
     if (!finishing) foes.update(run, mix, dt, real, camera);
+    hero.covered?.(!!(stage.camera?.coverActive?.(run) && stage.camera.cover(run, camera.position) ||
+      [...foes.live.values()].some(f => f.type === 'colossus' && f.uniforms.uHiddenPiece.value >= 0)));
     const last = run.level === 'vigil' && run.enemies.find(e => e.type === 'shadow' && e.move === 'last' && e.state === 'tell');
     post.grade.uDoom.value = last ? Math.min(1, (last.stateTick + mix) / 22) : 0;
     const side = Math.sqrt(scale);
@@ -429,82 +533,18 @@ export async function createView(canvas, rig, { quality = null, picture = 'auto'
     memory = { textures: Math.round(total), shadows, buffers };
   }
 
+  const warmUp = makeWarmUp({ renderer, scene, eye, target: () => post.scene });
+
   async function warmDraws(output, breathe, report) {
-    const meshes = [], lights = [], hidden = [];
-    scene.traverse(o => {
-      if (!o.visible) hidden.push(o);
-      if (o.isLight) lights.push(o);
-      if (o.geometry) meshes.push(o);
-      if (o.skeleton && !o.skeleton.boneTexture) o.skeleton.computeBoneTexture();
-    });
-    // Compile materials against the same lights and output format as the scene pass.
-    const batch = new THREE.Group(), compiling = [];
-    renderer.setRenderTarget(post.scene);
-    try {
-      for (let i = 0; i < meshes.length; i += 12) {
-        batch.children = meshes.slice(i, i + 12);
-        compiling.push(renderer.compileAsync(batch, eye, scene));
-        await breathe();
-      }
-      await Promise.all(compiling);
-    } finally {
-      renderer.setRenderTarget(null);
-    }
-    await post.compileOutput();
-    report(.86);
-    // Shadow rendering can replace a depth material's maps after this upload.
-    uploaded = sceneTextures();
-    for (const texture of uploaded) {
+    const meshes = [], own = job;
+    scene.traverse(o => { if (o.geometry) meshes.push(o); });
+    for (const texture of sceneTextures()) {
+      uploaded.add(texture);
       if (!texture.isRenderTargetTexture) renderer.initTexture(texture);
       await breathe();
     }
-    report(.90);
-    // The spare eye sees only one batch at a time, including its shadow casters.
-    const warmLayer = 31;
-    for (const o of lights) o.layers.enable(warmLayer);
-    for (const o of hidden) o.visible = true;
-    eye.layers.set(warmLayer);
-    // A shadow camera that sees a layer of its own (the twins' 5) is tested by its own layers, not the eye's: for the
-    // warm-up it too sees only the batch.
-    const shadowEyes = lights.filter(o => o.shadow?.camera).map(o => [o.shadow.camera.layers, o.shadow.camera.layers.mask]);
-    for (const [layers] of shadowEyes) layers.set(warmLayer);
-    try {
-      for (let i = 0; i < meshes.length; i += 16) {
-        const counts = new Map();
-        const batch = meshes.slice(i, i + 16).map(o => {
-          const g = o.geometry, saved = [o, o.layers.mask, o.frustumCulled, o.count];
-          if (!counts.has(g)) counts.set(g, [g.instanceCount, g.drawRange.count]);
-          o.layers.enable(warmLayer);
-          o.frustumCulled = false;
-          if (g.isInstancedBufferGeometry) g.instanceCount = 1;
-          if (o.isInstancedMesh) o.count = 1;
-          if (g.drawRange.count === 0) g.drawRange.count = 3;
-          return saved;
-        });
-        try {
-          renderer.setRenderTarget(post.scene);
-          renderer.render(scene, eye);
-        } finally {
-          renderer.setRenderTarget(null);
-          for (const [o, mask, culled, count] of batch) {
-            o.layers.mask = mask;
-            o.frustumCulled = culled;
-            if (o.isInstancedMesh) o.count = count;
-          }
-          for (const [g, [instances, draw]] of counts) {
-            if (g.isInstancedBufferGeometry) g.instanceCount = instances;
-            g.drawRange.count = draw;
-          }
-        }
-        report(.90 + .06 * Math.min(1, (i + 16) / meshes.length));
-        await breathe();
-      }
-    } finally {
-      eye.layers.set(0);
-      for (const [layers, mask] of shadowEyes) layers.mask = mask;
-      for (const o of lights) o.layers.disable(warmLayer);
-      for (const o of hidden) o.visible = false;
-    }
+    if (!await warmUp(meshes, breathe, own, report)) throw new Error('The place was left while it was warming up');
+    await post.compileOutput();
     post.render(scene, eye, tier.w, tier.h, output);
     await waitForCard();
   }
@@ -581,6 +621,7 @@ export async function createView(canvas, rig, { quality = null, picture = 'auto'
     return line;
   })() : null;
   let statsAt = 0;
+  let laterAsked = false;
   function present(run, mix, dt, real, calm, live = false) {
     const camera = rig.camera, scale = Math.max(pace.scale, floorScale());
     updatePicture(run, camera, mix, dt, real, calm, scale, pace.detail, live);
@@ -590,6 +631,10 @@ export async function createView(canvas, rig, { quality = null, picture = 'auto'
     shadow(rig.yaw);
     renderer.info.reset();
     post.render(scene, camera, frame.width, frame.tall);
+    if (show && !laterAsked) {
+      laterAsked = true;
+      fetchLater();
+    }
     stats.calls = renderer.info.render.calls;
     stats.triangles = renderer.info.render.triangles;
     pixels = Math.sqrt(frame.width * frame.tall / (width * tall));
@@ -603,7 +648,13 @@ export async function createView(canvas, rig, { quality = null, picture = 'auto'
   const view = {
     renderer, scene, resize,
     get stage() { return stage; },
+    /** The hero's bones by full name: what a cloak on him lies on (src/view/cloth.js). */
+    get heroBones() { return hero?.bones ?? null; },
     fetch(name) { return fetchStage(name).then(() => undefined); },
+    /** Resolves when the run can be drawn: a run that starts at the guardian waits for his body. */
+    ready(run) {
+      return STAGES[stage?.name]?.waitsFor?.(run) ? fetchLater() ?? Promise.resolve() : Promise.resolve();
+    },
     load(name, progress = () => {}) {
       const next = pending.then(() => load(name, progress));
       pending = next.catch(() => {});
@@ -658,9 +709,9 @@ export async function createView(canvas, rig, { quality = null, picture = 'auto'
      * Lab only: the drawn surface under each `[x, z, y]`: the highest of what a ray down from `from` over y meets within
      * `far` (stone, decks, the rock, a land drawn as it is) and the land's mesh where its shader lifts it (a stage's
      * `userData.drawnLand`). Grass, water, smoke, bodies and shadow twins are no surface. null: nothing within reach.
-     * With `from` 1.8 and `far` 1.2 it finds drawn stone at body height instead.
+     * With `from` 1.8 and `far` 1.2 it finds drawn stone at body height instead. `names`: `[top, mesh name, uv]` each.
      */
-    surfaces(points, { from = .6, far = 1.2 } = {}) {
+    surfaces(points, { from = .6, far = 1.2, names = false } = {}) {
       // The toys are solids of their own in the rules (toys.js), not the land's stone.
       const NOT = /grass|water|sea|foam|flame|smoke|spark|fog|cloud|sky|life|effect|flower|bush|aura|glow|light|toys/i;
       const solid = [], lands = [];
@@ -677,9 +728,10 @@ export async function createView(canvas, rig, { quality = null, picture = 'auto'
       return points.map(([x, z, y]) => {
         ray.set(start.set(x, y + from, z), down);
         const hit = ray.intersectObjects(solid, false)[0];
-        let top = hit ? hit.point.y : -Infinity;
-        for (const land of lands) { const g = land(x, z); if (g <= y + from && g >= y + from - far && g > top) top = g; }
-        return Number.isFinite(top) ? Math.round(top * 1000) / 1000 : null;
+        let top = hit ? hit.point.y : -Infinity, what = hit?.object.name ?? null;
+        for (const land of lands) { const g = land(x, z); if (g <= y + from && g >= y + from - far && g > top) [top, what] = [g, 'land']; }
+        const found = Number.isFinite(top) ? Math.round(top * 1000) / 1000 : null;
+        return names ? [found, what, hit?.uv ? [+hit.uv.x.toFixed(3), +hit.uv.y.toFixed(3)] : null] : found;
       });
     },
     /** A film that wants the wide shadow box (`metres`, half its side), or 0 for play's own. */
@@ -687,6 +739,19 @@ export async function createView(canvas, rig, { quality = null, picture = 'auto'
       if (metres === filmReach) return;
       filmReach = metres;
       boxFor(metres || reach);
+    },
+    /** Lab only: the meshes of a name, whether they and every parent are shown, their triangles and bounds. */
+    find(name) {
+      const out = [];
+      scene.traverse(o => {
+        if (o.name !== name) return;
+        let shown = true;
+        for (let p = o; p; p = p.parent) shown &&= p.visible;
+        const g = o.geometry;
+        if (g && !g.boundingSphere) g.computeBoundingSphere();
+        out.push({ visible: o.visible, shown, inScene: !!o.parent, frustumCulled: o.frustumCulled, castShadow: o.castShadow, twin: !!o.userData.shadowTwin?.isMesh, depth: o.customDepthMaterial?.customProgramCacheKey?.().split('|')[1] ?? (o.customDepthMaterial ? 'plain' : null), count: g?.attributes.position?.count ?? 0, sphere: g?.boundingSphere ? [...g.boundingSphere.center.toArray(), g.boundingSphere.radius].map(v => Math.round(v)) : null });
+      });
+      return out;
     },
     /** Lab only: every program the renderer holds, by name and the material it was made for. */
     programs() {
@@ -699,6 +764,8 @@ export async function createView(canvas, rig, { quality = null, picture = 'auto'
       if (on !== undefined) twins.use(on, [scene]);
       return twins.list([scene]);
     },
+    /** The lab's look at bodies alone: every effect (sparks, trails, rings, cracks) hidden or shown. */
+    showEffects(on) { effects.group.visible = Boolean(on); },
     draws() {
       const list = [], direct = renderer.renderBufferDirect;
       renderer.renderBufferDirect = function (camera, scene, geometry, material, object, group) {
@@ -819,6 +886,25 @@ export async function createView(canvas, rig, { quality = null, picture = 'auto'
       };
     },
     setMood(value, seconds = 0) { mood.set(value, seconds); },
+    /** The run's own day back after a scene's light (the shore's, the menu's): the hour the stage wants for it, or its
+     *  base light. Unlike setMood it also says which mood stands, so the hour is asked again in the next frames (laid
+     *  under the stage's base light, the hour never came back: a violet haze over the whole first flight). */
+    /** For checks: the sun the air now holds and the one the run's hour wants (null where the stage has no hours). */
+    day(run) {
+      const want = stage?.moodOf?.(run) ?? null;
+      return { sun: air.uSun.value.toArray(), want: want?.sun ?? null };
+    },
+    dayBack(run, seconds = 0) {
+      const own = stage?.moodOf?.(run) ?? null;
+      moodNow = own;
+      mood.set(own ?? stage.mood, seconds);
+    },
+    setHourOverride(value, run) {
+      if (!stage?.setHourOverride || run?.level !== stage.name) throw new Error('Hours are available on the isle only (?level=isle&lab).');
+      stage.setHourOverride(value);
+      moodNow = stage.moodOf(run);
+      mood.set(moodNow, 0);
+    },
     cue(callback) { onCue = callback; },
     onLost(callback) {
       canvas.addEventListener('webglcontextlost', e => { e.preventDefault(); callback(e); });
@@ -846,7 +932,13 @@ export async function createView(canvas, rig, { quality = null, picture = 'auto'
       switch (e.type) {
         // The isle's first look at its mountain: the eye turns to the bowl's smoke and widens for a moment (calm
         // players too: it is slow and the keys keep their way).
+        case 'wayHint': effects.wayHint(run.hero, e); break;
         case 'firstLook': rig.glance(new THREE.Vector3(e.x, e.y, e.z)); break;
+        // Back in the Hearth after another fire: the eye turns to the camp fire with the lit windows behind it.
+        case 'hearthLook': rig.glance(new THREE.Vector3(e.x, e.y, e.z), { long: 3, back: 9, up: 3.4 }); break;
+        // The Hearth's camp fire takes: the eye turns to it (a player walking on to the people missed it behind him).
+        case 'stoneKnock': effects.knock?.(e); break;
+        case 'hearthFire': rig.glance(new THREE.Vector3(e.x, (e.y ?? run.hero.y) + 1.4, e.z), { long: 2.6, back: 8, up: 3 }); break;
         // Back from a memory: the eye stands behind him as he stands (the meadow turns him to the Hearth's way).
         case 'memory': if (e.over) rig.reset(run.hero); break;
         case 'deedLook': rig.glance(new THREE.Vector3(e.x, e.y, e.z), { long: e.long, lens: 52 }); break;
@@ -861,7 +953,24 @@ export async function createView(canvas, rig, { quality = null, picture = 'auto'
           else { rig.shake(e.index === 2 ? .42 : .20); rig.kick(e.index === 2 ? .9 : .35); }
           break;
         // A blow on the ground (whirl, hammer, fall, Dawn) kicks the eye when it lands, hit or not; a cut when it hits.
-        case 'swing': if (e.move && e.shape === 'circle') kick(run, e, 1); break;
+        case 'swing':
+          // keeper-weapons: the hammer's chain grows to its finisher; a tap kicks lightly, the third more, the great
+          // smash shakes the stone.
+          if (e.move && e.shape === 'circle') kick(run, e, e.move === 'smash' && e.weapon === 'hammer' && !e.heavy ? (e.at >= 2 ? .75 : .4) : 1);
+          if (e.heavy) rig.shake(.8);
+          break;
+        // The spear leaves the Keeper's hand; a new one kindles in it.
+        case 'throw': hero.thrown?.(); break;
+        // A switch blow (keeper-weapons) bursts in the new weapon's colour, so one sees it is not a plain first tap.
+        case 'windup':
+          if (e.swap) {
+            const h = run.hero, color = WEAPON_COLOR[e.weapon] ?? WEAPON_COLOR.sword;
+            effects.sparks(h.x, h.y + 1.2, h.z, 26, color, 6.5);
+            effects.bits.add('star', h.x, h.y + 1.3, h.z, { size: 2.6, life: .22, color: color.map(c => c * 1.6) });
+            rig.kick(.5);
+          }
+          break;
+        case 'deathImpact': rig.shake(e.part === 'chest' ? .95 : .6); break;
         case 'hurt': hero.hurt(e.harm); rig.shake(e.harm === 'heavy' ? .9 : e.harm === 'light' ? .35 : .6); break;
         case 'ward': if (e.ended) hero.hurt(); break;
         case 'strike':
@@ -869,6 +978,7 @@ export async function createView(canvas, rig, { quality = null, picture = 'auto'
           else if (e.enemyType === 'shadow') rig.shake(SHADOW_SHAKE[e.move] * near);
           else if (e.enemyType === 'colossus') rig.shake((e.move === 'sweep' ? .65 : 1) * near);
           break;
+        case 'stride': if (e.enemyType === 'colossus') rig.shake(.2 * near); break;
         case 'felled': rig.shake(.8); break;
         case 'roar': rig.shake(1.1); break;
         case 'kneel': rig.shake(.7); break;

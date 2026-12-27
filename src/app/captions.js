@@ -16,7 +16,7 @@ export const lasts = (line, voice = 0) => Math.max(BASE + PER_WORD * words((type
  * can be the Keeper before Tavi learns his name and Halden after; `speak(name, line)`: plays a line's recorded voice
  * as it comes on screen and gives its length in seconds (0: no voice).
  */
-export function createCaptions({ lines = LINES, speaker = who => SPEAKERS[who]?.name ?? who, speak = () => 0 } = {}) {
+export function createCaptions({ lines = LINES, speaker = who => SPEAKERS[who]?.name ?? who, speak = () => 0, hush = () => {} } = {}) {
   let now = 0, shown = null, until = 0, waiting = [], mute = null;
   // A muted line is passed over where it would open; what answers it still comes (Flick's silence, Tavi's answer).
   const muted = line => !!mute && mute(line);
@@ -60,7 +60,9 @@ export function createCaptions({ lines = LINES, speaker = who => SPEAKERS[who]?.
         else open(line);
         return;
       }
-      if (!shown || line.important && !shown.important) open(line);
+      // The Keeper answers Tavi on the exact beat of the fist's throw-off.
+      if (line.name === 'notyet' && shown?.name === 'getup') open(line);
+      else if (!shown || line.important && !shown.important) open(line);
       else if (line.important) {
         // Behind the important lines already waiting, before the plain ones.
         const plain = waiting.findIndex(w => !w.line.important);
@@ -92,7 +94,7 @@ export function createCaptions({ lines = LINES, speaker = who => SPEAKERS[who]?.
     /** How many lines wait behind the one on screen. */
     get waiting() { return waiting.length; },
     /** A skip, a new game or the end of the place: nothing is said any more. */
-    reset() { shown = null; waiting = []; },
+    reset() { shown = null; waiting = []; hush(); },
     /** What is on screen: { name, who, speaker, text, important, mood } or null. */
     get line() {
       if (!shown) return null;

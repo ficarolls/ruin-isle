@@ -132,6 +132,25 @@ test('pieces: healed, the small stones go; the big ones and the dome lie on but 
   assert.equal(near.length, 0, 'no big stone lies where he stands');
 });
 
+test('pieces: the dome rolls to the nearest resting place at the court wall, the same one and the same lie every time', () => {
+  // Fought in the court's middle (0, -23); the court one walks on is a circle of 13 m (levels/meadow/land.js COURT).
+  const fall = () => {
+    const f = foe(), at = { ...base, x: 2, z: -21, px: 2, pz: -21 };
+    step(f, { ...at, part: 0, hp: 1560 });
+    step(f, { ...at, part: 0, hp: 1040, state: 'shift' }, 2);       // the first border: the dome falls
+    for (let i = 0; i < 9 * 60; i++) f.update({ ...at, part: 1, hp: 1040 }, 1 / 60, i);
+    return f.group.parent.getObjectByName('WatcherDome');
+  };
+  const one = fall(), two = fall();
+  assert.ok(one.visible && one.scale.x > .01, 'the dome lies as the proof of his fight');
+  const spots = [[10.1, -33.1], [-10.1, -33.1], [10.1, -12.9], [-10.1, -12.9]];
+  const near = spots.map(([x, z]) => Math.hypot(one.position.x - x, one.position.z - z));
+  assert.ok(Math.min(...near) < .02, `it lies on a resting place (${one.position.x.toFixed(2)}, ${one.position.z.toFixed(2)})`);
+  const box = new THREE.Box3().setFromObject(one), half = Math.max(box.max.x - box.min.x, box.max.z - box.min.z) / 2;
+  assert.ok(Math.hypot(one.position.x, one.position.z + 23) - half > 13, 'no part of it over the court one walks on');
+  assert.ok(one.position.distanceTo(two.position) < 1e-6 && one.quaternion.angleTo(two.quaternion) < 1e-6, 'the same fall, the same place and lie');
+});
+
 test('pieces: seated, his head turns after Tavi once, not again on every still frame', () => {
   const f = foe(), head = f.group.getObjectByName('mixamorigHead');
   const seated = { ...base, part: 2, hp: 0, state: 'awake', deed: 'done', x: 0, z: 0, fx: 0, fz: 1 };

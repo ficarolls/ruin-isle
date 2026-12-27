@@ -1,8 +1,27 @@
+// three.js and the faces come from the game's own bundle (createLab's `three`, globalThis.__faces): importing them here
+// would put a second three.js in the page.
+let THREE = null;
+const faces = globalThis.__faces ??= { source: null, live: {} };
+
+// A face's middle and the point behind it it looks out from (world). The King's face is painted, with no mesh: his
+// head bone is all there is, so his face is a hand in front of it, the way his body faces.
+function facePlace(face) {
+  face.mesh.updateWorldMatrix(true, false);
+  if (face.mesh.isMesh) {
+    const centre = new THREE.Box3().setFromObject(face.mesh).getCenter(new THREE.Vector3());
+    return { centre, pivot: new THREE.Vector3().setFromMatrixPosition(face.mesh.parent.matrixWorld) };
+  }
+  const pivot = new THREE.Vector3().setFromMatrixPosition(face.mesh.matrixWorld);
+  let body = face.mesh;
+  while (body.parent && !body.parent.isScene) body = body.parent;
+  const ahead = new THREE.Vector3(0, 0, 1).transformDirection(body.matrixWorld).setY(0).normalize();
+  return { centre: pivot.clone().addScaledVector(ahead, .12), pivot };
+}
 import { describe, keeperOf } from './look.js';
 import { SHORE } from '../levels/isle/meadow/shore.js';
 import { plan } from './orders.js';
 import { createRecorder } from './record.js';
-import { ARTS, arm, arsenalOn, has, heartsOf, taviOn } from '../arsenal.js';
+import { ARTS, POWERS, arm, arsenalOn, has, heartsOf, take, taviOn } from '../arsenal.js';
 import { addGuardian } from '../guardian.js';
 import { addEnemy } from '../enemies.js';
 import { floor } from '../levels/ground.js';
@@ -67,6 +86,7 @@ function condition(text) {
 }
 
 export function createLab(game) {
+  THREE = game.three;
   let held = true, driving = null, eventId = 0;
   let recorder, recordingRun;
   const log = [];
@@ -77,7 +97,8 @@ export function createLab(game) {
     for (const name of Object.keys(run.powers)) run.powers[name] = powers.includes(name);
     const { hero } = run;
     if (at) {
-      const under = floor(run, at.x, at.z, 99), y = under?.y ?? hero.y;
+      // `at.y`: the floor at or under that height (a room under its roof), else the highest.
+      const under = floor(run, at.x, at.z, at.y ?? 99), y = under?.y ?? hero.y;
       Object.assign(hero, { x: at.x, z: at.z, y, px: at.x, pz: at.z, py: y, top: y, on: under?.id ?? 0, air: 0, vy: 0,
         safe: { x: at.x, z: at.z, y, support: under?.id ?? 0 } });
       if (over > 0) Object.assign(hero, { y: y + over, py: y + over, top: y + over, air: 1 });
@@ -133,7 +154,9 @@ export function createLab(game) {
     if (frames === 0 || !draw && frames < ticks) game.advance(0);
     return { frames, reason: reason() };
   }
-  async function bot(name, until, ticks = 1200) {
+  // draw: every tick drawn as in play (the view's own work each picture), not only the last.
+  // pace: one tick a picture, at the page's own pace (as a player's clock: voices and music sound as in play).
+  async function bot(name, until, ticks = 1200, { draw = false, pace = false } = {}) {
     count(ticks);
     if (!held || driving) throw new Error('Pause live play before running a bot.');
     const done = condition(until);
@@ -158,8 +181,9 @@ export function createLab(game) {
           if (game.canPick()) game.pick(BOTS[name](run, memory).choose);
         }
         if (game.state === 'playing' || game.state === 'prologue') driving = () => BOTS[name](run, memory);
-        game.advance(FRAME, false);
-        if (frames % 60 === 59) await new Promise(resolve => setTimeout(resolve, 0));
+        game.advance(FRAME, draw || pace);
+        if (pace) await new Promise(resolve => requestAnimationFrame(resolve));
+        else if (frames % 60 === 59) await new Promise(resolve => setTimeout(resolve, 0));
       }
       if (until && done(snapshot())) stop = until;
     } finally {
@@ -187,14 +211,93 @@ export function createLab(game) {
     /** Counts of what the renderer holds: programs, geometries, textures. */
     held: () => game.view.held(),
     surfaces: (points, how) => game.view.surfaces(points, how),
+    find: name => game.view.find(name),
     /** Leaves the draws whose path contains `part` (or `#materialId`) out of the picture, to find what is what; '' ends it. */
     hide: part => game.view.hideDraws(part),
     /** The lighter shadow bodies: `shadows()` lists them, `shadows(false)` gives every body its own shadow back. */
     shadows(on) { const list = game.view.twins(on); game.advance(0); return list; },
     // three.js comes in only when a cast model is asked for: the game warns of a second copy otherwise.
     cast: async spec => (await import('./cast.js')).showCast(game, spec),
+    // The bodies alone, for a look at the blows without their sparks and trails: __lab.effects(false).
+    effects: on => { game.view.showEffects(on); game.advance(0); return Boolean(on); },
+    // The faces (src/view/face.js): a feeling as morph weights, and where the eyes look (-1..1 across and up).
+    face(who, weights = {}, gaze = [0, 0]) {
+      const face = faces.live[who];
+      if (!face) throw new Error(`No face of ${who} here. Faces: ${Object.keys(faces.live).join(', ') || 'none'}.`);
+      if (typeof weights === 'string') face.feel(weights, gaze?.[0] ?? 1, { snapNow: true });
+      else if (face.set) face.set(weights, gaze);
+      else throw new Error(`${who}'s face has no morphs to set: drive it by __faces.live.${who}.want (burn, crack, crackSeconds, bow).`);
+      game.advance(0);
+      return Object.fromEntries(Object.entries(weights));
+    },
+    // Does anything come through a cloak's back? For each cloak shown, the points that must stay under it (arms, hilt,
+    // lantern) that lie behind it: a ray straight back from the point misses the cloth, one straight ahead hits it.
+    clothCheck() {
+      const faults = [];
+      for (const [place, c] of Object.entries(globalThis.__clothChecks ?? {})) {
+        if (!c.mesh.visible || c.on === false) continue;          // a cloak not worn yet (lying, in a fist) is not checked
+        c.mesh.geometry.computeBoundingSphere();
+        c.mesh.geometry.computeBoundingBox();
+        c.mesh.updateWorldMatrix(true, false);
+        const ray = new THREE.Raycaster(), back = c.facing.clone().negate();
+        for (const { name, at } of c.points()) {
+          ray.set(at, back); ray.far = 1.2;
+          if (ray.intersectObject(c.mesh, false).length) continue;
+          ray.set(at, c.facing); ray.far = 1.2;
+          if (ray.intersectObject(c.mesh, false).length) faults.push(`${place}: ${name}`);
+        }
+      }
+      return faults;
+    },
+    // A held camera: from `at` toward `to` (world [x, y, z]) with a lens in degrees; null lets the game's camera back.
+    shot(at = null, to = null, lens = 30) {
+      const hold = game.rig.hold;
+      if (!at) { hold.on = false; return null; }
+      hold.on = true; hold.lens = lens; hold.at.fromArray(at); hold.to.fromArray(to);
+      return true;
+    },
+    // Where a face is now: its middle and the way it looks, in the world.
+    faceAt(who) {
+      const face = faces.live[who];
+      if (!face) return null;
+      const { centre, pivot } = facePlace(face);
+      const forward = centre.clone().sub(pivot).setY(0).normalize();
+      const look = centre.clone().sub(pivot).normalize();
+      return { at: centre.toArray(), forward: forward.toArray(), look: look.toArray(), speaking: face.speaking };
+    },
+    // The eye close to a face: yaw in degrees round it from straight ahead, dist in metres, lens in degrees.
+    closeup(who, { yaw = 15, dist = 1.1, lens = 24, lift = .02, drop = 0 } = {}) {
+      const hold = game.rig.hold;
+      if (!who) { hold.on = false; game.advance(0); return null; }
+      const face = faces.live[who];
+      if (!face) throw new Error(`No face of ${who} here.`);
+      const { centre, pivot } = facePlace(face);
+      const forward = centre.clone().sub(pivot).setY(0).normalize();
+      forward.applyAxisAngle(new THREE.Vector3(0, 1, 0), yaw * Math.PI / 180);
+      hold.on = true; hold.lens = lens;
+      hold.to.copy(centre).y -= drop;
+      hold.at.copy(hold.to).addScaledVector(forward, dist).add(new THREE.Vector3(0, lift, 0));
+      game.advance(0);
+      return { at: hold.at.toArray(), to: hold.to.toArray() };
+    },
     // Says a line of src/app/lines.js now, as a script's { type: 'say', line } would.
     say(name) { game.say(name); game.advance(0); return name; },
+    // Where a world point is on the screen, in CSS pixels (the game's camera as last drawn), and whether it is in front.
+    project(x, y, z) {
+      const v = new THREE.Vector3(x, y, z).project(game.rig.camera), box = document.querySelector('canvas').getBoundingClientRect();
+      return [(v.x + 1) / 2 * box.width, (1 - v.y) / 2 * box.height, v.z < 1];
+    },
+    // A lab shortcut into the run's state by a dotted path (enemies.0.hp, story.guardian.parts.shin_l.stage), to film
+    // a phase without fighting to it. The recording starts again from here, as after fillDawn.
+    set(path, value) {
+      const run = game.run, keys = String(path).split('.'), last = keys.pop();
+      const into = keys.reduce((at, key) => at?.[key], run);
+      if (!into || typeof into !== 'object') throw new Error(`No place "${path}" in the run.`);
+      into[last] = value;
+      recorder = null;
+      recordingFor(run);
+      return value;
+    },
     fillDawn() {
       // A lab shortcut to a full Dawn, as the third wave of the vigil gives it. The recording starts again from here,
       // so a replay never meets a charge its orders did not earn.
@@ -243,7 +346,8 @@ export function createLab(game) {
       if (!run || run.level !== 'isle') throw new Error('The court is on the isle (?level=isle&lab).');
       run.enemies = [];
       run.marks = [];
-      for (const c of LEVELS.isle.colliders) if (c.gate && c.gate !== 'breach') run.gates[c.gate] = 'open';
+      // (the meadow's gates: the Hearth's doors stay shut, each opens to its own action)
+      for (const c of LEVELS.isle.colliders) if (c.gate && c.gate !== 'breach' && !c.gate.startsWith('door-')) run.gates[c.gate] = 'open';
       // After the fight (the memory, the flight, the bowl) the Watcher has thrown the west wall down and swept its
       // heap away, as in the real course: the pictures show the breach open.
       if (['memory', 'flight', 'bowl', 'hearth'].includes(kind)) Object.assign(run.gates, { breach: 'open', heap: 'open' });
@@ -342,6 +446,25 @@ export function createLab(game) {
       game.advance(0);
       return { at, to, lens };
     },
+    /** Lab: a gate of the current part set (`'open'`, `'shut'`), for pictures of what it hides (the Hearth's doors). */
+    gate(name, value = 'open') { game.run.gates[name] = value; game.advance(0); return game.run.gates[name]; },
+    /** Lab: the fires lit, in order (the Hearth's looks follow `run.lit`), and the Hearth's camp fire with them. */
+    lit(parts = [], { kindled = parts.length > 0 } = {}) {
+      const run = game.run;
+      run.lit = [...parts];
+      const hearth = run.part === 'hearth' ? run.story : run.parts?.hearth?.story;
+      // `kindled: false`: the fires lit, the Hearth's camp fire not yet (the village waiting for him).
+      if (hearth) hearth.kindled = kindled;
+      game.advance(0);
+      return run.lit;
+    },
+    /** Lab: put the isle in hour 0–5 for a picture. null gives the run its own hour back. */
+    hour(n) {
+      if (n !== null && (!Number.isInteger(n) || n < 0 || n > 5)) throw new RangeError('Hour must be 0–5 or null.');
+      game.view.setHourOverride(n, game.run);
+      game.advance(0);
+      return n;
+    },
     /** Tavi stands at `at` {x, z} of any level of parts (the meadow's tower, the crag), as the yard command puts him. */
     stand(options = {}) {
       const run = game.run;
@@ -369,6 +492,19 @@ export function createLab(game) {
       const run = game.run;
       if (!run || run.level !== 'yard') throw new Error('The playground is the yard (?level=yard&lab).');
       return place(run, options);
+    },
+    takePower(name) {
+      // A lab shortcut to a power the Hollow King took, as his fight does: its blows drop out, the Moves grey its rows.
+      // The recording starts again from here, as after fillDawn.
+      const run = game.run;
+      if (!run || !arsenalOn(run)) throw new Error('No place of the Keeper here: the powers live in the vigil (?level=vigil).');
+      if (!POWERS.includes(name)) throw new Error(`Unknown power "${name}". Known powers: ${POWERS.join(', ')}.`);
+      arm(run);
+      take(run, name, POWERS.indexOf(name), []);
+      recorder = null;
+      recordingFor(run);
+      game.advance(0);
+      return POWERS.filter(power => !has(run, power));
     },
     menuWait() {
       // main.js ignores menu input for 350 ms after a screen opens (onMenu, pick); one press must not be lost to it.

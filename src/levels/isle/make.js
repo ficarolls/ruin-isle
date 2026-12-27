@@ -5,6 +5,7 @@
 import { STRIDE, box as boxGap, makeGround } from '../../geometry.js';
 import { STEP_UP } from '../../space.js';
 import { fixedToy, rest, toyFloor, toySolids, toysPhase } from '../../toys.js';
+import { carry as boardCarry, prepareBoard, topOf } from '../../board.js';
 
 /**
  * What one part remembers while the hero is elsewhere: `run.parts[part]`.
@@ -42,6 +43,8 @@ const none = () => [];
  *   edges                     rock walls, `wall(...)` with `low`/`high` or none
  *   closed                    boxes of black wall at every height it adds itself (a ready part's own closed edge)
  *   fixed, moving(t), movingAt(t)   platforms: `{ id, x0, x1, z0, z1, top, low }`
+ *   boards                    constant boards, or boards(run) for supports that turn and tilt (src/board.js):
+ *                             `{ id, hl, hw, pose, prev, fixed }`; ids distinct from platforms and things
  *   warm                      warm air: `[{ x, z, r, top, rise }]`
  *   steep(x, z)               a slope over 45° there: `{ gx, gz, slope }` (the way down), on which the hero slides
  *   anchor                    `{ x, z, y, fx, fz }`: where one stands again in it; anchors: all of them, for passing
@@ -50,7 +53,8 @@ const none = () => [];
  *   script                    its own story, all optional: `steps` (its first is where it begins), `story(run)` (its
  *                             notes), `setup(run, events)` (a start or a retry in it), `enter(run, events)`,
  *                             `update(run, events)` (each tick in it), `solids(run)`, `contact(run, shape, events)`
- *                             (a blow of the hero), `onChoose(run, id, events, from)`
+ *                             (a blow of the hero), `onChoose(run, id, events, from)`, `acts(run)` (a fresh press of
+ *                             the power key here is its action: `run.act` is that tick, and the Dawn waits)
  *   memory, hunt              a scene the story controller asks for (src/story.js)
  * `first` names the part a new run starts in; `lab` marks a level for ?lab pages only, which keeps nothing.
  */
@@ -61,6 +65,25 @@ export function makeIsle({ name, parts, first, lab = false, kept, extra = {} }) 
   const movers = ready.filter(p => p.moving);
   const moving = movers.length ? t => movers.length === 1 ? movers[0].moving(t) : movers.flatMap(p => p.moving(t)) : none;
   const movingAt = t => movers.flatMap(p => (p.movingAt ?? p.moving)(t));
+  const fixedBoards = ready.filter(p => Array.isArray(p.boards)).map(p => {
+    const boards = p.boards.map(prepareBoard), bounds = { x0: Infinity, x1: -Infinity, z0: Infinity, z1: -Infinity };
+    for (const b of boards) {
+      bounds.x0 = Math.min(bounds.x0, b.bounds.x0); bounds.x1 = Math.max(bounds.x1, b.bounds.x1);
+      bounds.z0 = Math.min(bounds.z0, b.bounds.z0); bounds.z1 = Math.max(bounds.z1, b.bounds.z1);
+    }
+    return { boards, bounds };
+  });
+  const boardById = new Map(fixedBoards.flatMap(p => p.boards.map(b => [b.id, b])));
+  const boarders = ready.filter(p => typeof p.boards === 'function');
+  function findBoard(id, run) {
+    const fixed = boardById.get(id);
+    if (fixed || !run) return fixed;
+    for (const p of boarders) {
+      const board = p.boards(run)?.find(b => b.id === id);
+      if (board) return board;
+    }
+    return null;
+  }
   const WARM = ready.flatMap(p => p.warm ?? []);
   const CLOSED = [...ready.flatMap(p => p.closed ?? []), ...unready.map(p => p.bounds)];
   const ROCK = [
@@ -116,13 +139,22 @@ export function makeIsle({ name, parts, first, lab = false, kept, extra = {} }) 
     const move = { x: now.x0 - before.x0, y: now.top - before.top, z: now.z0 - before.z0 };
     return move.x || move.y || move.z ? move : null;
   }
-  /** How far each moving platform went from tick t - 1 to t, and where its top is now: what its riders follow. */
-  function carryOf(id, t) {
+  /**
+   * How far each moving platform went from tick t - 1 to t, and where its top is now: what its riders follow. A board
+   * carries the rider at `body` rigidly (src/board.js): its `move` is his own, its `turn` turns his facing.
+   */
+  function carryOf(id, t, body) {
+    const board = body && findBoard(id, current);
+    if (board) {
+      const c = board.fixed ? null : boardCarry(board, body.x, body.z);
+      return c ? { top: c.y, move: c.move, turn: c.turn } : { top: topOf(board, body.x, body.z) ?? body.y, move: null };
+    }
     const now = moving(t).find(p => p.id === id);
     return now ? { top: now.top, move: moved(id, t) } : null;
   }
   const MOVING = new Set(moving(0).map(p => p.id));
-  const fixedSupport = id => id === 0 || !MOVING.has(id) && FIXED.some(p => p.id === id) || fixedToy(level, id);
+  const fixedSupport = (id, run = current) => id === 0 || !MOVING.has(id) && FIXED.some(p => p.id === id) || fixedToy(level, id) ||
+    findBoard(id, run)?.fixed === true;
 
   /** The highest support under (x, z) not above y + STEP_UP: `{ y, id, move }`, or null over the sea. */
   function floor(x, z, y, run) {
@@ -137,6 +169,24 @@ export function makeIsle({ name, parts, first, lab = false, kept, extra = {} }) 
     const toy = run?.world ? toyFloor(run, x, z, limit) : null;
     if (toy && (!best || toy.y >= best.y)) best = toy;
     if (best && MOVING.has(best.id)) best.move = moved(best.id, t);
+    // Boards that turn and tilt: their plane where the feet are.
+    for (const { boards, bounds } of fixedBoards) {
+      if (!inBox(bounds, x, z)) continue;
+      for (const b of boards) {
+        if (!inBox(b.bounds, x, z)) continue;
+        const top = topOf(b, x, z);
+        if (top !== null && top <= limit && (!best || top >= best.y)) best = { y: top, id: b.id, move: null, board: true };
+      }
+    }
+    if (run) for (const p of boarders) {
+      if (p.bounds && !inBox(p.bounds, x, z)) continue;
+      const boards = p.boards(run);
+      if (!boards) continue;
+      for (const b of boards) {
+        const top = topOf(b, x, z);
+        if (top !== null && top <= limit && (!best || top >= best.y)) best = { y: top, id: b.id, move: null, board: true };
+      }
+    }
     return best;
   }
 
@@ -194,9 +244,14 @@ export function makeIsle({ name, parts, first, lab = false, kept, extra = {} }) 
       const ahead = (mx, mz) => blocked(p, p.x + mx * (1 + reach), p.z + mz * (1 + reach), run, willful) ||
         blocked(p, p.x + mx, p.z + mz, run, willful);
       const go = [[sx, sz], [sx, 0], [0, sz]].find(([mx, mz]) => (mx || mz) && !ahead(mx, mz));
+      const x0 = p.x, z0 = p.z, y0 = p.y ?? land(p.x, p.z) ?? SEA;
       if (go) { p.x += go[0]; p.z += go[1]; }
       if (!go || go[0] !== sx || go[1] !== sz) hit = true;
+      const x1 = p.x, z1 = p.z;
       settle(p, radius, gates, more);
+      // A solid's push (a pot by a plinth) may shove the body into a wall of land, where it would sink and fall to the
+      // sea: then the push is not taken, only the step (so a body pressed between the two still walks away).
+      if (inWall(p, y0)) { const free = !inWall({ x: x1, z: z1 }, y0); p.x = free ? x1 : x0; p.z = free ? z1 : z0; hit = true; }
       hit ||= p.hit;
     }
     p.hit = hit;
@@ -220,12 +275,16 @@ export function makeIsle({ name, parts, first, lab = false, kept, extra = {} }) 
       return place;
     }
     const part = run?.part ?? first;
-    // After a defeat: the fight's entrance or the last anchor passed, which the story keeps (src/story.js).
-    const back = run?.tale?.back?.part === part ? run.tale.back : null;
-    if (back) return { x: back.x, z: back.z, y: back.y, fx: back.fx, fz: back.fz };
+    // After a defeat: the fight's entrance or the last anchor passed, which the story keeps (src/story.js); also one of
+    // another part (he rested by the Hearth's fire and fell into the sea at the meadow's edge: not the crag's top).
+    const back = run?.tale?.back ?? null;
+    if (back && BY[back.part]) {
+      if (run && run.part !== back.part) enter(run, back.part);
+      return { x: back.x, z: back.z, y: back.y, fx: back.fx, fz: back.fz };
+    }
     const anchor = run?.parts?.[part]?.anchor ?? ANCHORS[part];
-    // A kept anchor is a safe place, which faces nowhere: the part's own anchor gives the way.
-    const way = ANCHORS[part];
+    // A kept anchor is a safe place, which faces nowhere: the part's own way there (`faceAt`), else its anchor's.
+    const way = (run && BY[part]?.faceAt?.(run, anchor.x, anchor.z)) ?? ANCHORS[part];
     return { x: anchor.x, z: anchor.z, y: anchor.y, fx: way.fx ?? 0, fz: way.fz ?? -1 };
   }
 
@@ -302,6 +361,8 @@ export function makeIsle({ name, parts, first, lab = false, kept, extra = {} }) 
     // Warm air: the parts' own, and what a part's story adds (the meadow's lit bowl).
     warm: run => { const more = run ? ready.flatMap(p => p.warmOf?.(run) ?? []) : []; return more.length ? [...WARM, ...more] : WARM; },
     closedGap, goTo,
+    /** Where the first flight's caught cloak brings him (a part's `firstLanding`: the Hearth's fire place), or null. */
+    firstLanding: ready.find(p => p.firstLanding)?.firstLanding ?? null,
     // Slopes too steep to stand on (over 45°): the part under (x, z) gives the way down, or null.
     steep: (x, z) => BY[partAt(x, z)]?.steep?.(x, z) ?? null,
     anchor: part => ANCHORS[part],
@@ -309,6 +370,10 @@ export function makeIsle({ name, parts, first, lab = false, kept, extra = {} }) 
     contact: (run, shape, events) => scriptOf(run)?.contact?.(run, shape, events),
     onChoose: (run, id, events, from) => scriptOf(run)?.onChoose?.(run, id, events, from),
     aim: (run, shape) => scriptOf(run)?.aim?.(run, shape),
+    // A fresh press of the power key by a thing that answers it (a door, a lectern): the part's action, not the Dawn.
+    acts: run => !!scriptOf(run)?.acts?.(run),
+    /** The word on the power key for the nearby action (a door: Open), or null. */
+    actWord: run => scriptOf(run)?.actWord?.(run) ?? null,
     secretChests: parts.flatMap(p => p.script?.secretChests ?? []),
     ...(memory ? { memory } : {}), ...(hunt ? { hunt } : {}),
     // The things of each part that break, burn and fall, and the step's toys phase (toys.js).

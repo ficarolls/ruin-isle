@@ -19,7 +19,7 @@ export function makeSea() {
     uniforms: { ...air, ...world, uTime: shared.uTime, uFoam: { value: 1 } },
     vertexShader: 'varying vec3 vAt; void main() { vAt = (modelMatrix * vec4(position, 1.)).xyz; gl_Position = projectionMatrix * viewMatrix * vec4(vAt, 1.); }',
     fragmentShader: /* glsl */`
-varying vec3 vAt; uniform float uTime, uFoam;
+varying vec3 vAt; uniform float uTime, uFoam, uSeaRoad;
 uniform vec3 uSeaDeep, uSeaShoal, uSeaClear, uSeaGlint, uSeaFoam;
 ${NOISE}${AIR}${WORLD}
 float swell(vec2 p) {
@@ -32,14 +32,16 @@ void main() {
   float h = swell(p);
   vec3 n = normalize(vec3((h - swell(p + vec2(e, 0.))) / e * .42 * fine, 1., (h - swell(p + vec2(0., e))) / e * .42 * fine));
   vec2 uv = worldUv(p);
-  // The world texture's shore and depth fade to the open sea over the last 10 m inside its area: a hard edge there drew
+  // The world texture's shore and depth fade to the open sea over the last 40 m inside its area: a hard edge there drew
   // two straight seams on the water (the glide to the Hearth, the sunrise film's high shot).
   vec2 edge = min(uv, 1. - uv) * uArea.zw;
-  float inside = smoothstep(0., 10., min(edge.x, edge.y));
-  vec4 w = mix(vec4(-5., 0., 0., 30.), texture2D(uWorld, uv), inside);
-  float depth = max(-w.r, 0.);
-  vec3 c = mix(uSeaClear, uSeaShoal, smoothstep(.0, .55, depth));
-  c = mix(c, uSeaDeep, smoothstep(.3, 3.4, depth + (h - 1.2) * .25));
+  float inside = smoothstep(0., 40., min(edge.x, edge.y));
+  // The colours fade, not the depth: water is shoal from .55 m, so a depth faded toward the open sea's 5 m still drew
+  // the area's edge as a line within its first metres (the strip south of the Hearth, seen from it).
+  float near = max(-texture2D(uWorld, uv).r, 0.), depth = mix(5., near, inside);
+  vec3 c = mix(uSeaClear, uSeaShoal, smoothstep(.0, .55, near));
+  c = mix(c, uSeaDeep, smoothstep(.3, 3.4, near + (h - 1.2) * .25));
+  c = mix(mix(uSeaShoal, uSeaDeep, smoothstep(.3, 3.4, 5. + (h - 1.2) * .25)), c, inside);
   c *= .72 + .42 * smoothstep(.6, 2.1, h);
   vec3 r = reflect(-v, n); r.y = abs(r.y);
   float fres = .04 + .86 * pow(1. - max(dot(n, v), 0.), 4.2);
@@ -48,6 +50,13 @@ void main() {
   float glint = pow(max(dot(r, uSun), 0.), 90.);
   float spark = step(.62, vnoise(p * 2.6 + vec2(uTime * .9, -uTime * .7)) * .6 + vnoise(p * 1.1 - uTime * .4) * .5);
   c += uSeaGlint * (glint * .55 + smoothstep(.04, .35, glint) * spark * 1.1 * fine + pow(max(dot(r, uSun), 0.), 9.) * .10);
+  if (uSeaRoad > 0.) {
+    // A low sun lights a narrow road across the swells, running from the horizon towards the eye.
+    float toward = max(0., dot(normalize(-v.xz + 1e-5), normalize(uSun.xz)));
+    float road = pow(toward, mix(210., 115., smoothstep(0., .55, v.y))) * exp(-2.7 * abs(v.y - uSun.y));
+    float links = .14 + .38 * smoothstep(.37, .67, h * .42) + .16 * spark * fine;
+    c += uSeaGlint * (uSeaRoad * road * links);
+  }
   // Foam: a lace edge on the shore and two lines that run in.
   float shore = depth + (vnoise(p * .8 + uTime * .12) - .5) * .30;
   float lace = vnoise(p * 2.4 + vec2(uTime * .25, 0.)) * .6 + vnoise(p * 5.1 - uTime * .2) * .4;

@@ -41,6 +41,12 @@ VIEWS = [
     ('isle grass walk', 'level=isle', "__lab.stand({ at: { x: -6, z: 40 }, face: { fx: 0, fz: -1 } })", None),
     ('isle court fight', 'level=isle', "__lab.court('watcher')", ('careful', 12)),
     ('isle bowl', 'level=isle', "__lab.court('flight'); __lab.tavi(0)", None),
+    # The Hearth: the square with every fire lit (all windows, bunting, the living circle to the shore) at noon, at
+    # sunset and at night (the pillars), and the landing at its first look.
+    ('hearth landing, morning', 'level=isle', "__lab.court('hearth'); __lab.lit(['meadow']); __lab.hour(1)", None),
+    ('hearth square, noon', 'level=isle', "__lab.court('hearth'); __lab.lit(['meadow', 'forest']); __lab.hour(2); __lab.stand({ at: { x: 2, z: -170 }, face: { fx: 0, fz: -1 } })", None),
+    ('hearth square, sunset', 'level=isle', "__lab.court('hearth'); __lab.lit(['meadow', 'forest', 'cave']); __lab.hour(3); __lab.stand({ at: { x: 2, z: -170 }, face: { fx: 0, fz: -1 } })", None),
+    ('hearth square, night', 'level=isle', "__lab.court('hearth'); __lab.lit(['meadow', 'forest', 'cave', 'shore']); __lab.hour(4); __lab.stand({ at: { x: 2, z: -170 }, face: { fx: 0, fz: -1 } })", None),
 ]
 
 COUNT = """() => {
@@ -75,7 +81,8 @@ def measure(browser, url, link, setup, play):
     # (src/view/view.js), which a narrow desktop window alone does not.
     page = browser.new_page(viewport={'width': 430, 'height': 932}, device_scale_factor=3, is_mobile=True, has_touch=True)
     page.on('pageerror', lambda error: ERRORS.append(f'{link}: {error}'))
-    page.on('console', lambda message: ERRORS.append(f'{link}: console {message.text}') if message.type == 'error' else None)
+    # A failed load names its address (message.location), so the fault says what was asked for.
+    page.on('console', lambda message: ERRORS.append(f'{link}: console {message.text} {message.location.get("url", "")}'.rstrip()) if message.type == 'error' else None)
     if os.environ.get('RUIN_FORCE_PAGE_ERROR'):
         page.add_init_script(FORCED_ERROR)
     try:

@@ -14,7 +14,9 @@ export const GLIDE = {
   reset: 12,                    // ticks of open cloak that start the height of a fall again
   wind: 4.5,                    // m from a closed part where its wind starts to turn the flier
   hover: 3.5,                   // m/s forward in warm air: the cloak rides the column instead of crossing it
-  pull: 1.6                     // m/s that warm air draws a flier towards its middle
+  pull: 1.6,                    // m/s that warm air draws a flier towards its middle
+  home: 14 * Math.PI / 180,     // a second: how the first flight's caught cloak bends toward its landing place
+  sink: 40                      // m before its landing place where the caught cloak starts to sink to it
 };
 
 /** The column of warm air the hero is in, if any. */
@@ -37,13 +39,24 @@ const turnToward = (hero, x, z, most) => {
  */
 export function glide(run, level, input, events) {
   const { hero } = run;
-  // An open cloak the story caught for him (the first leap, levels/isle/meadow/script.js) holds until he holds jump
-  // himself or stands again.
-  if (!hero.air || run.buttons.jumpHeld) hero.cloakAuto = false;
-  const held = !!run.buttons.jumpHeld || !!hero.cloakAuto;
+  // An open cloak the story caught for him (the first leap, levels/isle/meadow/script.js) stays open until he stands
+  // again or closes it on purpose: a short press of jump (under .2 s) folds it; holding jump is harmless (a blind player
+  // pressed jump once more in the air, the cloak shut, and he fell 45 m on the very first leap).
+  if (!hero.air) { hero.cloakAuto = false; delete hero.autoPress; }
+  const down = !!run.buttons.jumpHeld;
+  if (hero.cloakAuto && hero.cloak > 0) {
+    if (down && !hero.jumpWas) hero.autoPress = run.tick;
+    if (!down && hero.autoPress !== undefined) {
+      if (run.tick - hero.autoPress < 12) { hero.cloakAuto = false; hero.folded = true; }
+      delete hero.autoPress;
+    }
+  }
+  hero.jumpWas = down;
+  const held = down || !!hero.cloakAuto;
   if (!held || !hero.air) hero.folded = false;
   // A strike or a dash in the air folds the cloak until jump is pressed and held again.
   // The press is spent on the fold, so a strike that cannot start in the air does not wait for the ground.
+  const forced = run.buffer.strike || run.buffer.dash || hero.state !== 'move' || run.status !== 'play';
   if (hero.cloak && (run.buffer.strike || run.buffer.dash || hero.state !== 'move')) {
     hero.folded = true;
     if (hero.state === 'move') run.buffer.strike = run.buffer.dash = false;
@@ -52,8 +65,26 @@ export function glide(run, level, input, events) {
   // Young Halden of a memory has no cloak to fly with: he stays on the terrace.
   const open = level.rules.glide && (level.lab || !level.isle || run.lit?.length > 0) && !run.story?.young && run.status === 'play' && hero.air > 0 && (hero.vy <= 0 || hero.cloak > 0) && hero.state === 'move' && held && !hero.folded;
   if (!open) {
-    if (hero.cloak) events.push({ type: 'cloak', open: false, x: hero.x, z: hero.z, y: hero.y });
+    if (hero.cloak) {
+      events.push({ type: 'cloak', open: false, x: hero.x, z: hero.z, y: hero.y });
+      // Let go high: where it closed, for the lesson below. Folded by a blow, a hit or a pause: no lesson this fall.
+      if (!held && !forced && hero.air && level.isle) hero.closedAt = hero.y;
+      else if (hero.air) hero.fallTaught = true;
+    }
     hero.cloak = 0;
+    // A fall with the cloak shut, 6 m after a glide let go or 12 m from any height: Flick shouts that it opens again, and
+    // the cloak flutters, the first three times a game (run.taught.reopen counts them). The rule stays: a fall is a fall.
+    if (!hero.air) delete hero.fallTaught;
+    if (hero.closedAt !== undefined && (!hero.air || held || forced)) delete hero.closedAt;
+    const taught = run.taught?.reopen === true ? 1 : run.taught?.reopen ?? 0;
+    const canFly = level.isle && level.rules.glide && run.lit?.length > 0 && !run.story?.young && run.status === 'play';
+    const drop = hero.closedAt !== undefined ? hero.closedAt - hero.y > 6 : (hero.top ?? hero.y) - hero.y > 12;
+    if (canFly && hero.air && !held && !forced && !hero.fallTaught && drop && taught < 3) {
+      run.taught = { ...(run.taught ?? {}), reopen: taught + 1 };
+      hero.fallTaught = true;
+      delete hero.closedAt;
+      events.push({ type: 'say', line: 'cloakAgain', always: true, interrupt: true }, { type: 'cloakHint', x: hero.x, z: hero.z, y: hero.y });
+    }
     return false;
   }
   if (!hero.cloak) {
@@ -65,7 +96,14 @@ export function glide(run, level, input, events) {
   hero.cloak++;
   if (hero.cloak >= GLIDE.reset) hero.top = hero.y;
   const size = Math.min(1, Math.hypot(input.x ?? 0, input.z ?? 0));
-  if (size > .15) turnToward(hero, input.x, input.z, GLIDE.turn * DT * size);
+  // The first flight's caught cloak bends gently to where it lands him (the Hearth's fire place) while he only holds
+  // forward or nothing; his own steering always wins (holding forward he flew over the whole village).
+  const goal = hero.cloakAuto ? level.firstLanding : null;
+  const steering = size > .15 && (input.x * hero.fx + input.z * hero.fz) / size < .94;
+  if (goal && !steering) {
+    const gx = goal.x - hero.x, gz = goal.z - hero.z, d = Math.hypot(gx, gz);
+    if (d > 1) turnToward(hero, gx / d, gz / d, GLIDE.home * DT);
+  } else if (size > .15) turnToward(hero, input.x, input.z, GLIDE.turn * DT * size);
   // Near a closed part its wind turns him back, at every height.
   const gap = level.closedGap?.(hero.x, hero.z) ?? Infinity;
   if (gap < GLIDE.wind) {
@@ -89,6 +127,15 @@ export function glide(run, level, input, events) {
 export function glideFall(run, level, gravity) {
   const { hero } = run;
   const column = columnAt(run, level);
+  // Over the last 40 m of the first flight the caught cloak sinks so that it sets him down at its landing place.
+  const goal = hero.cloakAuto && !column ? level.firstLanding : null;
+  if (goal) {
+    const d = Math.hypot(goal.x - hero.x, goal.z - hero.z), above = hero.y - goal.y;
+    if (d < GLIDE.sink && above > 0) {
+      const want = -Math.min(GLIDE.fall * 3, above / Math.max(.4, d / Math.max(1, hero.glideSpeed ?? GLIDE.speed)));
+      if (want < -GLIDE.fall) return Math.max(want, hero.vy - gravity * DT);
+    }
+  }
   if (column && hero.y < column.top) {
     // The rise fades over the last 4 m, so the cloak floats at the top instead of bouncing.
     const rise = column.rise * Math.min(1, (column.top - hero.y) / 4);

@@ -14,11 +14,13 @@
 export const SPEAKERS = {
   flick: { name: 'Flick' }, tavi: { name: 'Tavi' }, orrin: { name: 'Orrin' }, keeper: { name: 'The Keeper' },
   halden: { name: 'Halden' }, king: { name: 'The Hollow King' }, crown: { name: 'The Crown' },
-  odd: { name: 'Granny Odd' }, pip: { name: 'Pip' }, dorn: { name: 'Dorn' }, mirel: { name: 'Captain Mirel' }
+  odd: { name: 'Granny Odd' }, warmer: { name: 'The Warmer' }, pip: { name: 'Pip' }, dorn: { name: 'Dorn' }, mirel: { name: 'Captain Mirel' }
 };
 /** The short sound under each speaker's words (story.md, rules for words 6). */
 export const VOICES = { flick: 'flick', tavi: 'tavi', orrin: 'orrin', keeper: 'halden', halden: 'halden', king: 'king', crown: 'king',
-  odd: 'odd', pip: 'pip', dorn: 'dorn', mirel: 'mirel' };
+  odd: 'odd', pip: 'pip', dorn: 'dorn', mirel: 'mirel',
+  // The Hearth's warmer speaks with Granny Odd's voice sound until she has her own.
+  warmer: 'odd' };
 /** The caption of a speaker now: Halden is "The Keeper" until memory 2 is over. */
 export const nameOf = (who, memories = 0) => who === 'halden' && memories < 2 ? SPEAKERS.keeper.name : SPEAKERS[who]?.name ?? who;
 
@@ -156,7 +158,21 @@ export const LINES = {
   clueRoad: story('FLICK', 'Left at the bridge. How do I know that?'),
   clueFlame: story('FLICK', 'Hello? Nothing. Rude. Flames used to talk.'),
   // A part not built yet stands behind black fog.
-  closed: story('FLICK', 'Not yet. Even I\'m not that brave.')
+  closed: story('FLICK', 'Not yet. Even I\'m not that brave.'),
+  // The Hearth wakes (isle-hearth): the camp fire takes from the lantern, the square changes after each fire, its roofs,
+  // the lectern with the Book of Falls.
+  hearthKindle: story('FLICK', 'There. Small. Still counts.'),
+  hearthBack: story('FLICK', 'More windows. More people. Was that us?'),
+  hearthRoof: story('FLICK', 'Roofs are roads now. I\'ve decided.'),
+  hearthBook: story('FLICK', 'Someone wrote down every way you fell. Rude.'),
+  // The Hearth's people (isle-hearth): the power key by the warmer, once awake, three lines in turn; by a stone one,
+  // a knock and Flick, once.
+  warmer1: story('WARMER', 'Cold hands. Warm fire. Sit.'),
+  warmer2: story('WARMER', 'I was stone. It was very quiet.'),
+  warmer3: story('WARMER', 'The tall one waits. She won\'t say for whom.'),
+  stoneNotYet: story('FLICK', 'Not yet. She needs more fire.'),
+  // The first glide let go high: the cloak opens again on a new hold of jump.
+  cloakAgain: story('FLICK', 'Jump again! Open the cloak!')
 };
 
 /**
@@ -167,6 +183,11 @@ export const LINES = {
  * `clue`: its lines are clues to who Flick is and stop for good at M3; `after`: what he says instead once reconciled.
  */
 export const OCCASIONS = {
+  wayHint: { pause: 0, lines: [
+    'That chimney\'s smoking. Someone\'s home.',
+    'That light keeps looking at us.',
+    'From up high you\'d see it. Probably.'
+  ] },
   burn: { pause: 40, lines: [
     'I didn\'t do that. You did that. We should leave.',
     'Beautiful. Terrible. Beautiful.',
@@ -290,7 +311,8 @@ export const MOOD_OF = {
   lanternBye: 'proud', dawnAgain: 'idle', dawnPrettier: 'laugh', nibGone: 'sad', closed: 'scared', m3Warm: 'idle',
   burn: 'scared', pots: 'laugh', timber: 'laugh', goat: 'laugh', idle: 'idle', high: 'proud', secret: 'proud', edge: 'laugh',
   low: 'scared', death: 'idle', sea: 'sad', counter: 'proud', kindle: 'laugh', glide: 'laugh', clear: 'idle', hearth: 'idle',
-  temple: 'idle', guardAngry: 'scared', heapUp: 'proud', firstLook: 'proud', goatHead: 'scared', help: 'proud', spark: 'idle', clueWe: 'sad', clueRoad: 'scared', clueFlame: 'sad', hearthEnd: 'proud'
+  temple: 'idle', guardAngry: 'scared', heapUp: 'proud', firstLook: 'proud', goatHead: 'scared', help: 'proud', spark: 'idle', clueWe: 'sad', clueRoad: 'scared', clueFlame: 'sad', hearthEnd: 'proud',
+  hearthKindle: 'proud', hearthBack: 'laugh', hearthRoof: 'laugh', hearthBook: 'laugh', cloakAgain: 'shout', wayHint: 'idle', stoneNotYet: 'sad'
 };
 /** Flick's mood for a line or an occasion. */
 export const moodOf = id => MOOD_OF[id] ?? 'idle';
