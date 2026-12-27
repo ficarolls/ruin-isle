@@ -245,11 +245,17 @@ export function createLab(game) {
     walls: async spec => (await import('./walls.js')).showWalls(game, spec),
     // The shore's views for its frames (src/lab/shoreview.js): __lab.shoreAt({ view: 'road' }).
     shoreAt: async spec => (await import('./shoreview.js')).shoreAt(window.__lab, game, spec),
-    // The wreck coast's first walk by hand: the village's north road, the meadow lit, the first hour (tools/play.py shore).
-    shoreRoad: () => {
-      const lab = window.__lab;
+    // The wreck coast by hand (tools/play.py shore [place]): the meadow lit, the first hour, then a place to begin a
+    // leg at: road (the village's north road), rim (the road's end), deck (the bells), bar (the floater's ramp foot),
+    // ledge (off the floater's bow), hole (its rim). Away from the road the sea is set as the leg wants it.
+    shoreRoad: place => {
+      const lab = window.__lab, at = {
+        road: [6, -300, 0, -1], rim: [18, -332.5, .3, -1], deck: [25.25, -352.5, 0, -1], bar: [41, -384, 0, -1],
+        ledge: [42, -421, -1, -.2], hole: [-24, -440, -1, 0]
+      }[place ?? 'road'];
+      if (!at) throw new Error('Places: road, rim, deck, bar, ledge, hole');
       lab.court('hearth'); lab.lit(['meadow']); lab.hour(1); lab.advance(60);
-      lab.stand({ at: { x: 6, z: -300 }, face: { fx: 0, fz: -1 } });
+      lab.stand({ at: { x: at[0], z: at[1] }, face: { fx: at[2], fz: at[3] } });
       return { x: game.run.hero.x, z: game.run.hero.z, part: game.run.part };
     },
     // The bodies alone, for a look at the blows without their sparks and trails: __lab.effects(false).

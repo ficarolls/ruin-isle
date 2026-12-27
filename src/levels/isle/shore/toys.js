@@ -66,7 +66,7 @@ export const ROAD = {
   width: 3,
   lines: [
     // The Hearth's road goes straight on from its end on the rim (18,-332), in its last direction (from (6,-300)).
-    [[18, -332], [22.5, -344], [TOWER.x - 2, TOWER.z + 3]],
+    [[18, -332], [TOWER.x - 2.75, -336.5]],
     [[-4, -340], [-4, -370], [-10, -378], [10, -386], [22, -386]],
     [[14, -386], [24, -394], [40, -398], [44, -396], [44, LEDGE.z1 + .5]],
     [[LEDGE.x0, -421], [30, -421], [-27, -437]],

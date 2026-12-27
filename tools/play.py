@@ -714,7 +714,7 @@ class Session:
             self.lab('court', args['kind'])
         elif command == 'shore':
             # The wreck coast's first walk (src/lab/control.js shoreRoad, isle-shore): the village's north road, the meadow lit.
-            reply['message'] = 'Placed: ' + json.dumps(self.lab('shoreRoad', None))
+            reply['message'] = 'Placed: ' + json.dumps(self.lab('shoreRoad', args.get('place')))
         elif command == 'cave':
             # A place of the cave to begin at (src/lab/control.js cave, isle-cave).
             self.lab('cave', args['kind'])
@@ -1055,7 +1055,7 @@ def parser():
     commands.add_parser('yard', help='''place Tavi in the yard's playground: '{"at": {"x": -18.3, "z": 22.5}, "face": {"fx": -1, "fz": 0}, "powers": ["hammer"], "foes": [["blob", 17, -14, "sleep"]]}' ''').add_argument('setup')
     commands.add_parser('cave', help='begin in the cave (with --at isle): mouth, gallery, ring, crater, tunnel, lake, beam, door, hall, pocket, bell, mine').add_argument('kind', choices=['road', 'mouth', 'gallery', 'ring', 'crater', 'tunnel', 'lake', 'beam', 'door', 'hall', 'pocket', 'bell', 'sun', 'mine'])
     commands.add_parser('forest', help='begin in the forest (with --at isle): entry, hall, riddle, ember, glade, rise, fight').add_argument('kind', choices=['entry', 'hall', 'riddle', 'ember', 'glade', 'rise', 'fight', 'lit', 'river', 'healed', 'bank'])
-    commands.add_parser('shore', help='begin on the village north road to the wreck coast (with --at isle), the meadow lit')
+    commands.add_parser('shore', help='begin on the wreck coast (with --at isle), the meadow lit: road (default), rim, deck, bar, ledge, hole').add_argument('place', nargs='?', choices=['road', 'rim', 'deck', 'bar', 'ledge', 'hole'])
     commands.add_parser('court', help='begin at a scene of the isle (with --at isle): watcher, wave-1, wave-2, bowl, memory, flight, hearth (landed after the first flight)').add_argument('kind', choices=['watcher', 'wave-1', 'wave-2', 'bowl', 'memory', 'flight', 'hearth'])
     commands.add_parser('events').add_argument('n', type=int, nargs='?', default=50)
     p = commands.add_parser('save-recording')

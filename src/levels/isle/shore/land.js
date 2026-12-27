@@ -31,7 +31,7 @@ export const WRECKS = {
 export const HULL = { x0: 122, x1: 134, z0: -390, z1: -382, top: 7 };
 /**
  * The ways up of wreckage: slopes of the land itself (a stair of platforms caught foes' bodies on its steps): from the
- * sand west of each wreck up to its deck, up Mirel's hull from the bar, up the tower's rock to its deck.
+ * sand west of each wreck up to its deck, up Mirel's hull from the bar, from the Hearth's rim to the tower's deck.
  */
 export const RAMPS = [
   // The Kettle's and the Barrow's from the shallows on their south (their west is where the bars run); the Gull's on
@@ -40,7 +40,9 @@ export const RAMPS = [
   { x0: WRECKS.barrow.x - 1.2, x1: WRECKS.barrow.x + 1.2, z0: WRECKS.barrow.z + WRECKS.barrow.half[1], z1: WRECKS.barrow.z + WRECKS.barrow.half[1] + 7.5, from: -.5, to: WRECKS.barrow.top, along: 'z' },
   { x0: WRECKS.gull.x - WRECKS.gull.half[0] - 7.5, x1: WRECKS.gull.x - WRECKS.gull.half[0], z0: WRECKS.gull.z - 1.2, z1: WRECKS.gull.z + 1.2, from: -.5, to: WRECKS.gull.top },
   { x0: HULL.x0 - 15, x1: HULL.x0, z0: -387.2, z1: -384.8, from: -.5, to: HULL.top },
-  { x0: TOWER.x - 2.6, x1: TOWER.x + 3, z0: TOWER.z - .9, z1: TOWER.z + .7, from: TOWER.rock, to: TOWER.deck }
+  // The tower's faces the road: from the Hearth's rim (where the road ends) straight north onto its deck, a causeway
+  // over the beach; the first thing one sees of the tower is its way up.
+  { x0: TOWER.x - 4.5, x1: TOWER.x - 1, z0: TOWER.z - 1, z1: -336, from: 3.9, to: TOWER.deck, along: 'z' }
 ];
 /** The height of a way up at (x, z), or null off it: it rises along x from `from` to `to`. */
 export function rampAt(x, z) {

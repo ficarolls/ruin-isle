@@ -1,7 +1,7 @@
 // The shore's own story, tick by tick: the tide and its bells, the floater, the Dawn at the bottom of its hole and the
 // black mist that is its first trial. The foes, the guardian, the chests and the folk join in their own commits.
 import { doors } from '../make.js';
-import { HALL, HOLE, SHELL } from './land.js';
+import { HALL, HOLE, SHELL, TOWER } from './land.js';
 import { distance, position, touches as reaches } from '../../../enemies.js';
 import { heal, offer } from '../../../script.js';
 import { MARKS, MIREL_HULL } from './toys.js';
@@ -234,6 +234,11 @@ export function update(run, events, pose, refuges = []) {
   visit(run, refuges);
   step(s.tide, events);
   tideWords(run, from, events);
+  // The first time he comes down onto the shore with the tower before him, Flick draws the eye to its bells.
+  if (!s.bellsSaid && !run.hero.air && Math.hypot(run.hero.x - TOWER.x, run.hero.z - TOWER.z) < 24 && run.hero.y < TOWER.deck - 1) {
+    s.bellsSaid = true;
+    events.push({ type: 'say', line: 'bellsHint', always: true });
+  }
   s.tide.seen = run.tick;
   floaterStep(run, events, pose);
   if (run.status !== 'play' && run.status !== undefined) return;
