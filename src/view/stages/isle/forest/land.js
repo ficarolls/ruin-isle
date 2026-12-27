@@ -307,7 +307,8 @@ function hillGeometry() {
   const nx = Math.round((x1 - x0) / S), nz = Math.round((z1 - z0) / S), pos = [], col = [], downs = [], index = [];
   for (let j = 0; j <= nz; j++) for (let i = 0; i <= nx; i++) {
     const x = x0 + i * S, z = z0 + j * S, ground = floorAt(x, z) ?? -4;
-    const border = Math.min(x1 - x, z1 - z, x - x0, z - z0) / 8, sky = Math.max(0, Math.hypot(x - GLADE.x, z - GLADE.z) - (GLADE.r - 6)) / 10;
+    // (toward the meadow and the Hearth a long low slope of crowns, 20 m, not a wall)
+    const border = Math.min(x1 - x, z1 - z, x - x0, z - z0) / 20, sky = Math.max(0, Math.hypot(x - GLADE.x, z - GLADE.z) - (GLADE.r - 6)) / 10;
     // and toward the sea inside the box (the glade's cliff, the coast): it folds down to the water within 12 m of it
     let coast = 12;
     if (land(x, z) === null) coast = 0;
@@ -368,7 +369,10 @@ function outsideCrowns() {
     if (hash(jx * 1.7, jz) > .35 + .65 * edge) continue;
     const kind = hash(jz * 1.3, jx), r = (kind < .3 ? 6.5 : kind < .8 ? 4.6 : 3) * (.7 + .3 * edge) * (.9 + hash(jx, jz * 2) * .25);
     const top = y + outsideTop(jx, jz) * (.45 + .55 * edge);
-    const c = hash(jx * 3.1, jz * .7) < .12 ? gold[(hash(jz, 3) * 2) | 0] : dark[(hash(jx, 5) * 4) | 0];
+    // (the first rows toward the meadow and the Hearth stand among their pale trees: their heads go grey-green there, so
+    // no hard line runs between the wood and the land's own trees)
+    const land = Math.min(BOUNDS.x1 - jx, -160 - jz), pale = 1 - smoothstepJs(2, 16, land);
+    const c = mix3(hash(jx * 3.1, jz * .7) < .12 ? gold[(hash(jz, 3) * 2) | 0] : dark[(hash(jx, 5) * 4) | 0], [.27, .29, .27], pale * .7);
     out.push([m4(jx, top - r * .35, jz, r * 1.08, r * .82, r * 1.08, hash(jz, jx) * 6.28), c]);
   }
   return out;
@@ -862,32 +866,24 @@ export function pressFoot(g) {
   const p = g.attributes.position, BINS = 72, wall = trunkRadius(TRUNK_BODY / 1.15);
   const lo = .3 + .45, hi = .3 + 2.2, band = .3 + 2.4, top = .3 + 4;
   const fade = y => y <= band ? 1 : y >= top ? 0 : 1 - (y - band) / (top - band);
-  const bin = (x, z) => Math.floor(((Math.atan2(z, x) / (2 * Math.PI)) + 1) % 1 * BINS);
-  // the outline's widest radius per angle round (cx, cz), in the band
-  const outline = (cx, cz) => {
-    const outer = new Float32Array(BINS), widest = new Array(BINS).fill(null);
+  // ONLY PRESSED IN, NEVER PUSHED OUT (the driver): what stands out past the wall (.04 of r, .1 m at r 2.6) is drawn in,
+  // softly over the angle (read between angles) and the height (fading out by 4 m); a root stays a root, only shorter;
+  // the gaps between roots stay as sculpted. A few passes, each reading the outline the last one left.
+  for (let pass = 0; pass < 6; pass++) {
+    const outer = new Float32Array(BINS);
     for (let i = 0; i < p.count; i++) {
-      const x = p.getX(i) - cx, y = p.getY(i), z = p.getZ(i) - cz;
+      const x = p.getX(i), y = p.getY(i), z = p.getZ(i);
       if (y < lo || y > hi) continue;
-      const k = bin(x, z), r = Math.hypot(x, z);
-      if (r > outer[k]) { outer[k] = r; widest[k] = [x, z]; }
+      const k = Math.floor(((Math.atan2(z, x) / (2 * Math.PI)) + 1) % 1 * BINS);
+      outer[k] = Math.max(outer[k], Math.hypot(x, z));
     }
-    return { outer, widest };
-  };
-  // 1. centred on its own outline (the mean of its widest point per angle), fading out above the band
-  const first = outline(0, 0).widest.filter(Boolean), cx = first.reduce((a, w) => a + w[0], 0) / (first.length || 1), cz = first.reduce((a, w) => a + w[1], 0) / (first.length || 1);
-  for (let i = 0; i < p.count; i++) { const w = fade(p.getY(i)); p.setX(i, p.getX(i) - cx * w); p.setZ(i, p.getZ(i) - cz * w); }
-  // 2. pressed, by angle, into the band the driver allows (.1 m outside the wall to .3 m inside at a giant of r 2.6;
-  //    an angle with no outline is left), a few times over: each pass reads the outline the last one left
-  for (let pass = 0; pass < 8; pass++) {
-    const { outer } = outline(0, 0);
-    const want = Array.from(outer, o => o > .5 ? Math.min(wall, Math.max(wall - .09, o)) / o : 1);
-    const scaleAt = a => { const f = ((a / (2 * Math.PI)) + 1) % 1 * BINS - .5, k = Math.floor(f), t = f - k; return want[(k + BINS) % BINS] * (1 - t) + want[(k + 1) % BINS] * t; };
+    const want = Array.from(outer, o => o > wall + .03 ? (wall + .03) / o : 1);
+    const scaleAt = a => { const f = ((a / (2 * Math.PI)) + 1) % 1 * BINS - .5, k = Math.floor(f), t = f - k; return Math.min(want[(k + BINS) % BINS], 1) * (1 - t) + Math.min(want[(k + 1) % BINS], 1) * t; };
     for (let i = 0; i < p.count; i++) {
       const y = p.getY(i), w = fade(y);
       if (!w) continue;
       const x = p.getX(i), z = p.getZ(i), scale = 1 + (scaleAt(Math.atan2(z, x)) - 1) * w;
-      p.setXYZ(i, x * scale, y, z * scale);
+      if (scale < 1) p.setXYZ(i, x * scale, y, z * scale);
     }
   }
   p.needsUpdate = true;
@@ -1044,8 +1040,22 @@ export async function buildLand(group, toon, files, phone = false) {
   elder.castShadow = elder.receiveShadow = true;
   elder.name = 'forest-elder';
   group.add(elder);
+  // The Elder's crown, the tree everyone looks at for half the game (the driver's map.png): four round gold clouds, low
+  // faceted as the wood's heads, darker under, lit gold over; no stack of plates.
+  const cloud = (x, y, z, r) => {
+    const g = new THREE.IcosahedronGeometry(r, 2).scale(1.15, .72, 1.1).translate(ELDER.x + x, y, ELDER.z + z);  // (non-indexed already)
+    const pos = g.attributes.position, c = new Float32Array(pos.count * 3);
+    for (let i = 0; i < pos.count; i++) {
+      const up = Math.min(1, Math.max(0, (pos.getY(i) - y) / (r * .72) * .5 + .5)), tone = .82 + hash(pos.getX(i) * .3, pos.getZ(i) * .3) * .3;
+      c.set(mix3([.30, .17, .05], [.86, .62, .16], up).map(v => v * tone), i * 3);
+    }
+    g.setAttribute('color', new THREE.BufferAttribute(c, 3));
+    g.computeVertexNormals();
+    return g;
+  };
+  const crownClouds = mergeGeometries([cloud(0, 77, 0, 12.5), cloud(9, 73.5, 4, 9.5), cloud(-8, 74.5, 5, 9.5), cloud(2, 72.5, -9.5, 9)]);
   const ones = [
-    [geo('ElderCrown'), m4(ELDER.x, 74, ELDER.z, 1, 1, 1)],
+    [crownClouds, new THREE.Matrix4()],
     ...FIXED.filter(p => p.id >= 2930 && p.id <= 2932).map(p => [geo('ElderShelf'), m4((p.x0 + p.x1) / 2, p.top - .35, (p.z0 + p.z1) / 2, 1.1, 1, 1.1)])
   ].map(([g, mat]) => g.applyMatrix4(mat));
   const great = new THREE.Mesh(mergeGeometries(ones), wood);

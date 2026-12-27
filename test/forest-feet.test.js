@@ -1,6 +1,6 @@
-// The giants' feet as drawn stand on the rules' circle (the driver: the rules' wall stays round, the picture yields):
-// after pressFoot every trunk mesh is centred within .1 m of its middle and its outermost line between the floor and
-// 2.2 m lies from .3 m inside to .1 m outside the wall (trunkWall), at a giant of r 2.6, the forest's largest in rooms.
+// The giants' feet as drawn stand on the rules' circle (the driver: the rules' wall stays round, the picture yields, only
+// pressed in, never pushed out): after pressFoot no vertex of a trunk mesh stands further out than it did, and its
+// outermost line between .45 and 2.2 m is at most .1 m beyond the wall (trunkWall), at a giant of r 2.6.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -28,17 +28,15 @@ function geometry(name) {
 
 const R = 2.6, WALL = trunkRadius(TRUNK_BODY / 1.15);
 for (const name of ['Trunk0', 'Trunk1', 'Trunk2', 'TrunkMid', 'TrunkLite']) {
-  test(`${name}: its pressed foot stands on the rules' wall, centred`, () => {
-    const p = pressFoot(geometry(name)).attributes.position, BINS = 36, outer = new Array(BINS).fill(0), widest = new Array(BINS).fill(null);
+  test(`${name}: its foot is only pressed in, to the rules' wall`, () => {
+    const before = geometry(name).attributes.position, p = pressFoot(geometry(name)).attributes.position;
+    let out = 0, worst = 0;
     for (let i = 0; i < p.count; i++) {
-      const x = p.getX(i), y = p.getY(i), z = p.getZ(i);
-      if (y < .3 + .45 || y > .3 + 2.2) continue;
-      const k = Math.floor(((Math.atan2(z, x) / (2 * Math.PI)) + 1) % 1 * BINS), r = Math.hypot(x, z);
-      if (r > outer[k]) { outer[k] = r; widest[k] = [x, z]; }
+      const x = p.getX(i), y = p.getY(i), z = p.getZ(i), r = Math.hypot(x, z);
+      if (r > Math.hypot(before.getX(i), before.getZ(i)) + 1e-5) out++;
+      if (y >= .3 + .45 && y <= .3 + 2.2) worst = Math.max(worst, (r - WALL) * R);
     }
-    const ws = widest.filter(Boolean), cx = ws.reduce((s, w) => s + w[0], 0) / ws.length, cz = ws.reduce((s, w) => s + w[1], 0) / ws.length;
-    assert.ok(Math.hypot(cx, cz) * R < .1, `${name}'s foot stands ${(Math.hypot(cx, cz) * R).toFixed(2)} m off its middle`);
-    const out = outer.map((o, k) => [k * 10, ((o - WALL) * R).toFixed(2)]).filter(([, d]) => +d > .1 || +d < -.3);
-    assert.deepEqual(out, [], `${name}: angles whose outermost line leaves the band (degrees, metres from the wall)`);
+    assert.equal(out, 0, `${name}: ${out} vertices moved outward`);
+    assert.ok(worst <= .1, `${name}'s outermost line stands ${worst.toFixed(2)} m beyond the wall`);
   });
 }
