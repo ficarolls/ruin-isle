@@ -1,7 +1,7 @@
 // Where the hero leans on what stands in the forest (check.py lean): beside a giant in a room, against a root wall in a
 // room, against a room's rim from inside. One line of JSON: [{ what, x, z, fx, fz }], facing the thing.
 import { pathToFileURL } from 'node:url';
-import { EDGES, GIANTS, GREAT_TREE, RIM_WALLS, trunkWall } from '../src/levels/isle/forest/land.js';
+import { BED, EDGES, GIANTS, GREAT_TREE, RIM_WALLS, trunkWall } from '../src/levels/isle/forest/land.js';
 import { ROOMS, depth } from '../src/levels/isle/forest/rooms.js';
 
 export function leanPoints() {
@@ -24,6 +24,11 @@ export function leanPoints() {
     const room = ROOMS[name], t = RIM_WALLS.reduce((b, c) => Math.abs(Math.hypot(c.x - room.x, c.z - room.z) - room.r - 1.1) < .3 && (!b || c.x < b.x) ? c : b, null);
     if (t) face('rim', room.x, room.z, t.x, t.z, t.r + .55 + 1.1);
   }
+  // Old Antler asleep in his bed (the driver: while he sleeps he is a rock to the eye): the hero pressed to his side from
+  // the north and from the west (lean starts the run with him asleep).
+  const bx = (BED.x0 + BED.x1) / 2, bz = (BED.z0 + BED.z1) / 2;
+  face('antler', bx, bz + 14, bx, bz, (BED.z1 - BED.z0) / 2 + .6);
+  face('antler', bx - 16, bz, bx, bz, (BED.x1 - BED.x0) / 2 + .6);
   return out;
 }
 

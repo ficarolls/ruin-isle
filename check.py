@@ -1832,7 +1832,7 @@ def check_antler(browser, url, out):
 SEEN_EVERY = 6
 SEEN_PIXELS = 6
 WANDER_WATCH = """(() => {
-  const w = window.__wander = { frames: 0, ticks: 0, hidden: 0, near: 0, turnMax: 0, turnsOver: 0, shotCuts: 0, turnAt: [],
+  const w = window.__wander = { frames: 0, ticks: 0, hidden: 0, near: 0, turnMax: 0, turnsOver: 0, shotCuts: 0, frameSaves: 0, turnAt: [],
     sampled: 0, blind: 0, through: 0, blindRun: 0, throughRun: 0, blindLongest: 0, throughLongest: 0, blindAt: [], throughAt: [] };
   let wayWas = null, last = null, seenAt = 0, sampleAt = -1e9;
   const loop = () => {
@@ -1852,6 +1852,7 @@ WANDER_WATCH = """(() => {
       else w.turnMax = Math.max(w.turnMax, t);
       if (t > 4 && !(v.shot > 0 || wayWas.shot > 0)) { w.turnsOver++; if (w.turnAt.length < 40) w.turnAt.push({ tick: s.tick, deg: Math.round(t * 10) / 10, eye: s.eye, hero: s.hero, yaw: Math.round(v.yaw * 100) / 100, was: Math.round(wayWas.yaw * 100) / 100, shot: v.shot, aside: Math.round((v.seen.aside ?? 0) * 100) / 100, limit: Math.round((v.seen.limit ?? 0) * 100) / 100, lift: Math.round((v.seen.lift ?? 0) * 100) / 100 }); }
     }
+    w.frameSaves = Math.max(w.frameSaves, v.seen.saves ?? 0);
     wayWas = v;
     w.ticks += dt;
     if (s.hidden) w.hidden += dt;
@@ -1944,13 +1945,13 @@ def check_wander(browser, url, out):
         page.evaluate("() => __lab.drive(null)")
         w = page.evaluate('() => window.__wander')
         seen, fine = seen_bar(w)
-        facts = {'seed': seed, 'ticks': w['ticks'], 'hidden': w['hidden'], 'near': w['near'], 'turnMax': round(w['turnMax'], 1), 'turnsOver': w['turnsOver'], 'shotCuts': w['shotCuts'], **seen}
+        facts = {'seed': seed, 'ticks': w['ticks'], 'hidden': w['hidden'], 'near': w['near'], 'turnMax': round(w['turnMax'], 1), 'turnsOver': w['turnsOver'], 'shotCuts': w['shotCuts'], 'frameSaves': w['frameSaves'], **seen}
         facts['blindAt'], facts['throughAt'], facts['turnAt'] = w['blindAt'], w['throughAt'], w['turnAt']
         eye, _ = blind_strip(frames_dir)
         differ = disagree(frames_dir, depth)
         facts['blindeye'], facts['disagree'] = eye, differ
         (frames_dir / 'depth.json').write_text(json.dumps(depth), encoding='utf-8')
-        print(f'forest wander seed {seed}: {w["ticks"]} ticks; depth test {seen}; picture turned at most {w["turnMax"]:.1f}° in a tick by itself, {w["turnsOver"]} ticks over 4° (and {w["shotCuts"]} in the shots of a scene, not gated): {json.dumps(w["turnAt"])}', flush=True)
+        print(f'forest wander seed {seed}: {w["ticks"]} ticks; depth test {seen}; picture turned at most {w["turnMax"]:.1f}° in a tick by itself, {w["turnsOver"]} ticks over 4° (and {w["shotCuts"]} in the shots of a scene, not gated); the frame rule turned past the limit {w["frameSaves"]} times: {json.dumps(w["turnAt"])}', flush=True)
         print(f'forest wander seed {seed}: blindeye (second opinion) {eye}; strip by depth {sum(v != "ok" for v in depth.values())} of {len(depth)} not ok; they disagree on {len(differ)}: {differ}', flush=True)
         print(f'forest wander seed {seed}: blind first at {w["blindAt"][:4]}; THROUGH first at {w["throughAt"][:4]}', flush=True)
         assert w['ticks'] > 60 * 200, f'too little wandered: {facts}'
