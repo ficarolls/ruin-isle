@@ -19,6 +19,11 @@ const VIEWS = {
   // Where one decides to go on it: the bar before its ramp, and the Kettle's deck beside it.
   'floater-bar': { at: { x: 42.5, z: -380 }, face: { fx: -.08, fz: -1 }, level: 'middle', floated: true },
   'floater-kettle': { at: { x: 38, z: -386 }, face: { fx: .25, fz: -1 }, level: 'middle', floated: true },
+  // The bells as the player meets them at the causeway's top; the floater bobbing on its mooring at the middle level;
+  // the bay's east end where the first blind player walked to nothing.
+  'deck-bells': { at: { x: TOWER.x - 2.5, z: TOWER.z - 1.2 }, face: { fx: .1, fz: -1 }, level: 'middle' },
+  'bar-middle': { at: { x: 30, z: -366 }, face: { fx: .5, fz: -1 }, level: 'middle' },
+  'east-end': { at: { x: 128, z: -378 }, face: { fx: .7, fz: -1 }, level: 'low' },
   // Where the eye looked straight down by hand (piece 4): beside the floater's ramp against the Kettle's hull, by the
   // tower's rock below the causeway, at the causeway's foot.
   'kettle-side': { at: { x: 40.4, z: -387.1 }, face: { fx: 0, fz: -1 }, level: 'low', floated: true },

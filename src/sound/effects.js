@@ -359,6 +359,15 @@ export const RECIPES = {
   waveWind: effect(2, function* (_, s) { s.hush(700, 1200, .6, 0, .06, .5, .006); yield; s.hush(400, 2200, .6, 0, .16, 1.95, .4); yield; s.hush(2600, 900, .9, .3, .07, 1.6, .5); }, 16000),
   // The sleeping Hearth's bell in the wind: no hand rings it, the wind knocks its clapper once, softly.
   bell: low(3.6, function* (_, s) { yield* s.ring(311, 0, .14, 3.5, [1, 2.4, 3.01, 4.2, 5.43]); }),
+  // The shore's three bells (isle-shore), each its own pitch and length: the flood's small bell high, the middle, the
+  // great bell of the ebb low and long; a blow that can do nothing now is a dull short knock.
+  // (Rates kept low and lengths short: the isle's decoded sounds stand at the PCM limit.)
+  shoreBellHigh: effect(1.4, function* (_, s) { yield* s.ring(622, 0, .12, 1.35, [1, 2.4, 3.01, 4.2]); }, 8000),
+  shoreBellMiddle: effect(1.8, function* (_, s) { yield* s.ring(415, 0, .13, 1.75, [1, 2.4, 3.01, 4.2, 5.43]); }, 8000),
+  shoreBellLow: effect(2.4, function* (_, s) { s.thud(0, 70, .18, .6); yield* s.ring(207, 0, .16, 2.35, [1, 2.4, 3.01, 4.2, 5.43]); }, 8000),
+  shoreBellDull: effect(.4, function* (_, s) { s.thud(0, 160, .16, .18); yield* s.ring(330, 0, .05, .3, [1, 2.76]); }, 8000),
+  // The sea far out while it lies out: a deep sound from beyond the reef, more often as the wall comes near.
+  surge: effect(2.5, function* (_, s) { s.hush(80, 200, .7, 0, .1, 2.4, .9, 'lowpass'); }, 6000),
   // The goat's small bell as it lowers its head, twice: the warning before its butt.
   goatBell: effect(.36, function* (_, s) { yield* s.ring(1450, 0, .06, .2, [1, 2.4, 3.01]); yield* s.ring(1450, .16, .04, .2, [1, 2.4, 3.01]); }),
   // Gulls over the shore: three calls falling away.
@@ -720,7 +729,8 @@ export const SOUNDS = {
   hive: sound(e => e.state === 'calm' ? noSound : e.state === 'dropped' ? 'bees' : 'hive', 2),
   nib: sound(e => e.state === 'gone' ? 'nibGone' : 'nibWave', 1),
   goat: sound(e => e.state === 'butt' ? 'goatButt' : e.state === 'tell' ? 'goatBell' : 'goatBleat', 2),
-  bell: fixed('bell', 1), gulls: fixed('gulls', 1),
+  bell: sound(e => !e.bell ? 'bell' : e.answer === 'none' ? 'shoreBellDull' : { high: 'shoreBellHigh', middle: 'shoreBellMiddle', low: 'shoreBellLow' }[e.bell] ?? 'bell', 1),
+  surge: fixed('surge', 1), gulls: fixed('gulls', 1),
   // The shore's tide changing its way (src/levels/isle/shore/tide.js): the sea's own breath and roar are the place's
   // sound, drawn from its state (the shore's stage), not one cue.
   tide: null,

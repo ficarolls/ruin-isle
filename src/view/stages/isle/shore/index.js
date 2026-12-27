@@ -7,9 +7,10 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { BOUNDS, CROWN, FLOATER, FLOATER_AT, GRID, GUT, HALL, HOLE, LEDGE, MAST, RAMPS, RING, TOWER, fineAt, land, pondAt, rampAt, ringCorner } from '../../../../levels/isle/shore/land.js';
 import { BELLS, FIXED, RAMP_RUN, notesOf, rampPose } from '../../../../levels/isle/shore/index.js';
-import { levels, stage } from '../../../../levels/isle/shore/tide.js';
+import { LEVEL, TIMES, levels, stage } from '../../../../levels/isle/shore/tide.js';
+const LEVEL_LOW = LEVEL.low, LEVEL_HIGH = LEVEL.high, TIMES_WARN = TIMES.warn;
 import { CHAINS, MASTS, RAILS, RIBS, STUMPS } from '../../../../levels/isle/shore/wrecks.js';
-import { makeDepthTexture, seaGrid, tide, tideSea, TIDE } from './water.js';
+import { makeCrest, makeDepthTexture, seaGrid, tide, tideSea, TIDE } from './water.js';
 
 /** The colours of the blocks, in the plain pictures' range (the ash takes most of their colour; the colour wave of the
  * shore's fire, when it comes, wakes them). The sea floor's own ground (dark, wet, rippled) is the shader's (FLOOR). */
@@ -165,14 +166,6 @@ function thingsGeometry() {
   parts.push(block(TOWER.x - 4.2, TOWER.x - 3.6, TOWER.deck, TOWER.deck + 4, bz - .3, bz + .3, TINT.deck));
   parts.push(block(TOWER.x + 3.6, TOWER.x + 4.2, TOWER.deck, TOWER.deck + 4, bz - .3, bz + .3, TINT.deck));
   parts.push(block(TOWER.x - 4.2, TOWER.x + 4.2, TOWER.deck + 3.6, TOWER.deck + 4, bz - .3, bz + .3, TINT.deck));
-  for (const b of Object.values(BELLS)) {
-    const g = new THREE.CylinderGeometry(b.r * .55, b.r * 1.05, b.high - b.low, 12).translate(b.x, (b.low + b.high) / 2, b.z).toNonIndexed();
-    const n = g.attributes.position.count, t = new Float32Array(n * 3);
-    for (let i = 0; i < n; i++) t.set(TINT.bell, i * 3);
-    g.deleteAttribute('uv');
-    g.setAttribute('_tint', new THREE.BufferAttribute(t, 3));
-    parts.push(g);
-  }
   // The mast on its isle, and the hall's ruined walls are the land's.
   parts.push(block(MAST.x - .3, MAST.x + .3, MAST.nest, MAST.nest + 9, MAST.z - .3, MAST.z + .3, TINT.deck));
   parts.push(block(CROWN.x0 + 3, CROWN.x0 + 7, CROWN.y, CROWN.y + 1.2, CROWN.z0 + 2, CROWN.z0 + 6, TINT.bell));
@@ -414,6 +407,115 @@ void main() {
   };
 }
 
+/**
+ * The three bells, bronze under the ash, a bell's own profile (lip, waist, shoulder, crown and its loop) turned round,
+ * each its size; each hangs from its pivot under the beam and swings when struck (a dull short nod when nothing can be
+ * done now). Behind each, on the deck's rail, its plate: three waves carved high, middle and low, its own inlaid in
+ * gold, and a pointer that stands where the water stands now. A ring runs out over the water from the tower.
+ */
+const BELL_PROFILE = [[0, 1.08], [.18, 1.08], [.24, 1.02], [.3, .96], [.42, .9], [.5, .78], [.52, .55], [.56, .32], [.66, .14],
+  [.8, .04], [.86, 0], [.82, -.02], [.6, .04]];
+function makeBells(tinted) {
+  const out = {};
+  for (const [name, b] of Object.entries(BELLS)) {
+    const tall = b.high - b.low, r = b.r;
+    const shell = new THREE.LatheGeometry(BELL_PROFILE.map(([x, y]) => new THREE.Vector2(x * r * 1.15, y * tall - tall)), 24).toNonIndexed();
+    const loop = new THREE.TorusGeometry(r * .18, r * .05, 6, 12).translate(0, .08, 0).toNonIndexed();
+    const clapper = new THREE.SphereGeometry(r * .16, 10, 6).translate(0, -tall * .92, 0).toNonIndexed();
+    const tint = (g, c) => { const n = g.attributes.position.count, t = new Float32Array(n * 3); for (let i = 0; i < n; i++) t.set(c, i * 3); g.deleteAttribute('uv'); g.setAttribute('_tint', new THREE.BufferAttribute(t, 3)); return g; };
+    const mesh = new THREE.Mesh(mergeGeometries([tint(shell, TINT.bell), tint(loop, TINT.iron), tint(clapper, TINT.iron)]), tinted('shore-bell'));
+    mesh.castShadow = true;
+    mesh.name = `shore-bell-${name}`;
+    const pivot = new THREE.Group();
+    pivot.position.set(b.x, b.high + .1, b.z);
+    pivot.add(mesh);
+    out[name] = { pivot, angle: 0, speed: 0 };
+  }
+  return out;
+}
+/** The plates behind the bells (wave lines, its own in gold) and their pointers (one mesh, they all stand alike). */
+function plateParts() {
+  const parts = [], z = TOWER.z - 4.95, y0 = TOWER.deck + .15, y1 = TOWER.deck + 1.15;
+  const order = ['high', 'middle', 'low'];
+  for (const [name, b] of Object.entries(BELLS)) {
+    parts.push(block(b.x - .45, b.x + .45, y0, y1, z - .06, z + .02, TINT.deck));
+    order.forEach((line, k) => {
+      const y = y1 - .18 - k * .3, own = line === name;
+      // A wave: three short arcs as little blocks, deep and gold for the bell's own.
+      for (let i = 0; i < 3; i++) parts.push(block(b.x - .33 + i * .24, b.x - .15 + i * .24, y - (own ? .035 : .02), y + (own ? .035 : .02), z + .02, z + .06, own ? [.9, .62, .22] : TINT.iron));
+    });
+  }
+  return mergeGeometries(parts);
+}
+const POINTER_SPAN = { y0: TOWER.deck + .27, y1: TOWER.deck + .97 };
+function pointerParts() {
+  const z = TOWER.z - 4.95;
+  return mergeGeometries(Object.values(BELLS).map(b => block(b.x + .36, b.x + .44, -.03, .03, z + .02, z + .09, [.95, .9, .8])));
+}
+
+/** A ring over the water from the tower, struck: white, widening and fading (one mesh, the last bell's). */
+function makeRing() {
+  const mesh = new THREE.Mesh(new THREE.RingGeometry(.92, 1, 64).rotateX(-Math.PI / 2), new THREE.ShaderMaterial({
+    uniforms: { uFade: { value: 0 } }, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
+    vertexShader: 'void main() { gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }',
+    fragmentShader: 'uniform float uFade; void main() { gl_FragColor = vec4(vec3(.85, .9, .95) * uFade * .6, 1.); }'
+  }));
+  mesh.name = 'shore-bell-ring';
+  mesh.visible = false;
+  mesh.frustumCulled = false;
+  return { mesh, age: 1e9 };
+}
+
+/** The white line far out while the sea lies out: thin at first, growing to the wall (from the first moment). */
+function makeHorizon(shared) {
+  const mesh = new THREE.Mesh(new THREE.PlaneGeometry(BOUNDS.x1 - BOUNDS.x0 + 120, 1, 64, 1).translate(0, .5, 0), new THREE.ShaderMaterial({
+    uniforms: { uTime: shared?.uTime ?? { value: 0 }, uGrow: { value: 0 } }, transparent: true, depthWrite: false, side: THREE.DoubleSide,
+    vertexShader: 'varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }',
+    fragmentShader: /* glsl */`
+uniform float uTime, uGrow; varying vec2 vUv;
+float h(float x) { return fract(sin(x * 127.1) * 43758.5); }
+void main() {
+  float rag = .7 + .3 * sin(vUv.x * 90. + uTime * .7) * sin(vUv.x * 37. - uTime * .4);
+  float a = (1. - smoothstep(rag * .8, rag, vUv.y)) * (.55 + .45 * uGrow);
+  gl_FragColor = vec4(vec3(.93, .95, .97), a);
+}`
+  }));
+  mesh.name = 'shore-horizon';
+  mesh.position.set((BOUNDS.x0 + BOUNDS.x1) / 2, 0, -470);
+  mesh.visible = false;
+  return mesh;
+}
+
+/** The floater's mooring on its bar: a post and a slack rope to its side, laid again only when the ship has moved. */
+const MOOR = { x: FLOATER_AT.bar.x + FLOATER.beam / 2 + 3.2, z: FLOATER_AT.bar.z + 9 };
+function makeMooring(tinted) {
+  const group = new THREE.Group(), material = tinted('shore-floater');
+  const foot = land(MOOR.x, MOOR.z) ?? -.5;
+  const post = new THREE.Mesh(block(MOOR.x - .14, MOOR.x + .14, foot - .4, foot + 1.6, MOOR.z - .14, MOOR.z + .14, TINT.deck), material);
+  const rope = new THREE.Mesh(new THREE.BufferGeometry(), material);
+  post.name = rope.name = 'shore-mooring';
+  group.add(post, rope);
+  let laid = null;
+  return {
+    group,
+    get visible() { return group.visible; }, set visible(v) { group.visible = v; },
+    lay(at) {
+      const end = new THREE.Vector3(at.x + FLOATER.beam / 2, at.y - .2, MOOR.z - 2);
+      if (laid && laid.distanceTo(end) < .02) return;
+      laid = end.clone();
+      const top = new THREE.Vector3(MOOR.x, foot + 1.5, MOOR.z), mid = top.clone().lerp(end, .5);
+      mid.y = Math.min(top.y, end.y) - .7;
+      const g = new THREE.TubeGeometry(new THREE.CatmullRomCurve3([top, mid, end]), 10, .04, 4).toNonIndexed();
+      const n = g.attributes.position.count, t = new Float32Array(n * 3);
+      for (let i = 0; i < n; i++) t.set(TINT.rope, i * 3);
+      g.deleteAttribute('uv');
+      g.setAttribute('_tint', new THREE.BufferAttribute(t, 3));
+      rope.geometry.dispose();
+      rope.geometry = g;
+    }
+  };
+}
+
 const WRECK_NAMES = new Set(['kettle', 'gull', 'barrow']);
 /** Per run: whether he was last on the floater's bow, and until which tick the eye turns west off it. */
 const arrivals = new WeakMap();
@@ -466,6 +568,17 @@ export const shoreView = {
     group.add(dawn);
     const shaft = makeShaft(shared);
     group.add(shaft.mesh);
+    const bells = makeBells(tinted), ring = makeRing(), horizon = makeHorizon(shared);
+    for (const b of Object.values(bells)) group.add(b.pivot);
+    const plates = new THREE.Mesh(plateParts(), tinted('shore-plates'));
+    plates.name = 'shore-bell-plates';
+    const pointers = new THREE.Mesh(pointerParts(), tinted('shore-plates'));
+    pointers.name = 'shore-bell-pointers';
+    // The wall's white crest as it runs in (water.js; under the floor while there is no wall).
+    const crest = makeCrest();
+    crest.name = 'shore-crest';
+    crest.frustumCulled = false;
+    group.add(plates, pointers, ring.mesh, horizon, crest);
     const floater = new THREE.Mesh(bridgeGeometry(), tinted('shore-floater'));
     floater.name = 'shore-floater';
     floater.castShadow = floater.receiveShadow = true;
@@ -474,18 +587,55 @@ export const shoreView = {
     lantern.position.set(...LANTERN);
     lantern.name = 'shore-lantern';
     floater.add(lantern);
+    const mooring = makeMooring(tinted);
+    group.add(mooring.group);
     const ramp = new THREE.Mesh(rampGeometry(), tinted('shore-floater'));
     ramp.name = 'shore-ramp';
     ramp.castShadow = ramp.receiveShadow = true;
     group.add(ramp);
     return {
       group,
+      /** A bell struck: it swings by how the sea took it; a ring runs over the water if it acts or waits. */
+      event(e) {
+        if (e.type !== 'bell' || !e.bell || !bells[e.bell]) return;
+        const b = bells[e.bell], push = e.answer === 'now' ? .09 : e.answer === 'waits' ? .06 : .025;
+        b.speed += push * (b.angle > 0 ? -1 : 1);
+        if (e.answer !== 'none') {
+          ring.age = 0;
+          ring.mesh.position.set(BELLS[e.bell].x, 0, BELLS[e.bell].z);
+        }
+      },
       update(run) {
         hideBody();
         const s = notesOf(run);
         if (!s?.tide) return;
         const l = levels(s.tide);
         tide.uTide.value.set(l.ahead, l.behind, l.front, l.crest);
+        // The bells swing out their blow, damped; the ring widens; the pointers stand where the water stands.
+        for (const b of Object.values(bells)) {
+          b.speed += -b.angle * .02 - b.speed * .035;
+          b.angle += b.speed;
+          b.pivot.rotation.x = b.angle;
+        }
+        ring.age++;
+        ring.mesh.visible = ring.age < 150;
+        if (ring.mesh.visible) {
+          const k = ring.age / 150;
+          ring.mesh.scale.setScalar(4 + k * 70);
+          ring.mesh.position.y = l.ahead + .05;
+          ring.mesh.material.uniforms.uFade.value = (1 - k) * (1 - k);
+        }
+        const share = (l.ahead - LEVEL_LOW) / (LEVEL_HIGH - LEVEL_LOW);
+        pointers.position.y = POINTER_SPAN.y0 + (POINTER_SPAN.y1 - POINTER_SPAN.y0) * Math.min(1, Math.max(0, share));
+        // The white line far out from the moment the sea lies out, thin, growing to the warning.
+        const lying = stage(s.tide), out = s.tide.phase === 'low' && (lying === 'out' || lying === 'warn');
+        horizon.visible = out;
+        if (out) {
+          const grow = Math.min(1, s.tide.t / TIMES_WARN);
+          horizon.material.uniforms.uGrow.value = grow;
+          horizon.scale.y = .15 + grow * 1.6;
+          horizon.position.y = l.ahead - .2;
+        }
         // The highest the water stood lately, falling slowly: what lies between it and the water now is wet sand drying.
         wetMax.value = Math.max(l.behind, l.ahead, wetMax.value - 1 / (60 * 25));
         // Water falling over the gut's lips while the bay runs out; a trickle once it lies out.
@@ -503,8 +653,16 @@ export const shoreView = {
           floater.position.set(pose.x, pose.y, pose.z);
           floater.rotation.set(0, -pose.yaw - Math.PI / 2, 0);
           // Afloat on the bar it rocks a little (the picture's alone): it can float.
-          const afloat = !s.floater.floated && pose.y > FLOATER_AT.bar.top + .05;
-          if (afloat) { const t = (run.tick ?? 0) / 60; floater.rotation.z = Math.sin(t * .9) * .035; floater.rotation.x = Math.sin(t * .6 + 1) * .012; }
+          // On its bar it bobs a little even at the middle level, on a slack rope to its post: a ship that wants to swim.
+          const afloat = !s.floater.floated && pose.y > FLOATER_AT.bar.top + .05, wet = !s.floater.floated && l.ahead > -1.5;
+          if (afloat || wet) {
+            const t = (run.tick ?? 0) / 60, k = afloat ? 1 : .45;
+            floater.rotation.z = Math.sin(t * .9) * .035 * k;
+            floater.rotation.x = Math.sin(t * .6 + 1) * .012 * k;
+            floater.position.y += Math.sin(t * .7) * .05 * k;
+          }
+          mooring.visible = !s.floater.floated && s.floater.share === 0;
+          if (mooring.visible) mooring.lay(floater.position);
           // The ramp where the rules lay it: its slope's length, raised at its floater end.
           const r = rampPose(pose);
           ramp.position.set(r.x, r.y, r.z);
@@ -523,6 +681,10 @@ export const shoreView = {
     if (pose) out.push({ x: pose.x + LANTERN[0], y: pose.y + LANTERN[1], z: pose.z + LANTERN[2], r: 6, strength: 1.2, color: [1, .78, .45] });
     return out;
   },
+  /** The shore's walls stand close to its ways (the causeway, the tower's rock, the floater's hull and ramp, the wrecks):
+   * against one at his back the eye goes aside round him rather than over his head (src/camera.js swingTight; the
+   * first blind player saw his own hair there). */
+  swingTight: run => run.part === 'shore',
   /** While the flood carries the floater across, the eye offers it once from the tower's deck, eased; his hand wins. */
   vista(run) {
     const s = notesOf(run), h = run.hero, f = s?.floater;

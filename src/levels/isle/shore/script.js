@@ -243,6 +243,12 @@ export function update(run, events, pose, refuges = []) {
     s.hinted = true;
     events.push({ type: 'say', line: 'floaterHint', always: true });
   }
+  // While the sea lies out it is heard everywhere on the shore: a deep far sound, every 6 s at first, every 2 s near
+  // the wall (the first blind player never learnt to hurry: he was away when the warning came).
+  if (s.tide.phase === 'low' && s.tide.t >= TIMES.fall && s.tide.t < TIMES.wave) {
+    const every = (s.tide.t < TIMES.warn * .5 ? 6 : s.tide.t < TIMES.warn ? 4 : 2) * SECOND;
+    if ((s.tide.t - TIMES.fall) % every === 0) events.push({ type: 'surge', level: every === 6 * SECOND ? 0 : every === 4 * SECOND ? 1 : 2 });
+  }
   // The first time he comes down onto the shore with the tower before him, Flick draws the eye to its bells.
   if (!s.bellsSaid && !run.hero.air && Math.hypot(run.hero.x - TOWER.x, run.hero.z - TOWER.z) < 24 && run.hero.y < TOWER.deck - 1) {
     s.bellsSaid = true;
