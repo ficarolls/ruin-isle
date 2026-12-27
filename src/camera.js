@@ -20,7 +20,7 @@ const DRIFT = 40, FAST = 120, HAND = 1.2;
 
 export function createCamera() {
   const camera = new THREE.PerspectiveCamera(48, 1, .1, 1400);
-  const lastTurn = { q: new THREE.Quaternion(), ok: false }, pivot = new THREE.Vector3(), look = new THREE.Vector3(), offset = new THREE.Vector3(), shake = new THREE.Vector3(), freeAt = new THREE.Vector3(), seen = {};
+  const lastTurn = { q: new THREE.Quaternion(), full: new THREE.Quaternion(), limited: new THREE.Quaternion(), chest: new THREE.Vector3(), ok: false }, pivot = new THREE.Vector3(), look = new THREE.Vector3(), offset = new THREE.Vector3(), shake = new THREE.Vector3(), freeAt = new THREE.Vector3(), seen = {};
   let tightSide = 0, aside = 0, asideOn = false, asideFor = 0, yaw = 0, pitch = 20 * RAD, hand = 0, length = 7.5, free = 7.5, spread = 0, trauma = 0, clock = 0, push = 0, foe = 0, squeeze = 0, vista = 0, fast = 0;
   // glide: an open cloak, the eye comes in close and a little above; aloft: the hero far over his floor, the eye goes
   // with him; rise: a wall behind a flier lifts the eye over him; roll: the eye leans with his turn; turnAt: his last way.
@@ -322,13 +322,14 @@ export function createCamera() {
         limit = place.clip(pivot, offset, length, run);
       }
       // Pressed against a wall (a place that asks: swingTight): the eye goes ASIDE, round him to the nearest free line,
-      // an angle eased in at most 1.8 rad/s (never a cut; with the turn aside of the yaw under 4° a tick). It goes in when the plain line is shut under 1.2 m, comes out only
-      // after the plain line has been free past 2.4 m for .3 s; its side is chosen once (tightSide). While he walks or
+      // an angle eased in at most 1.8 rad/s (never a cut; with the turn aside of the yaw under 4° a tick). It goes in when
+      // the plain line is shut under 2.4 m (before the eye is so near him that each small step swings it), comes out only
+      // after the plain line has been free past 3.6 m for .3 s; its side is chosen once (tightSide). While he walks or
       // the hand holds it goes at most 1 rad round: past that the eye stays near. The keys follow it (heading).
       if (place.swingTight?.(run) && !still) {
         const plain = limit, most = walking || hand > 1.7 ? 1 : 2.2;
-        if (plain < 1.2) { asideFor = 0; asideOn = true; }
-        else if (plain > 2.4) { asideFor += dt; if (asideFor > .3) { asideOn = false; tightSide = 0; } }
+        if (plain < 2.4) { asideFor = 0; asideOn = true; }
+        else if (plain > 3.6) { asideFor += dt; if (asideFor > .3) { asideOn = false; tightSide = 0; } }
         let wantAside = 0;
         if (asideOn) {
           const tryTurn = turn => { const a = yaw + turn; offset.set(-Math.sin(a) * cp, dy, -Math.cos(a) * cp); return place.clip(pivot, offset, length, run); };
@@ -365,6 +366,12 @@ export function createCamera() {
       look.copy(pivot);
       // A wide picture of a glide looks a little lower, so the whole flier sits in its lower third, his head near the middle.
       look.y += (.25 + .45 * (1 - spread)) * tall + foe * .75 + vista * 1.6 - glide * (portrait ? 0 : .85);
+      // Squeezed close (a wall right behind him), the eye stands barely over his head: looking at a point above it, it
+      // looked up into the sky (blind players by the Hearth's walls). Then it looks down at him, never up.
+      if (free < 1.5) look.y = Math.min(look.y, camera.position.y - .25 * (1.5 - free));
+      // In a place that asks (swingTight, the forest's rooms) a near eye looks lower still, at his chest by 1 m: from
+      // close over him a point above his head leaves his body under the frame.
+      if (free < 2.5 && place.swingTight?.(run)) look.y += (y + tall - look.y) * Math.min(1, (2.5 - free) / 1.5);
       // In the duel: a little past the hero toward the foe, at the hero's height: the foe towers in the upper picture,
       // the hero's feet and the ground of the marks stay in its lower part (looking up at the head lost the feet).
       if (boss && near > .001) {
@@ -470,7 +477,19 @@ export function createCamera() {
       // (an eye pressed close to him swings wildly with each small step): his hand and a shot's cut are free.
       if (place.swingTight?.(run) && !(shot.on > 0) && hand < 1.95 && lastTurn.ok && dt > 0) {
         const most = 4 * RAD * dt * 60;
-        if (camera.quaternion.angleTo(lastTurn.q) > most) camera.quaternion.copy(lastTurn.q.rotateTowards(camera.quaternion, most));
+        if (camera.quaternion.angleTo(lastTurn.q) > most) {
+          // ...but never at the cost of losing him: if his chest would leave the middle 80 % of the picture, it turns.
+          lastTurn.full.copy(camera.quaternion);
+          camera.quaternion.copy(lastTurn.q.rotateTowards(camera.quaternion, most));
+          // (then it turns only as far as needed to hold him at the frame's 80 %, found by halving)
+          const out = () => { camera.updateMatrixWorld(); lastTurn.chest.set(x, y + tall, z).project(camera); return Math.abs(lastTurn.chest.x) > .8 || Math.abs(lastTurn.chest.y) > .8 || lastTurn.chest.z > 1; };
+          if (out()) {
+            lastTurn.limited.copy(camera.quaternion);
+            let lo = 0, hi = 1;
+            for (let k = 0; k < 6; k++) { const mid = (lo + hi) / 2; camera.quaternion.slerpQuaternions(lastTurn.limited, lastTurn.full, mid); if (out()) lo = mid; else hi = mid; }
+            camera.quaternion.slerpQuaternions(lastTurn.limited, lastTurn.full, hi);
+          }
+        }
       }
       lastTurn.q.copy(camera.quaternion);
       lastTurn.ok = true;

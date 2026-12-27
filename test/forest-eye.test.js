@@ -1,3 +1,5 @@
+// (Each test starts as a place does, with the eye set down at his head: its first half second is the settle, where a cut
+// is allowed; it is measured from then on.)
 // The forest's eye pressed against a giant (src/camera.js swingTight, asked by the forest's picture): it turns aside to
 // a free line beside him and keeps that side (no rocking between two nearly equal rooms), it never fights a turning
 // hand, and it never curves a walk (the yaw holds while he walks).
@@ -51,14 +53,18 @@ const turn = (a, b) => Math.atan2(Math.sin(a - b), Math.cos(a - b));
 /** The most the picture's direction (the camera's own) turned in one tick over `dirs`. */
 const most = dirs => Math.max(0, ...dirs.slice(1).map((v, i) => v.angleTo(dirs[i])));
 const dir = r => r.camera.getWorldDirection(new THREE.Vector3());
+/** Whether his chest stands in the middle 80 % of the picture (the turn limit must never lose him from it). */
+const framed = (r, h) => { r.camera.updateMatrixWorld(); const p = new THREE.Vector3(h.x, h.y + 1, h.z).project(r.camera); return Math.abs(p.x) < .8 && Math.abs(p.y) < .8 && p.z < 1; };
 
 test('pressed against a giant the forest eye turns aside to a free line and keeps its side: no rocking', () => {
   const run = forestRun(), r = rig(run);
   againstGiant(run);
   r.reset(run.hero);
   const yaws = [], views = [];
-  for (let i = 0; i < 180; i++) { tick(run, r); yaws.push(r.yaw); views.push(dir(r)); }
-  assert.ok(most(views.slice(2)) < 4 * Math.PI / 180, `the picture turned ${(most(views.slice(2)) * 180 / Math.PI).toFixed(1)}° in one tick`);
+  let lost = 0;
+  for (let i = 0; i < 180; i++) { tick(run, r); yaws.push(r.yaw); views.push(dir(r)); if (i >= 30 && !framed(r, run.hero)) lost++; }
+  assert.equal(lost, 0, `he left the middle of the picture in ${lost} ticks`);
+  assert.ok(most(views.slice(30)) < 4 * Math.PI / 180, `the picture turned ${(most(views.slice(30)) * 180 / Math.PI).toFixed(1)}° in one tick`);
   let turns = 0, last = 0;
   for (let i = 1; i < yaws.length; i++) {
     const d = Math.atan2(Math.sin(yaws[i] - yaws[i - 1]), Math.cos(yaws[i] - yaws[i - 1]));
@@ -102,17 +108,20 @@ test('walking along a giant the forest eye turns as it would without swingTight:
   
 });
 
-test('stepping to and fro at a giant for 5 s: the picture never jumps and its side changes at most once', () => {
+test('stepping to and fro at a giant for 5 s: he stays framed, the picture never jumps, its side changes at most once', () => {
   const run = forestRun(), r = rig(run);
   const { a } = againstGiant(run);
   r.reset(run.hero);
   const views = [], sides = [];
+  let lost = 0;
   for (let i = 0; i < 300; i++) {
     const out = Math.floor(i / 30) % 2 ? 1 : -1;
     tick(run, r, { x: Math.cos(a) * out, z: Math.sin(a) * out });
+    if (i >= 30 && !framed(r, run.hero)) lost++;
     views.push(dir(r)); sides.push(Math.abs(r.seen.aside) > .05 ? Math.sign(r.seen.aside) : 0);
   }
-  assert.ok(most(views.slice(2)) < 4 * Math.PI / 180, `the picture turned ${(most(views.slice(2)) * 180 / Math.PI).toFixed(1)}° in one tick`);
+  assert.ok(most(views.slice(30)) < 4 * Math.PI / 180, `the picture turned ${(most(views.slice(30)) * 180 / Math.PI).toFixed(1)}° in one tick`);
+  assert.equal(lost, 0, `he left the middle of the picture in ${lost} ticks`);
   let changes = 0;
   let held = 0;
   for (const side of sides) if (side) { if (held && side !== held) changes++; held = side; }
