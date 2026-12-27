@@ -6,7 +6,7 @@
 // its goal. Before its fire the stage's ash pales it all; its fire's wave brings the colours.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { BANK, BED, BOUNDS, BROOK, ELDER, EMBER, FIXED, FLOOR, GIANTS, GLADE, HALL, POOL, RAMP, ROOTS as ROOTWORK, ROOT_MASS, SPIT, WATER, brookX, land as ruleLand, rampAt, rampTop }
+import { BANK, BED, BOUNDS, BROOK, ELDER, EMBER, FIXED, FLOOR, GIANTS, GLADE, GRID, HALL, POOL, RAMP, ROOTS as ROOTWORK, ROOT_MASS, SPIT, WATER, brookX, fineAt, land as ruleLand, rampAt, rampTop, rawLand }
   from '../../../../levels/isle/forest/land.js';
 import { FIELDS, MUSHROOMS, ROAD } from '../../../../levels/isle/forest/toys.js';
 import { RIM_TRUNKS, WINGS, outside, wallAt } from '../../../../levels/isle/forest/rooms.js';
@@ -14,7 +14,6 @@ import { GATES, makeShafts } from './light.js';
 import { makeEyeGrid } from '../../../eyegrid.js';
 import { shared } from '../../../light.js';
 
-const STEP = 2;
 /** The ground as drawn: the rules' land, but where the great tree's walk-up root lies (rampAt), the ground under it (read
  *  just inside and outside its band and blended): that root is drawn as a root (rampGeometry), not as a hill. */
 function land(x, z) {
@@ -104,21 +103,20 @@ function landColour(x, z) {
   return c;
 }
 
-/** The riddle's bank and basin on a 1 m grid (its rise, soft banks and lip want it); the rest of the land on 2 m. Its
- *  edge takes the coarse grid's heights, so the two meet without a crack. */
-const FINE = { x0: -150, x1: -114, z0: -222, z1: -184, step: 1 };
-const inFine = (x, z) => x >= FINE.x0 && x <= FINE.x1 && z >= FINE.z0 && z <= FINE.z1;
-
+/** The land's mesh is built on the rules' own grid (land.js GRID: 2 m, and half a metre in its fine boxes), its
+ *  corners the rules' heights (rawLand, without the great tree's root, which is a mesh of its own), so the drawn floor
+ *  and the walked one are one surface. A fine box's edge takes the coarse surface, so the two meet without a crack. */
+const corner = (x, z) => rawLand(x, z, false);
 /** The 2 m grid's surface: the triangle the point lies in (split as the mesh is); null over the sea. */
 function coarse(x, z) {
-  const u = (x - BOUNDS.x0) / STEP, v = (z - BOUNDS.z0) / STEP, i = Math.floor(u), j = Math.floor(v), fu = u - i, fv = v - j;
-  const at = (a, b) => land(BOUNDS.x0 + a * STEP, BOUNDS.z0 + b * STEP);
+  const S = GRID.step, u = (x - BOUNDS.x0) / S, v = (z - BOUNDS.z0) / S, i = Math.floor(u), j = Math.floor(v), fu = u - i, fv = v - j;
+  const at = (a, b) => corner(BOUNDS.x0 + a * S, BOUNDS.z0 + b * S);
   const h00 = at(i, j), h10 = at(i + 1, j), h01 = at(i, j + 1), h11 = at(i + 1, j + 1);
   if ([h00, h10, h01, h11].includes(null)) return null;
   return fu + fv <= 1 ? h00 + (h10 - h00) * fu + (h01 - h00) * fv : h11 + (h01 - h11) * (1 - fu) + (h10 - h11) * (1 - fv);
 }
-/** A corner of the fine grid: the land, or on the grid's edge the coarse surface it must meet. */
-const fineHeight = (x, z) => x === FINE.x0 || x === FINE.x1 || z === FINE.z0 || z === FINE.z1 ? coarse(x, z) : land(x, z);
+/** A corner of a fine box: the land's own height, or on the box's edge the coarse surface it must meet. */
+const fineHeight = F => (x, z) => x === F.x0 || x === F.x1 || z === F.z0 || z === F.z1 ? coarse(x, z) : corner(x, z);
 
 /** One grid over a box: each corner coloured by its place; cells over the sea, or `skip`ped, left out. */
 function gridGeometry(x0, z0, nx, nz, step, height, skip = () => false) {
@@ -143,12 +141,12 @@ function gridGeometry(x0, z0, nx, nz, step, height, skip = () => false) {
   return g.toNonIndexed();
 }
 
-/** The forest's land: the 2 m grid over its box with the riddle's 1 m patch let in. */
+/** The forest's land: the rules' 2 m grid over its box with their fine boxes let in. */
 function landGeometry() {
-  const nx = Math.round((BOUNDS.x1 - BOUNDS.x0) / STEP), nz = Math.round((-160 - BOUNDS.z0) / STEP);
+  const S = GRID.step, nx = Math.round((BOUNDS.x1 - BOUNDS.x0) / S), nz = Math.round((-160 - BOUNDS.z0) / S);
   return mergeGeometries([
-    gridGeometry(BOUNDS.x0, BOUNDS.z0, nx, nz, STEP, land, inFine),
-    gridGeometry(FINE.x0, FINE.z0, (FINE.x1 - FINE.x0) / FINE.step, (FINE.z1 - FINE.z0) / FINE.step, FINE.step, fineHeight)
+    gridGeometry(BOUNDS.x0, BOUNDS.z0, nx, nz, S, corner, (x, z) => fineAt(x, z) !== null),
+    ...GRID.fine.map(F => gridGeometry(F.x0, F.z0, Math.round((F.x1 - F.x0) / F.step), Math.round((F.z1 - F.z0) / F.step), F.step, fineHeight(F)))
   ]);
 }
 
@@ -629,15 +627,8 @@ function placements() {
 
 // ---------------------------------------------------------------- the eye against what is drawn
 
-/** The drawn land: the triangle of the grid the point lies in (1 m at the riddle, 2 m elsewhere); null over the sea. */
-export function drawnLand(x, z) {
-  if (!inFine(x, z)) return coarse(x, z);
-  const u = x - FINE.x0, v = z - FINE.z0, i = Math.min(Math.floor(u), FINE.x1 - FINE.x0 - 1), j = Math.min(Math.floor(v), FINE.z1 - FINE.z0 - 1);
-  const fu = u - i, fv = v - j, at = (a, b) => fineHeight(FINE.x0 + a, FINE.z0 + b);
-  const h00 = at(i, j), h10 = at(i + 1, j), h01 = at(i, j + 1), h11 = at(i + 1, j + 1);
-  if ([h00, h10, h01, h11].includes(null)) return null;
-  return fu + fv <= 1 ? h00 + (h10 - h00) * fu + (h01 - h00) * fv : h11 + (h01 - h11) * (1 - fu) + (h10 - h11) * (1 - fv);
-}
+/** The drawn land: the rules' land itself (one grid, land.js GRID), the great tree's root on it; null over the sea. */
+export const drawnLand = (x, z) => ruleLand(x, z);
 /** A drawn giant's solid radius at a height over its foot (tools/forest.py trunk: 1 at the foot to .68 at 40 m); its
  *  sculpted foot swells it to about 1.6 at the moss: the roots beyond are arches with room between them. */
 const trunkRadius = h => h < 0 || h > 44 ? 0 : (1 - .32 * Math.min(1, h / 40) ** .7) + Math.max(0, .6 * (1 - h / 4));
