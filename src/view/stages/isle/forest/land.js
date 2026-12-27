@@ -308,7 +308,11 @@ function hillGeometry() {
   for (let j = 0; j <= nz; j++) for (let i = 0; i <= nx; i++) {
     const x = x0 + i * S, z = z0 + j * S, ground = floorAt(x, z) ?? -4;
     const border = Math.min(x1 - x, z1 - z, x - x0, z - z0) / 8, sky = Math.max(0, Math.hypot(x - GLADE.x, z - GLADE.z) - (GLADE.r - 6)) / 10;
-    const way = x > -114 ? Math.max(0, Math.abs(z + 217) - 3) / 8 : 1, e = Math.min(1, border, sky, way), f = Math.sqrt(Math.max(0, 1 - (1 - e) ** 2));
+    // and toward the sea inside the box (the glade's cliff, the coast): it folds down to the water within 12 m of it
+    let coast = 12;
+    if (land(x, z) === null) coast = 0;
+    else for (let d = 3; d < coast; d += 3) for (let a = 0; a < 8; a++) if (land(x + Math.cos(a * .785) * d, z + Math.sin(a * .785) * d) === null) { coast = Math.min(coast, d); break; }
+    const way = x > -114 ? Math.max(0, Math.abs(z + 217) - 3) / 8 : 1, e = Math.min(1, border, sky, way, coast / 12), f = Math.sqrt(Math.max(0, 1 - (1 - e) ** 2));
     const top = ground - 1 + (outsideTop(x, z) - 3) * f;
     pos.push(x, top, z);
     col.push(...mix3([.025, .05, .04], [.05, .10, .06], smooth(x * .2, z * .2)));
@@ -331,7 +335,24 @@ function hillGeometry() {
   card.setAttribute('color', new THREE.Float32BufferAttribute(new Float32Array(n * 3).fill(.012), 3));
   card.setAttribute('aDown', new THREE.Float32BufferAttribute(new Float32Array(n).fill(0), 1));
   card.deleteAttribute('uv');
-  return mergeGeometries([g.toNonIndexed(), card]);
+  // The sea side from outside: grey rock along the wood's coast (where its land meets the sea inside the box), half
+  // sunk, under the heads; no wall of trunks there.
+  const rocks = [];
+  for (let k = 0; k < 400; k++) {
+    const x = x0 + hash(k, 1.7) * (x1 - x0), z = z0 + hash(2.3, k) * (z1 - z0), y = floorAt(x, z);
+    if (y === null || y < 1) continue;
+    let sea = false;
+    for (const [dx, dz] of [[6, 0], [-6, 0], [0, 6], [0, -6]]) if (land(x + dx, z + dz) === null) sea = true;
+    if (!sea) continue;
+    const r = 1.6 + hash(k, 9) * 2.6, rock = new THREE.DodecahedronGeometry(1, 0).scale(r * 1.3, r * .8, r).rotateY(hash(9, k) * 6.28).translate(x, y + r * .15, z);  // (a polyhedron: already non-indexed)
+    const n2 = rock.attributes.position.count, tone = .26 + hash(k, 4) * .12;
+    rock.setAttribute('color', new THREE.Float32BufferAttribute(new Float32Array(n2 * 3).map((_, i) => tone * [1, .97, .95][i % 3]), 3));
+    rock.setAttribute('aDown', new THREE.Float32BufferAttribute(new Float32Array(n2).fill(0), 1));
+    rock.deleteAttribute('uv');
+    rock.computeVertexNormals();
+    rocks.push(rock);
+  }
+  return mergeGeometries([g.toNonIndexed(), card, ...rocks]);
 }
 /** The crowns seen from outside: round low-faceted heads in three sizes (as the Hearth's road trees), overlapping like
  *  scales on the dark sheet, dark green with a few gold; fewer and smaller toward the edge, none over the glade's sky or
@@ -341,7 +362,9 @@ function outsideCrowns() {
   for (let z = BOUNDS.z0 + 3; z < -161; z += 6.5) for (let x = BOUNDS.x0 + 3; x < BOUNDS.x1; x += 6.5) {
     const jx = x + (hash(x, z) - .5) * 5, jz = z + (hash(z, x) - .5) * 5, y = floorAt(jx, jz);
     if (y === null || Math.hypot(jx - GLADE.x, jz - GLADE.z) < GLADE.r - 3 || jx > -116 && Math.abs(jz + 217) < 6) continue;
-    const border = Math.min(BOUNDS.x1 - jx, -160 - jz, jx - BOUNDS.x0, jz - BOUNDS.z0), edge = smoothstepJs(0, 18, border);
+    let coast = 14;
+    for (let d = 3.5; d < coast; d += 3.5) for (let a = 0; a < 8; a++) if (land(jx + Math.cos(a * .785) * d, jz + Math.sin(a * .785) * d) === null) { coast = Math.min(coast, d); break; }
+    const border = Math.min(BOUNDS.x1 - jx, -160 - jz, jx - BOUNDS.x0, jz - BOUNDS.z0, coast), edge = smoothstepJs(0, 18, border);
     if (hash(jx * 1.7, jz) > .35 + .65 * edge) continue;
     const kind = hash(jz * 1.3, jx), r = (kind < .3 ? 6.5 : kind < .8 ? 4.6 : 3) * (.7 + .3 * edge) * (.9 + hash(jx, jz * 2) * .25);
     const top = y + outsideTop(jx, jz) * (.45 + .55 * edge);
@@ -826,7 +849,8 @@ export function forestSight(run) {
 }
 
 /** The giants' meshes whose foot is pressed onto the rules' wall (land.js trunkWall). */
-const PRESSED = new Set(['Trunk0', 'Trunk1', 'Trunk2', 'TrunkMid', 'TrunkLite', 'TrunkFar']);
+// (not TrunkFar: a plain tube of two rings, it stands only behind the wings, never by a walked place)
+const PRESSED = new Set(['Trunk0', 'Trunk1', 'Trunk2', 'TrunkMid', 'TrunkLite']);
 /**
  * A giant's foot made to stand on the rules' circle (the driver: the rules' wall stays round, the drawing yields): in
  * the mesh's own units (r 1; its foot .3 under the moss), between the floor and 2.4 m over the moss the foot is centred
@@ -834,35 +858,37 @@ const PRESSED = new Set(['Trunk0', 'Trunk1', 'Trunk2', 'TrunkMid', 'TrunkLite', 
  * trunkRadius(TRUNK_BODY / 1.15); the roots' relief stays, pressed into that band, and fades back to the sculpt by 4 m.
  * The normals are made again.
  */
-function pressFoot(g) {
-  const p = g.attributes.position, BINS = 72, outer = new Float32Array(BINS), wall = trunkRadius(TRUNK_BODY / 1.15);
+export function pressFoot(g) {
+  const p = g.attributes.position, BINS = 72, wall = trunkRadius(TRUNK_BODY / 1.15);
   const lo = .3 + .45, hi = .3 + 2.2, band = .3 + 2.4, top = .3 + 4;
-  // the outline's middle (the mean of its widest point per angle) and the widest radius per angle round it
-  let cx = 0, cz = 0, n = 0;
-  const widest = new Array(BINS).fill(null);
-  for (let i = 0; i < p.count; i++) {
-    const x = p.getX(i), y = p.getY(i), z = p.getZ(i);
-    if (y < lo || y > hi) continue;
-    const k = Math.floor(((Math.atan2(z, x) / (2 * Math.PI)) + 1) % 1 * BINS), r = Math.hypot(x, z);
-    if (!widest[k] || r > widest[k][0]) widest[k] = [r, x, z];
-  }
-  for (const w of widest) if (w) { cx += w[1]; cz += w[2]; n++; }
-  if (n) { cx /= n; cz /= n; }
-  for (let i = 0; i < p.count; i++) {
-    const x = p.getX(i) - cx, y = p.getY(i), z = p.getZ(i) - cz;
-    if (y < lo || y > hi) continue;
-    const k = Math.floor(((Math.atan2(z, x) / (2 * Math.PI)) + 1) % 1 * BINS);
-    outer[k] = Math.max(outer[k], Math.hypot(x, z));
-  }
-  // an angle with no vertex in the band takes its neighbours'
-  for (let k = 0; k < BINS; k++) if (!outer[k]) outer[k] = Math.max(outer[(k + 1) % BINS], outer[(k + BINS - 1) % BINS]) || wall;
-  for (let i = 0; i < p.count; i++) {
-    const y = p.getY(i);
-    if (y > top) continue;
-    const w = y <= band ? 1 : 1 - (y - band) / (top - band);
-    const x = p.getX(i) - cx * w, z = p.getZ(i) - cz * w, k = Math.floor(((Math.atan2(z, x) / (2 * Math.PI)) + 1) % 1 * BINS);
-    const scale = 1 + (wall / outer[k] - 1) * w;
-    p.setXYZ(i, x * scale, y, z * scale);
+  const fade = y => y <= band ? 1 : y >= top ? 0 : 1 - (y - band) / (top - band);
+  const bin = (x, z) => Math.floor(((Math.atan2(z, x) / (2 * Math.PI)) + 1) % 1 * BINS);
+  // the outline's widest radius per angle round (cx, cz), in the band
+  const outline = (cx, cz) => {
+    const outer = new Float32Array(BINS), widest = new Array(BINS).fill(null);
+    for (let i = 0; i < p.count; i++) {
+      const x = p.getX(i) - cx, y = p.getY(i), z = p.getZ(i) - cz;
+      if (y < lo || y > hi) continue;
+      const k = bin(x, z), r = Math.hypot(x, z);
+      if (r > outer[k]) { outer[k] = r; widest[k] = [x, z]; }
+    }
+    return { outer, widest };
+  };
+  // 1. centred on its own outline (the mean of its widest point per angle), fading out above the band
+  const first = outline(0, 0).widest.filter(Boolean), cx = first.reduce((a, w) => a + w[0], 0) / (first.length || 1), cz = first.reduce((a, w) => a + w[1], 0) / (first.length || 1);
+  for (let i = 0; i < p.count; i++) { const w = fade(p.getY(i)); p.setX(i, p.getX(i) - cx * w); p.setZ(i, p.getZ(i) - cz * w); }
+  // 2. pressed, by angle, into the band the driver allows (.1 m outside the wall to .3 m inside at a giant of r 2.6;
+  //    an angle with no outline is left), a few times over: each pass reads the outline the last one left
+  for (let pass = 0; pass < 8; pass++) {
+    const { outer } = outline(0, 0);
+    const want = Array.from(outer, o => o > .5 ? Math.min(wall, Math.max(wall - .09, o)) / o : 1);
+    const scaleAt = a => { const f = ((a / (2 * Math.PI)) + 1) % 1 * BINS - .5, k = Math.floor(f), t = f - k; return want[(k + BINS) % BINS] * (1 - t) + want[(k + 1) % BINS] * t; };
+    for (let i = 0; i < p.count; i++) {
+      const y = p.getY(i), w = fade(y);
+      if (!w) continue;
+      const x = p.getX(i), z = p.getZ(i), scale = 1 + (scaleAt(Math.atan2(z, x)) - 1) * w;
+      p.setXYZ(i, x * scale, y, z * scale);
+    }
   }
   p.needsUpdate = true;
   g.computeVertexNormals();

@@ -51,7 +51,7 @@ const tick = (run, r, order = {}) => { step(run, order); const h = run.hero; r.u
 const view = r => { const d = r.camera.getWorldDirection(new THREE.Vector3()); return Math.atan2(d.x, d.z); };
 const turn = (a, b) => Math.atan2(Math.sin(a - b), Math.cos(a - b));
 /** The most the picture's direction (the camera's own) turned in one tick over `dirs`. */
-const most = dirs => Math.max(0, ...dirs.slice(1).map((v, i) => v.angleTo(dirs[i])));
+const most = dirs => Math.max(0, ...dirs.slice(1).map((v, i) => v && dirs[i] ? v.angleTo(dirs[i]) : 0));
 const dir = r => r.camera.getWorldDirection(new THREE.Vector3());
 /** Whether his chest stands in the middle 80 % of the picture (the turn limit must never lose him from it). */
 const framed = (r, h) => { r.camera.updateMatrixWorld(); const p = new THREE.Vector3(h.x, h.y + 1, h.z).project(r.camera); return Math.abs(p.x) < .8 && Math.abs(p.y) < .8 && p.z < 1; };
@@ -143,20 +143,30 @@ test('a new press of forward beside a giant walks him into the picture, within 2
 // The places of isle-forest's wander (seed 7 on b2cc2c8a) where the picture turned 6-33° in a tick by itself: the eye
 // jumped in as the room behind him shut. Walked there in eight ways, the picture turns under 4° every tick after the
 // settle, and he stays framed.
-for (const [x, z, y] of [[-169.95, -176.9], [-156.3, -198.8], [-155.2, -190.9], [-137.9, -183.0], [-126.3, -203.3], [-125.2, -210.05, 30]]) {
+// (and the four where the eye stood straight over him, pressed to the Elder's foot or in the thicket: up to 101°)
+for (const [x, z, y] of [[-169.95, -176.9], [-156.3, -198.8], [-155.2, -190.9], [-137.9, -183.0], [-126.3, -203.3], [-125.2, -210.05, 30],
+  [-156.84, -268.4], [-161.22, -281.88], [-171.36, -181.21], [-146.68, -267.97]]) {
   test(`walking about (${x}, ${z}) the picture never jumps in`, () => {
     const run = forestRun(), r = rig(run), at = floor(run, x, z, (y ?? 100) + .5).y;
     Object.assign(run.hero, { x, z, y: at, px: x, pz: z, py: at, vx: 0, vz: 0, vy: 0, air: 0, top: at, state: 'move', stateTick: 0 });
     r.reset(run.hero);
     const dirs = [];
-    let lost = 0;
+    let lost = 0, settle = 0;
     for (let i = 0; i < 30; i++) tick(run, r);
+    let settled = r.seen.saves;
     for (let k = 0; k < 8; k++) {
       const a = k / 8 * 2 * Math.PI;
-      for (let i = 0; i < 40; i++) { tick(run, r, { x: Math.sin(a), z: Math.cos(a) }); dirs.push(dir(r)); if (!framed(r, run.hero)) lost++; }
+      for (let i = 0; i < 40; i++) {
+        const was = [run.hero.x, run.hero.z];
+        tick(run, r, { x: Math.sin(a), z: Math.cos(a) });
+        // where the rules put him elsewhere (a fall, the way back in) the eye may cut: a new strip begins after the settle
+        if (Math.hypot(run.hero.x - was[0], run.hero.z - was[1]) > 2) { settle = 30; dirs.push(null); r.reset(run.hero); }
+        if (settle > 0) { settle--; settled = r.seen.saves; continue; }
+        dirs.push(dir(r)); if (!framed(r, run.hero)) lost++;
+      }
     }
     assert.ok(most(dirs) < 4 * Math.PI / 180, `the picture turned ${(most(dirs) * 180 / Math.PI).toFixed(1)}° in one tick`);
-    assert.equal(r.seen.saves, 0, 'the frame rule had to turn the picture past its limit');
+    assert.equal(r.seen.saves - settled, 0, `the frame rule had to turn the picture past its limit (${r.seen.saves} saves, ${settled} by settles)`);
     assert.equal(lost, 0, `he left the middle of the picture in ${lost} ticks`);
   });
 }

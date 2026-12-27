@@ -314,7 +314,19 @@ export function createCamera() {
       offset.set(-Math.sin(yaw) * cpo, Math.sin(over), -Math.cos(yaw) * cpo);
       // On a narrow way the eye keeps about 3 m from him: closer than that it rises over him instead.
       const above = limit < (steady ? Math.min(3, length * .6) : Math.min(2.4, length * .45)) ? place.clip(pivot, offset, length, run) : 0;
-      lift = ease(lift, above > limit + 1.2 ? 1 : 0, 4, dt);
+      // (not where swingTight asks: in the forest's rooms the eye never climbs over his head, where a hair of his motion
+      // turns a picture that looks straight down; it goes aside and stays low instead)
+      lift = ease(lift, above > limit + 1.2 && !place.swingTight?.(run) ? 1 : 0, 4, dt);
+      // ...and there it never stands steeper than keeps 1 m between it and the upright through him
+      if (place.swingTight?.(run) && !still && high > 30 * RAD) {
+        const steepest = limit > 1.2 ? Math.max(30 * RAD, Math.acos(Math.min(1, 1 / limit))) : 30 * RAD;
+        if (high > steepest) {
+          high = steepest;
+          cp = Math.cos(high); dx = -Math.sin(yaw) * cp; dy = Math.sin(high); dz = -Math.cos(yaw) * cp;
+          offset.set(dx, dy, dz);
+          limit = place.clip(pivot, offset, length, run);
+        }
+      }
       if (lift > .005) {
         high += (over - high) * lift;
         cp = Math.cos(high); dx = -Math.sin(yaw) * cp; dy = Math.sin(high); dz = -Math.cos(yaw) * cp;
@@ -520,6 +532,7 @@ export function createCamera() {
         }
       }
       seen.turned = lastTurn.ok ? camera.quaternion.angleTo(lastTurn.q) : 0;
+      seen.saves = lastTurn.saves;
       seen.limited = place.swingTight?.(run) && !(shot.on > 0) && hand < 1.95 && lastTurn.ok && dt > 0;
       lastTurn.q.copy(camera.quaternion);
       lastTurn.pos.copy(camera.position);
