@@ -753,7 +753,8 @@ export async function createView(canvas, rig, { quality = null, picture = 'auto'
         if (!sides.some(([mm]) => mm === m)) { sides.push([m, m.side]); m.side = THREE.DoubleSide; }
       });
       const ray = new THREE.Raycaster(), start = new THREE.Vector3(), ways = [[1, 0], [-1, 0], [0, 1], [0, -1]].map(([x, z]) => new THREE.Vector3(x, 0, z));
-      ray.far = 40;
+      // The widest drawn body round a walked place is the Elder's foot, 14 m.
+      ray.far = 16;
       try {
         // Inside: a way's first hit is a back face of a closed body. `open`: names of open shells (a sheet seen from
         // behind is no body), asked only whether they pass within `near`. Each answer: [name, ways of four] or null;

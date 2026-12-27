@@ -1483,14 +1483,14 @@ def check_ground(browser, url, out):
                 # height (the third blind player met open-looking ground that was rock).
                 # Inside a trunk a ray from above sees nothing (its faces look out): there the point must stand inside
                 # a drawn solid, or one must pass within .3 m (__lab.drawnAt).
-                inside = page.evaluate('([p, o]) => __lab.drawnAt(p, { open: o })', [points, list(OPEN)])
+                inside = drawn_at(page, points, open=list(OPEN))
                 phantom = [(x, z, y, 0) for (x, z, y), d, held in zip(points, body, inside) if (d is None or d <= y + .6) and not held]
                 found[area] = (len(points), [], [], phantom)
                 continue
             air = [(x, z, y, d) for (x, z, y), d in zip(points, under) if d is None or d < y - .15]
             stone = [(x, z, y, d) for (x, z, y), d in zip(points, body) if d is not None and d > y + .6]
             # Inside a drawn trunk a ray from above sees nothing: a walked point inside a drawn solid is stone too.
-            inside = page.evaluate('([p, o]) => __lab.drawnAt(p, { near: 0, open: o })', [points, list(OPEN)]) if area.startswith('forest') else [None] * len(points)
+            inside = drawn_at(page, points, near=0, open=list(OPEN)) if area.startswith('forest') else [None] * len(points)
             walled = [(x, z, y, y + 1, held[0]) for (x, z, y), held in zip(points, inside) if held and held[0] not in SOFT]
             # Inside by fewer than three of the four ways: a mesh meant to be closed that may be open (isle-wood's).
             doubt = sorted({held[0] for held in inside if held and held[1] < 3 and held[0] not in SOFT})
@@ -1524,6 +1524,15 @@ def check_ground(browser, url, out):
             lines.append(f'{area}: {len(stone)} of {count} under drawn stone: {report(stone, lambda y, d: f"stone {d - y:.2f} m up")}')
     assert not lines, ' | '.join(lines)
     done(page, 'ground', places={a: f[0] for a, f in found.items()})
+
+def drawn_at(page, points, **options):
+    """__lab.drawnAt in pieces of 400 points (one call over thousands of rays through the merged forest ran the page
+    out)."""
+    out = []
+    for k in range(0, len(points), 400):
+        out += page.evaluate('([p, o]) => __lab.drawnAt(p, o)', [points[k:k + 400], options])
+    return out
+
 
 # Drawn meshes that are open shells, by name with the reason: never asked "am I inside you?" (__lab.drawnAt), only
 # whether they pass within .3 m. Seen from behind, a sheet is no body.
