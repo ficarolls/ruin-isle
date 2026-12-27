@@ -576,8 +576,14 @@ export function buildWinters({ toon, renderer, keeper, stone: terraceStone, balu
   group.visible = false;
   const f = wintersFrame(), C = TERRACE, y0 = C.y;
   const stone = terraceStone ?? toon({ key: 'winter-stone', albedo: 'diffuseColor.rgb = vec3(.56, .52, .50);' });
-  const wood = toon({ key: 'winter-wood', ash: false, albedo: `float plank = abs(fract(vAt.x * 1.7 + vAt.z * 1.7) - .5);
-diffuseColor.rgb = vec3(.30, .20, .12) * (.75 + .35 * vnoise(vec2(vAt.y * 9., (vAt.x + vAt.z) * 2.))) * (1. - .35 * smoothstep(.44, .5, plank));` });
+  // The leaves' wood: upright boards, and two iron straps across them with their nails (the same seen from either side).
+  const wood = toon({ key: 'winter-wood', ash: false, albedo: `float along = (vAt.x + vAt.z) * 4.2, plank = abs(fract(along) - .5);
+vec3 c = vec3(.30, .20, .12) * (.75 + .35 * vnoise(vec2(vAt.y * 9., along * .5))) * (1. - .45 * smoothstep(.42, .5, plank));
+float h = vAt.y - ${y0.toFixed(2)};
+float strap = max(1. - smoothstep(.055, .07, abs(h - .62)), 1. - smoothstep(.055, .07, abs(h - 1.95)));
+float nail = strap * (1. - smoothstep(.02, .035, length(vec2((fract(along) - .5) * .24, mod(h + .03, 1.33) - .65))));
+c = mix(c, vec3(.11, .11, .12) * (.9 + .25 * vnoise(vAt.xz * 30. + h * 20.)), strap);
+diffuseColor.rgb = c + vec3(.12) * nail;` });
   // ash: false (all of these): the isle's colour wave draws its front ring on 'ash' materials; this is a memory.
   const snowMat = toon({ key: 'winter-snow', ash: false, albedo: 'diffuseColor.rgb = vec3(.80, .85, .96) * (.93 + .1 * vnoise(vAt.xz * 1.3));',
     after: '{ float g = step(.985, fract(sin(dot(floor(vAt.xz * 30.), vec2(12.9898, 78.233))) * 43758.5453)) * smoothstep(.2, .8, dot(n, normalize(v + uSun))); outgoingLight += vec3(.6, .7, 1.) * g * .5; }' });
@@ -630,20 +636,30 @@ diffuseColor.rgb = vec3(.58, .53, .47) * (.84 + .18 * k) * (.9 + .14 * vnoise(vA
   const wr0 = WALL.r - WALL.thick / 2, wr1 = WALL.r + WALL.thick / 2;
   // The wall reaches from the column on one side of the gate to the one on the other (columns stand .5 rad apart).
   const wallHalf = .27, openA = WALL.open / 2 / WALL.r, segs = 14;
-  for (const s of [-1, 1]) {
-    const a0 = gateA + s * openA, a1 = gateA + s * wallHalf;
-    parts.push(block(Math.min(a0, a1), Math.max(a0, a1), wr0, wr1, -1.2, WALL.high, segs));
-    parts.push(block(Math.min(a0, a1) - (s < 0 ? .01 : 0), Math.max(a0, a1) + (s > 0 ? .01 : 0), wr0 - .12, wr1 + .12, WALL.high, WALL.high + .26, segs));
+  /**
+   * A piece of the temple's wall round an arched opening at angle `mid`, `half` radians to each side: both faces of
+   * stone, a coping over it, and over the opening an arch of thin upright slices, each slice's underside sloped from
+   * one point of the round to the next (flat-bottomed slices drew the gold's edge as a stair). Taken evenly round the
+   * half circle, not evenly across, so its steep feet get as many slices as its crown.
+   */
+  function archedWall(mid, half) {
+    for (const s of [-1, 1]) {
+      const a0 = mid + s * openA, a1 = mid + s * half;
+      parts.push(block(Math.min(a0, a1), Math.max(a0, a1), wr0, wr1, -1.2, WALL.high, segs));
+      parts.push(block(Math.min(a0, a1) - (s < 0 ? .01 : 0), Math.max(a0, a1) + (s > 0 ? .01 : 0), wr0 - .12, wr1 + .12, WALL.high, WALL.high + .26, segs));
+    }
+    const ARCH = 28, archAt = th => ({ u: -Math.cos(th), h: WALL.jamb + Math.sin(th) * WALL.open / 2 });
+    for (let i = 0; i < ARCH; i++) {
+      const p0 = archAt(Math.PI * i / ARCH), p1 = archAt(Math.PI * (i + 1) / ARCH);
+      parts.push(block(mid + p0.u * openA, mid + p1.u * openA, wr0, wr1, p0.h, WALL.high, 1, p1.h));
+    }
+    parts.push(block(mid - openA, mid + openA, wr0 - .12, wr1 + .12, WALL.high, WALL.high + .26, 4));
   }
-  // Over the opening: an arch of thin upright slices, each slice's underside sloped from one point of the round to
-  // the next (flat-bottomed slices drew the gold's edge as a stair). Taken evenly round the half circle, not evenly
-  // across, so its steep feet get as many slices as its crown.
-  const ARCH = 28, archAt = th => ({ u: -Math.cos(th), h: WALL.jamb + Math.sin(th) * WALL.open / 2 });
-  for (let i = 0; i < ARCH; i++) {
-    const p0 = archAt(Math.PI * i / ARCH), p1 = archAt(Math.PI * (i + 1) / ARCH);
-    parts.push(block(gateA + p0.u * openA, gateA + p1.u * openA, wr0, wr1, p0.h, WALL.high, 1, p1.h));
-  }
-  parts.push(block(gateA - openA, gateA + openA, wr0 - .12, wr1 + .12, WALL.high, WALL.high + .26, 4));
+  archedWall(gateA, wallHalf);
+  // The hall's door behind Halden: the same wall round the same arch, its two leaves shut on the cold empty hall (a
+  // box with a black square in it read, from the far side of Orrin, as a hole in the world).
+  const hallA = angle(f.hall), hallHalf = 1.9 / WALL.r;
+  archedWall(hallA, hallHalf);
   // The newels at the gap's two sides, the 4th bowl on one of them.
   for (const a of [bowlA[3], gateA * 2 - bowlA[3]]) {
     const w = .2 / railR;
@@ -700,6 +716,7 @@ diffuseColor.rgb = vec3(.58, .53, .47) * (.84 + .18 * k) * (.9 + .14 * vnoise(vA
     snowParts.push(block(Math.min(a0, a1), Math.max(a0, a1), wr0 - .1, wr1 + .08, WALL.high + .26, WALL.high + .36, segs));
   }
   snowParts.push(block(gateA - openA - .01, gateA + openA + .01, wr0 - .1, wr1 + .08, WALL.high + .26, WALL.high + .36, 4));
+  snowParts.push(block(hallA - hallHalf - .01, hallA + hallHalf + .01, wr0 - .1, wr1 + .08, WALL.high + .26, WALL.high + .36, segs));
   snowParts.push(block(gateA - openA * 1.1, gateA + openA * 1.1, C.r - .05, WALL.r + 1.7, 0, .04, 3));
   for (let i = 0; i < 6; i++) {
     const r0 = WALL.r + 1.7 + i * .45, h = -.28 * (i + 1);
@@ -722,17 +739,6 @@ diffuseColor.rgb = vec3(.58, .53, .47) * (.84 + .18 * k) * (.9 + .14 * vnoise(vA
   lying.name = 'winter-snow';
   lying.name ||= 'winter-lying'; group.add(lying);
 
-  // The hall's door behind Halden: a dark stone frame, the hall cold and empty within.
-  const door = new THREE.Group();
-  door.add(new THREE.Mesh(new THREE.BoxGeometry(3.4, 4.6, .6).translate(0, 2.3, 0), stone));
-  door.add(new THREE.Mesh(new THREE.PlaneGeometry(2.2, 3.4).translate(0, 1.7, .31), new THREE.MeshBasicMaterial({ color: new THREE.Color(.012, .016, .03) })));
-  const out0 = Math.hypot(f.hall.x - C.x, f.hall.z - C.z);
-  const back = { x: C.x + (f.hall.x - C.x) / out0 * (C.r + .6), z: C.z + (f.hall.z - C.z) / out0 * (C.r + .6) };
-  door.position.set(back.x, y0, back.z);
-  door.rotation.y = Math.atan2(C.x - back.x, C.z - back.z);
-  for (const o of door.children) o.castShadow = o.receiveShadow = true;
-  door.name ||= 'winter-door'; group.add(door);
-
   // --- The gate's two leaves, hung in the opening: one draw. ---
   const leafShape = new THREE.Shape();
   const lw = WALL.open / 2 - .03, archR = WALL.open / 2;
@@ -747,6 +753,18 @@ diffuseColor.rgb = vec3(.58, .53, .47) * (.84 + .18 * k) * (.9 + .14 * vnoise(vA
   leaves.frustumCulled = false;
   leaves.name ||= 'winter-leaves'; group.add(leaves);
   const tangent = new THREE.Vector3(-Math.sin(gateA), 0, Math.cos(gateA)), outward = new THREE.Vector3(Math.cos(gateA), 0, Math.sin(gateA));
+  // The hall's two leaves, shut for good: baked into one mesh of the same wood.
+  {
+    const ht = new THREE.Vector3(-Math.sin(hallA), 0, Math.cos(hallA)), hallLeaves = [];
+    for (const s of [1, -1]) {
+      const g = leafGeometry.clone(), way = ht.clone().multiplyScalar(-s);
+      g.applyMatrix4(m1.compose(ring(hallA, WALL.r).addScaledVector(ht, s * WALL.open / 2), q1.setFromAxisAngle(UP, Math.atan2(-way.z, way.x)), v1.set(1, 1, 1)));
+      hallLeaves.push(g);
+    }
+    const hall = new THREE.Mesh(mergeAll(hallLeaves), wood);
+    hall.castShadow = hall.receiveShadow = true;
+    hall.name = 'winter-hall-leaves'; group.add(hall);
+  }
   const hinges = [1, -1].map(s => {
     const at = ring(gateA, WALL.r).addScaledVector(tangent, s * WALL.open / 2);
     // Shut the leaf runs from its hinge toward the opening's middle; open it lies back against the outside of the wall.
@@ -760,8 +778,8 @@ diffuseColor.rgb = vec3(.58, .53, .47) * (.84 + .18 * k) * (.9 + .14 * vnoise(vA
       d = Math.atan2(Math.sin(d), Math.cos(d));
       const yawL = h.open + d * shut;
       q1.setFromAxisAngle(UP, yawL);
-      // A leaf is drawn mirrored on one side so both arches meet in the middle.
-      v1.set(1, 1, h.s > 0 ? 1 : -1);
+      // Never mirrored: a mirrored instance turns its faces inside out (the leaf drew dark, open, from outside).
+      v1.set(1, 1, 1);
       leaves.setMatrixAt(i, m1.compose(h.at, q1, v1));
     });
     leaves.instanceMatrix.needsUpdate = true;
@@ -769,11 +787,13 @@ diffuseColor.rgb = vec3(.58, .53, .47) * (.84 + .18 * k) * (.9 + .14 * vnoise(vA
   placeLeaves(0);
 
   // --- The gold beyond the open gate, and its fan of light on the snow: the only warm light until the bowls. ---
-  const goldUniforms = { uGold: { value: 1 }, uTime: { value: 0 } };
+  // uIn: the way into the terrace. The gold is light from beyond the gate seen from inside; from outside (an eye past
+  // the wall) it is not drawn, so it never hangs there as a lit sheet.
+  const goldUniforms = { uGold: { value: 1 }, uTime: { value: 0 }, uIn: { value: new THREE.Vector3(-Math.cos(gateA), 0, -Math.sin(gateA)) } };
   const goldMaterial = new THREE.ShaderMaterial({
     uniforms: goldUniforms, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide,
-    vertexShader: 'attribute float aKind; varying vec2 vUv; varying float vKind; void main() { vUv = uv; vKind = aKind; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }',
-    fragmentShader: `uniform float uGold, uTime; varying vec2 vUv; varying float vKind;
+    vertexShader: 'attribute float aKind; varying vec2 vUv; varying float vKind; varying vec3 vW; void main() { vUv = uv; vKind = aKind; vW = (modelMatrix * vec4(position, 1.)).xyz; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }',
+    fragmentShader: `uniform float uGold, uTime; uniform vec3 uIn; varying vec2 vUv; varying float vKind; varying vec3 vW;
 void main() {
   vec3 gold = vec3(2.1, 1.25, .48);
   float a;
@@ -786,6 +806,7 @@ void main() {
     float x = abs(vUv.x - .5) * 2.;
     a = (1. - smoothstep(.45 + .45 * vUv.y, .7 + .5 * vUv.y, x)) * pow(1. - vUv.y, 1.6) * .32;
   }
+  a *= smoothstep(-.05, .25, dot(normalize(cameraPosition - vW), uIn));
   gl_FragColor = vec4(gold * a * uGold, 1.);
 }`
   });

@@ -29,6 +29,8 @@ export const MEMORY = {
 const WINTER = winterHour(MEMORY, TOWARD);
 
 const eyeAt = new THREE.Vector3(), lookAt = new THREE.Vector3(), v = new THREE.Vector3();
+// Memory 2's eye at rest (see shot): how long the hand has been still, where the hero stood, and the eye's turn round him.
+const rest = { still: 0, x: null, z: null, turn: 0 };
 let winterLights = null;
 
 export const terraceView = {
@@ -47,7 +49,27 @@ export const terraceView = {
       if (shot.memory) { shot.on = 0; shot.free = false; shot.memory = false; }
       return;
     }
-    const h = run.hero, dx = orrin.x - h.x, dz = orrin.z - h.z, d = Math.hypot(dx, dz) || 1, fx = dx / d, fz = dz / d;
+    const h = run.hero, dx = orrin.x - h.x, dz = orrin.z - h.z, d = Math.hypot(dx, dz) || 1;
+    let fx = dx / d, fz = dz / d;
+    // Memory 2: once the hand has been still about a second, the eye turns slowly round Halden (over about 1.5 s, eased)
+    // until the gate stands behind Orrin, never more than 60 degrees from the line to Orrin. It holds that turn while
+    // the hand moves (it never turns against the hand) and lets it go only by turning further when still again.
+    if (run.story?.n === 2 && run.story.phase !== 'none') {
+      const dt = Math.min(.1, real || 0), moved = rest.x === null ? 0 : Math.hypot(h.x - rest.x, h.z - rest.z);
+      rest.x = h.x; rest.z = h.z;
+      rest.still = moved > .002 || h.air > 0 ? 0 : rest.still + dt;
+      if (run.tick - (run.story.at ?? run.tick) < 2) rest.turn = 0;
+      if (rest.still > 1) {
+        const g = wintersFrame().gate;
+        let want = Math.atan2(g.x - orrin.x, g.z - orrin.z) - Math.atan2(fx, fz);
+        want = Math.max(-1.05, Math.min(1.05, Math.atan2(Math.sin(want), Math.cos(want))));
+        rest.turn += (want - rest.turn) * Math.min(1, dt * 2.2);
+      }
+      if (rest.turn) {
+        const c = Math.cos(rest.turn), s = Math.sin(rest.turn), tx = fx * c + fz * s, tz = -fx * s + fz * c;
+        fx = tx; fz = tz;
+      }
+    }
     // The first two seconds: high behind Halden, down past Orrin to the island far below with its four fires, the two
     // of them in the picture from its first frame (the island alone over the balustrade hid who stood here); then
     // the eye comes down to his shoulder.
@@ -79,6 +101,21 @@ export const terraceView = {
       };
       if (apart(-1) > apart(1)) eyeAt.set(at.x - fx * back + fz * side, at.y + up, at.z - fz * back - fx * side);
       lookAt.lerp(v.set(g.x, at.y + 1.2, g.z), .35);
+    }
+    // Memory 2's eye stays over the terrace: with Halden at the balustrade it would stand outside, past the wall, the
+    // rail filling the picture. It comes in toward him until inside, and rises a little (he must stay in the picture).
+    if (s2) {
+      // (Never into his own face: it keeps at least half its way back, and he near the rail, the eye may stand at it.)
+      const inside = Math.max(TERRACE.r, Math.hypot(at.x - TERRACE.x, at.z - TERRACE.z) + .6), ox = eyeAt.x - at.x, oz = eyeAt.z - at.z;
+      let lo = 0, hi = 1;
+      if (Math.hypot(eyeAt.x - TERRACE.x, eyeAt.z - TERRACE.z) > inside) {
+        for (let i = 0; i < 12; i++) {
+          const m = (lo + hi) / 2;
+          if (Math.hypot(at.x + ox * m - TERRACE.x, at.z + oz * m - TERRACE.z) > inside) hi = m; else lo = m;
+        }
+        lo = Math.max(.55, lo);
+        eyeAt.set(at.x + ox * lo, eyeAt.y + (1 - lo) * .8, at.z + oz * lo);
+      }
     }
     const k = shot.memory && !calm ? Math.min(1, (real || 0) * 5) : 1;
     shot.at.lerp(eyeAt, k);
