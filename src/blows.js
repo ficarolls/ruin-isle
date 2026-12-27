@@ -76,7 +76,15 @@ function parryable(run) {
 }
 
 export function facingFoe(run, e) {
-  const { hero } = run, to = facingToward(hero, e);
+  const { hero } = run;
+  // A body that comes flying (the cave's ringer diving from above) is faced where it will be at the contact; landing
+  // within 1.2 m of him, it is faced whatever way he looks. Grounded foes are faced as before.
+  if ((e.lift ?? 0) > 0 && e.to) {
+    if (Math.hypot(e.to.x - hero.x, e.to.z - hero.z) <= 1.2) return true;
+    const at = facingToward(hero, e.to);
+    return at.fx * hero.fx + at.fz * hero.fz >= Math.cos(radians(run.tuning.tavi.counter.angle)) - 1e-9;
+  }
+  const to = facingToward(hero, e);
   return to.fx * hero.fx + to.fz * hero.fz >= Math.cos(radians(run.tuning.tavi.counter.angle)) - 1e-9;
 }
 

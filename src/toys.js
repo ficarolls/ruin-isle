@@ -34,6 +34,8 @@ export const MATTER = {
   cracked: { sword: 'spark', spear: 'spark', hammer: 'break', fall: 'break' },
   column: { hammer: 'fell' },
   crystal: { sword: 'ring', spear: 'ring', fire: 'warm', hammer: 'break', dawn: 'glow', fall: 'break' },
+  // The cave's prisms (isle-cave): every blow turns one an eighth round; nothing breaks it.
+  prism: { sword: 'turn', spear: 'turn', hammer: 'turn' },
   smoke: { fire: 'recede', dawn: 'vanish' },
   gourd: { sword: 'fuse', spear: 'fuse', fire: 'fuse', hammer: 'fuse', fall: 'fuse' },
   iron: { sword: 'spark', spear: 'spark', hammer: 'spark', fire: 'fuse' },
@@ -65,6 +67,11 @@ export const KINDS = {
   // A cracked stone that fills a gap in a wall to its top; a wooden door (the road check's planted fault).
   wallstone: { matter: 'cracked', r: .8, h: 2.4, solid: 'box', lasting: true },
   crystal: { matter: 'crystal', r: .4, h: 1.2, solid: 'circle' },
+  // The cave's (isle-cave): a prism in its socket for the beam; a dull crystal only the hammer breaks, for good.
+  prism: { matter: 'prism', r: .6, h: 1.6, solid: 'circle', lasting: true },
+  // A cluster of crystals 1.5-4 m high, rose on the cave's road and blue aside: one rings with its note.
+  cluster: { matter: 'crystal', r: .9, h: 2.4, solid: 'circle' },
+  dull: { matter: 'crystal', r: .9, h: 2, solid: 'circle', lasting: true, tough: { fall: 1 } },
   smoke: { matter: 'smoke', r: 2, h: 4, solid: 'box', lasting: true },
   gourd: { matter: 'gourd', r: .45, h: .8, solid: 'circle' },
   cannon: { matter: 'iron', r: 1.2, h: 1.1, solid: 'box', top: 1.1 },
@@ -336,6 +343,26 @@ export const fixedToy = (level, id) => {
 
 // ---------------------------------------------------------------- blows
 
+/**
+ * Whether a thing only the hammer breaks stands in reach ahead of (x, z) facing (fx, fz): cracked stone, a column, the
+ * cave's dull crystal (not a crystal that rings). With the hammer won, a strike at one is the hammer's blow (arsenal.js).
+ */
+export function hammerTarget(run, x, z, fx, fz, reach) {
+  const index = indexOf(rules.levelOf?.(run));
+  if (!index) return null;
+  for (const thing of index.things) {
+    const kind = kindOf(thing), m = MATTER[kind.matter];
+    if (!m || !['break', 'fell'].includes(m.hammer) || ['break', 'fell', 'cut'].includes(m.sword)) continue;
+    if (kind.matter === 'crystal' && thing.kind !== 'dull') continue;
+    if (!whole(run, thing)) continue;
+    const at = placeOf(run, thing), dx = at.x - x, dz = at.z - z, d = Math.hypot(dx, dz);
+    if (d > reach + kind.r) continue;
+    if (d > .3 && (dx * fx + dz * fz) / d < .3) continue;
+    return thing;
+  }
+  return null;
+}
+
 /** The tool a blow is: the Dawn, the hammer, the spear, or the sword (a foe's blow cuts as a sword does). */
 const toolOf = blow => blow.name === 'dawn' ? 'dawn' : blow.weapon === 'hammer' ? 'hammer' : blow.weapon === 'spear' ? 'spear' : 'sword';
 const bodyOf = (thing, at) => ({ x: at.x, z: at.z, low: at.y, high: at.y + kindOf(thing).h });
@@ -469,8 +496,20 @@ export function apply(run, thing, tool, ctx, events) {
       events.push({ type: 'spark', id: thing.id, kind: thing.kind, x: at.x, z: at.z });
       break;
     case 'ring':
-      events.push({ type: 'ring', id: thing.id, kind: thing.kind, x: at.x, z: at.z });
-      events.push({ type: 'noise', x: at.x, z: at.z, y: at.y, r: tuning.ring });
+      events.push({ type: 'ring', id: thing.id, kind: thing.kind, x: at.x, z: at.z, ...thing.note !== undefined ? { note: thing.note } : {} });
+      // Rung by a foe's blow, the sound is that foe's own: it does not call it (cave/noise.js `heard`).
+      events.push({ type: 'noise', id: thing.id, x: at.x, z: at.z, y: at.y, r: thing.call ?? tuning.ring, ...ctx.foe ? { by: ctx.foe.id } : {} });
+      // A crystal of the cave that has a note shines a moment when it rings (isle-cave).
+      if (thing.note !== undefined && kind.matter === 'crystal') st.chime = run.tick + tuning.crystal.chime;
+      break;
+    case 'turn':
+      // A prism turns an eighth round, clockwise seen from above, with its note (isle-cave). Only the hero's blow
+      // turns it: a foe striking at its ring would undo the riddle.
+      if (ctx.by !== 'hero') break;
+      st.turn = ((st.turn ?? 0) + 1) % 8;
+      bump(run);
+      events.push({ type: 'turn', id: thing.id, n: st.turn, x: at.x, z: at.z, ...thing.note !== undefined ? { note: thing.note } : {} });
+      events.push({ type: 'noise', id: thing.id, x: at.x, z: at.z, y: at.y, r: thing.call ?? tuning.ring });
       break;
     case 'warm':
       st.warm = run.tick + tuning.crystal.warm;

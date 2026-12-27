@@ -11,13 +11,13 @@ import { ground } from './land.js';
 const STILL = /* glsl */`diffuseColor.rgb = mix(diffuseColor.rgb, vec3(dot(diffuseColor.rgb, vec3(.3, .59, .11)) * .55 + .3), uStill);`;
 
 /** A model of the cast, skinned and posed by clip: `play(name, rate)` cross-fades to it; `still` turns it to stone. */
-function body(toon, gltf, name, glow = null) {
-  const tall = gltf.scene.userData?.[name]?.tall ?? 1, uniforms = { uStill: { value: 0 } };
+export function body(toon, gltf, name, glow = null) {
+  const tall = gltf.scene.userData?.[name]?.tall ?? 1, uniforms = { uStill: { value: 0 }, ...glow?.uniforms };
   const model = clone(gltf.scene), group = new THREE.Group(), turn = new THREE.Group();
   model.traverse(o => {
     if (!o.isMesh) return;
     o.material = toon({ key: `folk-${name}-${o.material.name}`, map: o.material.map, color: o.material.map ? 0xffffff : o.material.color,
-      fade: true, uniforms, head: 'uniform float uStill;\n' + (glow?.head ?? ''), vertexHead: glow?.vertexHead ?? '', vertex: glow?.vertex ?? '',
+      fade: true, see: !!glow?.see, uniforms, head: 'uniform float uStill;\n' + (glow?.head ?? ''), vertexHead: glow?.vertexHead ?? '', vertex: glow?.vertex ?? '',
       albedo: STILL + (glow?.albedo ?? '') });
     o.castShadow = true;
     // Culled by a sphere wide enough for every clip it plays: far off (Granny 125 m below the crag's top) it is drawn
@@ -35,7 +35,7 @@ function body(toon, gltf, name, glow = null) {
   const mixer = new THREE.AnimationMixer(model), clips = Object.fromEntries(gltf.animations.map(c => [c.name, c]));
   let now = null;
   return {
-    group, uniforms,
+    group, uniforms, clips,
     play(clip, rate = 1, once = false) {
       const c = clips[clip];
       if (!c) return;

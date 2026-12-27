@@ -13,6 +13,10 @@ const bearing = (x, z, yaw) => {
   const n = Math.round(Math.atan2(z * Math.sin(yaw) - x * Math.cos(yaw), x * Math.sin(yaw) + z * Math.cos(yaw)) / Math.PI * 6);
   return (n + 12) % 12 || 12;
 };
+// The cave's blind (isle-cave): what they do in their own words, for a hand that cannot see their ears.
+const blindWord = e => e.type === 'ringer' && e.state === 'flinch' && e.lift === 0 ? 'on the ground, open'
+  : e.listening > 0 ? 'listening for you, hold still' : e.searching ? 'searching where it heard you'
+  : e.state === 'roost' ? 'hanging on its roost' : e.state === 'lurk' ? 'waiting, listening' : e.state === 'buried' ? 'under the ground' : null;
 const where = (a, b, yaw) => distance(a, b) < .05 ? 'under you' : `${clock(bearing(b.x - a.x, b.z - a.z, yaw))}, ${gap(distance(a, b))}`;
 const behavior = {
   sleep: 'asleep', wake: 'waking', spawn: 'appearing', move: 'moving into range', tell: 'winding up',
@@ -205,7 +209,7 @@ export function describe(run, { yaw = 0, state = 'playing', screen = {} } = {}) 
     // how long it lasts, so a player does not read an old opening into the next blow.
     const named = e.guardian ? e.state === 'tell' : (e.ring === undefined ? e.move : ['tell', 'strike'].includes(e.state)) || e.state === 'tell';
     const lasts = e.guardian && ['open', 'stun', 'recover'].includes(e.state) && e.stateTicks ? ` for ${time(Math.max(0, e.stateTicks - e.stateTick))}` : '';
-    return `#${e.id} ${e.type}, ${where(hero, e, yaw)}${reach}, ${e.hp} HP, ${e.circling && e.state === 'move' ? 'circling you' : behavior[e.state] ?? e.state}${lasts}${named ? ' (' + (moves[e.move ?? e.type] ?? e.move ?? e.type) + ')' : ''}${warnings.length ? ' - ' + warnings.join(' | ') : ''}`;
+    return `#${e.id} ${e.type}, ${where(hero, e, yaw)}${reach}, ${e.hp} HP, ${blindWord(e) ?? (e.circling && e.state === 'move' ? 'circling you' : behavior[e.state] ?? e.state)}${lasts}${named ? ' (' + (moves[e.move ?? e.type] ?? e.move ?? e.type) + ')' : ''}${warnings.length ? ' - ' + warnings.join(' | ') : ''}`;
   });
   const paths = [...ways].map(([h, w]) => `${clock(h).replace(" o'clock", '')} ${gap(w.length)}${w.length < 8 ? ' to ' + w.reason : '+'}`);
   const story = storyText(run, yaw);

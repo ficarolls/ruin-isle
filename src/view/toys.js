@@ -18,7 +18,7 @@ const IRON = [.17, .17, .19], ROPE = [.62, .54, .38], LEAF = [.36, .45, .31], LE
 // The forest's own small trees (the felling, the glade): gold crowns as the wood's own (isle-wood's gold leaves); green
 // read as grey balloons in its teal shade.
 const MOSS_LEAF = [.66, .48, .18], MOSS_LEAF_DARK = [.5, .34, .12];
-const CRYSTAL = [.52, .72, .92], GOURD = [.3, .33, .2], GOURD_DARK = [.2, .22, .14], GRASS = [.26, .34, .19];
+const CRYSTAL = [.52, .72, .92], CRYSTAL_ROSE = [.95, .62, .86], DULL = [.42, .4, .46], GOURD = [.3, .33, .2], GOURD_DARK = [.2, .22, .14], GRASS = [.26, .34, .19];
 // Parts a vertex may be: what the shader does with it.
 const PLAIN = 0, CHAR = 1, SHINE = 2, SEAM = 3, CRACK = 4, FIRE_BOWL = 5, LEAVES = 6, TRUNK = 7, LAMP = 8;
 const ROWS = 3, SLOTS = 256, STATIC = SLOTS - 1;
@@ -119,6 +119,19 @@ function shapeOf(thing) {
     case 'wallstone': return [shaped(wobble(box(1.5, 2.4, .66, 0, 0, 0).rotateY(thing.turn ?? 0), s, .06), STONE, CRACK)];
     case 'crystal': return [0, 1, 2].map(i => shaped(new THREE.OctahedronGeometry(.3 - i * .06, 0).scale(1, 3.4 - i * .6, 1)
       .rotateZ((i - 1) * .32).rotateY(s + i * 2).translate((i - 1) * .22, .9 - i * .12, (i % 2) * .15), CRYSTAL, SHINE));
+    // The cave's (isle-cave): a cluster of shards round a tall one, `size` its height in metres, `family` its colour
+    // (rose on the road, blue aside); a prism in its socket; the dull crystal, grey and clouded.
+    case 'cluster': {
+      const h = thing.size ?? 2.4, colour = thing.family === 'blue' ? CRYSTAL : CRYSTAL_ROSE;
+      return [0, 1, 2, 3, 4].map(i => {
+        const k = i ? .45 + .12 * ((i * 7) % 4) : 1, a = s * 3 + i * 1.256, r = i ? .45 + .1 * (i % 2) : 0;
+        return shaped(new THREE.OctahedronGeometry(.16 * h * k, 0).scale(1, 2.6, 1).translate(0, .42 * h * k, 0)
+          .rotateZ(i ? (i % 2 ? .38 : -.34) : .06).rotateY(a).translate(Math.cos(a) * r * h * .3, 0, Math.sin(a) * r * h * .3), colour, SHINE);
+      });
+    }
+    case 'prism': return [shaped(cyl(.42, .5, 1.5, 6, .3), CRYSTAL_ROSE, SHINE), shaped(cyl(.62, .66, .3, 8, 0), STONE_DARK)];
+    case 'dull': return [0, 1, 2].map(i => shaped(new THREE.OctahedronGeometry(.62 - i * .12, 0).scale(1, 2.2 - i * .3, 1)
+      .rotateZ((i - 1) * .3).rotateY(s + i * 2).translate((i - 1) * .4, 1.1 - i * .2, (i % 2) * .3), DULL, PLAIN));
     case 'gourd': return [shaped(wobble(lathe([[0, 0], [.32, .06], [.46, .3], [.44, .52], [.28, .74], [.05, .8]], 12), s, .05), GOURD, SEAM),
       shaped(cyl(.05, .03, .22, 5, .76).rotateZ(.4), WOOD_DARK)];
     case 'cannon': {
@@ -252,7 +265,9 @@ if (vPart > 5.5 && vHeat > 0.) {
 if (vPart > 1.5 && vPart < 2.5) {
   float edge = pow(1. - abs(dot(n, v)), 2.);
   c = mix(c, vec3(.85, .95, 1.), edge * .5);
-  glow = mix(vec3(.25, .45, .7), vec3(1.6, 1.1, .55), step(.4, vHeat)) * (.25 + edge * .6 + vGlow * 1.8);
+  // A rose crystal (the cave's road) glows its own rose; the others the old pale blue.
+  vec3 cold = c.r > c.b ? c * vec3(.9, .5, .8) : vec3(.25, .45, .7);
+  glow = mix(cold, vec3(1.6, 1.1, .55), step(.4, vHeat)) * (.25 + edge * .6 + vGlow * 1.8);
 }
 // The seams of a heat-gourd: gold that wakes as its fuse burns.
 if (vPart > 2.5 && vPart < 3.5) {
@@ -775,8 +790,12 @@ export function makeToys(kit, level, ground) {
     }
     if ((st?.burn ?? 0) > run.tick) p.heat = thing.kind === 'tree' ? (run.tick - st.lit) / (st.burn - st.lit) : Math.min(1, (run.tick - st.lit) / 60 + .2);
     if (thing.kind === 'tree' && w.charred.includes(thing.id) && !((st?.burn ?? 0) > run.tick)) p.heat = 2;
-    if (thing.kind === 'crystal') {
+    if (thing.kind === 'crystal' || thing.kind === 'cluster' || thing.kind === 'prism') {
       p.glow = (st?.glow ?? 0) > run.tick ? Math.min(1, (st.glow - run.tick) / 120) : 0;
+      // Rung, a crystal of the cave flares for 4 s and fades (isle-cave).
+      if ((st?.chime ?? 0) > run.tick) p.glow = Math.max(p.glow, Math.min(1, (st.chime - run.tick) / 90));
+      // The cave's two states: before its fire its crystals lie dim and dull; lit, they all sing softly.
+      if (thing.kind === 'cluster' && run.lit?.includes('cave')) p.glow = Math.max(p.glow, .3 + .2 * Math.sin(run.tick * .045 + thing.id * 1.7));
       p.heat = (st?.warm ?? 0) > run.tick ? 1 : 0;
     }
     if (thing.kind === 'gourd' && st?.fuse) {
@@ -861,6 +880,8 @@ export function makeToys(kit, level, ground) {
         effects.dust(e.x, y, e.z, 18, 3.4, 1);
         rig.shake(.6 * near(run, e)); rig.kick(.5);
         break;
+      case 'cluster':
+      case 'dull':
       case 'crystal':
         chips(e.x, y + .6, e.z, 14, CRYSTAL, 6, .12, .4);
         effects.bits.add('star', e.x, y + 1, e.z, { size: 2.6, life: .35, color: [1.2, 1.4, 1.8] });

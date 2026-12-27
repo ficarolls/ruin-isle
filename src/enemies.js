@@ -19,6 +19,11 @@ export const radians = degrees => degrees * Math.PI / 180;
  */
 export function ownWay(type, way) { (ownWay.of ??= {})[type] = way; }
 const ownOf = e => ownWay.of?.[e.type];
+/**
+ * What a crowd shade goes for: the hero, or what its own way says (`target(run, e)`: the cave's blind go for the point
+ * they heard, isle-cave). Its distance, facing, choice of blow and marks all take it.
+ */
+export const targetOf = (run, e) => ownOf(e)?.target?.(run, e) ?? run.hero;
 export const distance = (a, b) => Math.hypot(b.x - a.x, b.z - a.z);
 export const position = ({ x, z }) => ({ x, z });
 export const facing = ({ fx, fz }) => ({ fx, fz });
@@ -319,7 +324,7 @@ const turned = ({ fx, fz }, degrees) => {
 };
 
 /** The blows of a crowd shade that fit the hero's distance. */
-export function crowdChoices(run, e, gap = distance(e, run.hero)) {
+export function crowdChoices(run, e, gap = distance(e, targetOf(run, e))) {
   const attacks = run.tuning[e.type].attacks, struck = run.story.struck ?? {};
   // A blow with a `rest` waits that long after anyone of the crowd struck it: leaps do not come one after another.
   return Object.keys(attacks).filter(name => gap >= attacks[name].near && gap <= attacks[name].far &&
@@ -343,7 +348,7 @@ function roomAt(run, e, point) {
  * Null if the blow cannot be struck now, such as a leap whose landing is taken.
  */
 export function crowdBlow(run, e, name) {
-  const spec = run.tuning[e.type].attacks[name], { hero } = run, face = facingToward(e, hero), at = position(e);
+  const spec = run.tuning[e.type].attacks[name], hero = targetOf(run, e), face = facingToward(e, hero), at = position(e);
   const mark = (total, way = face) => ({ kind: spec.kind, ...at, ...way, total, harm: spec.harm });
   if (spec.kind === 'sector') {
     return { marks: spec.times.map((total, i) => ({ ...mark(total, turned(face, spec.turns?.[i] ?? 0)), r: spec.reach, half: radians(spec.arc / 2), swing: i })) };
@@ -431,7 +436,7 @@ function strikers(run) {
   }
   // The nearest go first, but a shade that has waited long comes in from farther: soldiers in the outer ring get turns.
   // Soldiers are few and heavy: they come in from farther than a husk.
-  const turn = e => distance(e, run.hero) - (e.type === 'soldier' ? 2 : 0) - Math.min(3, Math.max(0, (run.tick - e.rested) / 60 - 3) * .5);
+  const turn = e => distance(e, targetOf(run, e)) - (e.type === 'soldier' ? 2 : 0) - Math.min(3, Math.max(0, (run.tick - e.rested) / 60 - 3) * .5);
   ready.sort((a, b) => turn(a) - turn(b) || a.id - b.id);
   return new Set(ready.slice(0, Math.max(0, 2 - busy)));
 }
@@ -568,8 +573,8 @@ export function moveEnemies(run, events) {
       continue;
     }
     if (e.type === 'warden') e.move = ['slam', 'sweep', 'stones'][e.moveIndex];
-    const gap = distance(e, run.hero);
-    Object.assign(e, facingToward(e, run.hero));
+    const goal = targetOf(run, e), gap = distance(e, goal);
+    Object.assign(e, facingToward(e, goal));
     if (e.type === 'shadow') {
       const { ready, speed, side } = stalk(run, e, gap), pace = speed / 60;
       if (ready) {
@@ -583,14 +588,14 @@ export function moveEnemies(run, events) {
     if (e.ring !== undefined && !striking.has(e)) {
       e.request = null;
       circle(run, e, gap);
-      Object.assign(e, facingToward(e, run.hero));
+      Object.assign(e, facingToward(e, goal));
       continue;
     }
     if (e.ring !== undefined) {
       e.jam = 0;
       e.anchor = null;
       // A striker asks for a blow when one fits its distance; otherwise it closes in.
-      if (crowdChoices(run, e, gap).length && run.tick >= e.avoidUntil && clearRay(run, e, run.hero)) {
+      if (crowdChoices(run, e, gap).length && run.tick >= e.avoidUntil && clearRay(run, e, goal)) {
         e.request ??= run.tick;
         requests.push(e);
       } else {
@@ -600,11 +605,11 @@ export function moveEnemies(run, events) {
         if (tooNear) walkAround(run, e, -e.fx, -e.fz, spec.speed * .6 / 60);
         else if (gap > e.radius + run.tuning.hero.radius + .2) walkAround(run, e, e.fx, e.fz, spec.speed / 60);
       }
-      Object.assign(e, facingToward(e, run.hero));
+      Object.assign(e, facingToward(e, goal));
       continue;
     }
     const range = e.type === 'warden' ? (e.move === 'stones' ? 5.8 : spec[e.move].reach) : spec.range;
-    if (gap <= range && run.tick >= e.avoidUntil && clearRay(run, e, run.hero)) {
+    if (gap <= range && run.tick >= e.avoidUntil && clearRay(run, e, goal)) {
       e.request ??= run.tick;
       requests.push(e);
       if (gap <= e.radius + run.tuning.hero.radius + .2) continue;
@@ -614,7 +619,7 @@ export function moveEnemies(run, events) {
     const dx = sidestep ? e.fz : e.fx, dz = sidestep ? -e.fx : e.fz;
     moveEnemy(run, e, dx * speed, dz * speed);
     if (e.hit) moveEnemy(run, e, -dz * speed, dx * speed);
-    Object.assign(e, facingToward(e, run.hero));
+    Object.assign(e, facingToward(e, goal));
   }
   run.enemies = run.enemies.filter(e => e.state !== 'dead' || e.stateTick < e.stateTicks);
   reserve(run, requests, events);
@@ -722,6 +727,13 @@ export function enemyImpacts(run, hurt, events) {
   for (const e of run.enemies) {
     if (e.type === 'colossus') colossus.blocks(run, e, hurt, events);
     if (e.impact === null) continue;
+    // A blow that is the body itself (`body` on the move: a dive, a roll, a charge) ends with the body: a foe killed on
+    // the glint does not land it. What has left the body (ore, needles, a wave) still lands (build.md 12).
+    if (!(e.hp > 0) && run.tuning[e.type]?.attacks?.[e.move]?.body) {
+      run.marks = run.marks.filter(mark => mark.enemyId !== e.id);
+      e.impact = null;
+      continue;
+    }
     const marks = run.marks.filter(mark => mark.enemyId === e.id && !mark.done);
     for (const mark of marks) {
       if (mark.forced) Object.assign(mark, position(hero));

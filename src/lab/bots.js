@@ -6,12 +6,14 @@ import { groundOf } from '../levels/ground.js';
 import { PLACES, SECRET_CHESTS, STONES, TOWER, TOWER_WAY, ground } from '../levels/meadow/land.js';
 import { goalOf } from './places.js';
 import { aside, forestOrder, wanderer } from './forest.js';
+import { listenerOrder } from './cave.js';
 import { edgeAt } from '../blows.js';
 import { levelOf } from '../levels/index.js';
 import { directions, REACTION } from './dodge.js';
 import { SQUARE } from '../levels/isle/hearth/village.js';
 import { BOWL } from '../levels/isle/meadow/land.js';
 import { WHOLE } from './stair.js';
+import { caveWalker } from './cave.js';
 
 // How people see a warning: the share they miss, and the ticks before they act on it. `careful` never misses.
 const EYES = { clumsy: { miss: .25, from: 19, spread: 12 }, skilled: { miss: .08, from: 16, spread: 11 } };
@@ -496,7 +498,8 @@ function player(style, walks, explorer = false) {
     memory.calls++;
     let order = {};
     // The forest's riddle, torches, roots and bowl (lab/forest.js); its fights are the bot's own.
-    const own = style !== 'idle' ? forestOrder(run, memory, style, walks) : null;
+    // The cave's Listener, who only hears (lab/cave.js): a person who has learnt her.
+    const own = style !== 'idle' ? forestOrder(run, memory, style, walks) ?? listenerOrder(run, memory, style) : null;
     if (own) {
       const { x = 0, z = 0, strike = false, dash = false, jump = false, power = false, powerHeld = false, run: running = false } = own;
       return { x, z, strike, dash, jump, run: running, power, powerHeld };
@@ -522,6 +525,8 @@ export const BOTS = Object.fromEntries(BOT_NAMES.map(name => [name, player(name,
  * holds the cloak open, steers in the world for the Hearth's square and lets go over it, as the first flight is flown.
  */
 export const LAB_BOTS = {
+  // The cave from the Hearth's east road to the Listener's hall, the spear only (src/lab/cave.js, isle-cave).
+  cave: (run, memory) => caveWalker(run, memory),
   /** Every room and deck of the forest, the view turning (check.py forest's eye test): src/lab/forest.js. */
   wanderer,
   /**

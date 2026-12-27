@@ -482,6 +482,8 @@ export async function makeFoes({ kinds, parts, files, ground, cue, stage, effect
   const make = { blob: makeBlob, raider: () => makeRaider(source, meshes), tusker: () => joined(makeTusker(meshes), 'tusker'), warden: () => joined(makeWarden(meshes), 'warden'),
     shade: () => makeRaider(source, meshes, true), shadow: () => makeShadow(files.shadow, ground, cue, hammer, effects, spear),
     colossus: (body = files['guardian-body']) => makeColossus(body, stage.guardian, effects, hammer), guardian: makeStandIn,
+    // The cave's blind (isle-cave) stand as blots until their models' files come (castfoes.js, isle-cast-2).
+    ringer: makeBlob, digger: makeBlob,
     // The forest's foes until their models come (isle-cast-2): the stand-in of boxes, small for the thornling, tall
     // for the pretender.
     thornling: () => scaledStandIn(.45), pretender: () => scaledStandIn(1.5),
@@ -615,8 +617,9 @@ export async function makeFoes({ kinds, parts, files, ground, cue, stage, effect
       for (let i = 0; i < run.enemies.length + Number(!!ruin); i++) {
         const e = run.enemies[i] ?? ruin;
         if (horde && CROWD.includes(e.type)) continue;
-        // Old Antler is drawn by the forest's own picture (his model posed from the rules' clip and board).
-        if (e.guard === 'antler') continue;
+        // Old Antler is drawn by the forest's own picture (his model posed from the rules' clip and board), the Listener
+        // by the cave's.
+        if (e.guard === 'antler' || e.guard === 'listener') continue;
         let f = live.get(e.id);
         if (!f) {
           // A guardian's stand-in is made when the fight comes: no place keeps one ready.
@@ -642,7 +645,7 @@ export async function makeFoes({ kinds, parts, files, ground, cue, stage, effect
         }
         else f.yaw += d * (1 - Math.exp(-(e.type === 'warden' ? 7 : e.type === 'shadow' ? 9 : 13) * dt));
         // On the isle a foe stands at its own height (on a deck, a bridge), not on the land under it; the colossus on its stage.
-        f.group.position.set(x, e.type === 'colossus' ? stage.guardian.y : e.y ?? ground(x, z) ?? f.group.position.y, z);
+        f.group.position.set(x, e.type === 'colossus' ? stage.guardian.y : (e.y ?? ground(x, z) ?? f.group.position.y) + (e.lift ?? 0), z);
         f.group.rotation.y = f.yaw;
         f.x = x; f.z = z;
         f.updateMaps?.(real);

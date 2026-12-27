@@ -712,6 +712,9 @@ class Session:
         elif command == 'court':
             # An isle scene to begin at (src/lab/control.js court): watcher, wave-1, wave-2, bowl, memory, flight.
             self.lab('court', args['kind'])
+        elif command == 'cave':
+            # A place of the cave to begin at (src/lab/control.js cave, isle-cave).
+            self.lab('cave', args['kind'])
             reply['message'] = f"At the isle's {args['kind']}."
         elif command == 'run':
             result = self.lab('bot', args['bot'], args.get('until'), frames(args.get('seconds', 20)))
@@ -748,7 +751,7 @@ class Session:
             reply['message'] = f'Tapped {target}.'
         else:
             raise PlayError('Unknown command.')
-        if command in ('look', 'do', 'run', 'press', 'hold', 'menu', 'tap', 'yard', 'court', 'forest'):
+        if command in ('look', 'do', 'run', 'press', 'hold', 'menu', 'tap', 'yard', 'court', 'cave', 'forest'):
             reply['look'] = self.lab('look')
         if command in ('do', 'run', 'press', 'hold', 'menu', 'tap'):
             reply['happened'] = self.notes(since)
@@ -1047,6 +1050,7 @@ def parser():
     commands.add_parser('tap').add_argument('target')
     commands.add_parser('state').add_argument('path', nargs='?')
     commands.add_parser('yard', help='''place Tavi in the yard's playground: '{"at": {"x": -18.3, "z": 22.5}, "face": {"fx": -1, "fz": 0}, "powers": ["hammer"], "foes": [["blob", 17, -14, "sleep"]]}' ''').add_argument('setup')
+    commands.add_parser('cave', help='begin in the cave (with --at isle): mouth, gallery, ring, crater, tunnel, lake, beam, door, hall, pocket, bell, mine').add_argument('kind', choices=['road', 'mouth', 'gallery', 'ring', 'crater', 'tunnel', 'lake', 'beam', 'door', 'hall', 'pocket', 'bell', 'sun', 'mine'])
     commands.add_parser('forest', help='begin in the forest (with --at isle): entry, hall, riddle, ember, glade, rise, fight').add_argument('kind', choices=['entry', 'hall', 'riddle', 'ember', 'glade', 'rise', 'fight', 'lit', 'river', 'healed', 'bank'])
     commands.add_parser('court', help='begin at a scene of the isle (with --at isle): watcher, wave-1, wave-2, bowl, memory, flight, hearth (landed after the first flight)').add_argument('kind', choices=['watcher', 'wave-1', 'wave-2', 'bowl', 'memory', 'flight', 'hearth'])
     commands.add_parser('events').add_argument('n', type=int, nargs='?', default=50)

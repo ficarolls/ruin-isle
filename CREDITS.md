@@ -13,6 +13,12 @@
 | The Shadow: animations | `public/shadow.glb` | Made for this game in `tools/shadow.py` | The author's |
 | The Stone Watcher: body, rig | `public/watcher.glb` | Made for this game by the author in [Tripo Studio](https://studio.tripo3d.ai) on a paid (Pro) plan, from the game's own concept pictures | The author's |
 | The Stone Watcher: animations, column | `public/watcher.glb` | Made for this game in `tools/watcher.py` | The author's |
+| Dorn: body, rig | `public/dorn.glb` | Made for this game by the author in [Tripo Studio](https://studio.tripo3d.ai) on a paid (Pro) plan, from the game's own concept pictures | The author's |
+| Dorn: animations | `public/dorn.glb` | Made for this game in `tools/dorn.py` with `tools/folk.py` and `tools/castkit.py` | The author's |
+| The Ringer: body, bones and animations | `public/ringer.glb` | Made for this game in `tools/ringer.py` with `tools/castkit.py` | The author's |
+| The Digger: body, bones and animations | `public/digger.glb` | Made for this game in `tools/digger.py` with `tools/castkit.py` | The author's |
+| The Listener: body | `public/listener.glb` | Made for this game by the author in [Tripo Studio](https://studio.tripo3d.ai) on a paid (Pro) plan, from the game's own concept pictures | The author's |
+| The Listener: ears, petals, crystals, cracks, bones and animations | `public/listener.glb` | Made for this game in `tools/listener.py` with `tools/castkit.py` | The author's |
 | The isle's crag (rock and grass) | `public/crag.glb` | Made for this game in Blender by our own scripts, traced from the game's concept picture (the crag lane) | The author's |
 | The isle's far places (forest, cave, shore, summit) | `public/far.glb` | Made for this game in Blender by `tools/far.py` | The author's |
 | The Hearth | `public/hearth.glb` | Made for this game in Blender by `tools/hearth.py` | The author's |

@@ -5,6 +5,7 @@ import { levelOf } from './levels/index.js';
 import { clearRay, distance, facingToward, hittable, position, radians } from './enemies.js';
 import { TALL } from './space.js';
 import { ALL_CARDS, CARDS } from './cards.js';
+import { hammerTarget } from './toys.js';
 
 /** The four powers the Hollow King takes, in the order he takes them. */
 export const POWERS = ['hammer', 'spear', 'dawn', 'fire'];
@@ -167,6 +168,13 @@ export function record(run, name, index = 0, route = 'A') {
   };
 }
 
+/** What the hammer is wanted for in front of Tavi now: a thing only it breaks, or a digger's heap, within its reach. */
+function hammerWanted(run) {
+  const { hero } = run, reach = run.tuning.tavi.smash.reach;
+  if (hammerTarget(run, hero.x, hero.z, hero.fx, hero.fz, reach)) return true;
+  return run.enemies.some(e => (e.lift ?? 0) < -1 && e.hp > 0 && distance(hero, e) <= reach + (e.radius ?? .7));
+}
+
 /**
  * Which blow a press of strike gives now. `index` is the place in the chain; `air`, `running` and `rolled`
  * say how the hero stands. Null in the air without the hammer: the press waits for the ground, as on the meadow.
@@ -178,6 +186,13 @@ export function choose(run, { index = 0, air = false, running = false, rolled = 
   if (taviOn(run)) {
     if (air) return knows(run, 'plunge') ? record(run, has(run, 'hammer') ? 'plunge' : 'downcut') : null;
     if ((running || rolled) && has(run, 'spear')) return record(run, 'lunge');
+    // Stone with light in its cracks: with the hammer won, a strike at what only the hammer breaks (cracked stone, a
+    // column, the dull crystal, the digger's heap) is the hammer's blow at once, drawn from his back with a wind-up of
+    // its own. In a fight the chain stays as it is (driver, isle-cave hands-1).
+    if (has(run, 'hammer') && index === 0 && hammerWanted(run)) {
+      const blow = record(run, 'smash', chain(run).length - 1);
+      return { ...blow, times: run.tuning.tavi.draw.times, drawn: true, last: true };
+    }
     const links = chain(run), at = index % links.length;
     return record(run, links[at], at);
   }

@@ -25,7 +25,10 @@ for (const set of sets) {
   run.part = part;
   // The road is about what breaks and falls: the story's own gates stand open for it.
   for (const c of level.colliders) if (c.gate) run.gates[c.gate] = 'open';
-  restore(run, set);
+  // A part's own gates of the story (the cave's seal) and the things that are its doors (the cave's cracked stone,
+  // which the hammer opens) stand open too.
+  for (const gate of data.road.gates ?? []) run.gates[gate] = true;
+  restore(run, { ...set, broken: [...new Set([...set.broken ?? [], ...data.road.open ?? []])] });
   const { missing, blockers } = roadHolds(run, data.road, data.road.bounds ?? data.bounds);
   if (missing.length) {
     cut++;

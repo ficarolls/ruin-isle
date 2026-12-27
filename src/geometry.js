@@ -29,8 +29,9 @@ export const STRIDE = .12;
 
 const solid = (c, gates) => !c.gate || !gates || gates[c.gate] !== 'open';
 // A solid with `low` and `high` stops only a body whose height it shares; one without them stops at every height.
+// `lift`: a body flying over its feet's floor, or under it (the cave's ringer, its digger), as space.js `span`.
 const above = (c, p) => (typeof c.low === 'number' || typeof c.high === 'number') && p.y !== undefined &&
-  (p.y > (c.high ?? Infinity) || p.y + (p.tall ?? TALL) < (c.low ?? -Infinity));
+  (p.y + (p.lift ?? 0) > (c.high ?? Infinity) || p.y + (p.lift ?? 0) + (p.tall ?? TALL) < (c.low ?? -Infinity));
 /** Whether a solid stops a body at `p`, by height alone (gates aside). */
 export const stops = (c, p) => !above(c, p);
 

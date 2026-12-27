@@ -13,6 +13,11 @@ const GLOW_VIOLET = { albedo: `
 float violet = smoothstep(.1, .22, diffuseColor.b - diffuseColor.g) * smoothstep(.0, .06, diffuseColor.r - diffuseColor.g);
 glow += violet * vec3(.8, .35, 1.6) * 1.3;
 ` };
+// The cave's ringer: its pale stone bell made old bronze-slate, so that its clapper is the light (violet glow after).
+const GLOW_RINGER = { albedo: `
+float pale = smoothstep(.5, .68, min(diffuseColor.r, min(diffuseColor.g, diffuseColor.b)));
+diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.26, .23, .2), pale * .82);
+` + GLOW_VIOLET.albedo };
 const BURN = 'uniform float uBurn; uniform float uGone;\n';
 const BURN_ALBEDO = 'diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.08, .05, .04), uBurn * .6); glow += vec3(1.6, .6, .15) * uBurn * .25 * (.5 + .5 * sin(uTime * 9. + vAt.y * 4.));';
 
@@ -31,6 +36,10 @@ export const FOES = {
   pretender: { file: 'mimic', tall: 6.4, walk: 'Walk', rest: 'Tree', moves: { cross: 'Cross', roots: 'Sweep' } },
   // rests: where his dome comes to lie after it falls, the nearest of four (world x, z): in the ring of the court's wall
   // on its diagonals (14.3 m from the middle, past the 13 m one walks on; clear of the breach and both gates).
+  // The cave's blind (isle-cave; models by isle-cast-2): the bell-headed bat flies its idle, the digger walks on its claws.
+  // In the cave's dark they keep their own dark colours (no ash): only the bell's clapper, the eyes and cracks glow.
+  ringer: { file: 'ringer', tall: .9, glow: GLOW_RINGER, ash: false, colors: true, walk: 'Fly', rest: 'Idle', moves: { dive: 'Dive', cry: 'Cry' } },
+  digger: { file: 'digger', tall: 1.4, glow: GLOW_VIOLET, ash: false, colors: true, walk: 'Walk', rest: 'Idle', moves: { swipe: 'Swipe', slam: 'Slam', rise: 'Rise' } },
   watcher: { file: 'watcher', tall: 5.4, glow: GLOW_DARK, walk: 'Walk', rest: 'Idle', guardian: true,
     rests: [[10.1, -33.1], [-10.1, -33.1], [10.1, -12.9], [-10.1, -12.9]], moves: {
     fist: 'Fist', sweep: 'Sweep', stones: 'Stones', club: 'ClubLeft', smash: 'ClubRight', charge: 'Charge', quake: 'Sweep'
@@ -57,7 +66,7 @@ export function makeModelFoe(name, gltf) {
     // A body of plain vertex colours (the thornling's `Props`) keeps them.
     const painted = o.material.name === 'Props' && !!o.geometry.attributes.color;
     o.material = toon({ key: `foe-${name}-${o.material.name}`, map: o.material.map, color: o.material.map ? 0xffffff : o.material.color,
-      fade: true, uniforms, vertexColors: painted, head: BURN + (glow.head ?? ''), vertexHead: glow.vertexHead ?? '', vertex: glow.vertex ?? '',
+      fade: true, uniforms, vertexColors: painted, ...info.ash === false ? { ash: false } : {}, head: BURN + (glow.head ?? ''), vertexHead: glow.vertexHead ?? '', vertex: glow.vertex ?? '',
       albedo: (painted ? 'diffuseColor.rgb = vStone.rgb;\n' : '') + (glow.albedo ?? '') + BURN_ALBEDO });
     materials.push(o.material);
     if (o.geometry.attributes._piece) o.customDepthMaterial = pieceDepth(THREE, uniforms);

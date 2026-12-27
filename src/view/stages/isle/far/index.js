@@ -6,6 +6,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { cave, shore, summit } from '../../../../levels/isle/far/index.js';
 import { FILM } from '../../../../levels/isle/meadow/script.js';
 import { crystalsOf } from './models.js';
+import { inMountain } from '../../../../levels/isle/cave/land.js';
 /** One far place from public/far.glb (tools/far.py): its meshes as one, each vertex tinted by its role; round where
  *  the file says so, flat on cuts. */
 function fromFile(files, names, tinted, key) {
@@ -27,6 +28,23 @@ function fromFile(files, names, tinted, key) {
   return mesh;
 }
 
+
+/** A non-indexed geometry without the triangles whose middle `inside` holds. */
+function outside(g, inside) {
+  const p = g.attributes.position, keep = [];
+  for (let i = 0; i < p.count; i += 3) {
+    const x = (p.getX(i) + p.getX(i + 1) + p.getX(i + 2)) / 3, z = (p.getZ(i) + p.getZ(i + 1) + p.getZ(i + 2)) / 3;
+    if (!inside(x, z)) keep.push(i, i + 1, i + 2);
+  }
+  if (keep.length === p.count) return g;
+  const out = new THREE.BufferGeometry();
+  for (const [name, a] of Object.entries(g.attributes)) {
+    const arr = new a.array.constructor(keep.length * a.itemSize);
+    keep.forEach((v, k) => { for (let c = 0; c < a.itemSize; c++) arr[k * a.itemSize + c] = a.array[v * a.itemSize + c]; });
+    out.setAttribute(name, new THREE.BufferAttribute(arr, a.itemSize, a.normalized));
+  }
+  return out;
+}
 
 const mid = b => ({ x: (b.x0 + b.x1) / 2, z: (b.z0 + b.z1) / 2 });
 // The far places' sizes as tools/far.py builds them; the crystals follow the mountain.
@@ -75,7 +93,12 @@ export const caveView = {
 export const shoreView = {
   name: 'shore', files: ['far'],
   pillar: { x: BAY.x + 23, y: 3, z: BAY.z + 16 },
-  build: ({ tinted }, files) => ({ group: new THREE.Group().add(fromFile(files, ['Wrecks'], tinted, 'far-wrecks')) })
+  build({ tinted }, files) {
+    const wrecks = fromFile(files, ['Wrecks'], tinted, 'far-wrecks');
+    // The cave's mountain is real now: what of the far model stands inside it (one stone in the Listener's hall) goes.
+    wrecks.geometry = outside(wrecks.geometry, (x, z) => inMountain(x, z));
+    return { group: new THREE.Group().add(wrecks) };
+  }
 };
 
 /** The storm that turns over the temple, with the moon a bite has been taken from in its eye. One draw each. */

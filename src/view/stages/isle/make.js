@@ -111,7 +111,7 @@ async function fetchGrid(name, renderer) {
  *   shots, vista             the lab's look, and where the eye stands back
  *   bodies, body(run)        other models the hero may wear (view.js), and which one this part wants now
  *   bend(run, hour)          a small mood patch for the current part (clouds and sea merge by field), or null
- *   lights(run)              warm sources { x, y, z, r, strength }; overrides the part's default bowl light
+ *   lights(run)              warm sources { x, y, z, r, strength, color?, steady? }; overrides the part's default bowl light
  */
 export function makeIsleStage(isle, parts, { files = [], foes = {}, hours = null } = {}) {
   const camera = eyeFor(isle, parts);
@@ -337,13 +337,14 @@ void main() {
     eyeAt = eye;
     lights.sort(byDistance);
     let i = 0;
-    for (const { x, y, z, r, strength } of lights) {
+    for (const { x, y, z, r, strength, color, steady } of lights) {
       if (i === warmLights.length) break;
       if (!(r > 0 && strength > 0)) continue;
       const light = warmLights[i++], phase = x * .41 + z * .21;
-      const flicker = calm ? 1 : 1 + .08 * Math.sin(time * 2.35 + phase) + .045 * Math.sin(time * 4.7 - phase);
+      const flicker = calm || steady ? 1 : 1 + .08 * Math.sin(time * 2.35 + phase) + .045 * Math.sin(time * 4.7 - phase);
       light.atRadius.set(x, y, z, r);
-      light.radiance.fromArray(FIRE_COLOR).multiplyScalar(strength * flicker);
+      // A light of its own colour (the cave's crystals, isle-cave), else the fire's.
+      light.radiance.fromArray(color ?? FIRE_COLOR).multiplyScalar(strength * flicker);
     }
     for (; i < warmLights.length; i++) warmLights[i].atRadius.w = 0;
   }
