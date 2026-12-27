@@ -104,7 +104,7 @@ export function land(x, z) {
   if (z > -378) return -.5 + swell(x, z);
   if (z > GUT.z1) {
     // The wreck field: two metres down, its sand bars rising out of it in slopes one walks, the shallows' edge too.
-    const field = -2.2 + swell(x, z) * 2, bar = 1 - smooth(BAR.half, BAR.half + 3, nearBar(x, z)), edge = smooth(-384, -378, z);
+    const field = -2.2 + swell(x, z) * 2, bar = 1 - smooth(BAR.half, BAR.half + 5, nearBar(x, z)), edge = smooth(-386, -378, z);
     return field + (BAR.y - field) * Math.max(bar, edge);
   }
   if (z >= GUT.z0 && x >= GUT.x0 && x <= GUT.x1) return GUT.y;

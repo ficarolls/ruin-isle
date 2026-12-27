@@ -26,10 +26,11 @@ export const newStory = () => ({ tide: newTide(), floater: { share: 0, floated: 
  */
 export const GROUPS = {
   bar: { box: { x0: -20, x1: 60, z0: -398, z1: -376 }, when: () => true,
-    spots: [[16, -386], [24, -392], [30, -396], [8, -384], [20, -389]],
+    spots: [[16, -386], [24, -392], [30, -396], [8, -384], [20, -389], [36, -398], [0, -382]],
     roster: [['crab', 'crab'], ['crab', 'crab', 'drowned'], ['crab', 'crab', 'drowned', 'soldier']] },
-  reef: { box: { x0: -110, x1: 30, z0: -458, z1: -420 }, when: t => stage(t) === 'out',
-    spots: [[-6, -428], [-20, -432], [-14, -446], [-48, -436], [-60, -446], [4, -440]],
+  // East of the Dawn's hole, between it and the ledge's stair: the reef's group never stands by the hole's light.
+  reef: { box: { x0: -18, x1: 30, z0: -458, z1: -420 }, when: t => stage(t) === 'out',
+    spots: [[-2, -428], [8, -432], [-4, -446], [14, -438], [18, -448], [4, -452]],
     roster: [['drowned', 'drowned', 'crab'], ['drowned', 'drowned', 'crab', 'crab'], ['drowned', 'drowned', 'crab', 'crab', 'soldier']] }
 };
 const AWAKE = 8, AWAY = 10 * SECOND;
@@ -45,8 +46,11 @@ function groups(run, events) {
     if (st.state === 'idle' && inside(g.box) && g.when(s.tide)) {
       const roster = g.roster[n - 1];
       if (awake() + roster.length > AWAKE) continue;
+      // They rise out of the sand away from him: no foe comes up within 6 m of where he stands.
+      const far = g.spots.filter(([x, z]) => Math.hypot(x - hero.x, z - hero.z) >= 6);
+      const spots = far.length ? far : [...g.spots].sort((a, b) => Math.hypot(b[0] - hero.x, b[1] - hero.z) - Math.hypot(a[0] - hero.x, a[1] - hero.z));
       st.ids = roster.map((type, i) => {
-        const [x, z] = g.spots[i % g.spots.length];
+        const [x, z] = spots[i % spots.length];
         const y = run.level && doors.floorAt ? doors.floorAt(run, x, z) : undefined;
         return doors.addEnemy(run, type, { x, z, ...(y !== undefined ? { y } : {}) }, 'spawn', events).id;
       });

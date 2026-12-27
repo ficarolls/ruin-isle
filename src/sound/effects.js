@@ -731,6 +731,8 @@ export const SOUNDS = {
   mist: fixed('waveClear', 1),
   // The wall of water lays a crab on its back; it takes a Drowned home (the wave's own roar is their sound).
   flip: null, swept: null,
+  // The crab heaves a hero off its shield: the shield's thud.
+  heave: fixed('stone', 1),
   bench: null, // Resting at the Hearth's bench: the save's own soft sound and the hearts filling say it.
   // The Hearth wakes (isle-hearth): its camp fire takes from the lantern, a door opens (wood, as a chest's lid), the
   // window lamp takes fire, the lectern's book opens a page.

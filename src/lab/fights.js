@@ -11,6 +11,8 @@ import { ARTS, heartsOf } from '../arsenal.js';
 import { SPAWNS } from '../levels/isle/meadow/script.js';
 import { GROUPS as CAVE_GROUPS } from '../levels/isle/cave/script.js';
 import { GROUPS } from '../levels/isle/forest/script.js';
+import { GROUPS as SHORE_GROUPS } from '../levels/isle/shore/script.js';
+import { ring as ringTide } from '../levels/isle/shore/tide.js';
 import { addGuardian, woken } from '../guardian.js';
 import './trial.js';
 
@@ -336,6 +338,40 @@ function forestWake(name, fires) {
   }, win: run => run.story.groups?.[name]?.state === 'cleared', limit: 120 * 60, crowd: true, wide: true, seen: [] };
 }
 
+/**
+ * The shore (isle-shore): its groups on the real land, as its script wakes them by the count of fires lit before it
+ * (1: the shore second, 2: third, 3: fourth). The bar's group on the middle tide; the reef's with the sea out (the
+ * great bell rung as the fight begins, the wall far off: the fight is over long before it comes). The spear alone,
+ * the flame with two fires before, the hammer with three.
+ */
+const SHORE_BEFORE = [null, ['meadow'], ['meadow', 'forest'], ['meadow', 'forest', 'cave']];
+const SHORE_AT = { bar: { x: 14, z: -384, fx: 0, fz: -1 }, reef: { x: 6, z: -424, fx: 0, fz: -1 } };
+const SHORE_FOES = { crab: ['shove', 'snap'], drowned: ['hook', 'chop'] };
+function shoreGroup(group, fires) {
+  return { setup(options) {
+    const run = createRun({ ...options, level: 'isle' });
+    run.tale.phase = 'isle';
+    run.lit = [...SHORE_BEFORE[fires]];
+    ARTS.forEach((art, i) => { run.arts[art] = run.lit.length > i; });
+    LEVELS.isle.goTo(run, 'shore', []);
+    run.enemies = [];
+    run.powers.spear = true;
+    if (fires > 1) run.powers.flame = true;
+    if (fires > 2) run.powers.hammer = true;
+    for (const name of Object.keys(run.story.groups)) if (name !== group) run.story.groups[name].state = 'cleared';
+    if (group === 'reef') {
+      ringTide(run.story.tide, 'low');
+      // Out: past the sea's fall, with all but the wall's last minute left.
+      run.story.tide.t = 6 * 60;
+    }
+    const at = SHORE_AT[group], y = LEVELS.isle.floor(at.x, at.z, 20, run)?.y ?? 0;
+    Object.assign(run.hero, { x: at.x, z: at.z, y, px: at.x, pz: at.z, py: y, top: y, fx: at.fx, fz: at.fz, safe: { x: at.x, z: at.z, y, support: 0 } });
+    step(run, {});
+    return run;
+  }, win: run => run.story.groups?.[group]?.state === 'cleared', limit: 60 * 60, crowd: true, wide: true,
+  seen: [...new Set(SHORE_GROUPS[group].roster[fires - 1])].filter(t => t !== 'soldier').flatMap(t => SHORE_FOES[t].map(m => `${t}:${m}`)) };
+}
+
 export const FIGHTS = {
   ...Object.fromEntries(['felling', 'thicket', 'rim'].flatMap(name => [1, 2, 3].map(n => [`forest-${name}-${n}`, forestWake(name, n)]))),
   antler: antlerFight(), 'antler-flame': antlerFight(['spear', 'flame']),
@@ -349,6 +385,7 @@ export const FIGHTS = {
   watcher: watcherFight(),
   ...Object.fromEntries(['gallery', 'shore', 'ante'].flatMap(g => [1, 2, 3].map(n => [`cave-${g}-${n}`, caveGroup(g, n)]))),
   'listener-1': listenerFight(1), listener: listenerFight(3),
+  ...Object.fromEntries(['bar', 'reef'].flatMap(g => [1, 2, 3].map(n => [`shore-${g}-${n}`, shoreGroup(g, n)]))),
   'isle-bite': meadowBlow('bite'), 'watcher-charge': meadowBlow('charge'),
   ...Object.fromEntries(POWER_SETS.map(set => [set.length === 1 ? 'trial' : `trial-${set.slice(1).join('-')}`, trial(set, set.length > 1)])),
   blob: single('blob'), raider: single('raider'), tusker: single('tusker'), warden: single('warden'),

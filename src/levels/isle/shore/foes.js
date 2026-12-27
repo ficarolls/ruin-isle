@@ -10,6 +10,17 @@
 import { distance, ownWay } from '../../../enemies.js';
 import { groundOf } from '../../ground.js';
 import { front } from './tide.js';
+import { HOLE } from './land.js';
+
+/** The Dawn's hole: no foe of the shore goes down into its light; at its rim it turns back. */
+function shunLight(run, e) {
+  const gap = Math.hypot(e.x - HOLE.x, e.z - HOLE.z), rim = HOLE.r + 2;
+  if (gap >= rim) return false;
+  const step = run.tuning[e.type].speed / 60, out = Math.max(gap, 1e-6);
+  groundOf(run).slide(e, (e.x - HOLE.x) / out * step, (e.z - HOLE.z) / out * step, e.radius, run.gates, run.solids);
+  return true;
+}
+
 
 /** Whether `from` stands in front of `e`, within its shield's half arc. */
 const inFront = (e, from, half = 70) => {
@@ -18,17 +29,34 @@ const inFront = (e, from, half = 70) => {
 };
 
 ownWay('crab', {
-  step(run, e) {
+  step(run, e, events) {
     // Burning, its wooden shield burns away for good; on its back after a wall of water, it lies still.
     if (e.burn > run.tick && !e.shieldGone) e.shieldGone = true;
-    return e.flipped > run.tick;
+    if (e.flipped > run.tick) return true;
+    if (e.state === 'move' && shunLight(run, e)) return true;
+    // Hugged against its shield (too near for a blow anyone could step out of), it heaves the hero off with it.
+    const hero = run.hero, gap = distance(e, hero);
+    if (e.state === 'move' && !hero.air && gap < e.radius + run.tuning.hero.radius + .5 && inFront(e, hero)) {
+      e.hugged = (e.hugged ?? 0) + 1;
+      if (e.hugged >= run.tuning.crab.heave) {
+        e.hugged = 0;
+        const push = run.tuning.crab.heaveTo;
+        groundOf(run).slide(hero, (hero.x - e.x) / gap * push, (hero.z - e.z) / gap * push, run.tuning.hero.radius, run.gates, run.solids);
+        events.push({ type: 'heave', id: e.id, x: hero.x, z: hero.z });
+      }
+    } else e.hugged = 0;
+    return false;
   },
   hurt(run, e, amount) {
     if (e.flipped > run.tick) return amount * run.tuning.crab.open;
+    // Countered (its shove knocked aside: dizzy) it stands open, shield or not.
+    if (e.state === 'dizzy') return amount;
     const hero = run.hero;
     // A blow from above (the plunge, a fall on it) or from behind lands whole; in front the shield takes it.
     if (e.shieldGone || hero.air || !inFront(e, hero)) return amount;
     e.shrugs = (e.shrugs ?? 0) + 1;
+    // The shield took it: the crab does not flinch from it either (enemies.js flinch waits for flinchAt).
+    e.flinchAt = Math.max(e.flinchAt ?? 0, run.tick + 1);
     return 0;
   }
 });
@@ -37,6 +65,7 @@ ownWay('drowned', {
   step(run, e) {
     // Its chain broken, it stands a while with nothing to strike with.
     if (e.unarmed > run.tick) return true;
+    if (e.state === 'move' && !e.pull && shunLight(run, e)) return true;
     const pull = e.pull;
     if (!pull) return false;
     const { hero } = run;
