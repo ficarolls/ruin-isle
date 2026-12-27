@@ -79,19 +79,25 @@ test('the hammer lies in the crater; a cracked stone and a column stand within 2
   assert.ok(!whole(run, HAMMER_TRY.stone));
 });
 
-test('the fourth press of the chain is the hammer: it breaks the cracked stone', () => {
+test('with the hammer won, one strike at a cracked stone is the hammer, drawn with a wind-up of its own; in the open the chain stays', () => {
   const s = HAMMER_TRY.stone, at = { x: s.x + 1.6, z: s.z + 1.1 };
   const run = caveRun(at, { powers: { hammer: true } });
   const d = Math.hypot(s.x - at.x, s.z - at.z);
   Object.assign(run.hero, { fx: (s.x - at.x) / d, fz: (s.z - at.z) / d });
-  let broke = null;
-  for (let t = 0; t < 240 && broke === null; t++) {
-    const press = t % 16 === 0 && t < 160;
-    const events = step(run, { strike: press });
+  let broke = null, swing = null;
+  for (let t = 0; t < 120 && broke === null; t++) {
+    const events = step(run, { strike: t === 0 });
+    swing ??= events.find(e => e.type === 'swing');
     if (events.some(e => e.type === 'break' && e.id === s.id)) broke = t;
   }
-  assert.notEqual(broke, null, 'the stone broke');
-  assert.ok(!whole(run, s));
+  assert.equal(swing?.move, 'smash', 'the first press is the hammer');
+  assert.notEqual(broke, null, 'one strike broke the stone');
+  assert.ok(broke >= 20, `drawn from his back first (${broke} ticks)`);
+  // Facing nothing the hammer alone breaks, the first press is the sword's cut, as in a fight.
+  const open = caveRun({ x: 150, z: -214 }, { powers: { hammer: true } });
+  let first = null;
+  for (let t = 0; t < 30 && !first; t++) first = step(open, { strike: t === 0 }).find(e => e.type === 'swing');
+  assert.equal(first?.move, 'cut');
 });
 
 test('hammer scene under 6 s; skip grants at once; the power stays; nothing in the crater hears the first smash', () => {

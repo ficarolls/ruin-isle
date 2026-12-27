@@ -40,13 +40,13 @@ const LESSON = {
 const ISLE_LESSON = {
   keys: { hive: 'Carry it gently', roll: `When it flashes: ${keys('K')} roll`, counter: `White glint: ${keys('J')} strike as it lands`,
     glide: `Jump, then hold ${keys('Space')} to glide`, plunge: `In the air, ${keys('J')} strikes down`, finish: `${keys('J')} by a kneeling guardian ends it`,
-    spear: `Third strike: the spear`, hammer: `Fourth strike: the hammer`, dawn: `${keys('F')} the Dawn`, flame: 'Fire lights your blade', help: `Hold ${keys('F')}: Flick burns brighter`, bowl: `${keys('F')} light the fire`, skip: `Hold ${keys('F')} skip` },
+    spear: `Third strike: the spear`, hammer: 'Strike cracked stone: the hammer', dawn: `${keys('F')} the Dawn`, flame: 'Fire lights your blade', help: `Hold ${keys('F')}: Flick burns brighter`, bowl: `${keys('F')} light the fire`, skip: `Hold ${keys('F')} skip` },
   pad: { hive: 'Carry it gently', roll: `When it flashes: ${keys('B')} roll`, counter: `White glint: ${keys('X')} strike as it lands`,
     glide: `Jump, then hold ${keys('A')} to glide`, plunge: `In the air, ${keys('X')} strikes down`, finish: `${keys('X')} by a kneeling guardian ends it`,
-    spear: `Third strike: the spear`, hammer: `Fourth strike: the hammer`, dawn: `${keys('RB')} the Dawn`, flame: 'Fire lights your blade', help: `Hold ${keys('RB')}: Flick burns brighter`, bowl: `${keys('RB')} light the fire`, skip: `Hold ${keys('RB')} skip` },
+    spear: `Third strike: the spear`, hammer: 'Strike cracked stone: the hammer', dawn: `${keys('RB')} the Dawn`, flame: 'Fire lights your blade', help: `Hold ${keys('RB')}: Flick burns brighter`, bowl: `${keys('RB')} light the fire`, skip: `Hold ${keys('RB')} skip` },
   touch: { hive: 'Carry it gently', roll: 'When it flashes: roll', counter: 'White glint: tap Strike as it lands',
     glide: 'Jump, then hold Jump to glide', plunge: 'In the air, Strike strikes down', finish: 'Strike by a kneeling guardian ends it',
-    spear: 'Third strike: the spear', hammer: 'Fourth strike: the hammer', dawn: 'Tap Dawn: the sun button', flame: 'Fire lights your blade', help: 'Hold Dawn: Flick burns brighter', bowl: 'Tap Dawn: light the fire', skip: 'Hold Dawn: skip' }
+    spear: 'Third strike: the spear', hammer: 'Strike cracked stone: the hammer', dawn: 'Tap Dawn: the sun button', flame: 'Fire lights your blade', help: 'Hold Dawn: Flick burns brighter', bowl: 'Tap Dawn: light the fire', skip: 'Hold Dawn: skip' }
 };
 // Under the controls: what the lessons taught, to read again.
 const TIPS = ['Red on the ground: a blow is coming', 'A roll is safe for its first third of a second'];

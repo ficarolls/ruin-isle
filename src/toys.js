@@ -289,6 +289,26 @@ export const fixedToy = (level, id) => {
 
 // ---------------------------------------------------------------- blows
 
+/**
+ * Whether a thing only the hammer breaks stands in reach ahead of (x, z) facing (fx, fz): cracked stone, a column, the
+ * cave's dull crystal (not a crystal that rings). With the hammer won, a strike at one is the hammer's blow (arsenal.js).
+ */
+export function hammerTarget(run, x, z, fx, fz, reach) {
+  const index = indexOf(rules.levelOf?.(run));
+  if (!index) return null;
+  for (const thing of index.things) {
+    const kind = kindOf(thing), m = MATTER[kind.matter];
+    if (!m || !['break', 'fell'].includes(m.hammer) || ['break', 'fell', 'cut'].includes(m.sword)) continue;
+    if (kind.matter === 'crystal' && thing.kind !== 'dull') continue;
+    if (!whole(run, thing)) continue;
+    const at = placeOf(run, thing), dx = at.x - x, dz = at.z - z, d = Math.hypot(dx, dz);
+    if (d > reach + kind.r) continue;
+    if (d > .3 && (dx * fx + dz * fz) / d < .3) continue;
+    return thing;
+  }
+  return null;
+}
+
 /** The tool a blow is: the Dawn, the hammer, the spear, or the sword (a foe's blow cuts as a sword does). */
 const toolOf = blow => blow.name === 'dawn' ? 'dawn' : blow.weapon === 'hammer' ? 'hammer' : blow.weapon === 'spear' ? 'spear' : 'sword';
 const bodyOf = (thing, at) => ({ x: at.x, z: at.z, low: at.y, high: at.y + kindOf(thing).h });

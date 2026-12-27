@@ -184,6 +184,8 @@ export const TUNING = {
     cut: { times: [[5, 6, 9], [5, 6, 9], [7, 6, 17]], quick: [[4, 5, 7], [4, 5, 7], [6, 5, 13]], damage: [10, 10, 20], arcs: [120, 120, 200], freeze: [3, 3, 6] },
     whirl: { times: [8, 8, 14], quick: [7, 7, 11], damage: 14, reach: 3.4, freeze: 4 },
     smash: { times: [13, 4, 24], quick: [11, 4, 19], damage: 22, reach: 3, ahead: 1.2, freeze: 7, cracks: true },
+    // draw: the hammer's blow at once at stone that only it breaks, drawn from his back (isle-cave): its own wind-up.
+    draw: { times: [20, 4, 24] },
     // rise: how much higher than his feet the far side of a gap may be for a lunge to fly to it.
     lunge: { times: [5, 18, 14], damage: 14, length: 7, width: .8, tip: 1.2, freeze: 3, after: 12, rise: 1 },
     downcut: { times: [8, 3, 20], damage: 16, reach: 2, freeze: 6, drop: 22 },
