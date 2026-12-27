@@ -132,7 +132,7 @@ test('the keepers walk out through the gate one by one, the old woman last', () 
     if (run.part !== 'terrace') break;
     KEEPERS.forEach((_, i) => { if (run.story.keepers[i].gone && !out.has(i)) out.add(i); });
     // Never two walking out at once before the first is gone, save the old woman waiting in the gate.
-    const walking = run.story.keepers.filter(k => k.walk !== null && !k.gone).length;
+    const walking = run.story.keepers.filter(k => k.go && !k.gone).length;
     assert.ok(walking <= 2);
     if (run.story.keepers[0].walk !== null && !run.story.keepers[0].gone) assert.ok(keeperAt(run.story, 0));
   }
@@ -222,4 +222,19 @@ test('the old woman stands in the gate a while before she goes, and the last pic
   assert.ok(atGate >= 150, `she stood ${atGate} ticks`);
   assert.ok(over - fourth >= 180, `held ${over - fourth} ticks`);
   assert.ok(over / 60 < 75);
+});
+
+test('three keepers stand by the gate at the start; each fall on the shield sends one, and Orrin asks no blow while he goes', () => {
+  const run = lit();
+  for (let i = 0; i < 180 && run.part !== 'terrace'; i++) step(run, { x: 0, z: 0 });
+  assert.equal(run.part, 'terrace');
+  assert.equal(run.story.keepers.filter(k => !k.gone && keeperAt(run.story, run.story.keepers.indexOf(k))).length, 3, 'three stand there');
+  const sent = [];
+  for (let t = 0; t < 60 * 60 && run.story.phase === 'lesson'; t++) {
+    const before = run.story.keepers.map(k => k.go);
+    step(run, player(run, ['air']));
+    run.story.keepers.forEach((k, i) => { if (k.go && !before[i]) sent.push({ i, hits: run.story.hits }); });
+  }
+  assert.deepEqual(sent.map(x => x.i), [0, 1, 2], 'in order');
+  assert.deepEqual(sent.map(x => x.hits), [1, 2, 3], 'one for each fall');
 });

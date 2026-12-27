@@ -455,10 +455,12 @@ export function createLab(game) {
         return [];
       }
       if (kind === 'winters') {
-        // Memory 2 (isle-hunt): two fires lit, the second's memory owed, begun at once from the Hearth's square (the
-        // forest, where it begins in play, is not built on every branch). Back in the Hearth after it.
-        place(run, { at: { x: HEARTH.x, z: HEARTH.z + 10 }, face: { fx: 0, fz: -1 }, powers: ['spear', 'flame'] });
+        // Memory 2 (isle-hunt): two fires lit, the second's memory owed, begun at once.
+        // In the forest's hall on its road, as after its fire: back there after the memory, the hunt owed on the way out.
+        const from = HUNT_FROM.forest.points[0];
+        place(run, { at: { x: from.x, z: from.z }, face: { fx: from.fx, fz: from.fz }, powers: ['spear', 'flame'] });
         run.lit = ['meadow', 'forest'];
+        for (const p of run.lit) (run.parts[p] ??= { step: null, stepTick: 0, story: {}, gates: {}, anchor: null }).done = true;
         run.arts = { ...(run.arts ?? {}), counter: true };
         if (run.tale) Object.assign(run.tale, { phase: 'isle', memory: 2 });
         const events = [];

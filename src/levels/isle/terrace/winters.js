@@ -9,9 +9,10 @@ import { doors } from '../make.js';
 import { TERRACE, TOWARD } from './place.js';
 import { beginMemory, finishMemory } from './memory.js';
 
-const ENOUGH = 2;
+// Three falls on the shield: each a winter, and each winter one of the three keepers goes.
+const ENOUGH = 3;
 /** Ticks: the skip's hold, Orrin's first word, his own showing for one who never lands it, the scene's end after it. */
-export const WINTER = { hold: 180, skip: 60, speak: 125, demo: 2100, after: 600, snow: 90, walk: 1.4, near: 2.2, easy: 3, misses: 3 };
+export const WINTER = { rest: 180, hold: 180, skip: 60, speak: 125, demo: 2100, after: 600, snow: 90, walk: 1.4, near: 2.2, easy: 3, misses: 3 };
 
 // The terrace's frame, worked out when first asked (index.js and this file import each other).
 let frame = null;
@@ -32,11 +33,14 @@ export function wintersFrame() {
   return frame;
 }
 
+/** Where along their way the three keepers stand waiting, packed to go, a few steps before the gate (fractions of it). */
+const WAIT = [.75, .69, .63];
+
 /** The three keepers who leave (Orrin is the fourth): the moss, the slate and the ochre cloak; the last is the old woman. */
 export const KEEPERS = ['moss', 'slate', 'ochre'];
 
 const story = () => ({ phase: 'none', n: 2, teach: 'plunge', young: true, hits: 0, misses: 0, said: {}, after: 0, held: 0,
-  keepers: KEEPERS.map(() => ({ walk: null, gone: false, asked: false })), gate: 'open', snowAt: null, lit: 0 });
+  keepers: KEEPERS.map((_, i) => ({ walk: WAIT[i], gone: false, asked: false, go: false })), gate: 'open', snowAt: null, lit: 0 });
 
 /** The memory begins (called by the story controller): Halden on the terrace, the place he leaves kept to come back to. */
 export function beginWinters(run, events) {
@@ -67,10 +71,10 @@ function walkKeepers(run, s) {
   const f = wintersFrame(), path = [f.hall, f.pass, f.gate, f.out];
   const legs = path.slice(1).map((p, i) => Math.hypot(p.x - path[i].x, p.z - path[i].z)), whole = legs.reduce((a, b) => a + b, 0);
   s.keepers.forEach((k, i) => {
-    // Asked to go, each waits until the one before is past the middle of his way: they leave one by one.
+    // They stand waiting until a fall on the shield sends one, the next only once the one before is through the gate.
     const before = s.keepers[i - 1];
-    if (k.walk === null && k.asked && (!before || before.gone || before.walk > .55)) k.walk = 0;
-    if (k.walk === null || k.gone) return;
+    if (!k.go && k.asked && (!before || before.through)) k.go = true;
+    if (!k.go || k.gone) return;
     // The old woman waits in the gate while Halden and Orrin speak.
     const last = i === KEEPERS.length - 1, atGate = (legs[0] + legs[1]) / whole;
     // The old woman walks slower than the others.
@@ -78,6 +82,7 @@ function walkKeepers(run, s) {
     if (last && k.walk >= atGate && s.phase !== 'gone') { step = 0; s.atGate = (s.atGate ?? 0) + 1; }
     k.walk = Math.min(1, k.walk + step);
     if (k.walk >= 1) k.gone = true;
+    if (!k.through && k.walk >= atGate) k.through = true;
   });
 }
 
@@ -104,7 +109,7 @@ export const winters = {
     run.story = story();
     run.story.phase = 'lesson';
     run.story.at = run.tick;
-    run.story.keepers[0].walk = 0;
+    // The first sets out when Orrin first speaks: the player is looking then.
     const f = wintersFrame();
     doors.addEnemy(run, 'orrin', { ...f.orrin, y: TERRACE.y }, 'move', events);
     const orrin = run.enemies.find(e => e.type === 'orrin');
@@ -131,10 +136,14 @@ export const winters = {
       if (e.type === 'swing' && e.move === 'downcut') {
         const d = Math.hypot(e.x - orrin.x, e.z - orrin.z);
         const on = events.some(x => x.type === 'hit' && x.id === orrin.id && x.move === 'downcut') || s.misses >= WINTER.misses && d < WINTER.easy;
+        // While one goes, Orrin asks for no blow: the fall still bursts the snow, it is not counted.
+        if (on && run.tick < (s.restUntil ?? 0)) { events.push({ type: 'shield', x: orrin.x, z: orrin.z }); continue; }
         if (on) {
           s.hits++;
+          s.keepers[s.hits - 1].asked = true;
+          s.restUntil = run.tick + WINTER.rest;
           events.push({ type: 'shield', hit: s.hits, x: orrin.x, z: orrin.z });
-          if (s.hits === 1) { say(run, events, 'm2Good'); s.keepers[1].asked = true; }
+          if (s.hits === 1) say(run, events, 'm2Good');
         } else { s.misses++; say(run, events, 'm2Near'); }
       } else if (e.type === 'swing' && e.move !== 'downcut' && far < 3.2 && !h.air) { s.misses++; say(run, events, 'm2Up'); }
     }
@@ -148,18 +157,20 @@ export const winters = {
     }
     if (s.phase === 'lesson' && age >= WINTER.speak && !s.said.m2Above) say(run, events, 'm2Above');
     // One who never lands it: Orrin shows it himself and the lesson is over all the same.
-    if (s.phase === 'lesson' && s.hits < ENOUGH && age >= WINTER.demo) { s.demo = true; s.hits = ENOUGH; events.push({ type: 'shield', demo: true, x: orrin.x, z: orrin.z }); }
+    if (s.phase === 'lesson' && s.hits < ENOUGH && age >= WINTER.demo) {
+      s.demo = true; s.hits = ENOUGH;
+      for (const k of s.keepers) k.asked = true;
+      events.push({ type: 'shield', demo: true, x: orrin.x, z: orrin.z });
+    }
     if (s.phase === 'lesson' && s.hits >= ENOUGH) {
       s.phase = 'snow';
       s.snowAt = run.tick;
-      s.keepers[1].asked = true;
       // The shield's snow falls on his head (the picture shows it); he says nothing.
       Object.assign(orrin, { mood: s.demo ? 'demo' : 'snow', moodAt: run.tick });
     }
     if (s.phase === 'snow' && run.tick - s.snowAt >= WINTER.snow) {
       s.phase = 'talk';
       s.after = 0;
-      s.keepers[2].asked = true;
       Object.assign(orrin, { mood: null });
       events.push({ type: 'say', line: 'm2Rule', always: true, replace: true });
     }
@@ -167,8 +178,9 @@ export const winters = {
     // The old woman goes, and the gate shuts behind her by itself.
     // She stands in the gate while they speak, her hand on its frame, a moment more after it; then she goes.
     if (s.phase === 'talk' && s.after >= 300 && (s.atGate ?? 0) >= 150) s.phase = 'gone';
-    if (s.phase === 'gone' && s.keepers[2].gone && s.gate === 'open') { s.gate = 'shut'; events.push({ type: 'gate', name: 'winter', state: 'shut' }); }
-    if (s.phase === 'gone' && s.gate === 'shut' && s.after >= 420) s.phase = 'bowls';
+    if (s.phase === 'gone' && s.keepers[2].gone && s.gate === 'open') { s.gate = 'shut'; s.shutAt = run.tick; events.push({ type: 'gate', name: 'winter', state: 'shut' }); }
+    // A breath after the gate shuts, he goes to the bowls (no long wait with nothing said).
+    if (s.phase === 'gone' && s.gate === 'shut' && run.tick - s.shutAt >= 60) s.phase = 'bowls';
     // Orrin walks to the bowls on the balustrade and lights all four himself.
     if (s.phase === 'bowls') {
       // He stands on the floor a little inside each bowl (the balustrade is no step for him).

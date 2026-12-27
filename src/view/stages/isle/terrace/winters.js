@@ -1228,14 +1228,18 @@ void main() {
           // No rig to hold it (his model not in the world yet): over his head, as it would be held.
           shield.position.set(orrin.x + fx * .06, y0 + 1.55, orrin.z + fz * .06); shield.quaternion.identity();
         } else {
-          // Set down on the snow at his left, leaning a little on its rim.
-          shieldDown ??= { at: new THREE.Vector3(orrin.x + fz * .8 + fx * .15, y0 + .1, orrin.z - fx * .8 + fz * .15),
-            q: new THREE.Quaternion().setFromUnitVectors(UP, v1.set(fz * .25, 1, -fx * .25).normalize()) };
+          // Leant against the balustrade nearest him, standing on its rim, its face to the terrace (flat on the snow it
+          // read as a disc floating).
+          if (!shieldDown) {
+            const ox = orrin.x - C.x, oz = orrin.z - C.z, o = Math.hypot(ox, oz) || 1, nx = -ox / o, nz = -oz / o, at = C.r - .45;
+            shieldDown = { at: new THREE.Vector3(C.x - nx * at, y0 + .56, C.z - nz * at),
+              q: new THREE.Quaternion().setFromUnitVectors(UP, v1.set(nx, .27, nz).normalize()) };
+          }
           const k = Math.min(1, dt * 3.5);
           shield.position.lerp(shieldDown.at, k); shield.quaternion.slerp(shieldDown.q, k);
         }
         const onHead = s.phase === 'snow' && held;
-        shieldSnow.visible = lesson && s.hits < 2 || !!onHead;
+        shieldSnow.visible = lesson && s.hits < 3 || !!onHead;
         if (onHead) {
           shieldSnow.position.copy(held.head).addScaledVector(UP, -.04);
           shieldSnow.quaternion.identity();
