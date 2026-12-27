@@ -28,10 +28,12 @@ export const MEMORY = {
 const WINTER = winterHour(MEMORY, TOWARD);
 
 const eyeAt = new THREE.Vector3(), lookAt = new THREE.Vector3();
+let winterLights = null;
 
 export const terraceView = {
   name: 'terrace',
-  files: ['orrin'],
+  // keeper.glb (the hero's body here, loaded anyway) also makes memory 2's three keepers who leave (winters.js).
+  files: ['orrin', 'keeper'],
   // A memory is played as young Halden (story.md, "Воспоминания"): the Keeper's model, not Tavi's.
   bodies: ['keeper'],
   body: run => run.part === 'terrace' ? 'keeper' : null,
@@ -56,14 +58,18 @@ export const terraceView = {
       shot.lens = 44; shot.on = 1; shot.free = true; shot.memory = true;
       return;
     }
-    // Upright screens (a phone held tall) see less to the sides: the eye comes in behind him, a little further back.
-    const upright = typeof innerWidth === 'number' && innerHeight > innerWidth, side = upright ? .9 : 2.3, back = upright ? 3.6 : 2.9;
-    eyeAt.set(at.x - fx * back - fz * side, at.y + 1.6, at.z - fz * back + fx * side);
-    lookAt.set(orrin.x - fx * .9, at.y + 1.3, orrin.z - fz * .9);
+    // Upright screens (a phone held tall) see less to the sides: the eye comes in behind him, further back and higher,
+    // with a longer lens (as the shore's spark film does), so both men stand whole in the picture and neither is so
+    // near the eye that he draws faded.
+    const upright = rig.camera ? rig.camera.aspect < 1 : typeof innerWidth === 'number' && innerHeight > innerWidth;
+    const side = upright ? 1.45 : 2.3, back = upright ? 5.2 : 2.9, up = upright ? 2.5 : 1.6;
+    eyeAt.set(at.x - fx * back - fz * side, at.y + up, at.z - fz * back + fx * side);
+    const ahead = upright ? 1.5 : .9;
+    lookAt.set(orrin.x - fx * ahead, at.y + (upright ? .95 : 1.3), orrin.z - fz * ahead);
     const k = shot.memory && !calm ? Math.min(1, (real || 0) * 5) : 1;
     shot.at.lerp(eyeAt, k);
     shot.to.lerp(lookAt, k);
-    shot.lens = 42;
+    shot.lens = upright ? 50 : 42;
     // The walk follows the eye shown: forward is where this eye looks (main.js moves by rig.yaw).
     rig.yaw = Math.atan2(shot.to.x - shot.at.x, shot.to.z - shot.at.z);
     shot.on = 1;
@@ -72,7 +78,9 @@ export const terraceView = {
   },
   hour: run => run.part === 'terrace' ? run.story?.n === 2 ? WINTER : MEMORY : null,
   past: run => run.part === 'terrace',
-  build({ toon }) {
+  // Memory 2's warm sources: the open gate's gold, then the four bowls (winters.js); none in memory 1.
+  lights: run => winterLights?.(run) ?? [],
+  build({ toon, renderer }, files = {}) {
     const group = new THREE.Group();
     // The temple whole, as it was: a floor of rings and joints round a gold inlaid sun, a balustrade on round
     // balusters, six whole columns carrying a ring of lintel, and the hall's wall behind Orrin.
@@ -154,11 +162,17 @@ diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.95, .66, .2), band);` }));
     [[-45.6, 46, -35.9], [-156, 14, -230], [156, 18, -230], [0, 4, -395]].forEach(([x, y, z], i) => fires.setMatrixAt(i, at.makeTranslation(x, y, z)));
     fires.frustumCulled = false;
     fires.visible = false;
-    const winter = buildWinters({ toon });
+    const winter = buildWinters({ toon, renderer, keeper: files.keeper, stone, baluster });
+    winterLights = winter.lights;
+    // Memory 2 has its own balustrade, with a gap at its gate.
+    // and the red cloak is not hung over it: it would stand in the gate (and red is the hero's alone there).
+    const whole = [rail, base, balusters, ...cloth];
     return {
       group: new THREE.Group().add(group, bread, fires, winter.group),
+      event(e, run) { winter.event(e, run); },
       update(run, frame) {
-        winter.update(run, frame?.dt);
+        winter.update(run, frame);
+        for (const o of whole) o.visible = !winter.on;
         fires.visible = run.part === 'terrace';
         const s = run.part === 'terrace' ? run.story : null, orrin = s && run.enemies.find(e => e.type === 'orrin');
         bread.visible = !!(orrin && s.phase === 'done' && s.after > 50);

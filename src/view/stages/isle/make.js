@@ -395,7 +395,8 @@ void main() {
       const b = fire.box;
       if (b) liveBox[i].set(b.x0, b.z0, b.x1, b.z1); else liveBox[i].set(-1e5, -1e5, 1e5, 1e5);
       live[i++].set(fire.x, fire.z, reach + .01, u < 1 ? 1 - u * u : 0);
-      if (u > 0 && u < 1) edgeAt(fire.x, fire.z, reach, Math.min(1, u * 8, (1 - u) * 6), fire.box);
+      // Not in a memory: the wave's band would stand across the terrace's floor in the sky (it follows any floor).
+      if (u > 0 && u < 1 && !past) edgeAt(fire.x, fire.z, reach, Math.min(1, u * 8, (1 - u) * 6), fire.box);
     }
     for (; i < LIVE; i++) live[i].set(0, 0, 0, 0);
   }

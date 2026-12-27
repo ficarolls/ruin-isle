@@ -207,3 +207,19 @@ test('the mend waits for a film to end (the Dawn as the fourth power) and comes 
   assert.equal(after.filter(e => e.type === 'say' && e.line === 'mend').length, 1);
   assert.ok(!later.some(e => e.type === 'say' && e.line === 'mend'), 'once');
 });
+
+test('the old woman stands in the gate a while before she goes, and the last picture stands 3 s after the fourth bowl', () => {
+  const run = lit();
+  let atGate = 0, fourth = null, over = null;
+  for (let t = 0; t < 90 * 60 && over === null; t++) {
+    const ev = step(run, player(run, ['air']));
+    if (run.part === 'terrace' && run.story.atGate) atGate = run.story.atGate;
+    for (const e of ev) {
+      if (e.type === 'bowl' && e.part === 'terrace' && e.n === 4) fourth = run.tick;
+      if (e.type === 'memory' && e.over) over = run.tick;
+    }
+  }
+  assert.ok(atGate >= 150, `she stood ${atGate} ticks`);
+  assert.ok(over - fourth >= 180, `held ${over - fourth} ticks`);
+  assert.ok(over / 60 < 75);
+});

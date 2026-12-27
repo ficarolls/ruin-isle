@@ -11,7 +11,7 @@ import { beginMemory, finishMemory } from './memory.js';
 
 const ENOUGH = 2;
 /** Ticks: the skip's hold, Orrin's first word, his own showing for one who never lands it, the scene's end after it. */
-export const WINTER = { skip: 60, speak: 125, demo: 2100, after: 600, snow: 90, walk: 1.4, near: 2.2, easy: 3, misses: 3 };
+export const WINTER = { hold: 180, skip: 60, speak: 125, demo: 2100, after: 600, snow: 90, walk: 1.4, near: 2.2, easy: 3, misses: 3 };
 
 // The terrace's frame, worked out when first asked (index.js and this file import each other).
 let frame = null;
@@ -73,8 +73,9 @@ function walkKeepers(run, s) {
     if (k.walk === null || k.gone) return;
     // The old woman waits in the gate while Halden and Orrin speak.
     const last = i === KEEPERS.length - 1, atGate = (legs[0] + legs[1]) / whole;
-    let step = WINTER.walk / 60 / whole;
-    if (last && k.walk >= atGate && s.phase !== 'gone') step = 0;
+    // The old woman walks slower than the others.
+    let step = WINTER.walk * (last ? .72 : 1) / 60 / whole;
+    if (last && k.walk >= atGate && s.phase !== 'gone') { step = 0; s.atGate = (s.atGate ?? 0) + 1; }
     k.walk = Math.min(1, k.walk + step);
     if (k.walk >= 1) k.gone = true;
   });
@@ -164,7 +165,8 @@ export const winters = {
     }
     if (s.phase === 'talk' || s.phase === 'gone' || s.phase === 'bowls') s.after++;
     // The old woman goes, and the gate shuts behind her by itself.
-    if (s.phase === 'talk' && s.after >= 300) s.phase = 'gone';
+    // She stands in the gate while they speak, her hand on its frame, a moment more after it; then she goes.
+    if (s.phase === 'talk' && s.after >= 300 && (s.atGate ?? 0) >= 150) s.phase = 'gone';
     if (s.phase === 'gone' && s.keepers[2].gone && s.gate === 'open') { s.gate = 'shut'; events.push({ type: 'gate', name: 'winter', state: 'shut' }); }
     if (s.phase === 'gone' && s.gate === 'shut' && s.after >= 420) s.phase = 'bowls';
     // Orrin walks to the bowls on the balustrade and lights all four himself.
@@ -184,7 +186,8 @@ export const winters = {
     }
     hold(run, orrin, s);
     walkKeepers(run, s);
-    if (s.after >= WINTER.after && s.lit >= 4) return finish(run, events, false);
+    // The last picture stands three seconds: three tracks out, his tracks from bowl to bowl, four small fires.
+    if (s.after >= WINTER.after && s.lit >= 4 && run.tick - s.litAt >= WINTER.hold) return finish(run, events, false);
     s.held = run.buttons?.powerHeld ? s.held + 1 : 0;
     if (s.held >= WINTER.skip) finish(run, events, true);
   }
