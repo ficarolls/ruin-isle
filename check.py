@@ -1484,7 +1484,7 @@ def check_ground(browser, url, out):
             if stone:
                 # What the picture draws there, by mesh name, so a fault says where to look.
                 named = page.evaluate('p => __lab.surfaces(p, { from: 1.8, far: 1.2, names: true })', [[x, z, y] for x, z, y, _ in stone])
-                stone = [(x, z, y, d, n[1]) for (x, z, y, d), n in zip(stone, named)]
+                stone = [(x, z, y, d, n[1]) for (x, z, y, d), n in zip(stone, named) if n[1] not in SOFT]
             found[area] = (len(points), air, stone, [])
     def report(places, what):
         where = {}
@@ -1507,6 +1507,13 @@ def check_ground(browser, url, out):
             lines.append(f'{area}: {len(stone)} of {count} under drawn stone: {report(stone, lambda y, d: f"stone {d - y:.2f} m up")}')
     assert not lines, ' | '.join(lines)
     done(page, 'ground', places={a: f[0] for a, f in found.items()})
+
+# Drawn things a body walks through by design, by mesh name, each with its reason: never counted as stone.
+SOFT = {
+    # isle-wood's floor plants in one draw: leaf clumps (up to ~.9 m), reeds, ferns, grass tufts, vines. Its small
+    # stones in the same draw stay under .6 m, so they never stand at body height.
+    'forest-small': 'plants walked through',
+}
 
 def check_isle(browser, url, out):
     """The isle behind ?level=isle: a fall into the sea five times is a death; its card shows, the hero is back in under
@@ -1540,17 +1547,18 @@ def check_isle(browser, url, out):
 
 def blind_strip(folder, limit=.02):
     """isle-wood's picture judge (tools/blindeye.py, pictures only) over a strip: the frames where the hero is not seen
-    (HIDDEN, INSIDE), their share, and the longest run of them; the driver's bar: at most `limit` of the frames, never two
-    in a row."""
+    (HIDDEN, INSIDE; THROUGH, his silhouette drawn through a body, counts as seen), their share, and the longest run of
+    them; the driver's bar: at most `limit` of the frames, never two in a row."""
     got = subprocess.run(['uv', 'run', '--quiet', str(HERE / 'tools' / 'blindeye.py'), str(folder)], cwd=HERE, capture_output=True, text=True, timeout=600)
-    verdicts = [line.split()[-1] for line in got.stdout.splitlines() if line.strip().endswith(('ok', 'HIDDEN', 'INSIDE'))]
-    bad = [v != 'ok' for v in verdicts]
+    verdicts = [line.split()[-1] for line in got.stdout.splitlines() if line.strip().endswith(('ok', 'THROUGH', 'HIDDEN', 'INSIDE'))]
+    bad = [v in ('HIDDEN', 'INSIDE') for v in verdicts]
     run = longest = 0
     for b in bad:
         run = run + 1 if b else 0
         longest = max(longest, run)
     total = len(verdicts)
-    facts = {'frames': total, 'blind': sum(bad), 'share': round(sum(bad) / max(1, total), 3), 'in_a_row': longest}
+    facts = {'frames': total, 'blind': sum(bad), 'inside': verdicts.count('INSIDE'), 'hidden': verdicts.count('HIDDEN'),
+             'share': round(sum(bad) / max(1, total), 3), 'in_a_row': longest}
     return facts, total > 0 and sum(bad) <= limit * total and longest < 2
 
 
@@ -1852,22 +1860,27 @@ def check_wander(browser, url, out):
 
 
 def check_lean(browser, url, out):
-    """The eye when the hero LEANS on what stands in the forest (the driver's check of isle-wood's eye fix: the hero's
-    own space free in the eye's grid must not put the eye inside a trunk): pressed against three giants, two roots and
-    three rooms' rims (tools/lean-points.mjs), the eye turned all round in eight steps at each. Judged by the picture
-    alone (tools/blindeye.py): the hero unseen in at most 2 % of the frames, never two in a row. Frames in --out's
-    forest-lean, else .local/check/forest-lean."""
+    """The eye when the hero LEANS on what stands in the forest: pressed against three giants, two roots and three rooms'
+    rims (tools/lean-points.mjs), the eye turned all round in eight steps at each. Judged by the picture alone
+    (tools/blindeye.py), in two strips apart (the driver's rule: the hand wins while it turns the eye, the eye turns aside
+    about .3 s after it rests):
+      rest  turned, let go, .8 s later: the hero seen in every picture (0 unseen). The gate.
+      turn  .1 s after the hand turned it: the eye may come close but never stands inside a thing (INSIDE 0); HIDDEN told.
+    The raw pictures stay in --out's forest-lean/HEAD (else .local/check/forest-lean/HEAD), to be judged again later."""
     built = subprocess.run(['node', 'build.mjs', '--lab'], cwd=HERE, capture_output=True, text=True, timeout=180)
     assert built.returncode == 0, f'lab build failed: {(built.stderr or built.stdout)[-400:]}'
     made = subprocess.run(['node', 'tools/lean-points.mjs'], cwd=HERE, capture_output=True, text=True, timeout=120)
     assert made.returncode == 0, made.stderr[-400:]
     points = json.loads(made.stdout)
+    head = subprocess.run(['git', 'rev-parse', '--short=8', 'HEAD'], cwd=HERE, capture_output=True, text=True).stdout.strip() or 'head'
     sys.path.insert(0, str(HERE / 'tools'))
     from site_server import site
-    frames_dir = (out or HERE / '.local' / 'check') / 'forest-lean'
-    frames_dir.mkdir(parents=True, exist_ok=True)
-    for old in frames_dir.glob('lean-*.png'):
-        old.unlink()
+    base = (out or HERE / '.local' / 'check') / 'forest-lean' / head
+    strips = {name: base / name for name in ('rest', 'turn')}
+    for folder in strips.values():
+        folder.mkdir(parents=True, exist_ok=True)
+        for old in folder.glob('lean-*.png'):
+            old.unlink()
     with site(HERE / 'dist-lab') as lab:
         page = open_page(browser, lab + '?lab=1&level=isle&seed=7', size=(1280, 720), states=('playing', 'menu', 'shore'))
         for _ in range(60):
@@ -1885,14 +1898,19 @@ def check_lean(browser, url, out):
             # Pressed into it: a moment of walking at it.
             page.evaluate('() => __lab.advance(90)')
             for turn in range(8):
+                name = f'lean-{k:02d}-{p["what"]}-{turn}.png'
                 page.evaluate('() => __lab.turnView(Math.PI / 4, 0)')
-                page.evaluate('() => __lab.advance(30)')
-                page.screenshot(path=str(frames_dir / f'lean-{k:02d}-{p["what"]}-{turn}.png'))
+                page.evaluate('() => __lab.advance(6)')
+                page.screenshot(path=str(strips['turn'] / name))
+                page.evaluate('() => __lab.advance(42)')
+                page.screenshot(path=str(strips['rest'] / name))
             assert not page.problems, f'errors: {page.problems[:5]}'
-        eye, fine = blind_strip(frames_dir)
-        print(f'forest lean: {len(points)} places, {eye}', flush=True)
-        assert fine, f'the picture judge found the hero unseen too often while he leans: {eye}'
-        done(page, 'lean', places=len(points), **eye)
+        rest, _ = blind_strip(strips['rest'])
+        turning, _ = blind_strip(strips['turn'])
+        print(f'forest lean on {head}: {len(points)} places; at rest {rest}; while turning {turning}; pictures in {base}', flush=True)
+        assert rest['frames'] and not rest['blind'], f'at rest the hero is unseen in {rest["blind"]} of {rest["frames"]} pictures: {rest}'
+        assert turning['frames'] and not turning['inside'], f'while turning the eye stands inside a thing in {turning["inside"]} pictures: {turning}'
+        done(page, 'lean', places=len(points), head=head, rest=rest, turning=turning)
 
 def main():
     parser = argparse.ArgumentParser()
