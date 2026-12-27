@@ -11,7 +11,7 @@ import { ground } from './land.js';
 const STILL = /* glsl */`diffuseColor.rgb = mix(diffuseColor.rgb, vec3(dot(diffuseColor.rgb, vec3(.3, .59, .11)) * .55 + .3), uStill);`;
 
 /** A model of the cast, skinned and posed by clip: `play(name, rate)` cross-fades to it; `still` turns it to stone. */
-function body(toon, gltf, name, glow = null) {
+export function body(toon, gltf, name, glow = null) {
   const tall = gltf.scene.userData?.[name]?.tall ?? 1, uniforms = { uStill: { value: 0 } };
   const model = clone(gltf.scene), group = new THREE.Group(), turn = new THREE.Group();
   model.traverse(o => {

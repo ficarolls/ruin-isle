@@ -36,7 +36,7 @@ export const STAIR = { x0: 184, x1: 196, z0: -246, z1: -242, y0: 12, y1: 16 };
 export const SHELF = { x0: 188, x1: 196, z0: -242, z1: -230, y: 16 };
 export const MINE = { x0: 189, x1: 200, z0: -229, z1: -210, y: 23 };
 /** The tunnel from the crater to the lake: narrow at its mouth, where the cracked stone stands. */
-export const TUNNEL = [[168, -240, 10, .8], [164.6, -242.2, 12, .8], [162.5, -243.5, 11.8, .8], [158, -246.5, 11, 2], [150, -252, 10.4, 2], [148, -258, 10, 2.2]];
+export const TUNNEL = [[165.3, -241.7, 12, .8], [164.6, -242.2, 12, .8], [162.5, -243.5, 11.8, .8], [158, -246.5, 11, 2], [150, -252, 10.4, 2], [148, -258, 10, 2.2]];
 /** The singing wall: a niche off the tunnel's south-east side behind a cracked wall (only the hammer opens it). */
 const SONG_AT = (() => {
   const [ax, az, ay] = TUNNEL[3], [bx, bz, by] = TUNNEL[4], px = (ax + bx) / 2, pz = (az + bz) / 2, len = Math.hypot(bx - ax, bz - az);
@@ -67,6 +67,8 @@ export const LEDGE = { id: 3901, x0: 171, x1: 176, z0: -284, z1: -264, top: 16, 
 export const ANTE = { x0: 132, x1: 140, z0: -302, z1: -290, y0: 10, y1: 12 };
 export const HALL = { x: 128, z: -314, r: 15, y: 12, vault: 42, hole: 7, roof: 46 };
 export const SUN = { x: 128, z: -314, r: 6 };
+/** The warm air of the lit fire (build.md 9): a column under the vault's hole, 40 m up from the hall's floor. */
+export const WARM = { x: 128, z: -314, r: 4.5, y0: 12, top: 52, rise: 6 };
 export const BOWL = { x: 128, z: -321 };
 /** Dorn's mine mouth on the south shore, and his old shaft behind him where the echo lives. */
 export const DORN = { x: 121, z: -259 };
@@ -244,7 +246,7 @@ export const roomAt = (x, z, y) => ROOMS.find(r => y >= r.y0 && y <= r.y1 && r.h
 // ---------------------------------------------------------------- the road, anchors
 /** The road of the story: what falls on it crumbles into rubble (rule 21). */
 export const ROAD_LINES = [
-  [[72, -210], [86, -204], [100, -200], [108, -207], [111, -211.5], [115, -214], [140, -214], [168, -214], [176, -220], [176, -232], [168, -240], [164.6, -242.2]],
+  [[72, -210], [86, -204], [100, -200], [108, -207], [111, -211.5], [115, -214], [140, -214], [168, -214], [176, -220], [176, -232], [167.2, -240.4], [164.6, -242.2]],
   [[164.6, -242.2], [158, -246.5], [150, -252], [148, -258], [150, -262], [150, -276], [150, -284], [142, -287], [136, -291], [136, -300], [128, -310], [128, -320]]
 ];
 

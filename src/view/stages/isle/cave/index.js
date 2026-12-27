@@ -6,9 +6,10 @@
 // the rings, the beam and the seal stay.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { BOUNDS, CEILINGS, CRATER, SUN, inRoom, rock, DEEP, FORD_1, FORD_2, HALL, HAMMER, LAKE, LEDGE, ceilingAt, inMountain, land, roomAt } from '../../../../levels/isle/cave/land.js';
+import { BOUNDS, CEILINGS, CRATER, DORN, NIB, SUN, inRoom, rock, DEEP, FORD_1, FORD_2, HALL, HAMMER, LAKE, LEDGE, ceilingAt, inMountain, land, roomAt } from '../../../../levels/isle/cave/land.js';
 import { BEAM, THINGS } from '../../../../levels/isle/cave/toys.js';
 import { HOURS } from '../mood.js';
+import { body } from '../meadow/full/folk.js';
 
 /** The height field of the blocks: 1 m cells over what the cave owns of the drawing (the mountain, the trail). */
 const FIELD = { x0: 72, x1: 222, z0: -334, z1: -194, step: 1 };
@@ -123,7 +124,7 @@ export const caveView = {
   pillar: { x: HALL.x, y: HALL.y, z: HALL.z - 7 },
   fire: { x: HALL.x, y: HALL.y + 3, z: HALL.z - 7, reach: 170, box: { x0: BOUNDS.x0, z0: BOUNDS.z0, x1: BOUNDS.x1, z1: -158 } },
   // The most that stand at once (one group awake at a time); the soldier is the crowd's (horde.js: the husk's file).
-  foes: { ringer: 5, digger: 2, soldier: 1 }, files: ['husk', 'ringer', 'digger'],
+  foes: { ringer: 5, digger: 2, soldier: 1 }, files: ['husk', 'ringer', 'digger', 'nib', 'dorn'],
   shapes: () => [
     { geometry: fieldOnce() },
     { geometry: ceilingsOnce() },
@@ -169,7 +170,7 @@ export const caveView = {
     if (run.lit?.includes('cave')) out.push({ x: caveView.fire.x, y: caveView.fire.y, z: caveView.fire.z, r: 18, strength: 2.6 });
     return out;
   },
-  build({ toon, effects }) {
+  build({ toon, effects }, files = {}) {
     const group = new THREE.Group();
     // The beam: a thin line of dust in light, and a soft halo round it; one leg a pair, laid along the rules' path.
     const core = new THREE.MeshBasicMaterial({ color: 0xfff6e8, transparent: true, opacity: .55, blending: THREE.AdditiveBlending, depthWrite: false });
@@ -204,6 +205,20 @@ export const caveView = {
     pool.material.opacity = .14;
     shaft.visible = pool.visible = false;
     group.add(shaft, pool);
+    // The lake's water: dark teal with a slow shimmer and a pale line where it meets the shore and the fords.
+    const water = new THREE.Mesh(new THREE.PlaneGeometry(DEEP.x1 - DEEP.x0, DEEP.z1 - DEEP.z0, 1, 1).rotateX(-Math.PI / 2)
+      .translate((DEEP.x0 + DEEP.x1) / 2, LAKE.water - .02, (DEEP.z0 + DEEP.z1) / 2), toon({ key: 'cave-water', ash: false,
+      albedo: 'diffuseColor.rgb = vec3(.03, .09, .12); glow = vec3(.05, .18, .22) * (.55 + .45 * vnoise(vAt.xz * .6 + uTime * .15)) + vec3(.4, .7, .8) * pow(vnoise(vAt.xz * 3.1 - uTime * .4), 6.) * .6;' }));
+    group.add(water);
+    // Nib in the gallery's niche, Dorn by his shaft (isle-cast's models), grey stone until the cave's fire wakes him.
+    const nib = files.nib && body(toon, files.nib, 'nib', {
+      head: 'varying float vEyes;\n', vertexHead: 'attribute float _eyes;\n', vertex: 'vEyes = _eyes;\n',
+      albedo: 'glow += vEyes * smoothstep(.04, .14, diffuseColor.b - diffuseColor.g) * vec3(.9, .5, 1.6) * 1.4;'
+    });
+    const dorn = files.dorn && body(toon, files.dorn, 'dorn');
+    if (nib) { nib.group.position.set(NIB.x, land(NIB.x, NIB.z) ?? 12, NIB.z); nib.group.rotation.y = 0; group.add(nib.group); }
+    if (dorn) { dorn.group.position.set(DORN.x, land(DORN.x, DORN.z) ?? LAKE.y, DORN.z); dorn.group.rotation.y = Math.PI / 2; group.add(dorn.group); }
+    let nibWave = -1, dornLaugh = -1;
     // The seal: a disc of crystal in the door, its charge filling it from below; open, it is gone.
     const sealMat = toon({ key: 'cave-seal', ash: false, albedo: 'diffuseColor.rgb = vec3(.34, .3, .5); glow = vec3(.32, .26, .7);' });
     const seal = new THREE.Mesh(new THREE.BoxGeometry(8, 4, .4), sealMat);
@@ -253,6 +268,8 @@ export const caveView = {
     return {
       group,
       event(e, run) {
+        if (e.type === 'nib' && e.state === 'wave') nibWave = 0;
+        if (e.type === 'echoBack') dornLaugh = 0;
         // A ringer listening under his nose: the ring of how near it hears a step (1.6 m), pale; one grounded by a
         // counter rings dully on the floor (three slow rings); one that gives up or comes home shakes dust down.
         if (e.type === 'listen') { live.push({ x: e.x, z: e.z, y: land(e.x, e.z) ?? 0, r: 1.6, tick: run.tick, tone: [.35, .3, .55] }); return; }
@@ -278,8 +295,25 @@ export const caveView = {
         }
       },
       reset() { live.length = 0; },
-      update(run) {
-        const s = notes(run);
+      update(run, frame) {
+        const s = notes(run), dt = frame?.dt ?? 1 / 60;
+        if (nib) {
+          const gone = run.friends?.nib === 'gone';
+          nib.group.visible = !gone;
+          if (!gone) {
+            if (nibWave >= 0) { nibWave += dt; nib.play('Wave', 1, true); if (nibWave > 2.4) nibWave = -1; }
+            else nib.play(s?.folk?.nibWaved ? 'Peek' : 'Hide');
+            nib.update(dt);
+          }
+        }
+        if (dorn) {
+          const state = run.friends?.dorn ?? 'asleep', awake = state !== 'asleep' && run.lit?.includes('cave');
+          dorn.uniforms.uStill.value = awake ? 0 : 1;
+          if (!awake) dorn.play('Statue');
+          else if (dornLaugh >= 0) { dornLaugh += dt; dorn.play('Laugh', 1, true); if (dornLaugh > 3) dornLaugh = -1; }
+          else dorn.play(state === 'helped' ? 'Idle' : s?.folk?.dorn?.asked ? 'Talk' : 'Idle');
+          dorn.update(dt);
+        }
         const beam = s?.beam;
         legs.forEach((leg, i) => {
           const a = beam?.path?.[i], b = beam?.path?.[i + 1];

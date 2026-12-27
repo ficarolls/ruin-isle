@@ -247,3 +247,48 @@ test('the seesaw throws who stands on its north end up beside the upper mine whe
   for (let t = 0; t < 150; t++) { step(run, t > 40 ? { x: 0, z: -1 } : {}); top = Math.max(top, run.hero.y); }
   assert.ok(top - at > 6, `thrown ${(top - at).toFixed(1)} m up`);
 });
+
+test('the lit fire\'s warm air lifts the hero out through the vault and he glides to the Hearth', async () => {
+  const { WARM, HALL } = await import('../src/levels/isle/cave/land.js');
+  const run = caveRun({ x: WARM.x + .5, z: WARM.z }, { lit: ['meadow', 'cave'] });
+  let top = run.hero.y, out = null, high = false;
+  for (let t = 0; t < 60 * 40 && !out; t++) {
+    high ||= run.hero.y >= HALL.roof + 3;
+    const up = !high;
+    // In the column: jump and hold it (the cloak opens, the air lifts); above the hole: steer to the Hearth (0, -180).
+    const dx = 0 - run.hero.x, dz = -180 - run.hero.z, d = Math.hypot(dx, dz);
+    // In the column he circles in it (a glide turns 120° a second: a circle of some 3.3 m), as a player rides warm air.
+    const cx = run.hero.x - WARM.x, cz = run.hero.z - WARM.z, c = Math.hypot(cx, cz) || 1;
+    const round = { x: -cz / c - cx / c * .6, z: cx / c - cz / c * .6 };
+    const input = { jump: t % 40 === 1 && !run.hero.air, jumpHeld: true, ...up ? round : { x: dx / d, z: dz / d } };
+    step(run, input);
+    top = Math.max(top, run.hero.y);
+    // Over the Hearth's square (its own warm air then lifts him again).
+    if (run.part === 'hearth' && Math.hypot(run.hero.x, run.hero.z + 180) < 25) out = { ...run.hero };
+  }
+  assert.ok(top > HALL.roof, `rose to ${top.toFixed(1)} m, over the roof at ${HALL.roof}`);
+  assert.ok(out && out.y > 2, 'glided over the Hearth\'s square');
+});
+
+test('a reload keeps what the cave gave for good: the hammer, the stone and the dull crystal broken, the seal open, a chest found', async () => {
+  const { keepIsle } = await import('../src/story.js');
+  const run = caveRun(SPOTS.shore, { powers: { hammer: true } });
+  // As a run that lit the meadow has it: its fire done, the art of its memory learnt.
+  run.arts.counter = true;
+  run.parts.meadow.done = true;
+  apply(run, HAMMER_TRY.stone, 'hammer', { by: 'hero', x: 0, z: 0 }, []);
+  apply(run, BEAM.d, 'hammer', { by: 'hero', x: 0, z: 0 }, []);
+  Object.assign(run.story.seal, { open: true });
+  run.gates.seal = true;
+  run.story.found.push('cave.song');
+  const saved = JSON.parse(JSON.stringify(keepIsle(run)));
+  const back = createRun({ checkpoint: saved });
+  isle.setup(back, 'play');
+  assert.equal(back.part, 'cave');
+  assert.equal(back.powers.hammer, true);
+  assert.ok(!whole(back, HAMMER_TRY.stone) && !whole(back, BEAM.d));
+  assert.equal(back.gates.seal, true);
+  assert.ok(back.story.found.includes('cave.song'));
+  // The road from the shore to the hall's door holds after the reload.
+  assert.deepEqual(roadHolds(back, ROAD, ROAD.bounds).missing, []);
+});

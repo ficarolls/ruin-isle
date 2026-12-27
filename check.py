@@ -1490,6 +1490,72 @@ def check_ground(browser, url, out):
     assert not lines, ' | '.join(lines)
     done(page, 'ground', places={a: f[0] for a, f in found.items()})
 
+def check_cave(browser, url, out):
+    """The cave played live (isle-cave), by name only: from the Hearth's east road the lab's cave walker (src/lab/cave.js)
+    steers the real page (__lab.drive) up the trail, through the bore and the gallery, to the hammer, through the stone,
+    the beam's two prisms and the dull crystal, the seal, into the Listener's hall, the spear only. No page or console
+    error, the tick never stands still 2 s while playing, the hall reached within 6 minutes. A strip of the walk: a
+    picture every CAVE_EVERY seconds of game time (default 12) in CAVE_FRAMES, else --out's cave-walk, else
+    .local/check/cave-walk, with an index.html that lays them out."""
+    built = subprocess.run(['node', 'build.mjs', '--lab'], cwd=HERE, capture_output=True, text=True, timeout=180)
+    assert built.returncode == 0, f'lab build failed: {(built.stderr or built.stdout)[-400:]}'
+    sys.path.insert(0, str(HERE / 'tools'))
+    from site_server import site
+    with site(HERE / 'dist-lab') as lab:
+        page = open_page(browser, lab + '?lab=1&level=isle&seed=7', size=(1280, 720), states=('playing', 'menu', 'shore'))
+        for _ in range(60):
+            if page.evaluate('() => __game.state') not in ('water', 'shore'):
+                break
+            page.evaluate('() => __lab.advance(15, { draw: false })')
+        if page.evaluate('() => __game.state') == 'menu':
+            page.keyboard.press('Enter')
+            page.evaluate('() => __lab.advance(5)')
+        page.evaluate("() => __lab.cave('road')")
+        page.evaluate('() => __lab.advance(60)')
+        page.evaluate('() => __lab.live(true)')
+        page.evaluate("() => __lab.drive('cave')")
+        began = time.monotonic()
+        last_tick, still_since, longest_still = None, began, 0.0
+        trail, reached = [], False
+        frames_dir = os.environ.get('CAVE_FRAMES') or str((out or HERE / '.local' / 'check') / 'cave-walk')
+        every, shot_at, shots = float(os.environ.get('CAVE_EVERY', '12')), -1, []
+        pathlib.Path(frames_dir).mkdir(parents=True, exist_ok=True)
+        for old in pathlib.Path(frames_dir).glob('walk-*.png'):
+            old.unlink()
+        while time.monotonic() - began < 360:
+            asked = time.monotonic()
+            now = page.evaluate("""() => { const r = k => __lab.state(k), h = r('hero'); return { tick: r('tick'), state: r('state'),
+              status: r('status'), part: r('part'), hero: [h.x, h.z].map(n => Math.round(n * 10) / 10) }; }""")
+            answered = time.monotonic()
+            if now['tick'] != last_tick:
+                last_tick, still_since = now['tick'], answered
+            elif now['state'] == 'playing':
+                longest_still = max(longest_still, answered - still_since)
+                assert answered - still_since <= 2, f'froze: tick {last_tick} stood still while playing at {now["hero"]} ({now["part"]})'
+            if not trail or answered - trail[-1][0] >= 30:
+                trail.append((answered, now['tick'], now['part'], now['hero']))
+            if now['tick'] // round(every * 60) > shot_at:
+                shot_at = now['tick'] // round(every * 60)
+                name = f"walk-{now['tick']:06d}-{now['hero'][0]:.0f}_{now['hero'][1]:.0f}.png"
+                page.screenshot(path=str(pathlib.Path(frames_dir) / name))
+                shots.append((name, now['tick']))
+            assert not page.problems, f'errors at tick {now["tick"]}: {page.problems[:5]}'
+            if now['part'] == 'cave' and math.hypot(now['hero'][0] - 131, now['hero'][1] + 305) < 2:
+                reached = True
+                break
+            page.wait_for_timeout(250)
+        played = round(time.monotonic() - began)
+        page.evaluate("() => __lab.drive(null)")
+        (pathlib.Path(frames_dir) / 'index.html').write_text('<!doctype html><meta charset="utf-8"><title>cave walk</title>'
+            '<style>body{margin:0;background:#111;color:#ccc;font:12px sans-serif;display:grid;grid-template-columns:repeat(4,1fr);gap:4px}'
+            'figure{margin:0}img{width:100%;display:block}</style>' + ''.join(
+                f'<figure><img src="{n}"><figcaption>{t / 60:.0f} s</figcaption></figure>' for n, t in shots), encoding='utf-8')
+        end = page.evaluate("""() => { const r = k => __lab.state(k), h = r('hero'), s = r('story'); return { part: r('part'),
+          hero: [h.x, h.y, h.z].map(n => Math.round(n * 10) / 10), hearts: h.hearts, hammer: s?.hammer, seal: s?.seal }; }""")
+        assert reached, f'the hall not reached after {played} s: {end}; trail {[(t, p, h) for _, t, p, h in trail]}'
+        done(page, 'cave', played_s=played, tick=last_tick, still_s=round(longest_still, 2), frames=len(shots), end=end)
+
+
 def check_isle(browser, url, out):
     """The isle behind ?level=isle: a fall into the sea five times is a death; its card shows, the hero is back in under
     3 s with full hearts, the Book of Falls has its page, and the debug link writes no save at all."""

@@ -1,6 +1,6 @@
 // The cave as a part of the isle (see make.js for what a part gives): its land of rooms, the roof over them, the deep
 // water of the lake, its anchors, things and story. The Listener joins after the forest's hooks (isle-cave plan §15).
-import { BOUNDS, FIXED, SPOTS, land, steep, waterAt } from './land.js';
+import { BOUNDS, FIXED, SPOTS, WARM, land, steep, waterAt } from './land.js';
 import { caveToys } from './toys.js';
 import { script } from './script.js';
 import './foes.js';
@@ -10,7 +10,9 @@ export const cave = {
   bounds: BOUNDS,
   reach: { x0: BOUNDS.x0, x1: BOUNDS.x1, z0: BOUNDS.z0, z1: BOUNDS.z1 },
   land, fixed: FIXED, steep, waterAt,
-  warm: [],
+  warm: [], warmOf: run => run.lit?.includes('cave') ? [WARM] : [],
+  // Its fire's place by the bowl: once lit, where a lost return falls back to.
+  fire: SPOTS.bowl,
   anchor: SPOTS.mouth,
   anchors: [SPOTS.trail, SPOTS.mouth, SPOTS.gallery, SPOTS.crater, SPOTS.shore, SPOTS.isleB, SPOTS.shelf, SPOTS.door, SPOTS.mine],
   // Named starts of the lab, all with the cave's own prefix (a start's name is the isle's, not the part's).

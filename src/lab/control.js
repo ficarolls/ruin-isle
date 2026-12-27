@@ -489,7 +489,7 @@ export function createLab(game) {
         w.rev++;
       }
       run.stepName = 'dark';
-      const spots = { mouth: [[98, -201.5], [.73, -.68]], gallery: [[146, -214], [1, 0]], crater: [[176, -231], [-.3, 1]], tunnel: [[168, -238], [-1, -.5]],
+      const spots = { road: [[44, -196], [.9, -.4]], mouth: [[98, -201.5], [.73, -.68]], gallery: [[146, -214], [1, 0]], crater: [[176, -231], [-.3, 1]], tunnel: [[168, -238], [-1, -.5]],
         lake: [[139, -246], [.15, -1]], beam: [[139, -246], [.15, -1]], ring: [[146, -211], [-.6, .8]], door: [[136, -292.5], [0, -1]], hall: [[134, -300], [-.3, -1]], sun: [[136, -306], [-.8, -.6]], mine: [[192, -218], [0, 1]] };
       if (!spots[kind]) throw new Error(`Unknown place of the cave "${kind}". Known: ${Object.keys(spots).join(', ')}.`);
       const won = !['mouth', 'gallery', 'crater'].includes(kind);

@@ -11,6 +11,7 @@ import { directions, REACTION } from './dodge.js';
 import { SQUARE } from '../levels/isle/hearth/village.js';
 import { BOWL } from '../levels/isle/meadow/land.js';
 import { WHOLE } from './stair.js';
+import { caveWalker } from './cave.js';
 
 // How people see a warning: the share they miss, and the ticks before they act on it. `careful` never misses.
 const EYES = { clumsy: { miss: .25, from: 19, spread: 12 }, skilled: { miss: .08, from: 16, spread: 11 } };
@@ -495,6 +496,8 @@ export const BOTS = Object.fromEntries(BOT_NAMES.map(name => [name, player(name,
  * holds the cloak open, steers in the world for the Hearth's square and lets go over it, as the first flight is flown.
  */
 export const LAB_BOTS = {
+  // The cave from the Hearth's east road to the Listener's hall, the spear only (src/lab/cave.js, isle-cave).
+  cave: (run, memory) => caveWalker(run, memory),
   /**
    * The chapter's end as a player goes it, for live measures (the bench's `?lab` and `__lab.drive`): in the memory it
    * faces Orrin and answers each white blow a few ticks before it lands (the counter); back on the crag it flies as the
