@@ -510,11 +510,12 @@ export function createCamera() {
       if (place.swingTight?.(run) && !(shot.on > 0) && !handNow && lastTurn.ok && dt > 0) {
         const most = 3.8 * RAD * dt * 60;
         if (camera.quaternion.angleTo(lastTurn.q) > most) {
-          // ...but never at the cost of losing him: if his chest would leave the middle 80 % of the picture, it turns.
+          // ...but never at the cost of losing him: if his chest would leave the middle 88 % of the picture, it turns
+          // (88, not 80: at 80 it turned past the gate where he stood near the edge but plainly seen, the pit by the felling).
           lastTurn.full.copy(camera.quaternion);
           camera.quaternion.copy(lastTurn.q.clone().rotateTowards(camera.quaternion, most));
-          // (then it turns only as far as needed to hold him at the frame's 80 %, found by halving)
-          const out = () => { camera.updateMatrixWorld(); lastTurn.chest.set(x, y + tall, z).project(camera); return Math.abs(lastTurn.chest.x) > .8 || Math.abs(lastTurn.chest.y) > .8 || lastTurn.chest.z > 1; };
+          // (then it turns only as far as needed to hold him at the frame's 88 %, found by halving)
+          const out = () => { camera.updateMatrixWorld(); lastTurn.chest.set(x, y + tall, z).project(camera); return Math.abs(lastTurn.chest.x) > .88 || Math.abs(lastTurn.chest.y) > .88 || lastTurn.chest.z > 1; };
           // First the eye's place is held back toward where it stood (the driver: keep him framed, slow the position);
           // only if that is not enough does the picture turn further.
           if (free >= 1.5 && out() && lastTurn.has) {
