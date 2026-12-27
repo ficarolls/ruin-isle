@@ -48,6 +48,9 @@ const segment = (x, z, [ax, az], [bx, bz]) => {
   return Math.hypot(x - ax - dx * t, z - az - dz * t);
 };
 
+/** How deep (x, z) stands inside its room, in metres (0 or less outside every room). */
+export const depth = (x, z) => Math.max(...Object.values(ROOMS).map(r => r.r - Math.hypot(x - r.x, z - r.z)));
+
 /** Whether a trunk of radius r at (x, z) would stand in a way (its walls are then left out: the way is the way). */
 export const inWay = (x, z, r) => WAYS.some(w => w.line.some((p, i) => i > 0 && segment(x, z, w.line[i - 1], p) < w.half + r));
 
