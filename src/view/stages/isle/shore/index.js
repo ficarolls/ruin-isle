@@ -481,7 +481,7 @@ void main() {
 }`
   }));
   mesh.name = 'shore-horizon';
-  mesh.position.set((BOUNDS.x0 + BOUNDS.x1) / 2, 0, -470);
+  mesh.position.set((BOUNDS.x0 + BOUNDS.x1) / 2, 0, -506);
   mesh.visible = false;
   return mesh;
 }
@@ -633,8 +633,9 @@ export const shoreView = {
         if (out) {
           const grow = Math.min(1, s.tide.t / TIMES_WARN);
           horizon.material.uniforms.uGrow.value = grow;
-          horizon.scale.y = .15 + grow * 1.6;
-          horizon.position.y = l.ahead - .2;
+          // On the open sea past the tide's box (its level is the sea's own), so the bay's low floor hides nothing of it.
+          horizon.scale.y = .5 + grow * 2.6;
+          horizon.position.y = .1;
         }
         // The highest the water stood lately, falling slowly: what lies between it and the water now is wet sand drying.
         wetMax.value = Math.max(l.behind, l.ahead, wetMax.value - 1 / (60 * 25));
