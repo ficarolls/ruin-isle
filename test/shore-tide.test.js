@@ -4,7 +4,7 @@ import { LEVEL, SECOND, TIMES, WALL, front, keepTide, levels, mask, newTide, rea
 
 const run = (tide, seconds, events = []) => { for (let k = 0; k < seconds * SECOND; k++) step(tide, events); return events; };
 
-test('the tide: low falls in 6 s and lasts 110 s, high rises in 8 s, middle ends either now', () => {
+test('the tide: low falls in 6 s and lasts 100 s, high rises in 8 s, middle ends either now', () => {
   const t = newTide();
   assert.equal(ring(t, 'low'), true);
   run(t, 3);
@@ -12,10 +12,10 @@ test('the tide: low falls in 6 s and lasts 110 s, high rises in 8 s, middle ends
   run(t, 3);
   assert.equal(levels(t).ahead, LEVEL.low, 'out at 6 s');
   assert.equal(stage(t), 'out');
-  run(t, 84);
-  assert.equal(stage(t), 'warn', 'the white line at 90 s');
+  run(t, 74);
+  assert.equal(stage(t), 'warn', 'the white line at 80 s');
   run(t, 20);
-  assert.equal(stage(t), 'wave', 'the wall at 110 s');
+  assert.equal(stage(t), 'wave', 'the wall at 100 s');
   assert.ok(Math.abs(front(t) - WALL.from) < .2);
   // It runs south at 9 m/s until it has passed the beach.
   const z = front(t);

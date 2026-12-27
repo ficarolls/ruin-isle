@@ -226,7 +226,7 @@ test('the Dawn: its scene under 6 s holds the sea a minute; skip gives it at onc
   run.tale.phase = 'isle';
   const t = tideOf(run);
   ring(t, 'low');
-  play(run, {}, 80 * SECOND);
+  play(run, {}, 70 * SECOND);
   assert.equal(stage(t), 'out');
   put(run, DAWN.x + 1, DAWN.z);
   const scene = play(run, {}, 2);

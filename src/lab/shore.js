@@ -92,3 +92,25 @@ export function shoreWalker(run, memory) {
 
 /** What the walker's game has passed, for its test: the leg it is on, and whether the sea is out. */
 export const walkerState = (run, memory) => ({ leg: LEGS[memory.leg ?? 0]?.name ?? 'done', out: stage(notesOf(run).tide) });
+
+/**
+ * A careful first-timer on the walker's way (the driver's measure of the ebb): 85 % of the walker's pace, and the
+ * hesitations found by hand: before each bell he finds its face (2 s), at the gut's lip he looks (3 s), at the
+ * floater's foot he hesitates (2 s). `memory.hesitate` scales them (1 by default; the measure varies it by half).
+ */
+export function shoreNewcomer(run, memory) {
+  const f = memory.hesitate ?? 1, hero = run.hero;
+  if (memory.pause > 0) { memory.pause--; return {}; }
+  const order = shoreWalker(run, memory), leg = LEGS[memory.leg]?.name;
+  const wait = (key, seconds) => {
+    memory.seen ??= {};
+    if (memory.seen[key]) return false;
+    memory.seen[key] = true;
+    memory.pause = Math.round(seconds * 60 * f);
+    return true;
+  };
+  if (order.strike && Math.abs(hero.y - TOWER.deck) < .6 && wait(`bell ${memory.leg}`, 2)) { memory.did = false; return {}; }
+  if (leg === 'bars' && hero.z < -394 && wait('lip', 3)) return {};
+  if (leg === 'floater' && wait('foot', 2)) return {};
+  return order.x !== undefined || order.z !== undefined ? { ...order, x: (order.x ?? 0) * .85, z: (order.z ?? 0) * .85 } : order;
+}
