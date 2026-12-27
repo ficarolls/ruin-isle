@@ -247,6 +247,42 @@ function goldCloud(mat, seed) {
   return mergeGeometries(parts).applyMatrix4(mat);
 }
 
+/** The roof's top seen from outside, and how high one must be to be over it. */
+const ROOF = FLOOR + 50;
+/** The wood as a hill (map.png: a green hill, one golden giant): what one sees of the forest from outside it or from
+ *  over its roof. One mesh of round crowns over its land, big ones high, smaller toward its edges, rising in soft steps
+ *  toward the Elder; its skirt comes down to the ground all round but at the gate (a dark arch) and the glade's gap to
+ *  the sea; teal-green shade between crowns, gold on lit tops. */
+function hillGeometry() {
+  const parts = [], dE = (x, z) => Math.hypot(x - ELDER.x, z - ELDER.z);
+  const crown = (x, y, z, r, k) => {
+    const g = new THREE.IcosahedronGeometry(r, 1).scale(1.15, .78, 1.15).translate(x, y, z);
+    const n = g.attributes.position.count, c = new Float32Array(n * 3);
+    for (let i = 0; i < n; i++) {
+      const up = (g.attributes.position.getY(i) - y) / (r * .78), t = Math.min(1, Math.max(0, up * .5 + .5));
+      const body = mix3([.05, .15, .12], [.28, .40, .09], Math.min(1, t * 1.6));
+      c.set(mix3(body, [.78, .58, .14], Math.max(0, t - .72) / .28 * (.45 + .55 * k)), i * 3);
+    }
+    g.setAttribute('color', new THREE.BufferAttribute(c, 3));
+    parts.push(g);
+  };
+  const gate = (x, z) => x > -112 && Math.abs(z + 217) < 7;
+  for (let z = BOUNDS.z0 + 7; z < -160; z += 17) for (let x = BOUNDS.x0 + 7; x < BOUNDS.x1; x += 17) {
+    const jx = x + (hash(x, z) - .5) * 9, jz = z + (hash(z, x) - .5) * 9, ground = land(jx, jz);
+    if (ground === null || Math.hypot(jx - GLADE.x, jz - GLADE.z) < GLADE.r - 2 || gate(jx, jz)) continue;
+    // How far in from the edge toward the island: the skirt comes down there.
+    const edge = Math.min(BOUNDS.x1 - jx, -160 - jz, Math.max(0, Math.hypot(jx - GLADE.x, jz - GLADE.z) - GLADE.r));
+    const rise = 6 * Math.exp(-dE(jx, jz) / 55) + 4 * smooth(jx * .03, jz * .03);
+    const top = ROOF - 8 + rise, r = 11 + hash(jx * 2, jz) * 3;
+    crown(jx, top, jz, r, hash(jz, jx * 3));
+    if (edge < 18) {
+      // The skirt: lower crowns down to the moss.
+      for (const [h, rr] of [[.55, .8], [.25, .7]]) crown(jx + (hash(jx, h) - .5) * 4, ground + (top - ground) * h, jz + (hash(h, jz) - .5) * 4, r * rr, .2);
+    }
+  }
+  return mergeGeometries(parts.map(g => g.toNonIndexed ? (g.index ? g.toNonIndexed() : g) : g));
+}
+
 /** Gold leaves fallen on the road (06): small flat flakes scattered over the trodden way, a gold that is never far. */
 function fallenLeaves(itemSize) {
   const parts = [];
@@ -475,16 +511,6 @@ function placements() {
     if (smooth(x * .12, z * .12) < .5) continue;
     const y = land(x, z), sz = .7 + hash(k, 55) * .6;
     if (y !== null) tufts.push(m4(x, y - .05, z, sz, sz * (.8 + hash(k, 57) * .5), sz, hash(k, 59) * 6.28));
-  }
-  // Seen from outside (the belfry, a glide, the crag): the forest's edges toward the island are a curtain of crowns from
-  // low to the roof, not a stockade of bare trunks.
-  for (let z = BOUNDS.z0 + 10; z < -166; z += 7) for (let k = 0; k < 3; k++) {
-    const x = BOUNDS.x1 - 5 - hash(z, k) * 6, y = land(x, z);
-    if (y !== null) lumps.push(m4(x, y + 9 + k * 11 + hash(k, z) * 4, z, .75 + hash(z * 2, k) * .3, .7, .75, hash(z, k * 3) * 6.28));
-  }
-  for (let x = BOUNDS.x0 + 10; x < BOUNDS.x1 - 4; x += 7) for (let k = 0; k < 3; k++) {
-    const z = -165 - hash(x, k) * 6, y = land(x, z);
-    if (y !== null && !(Math.hypot(x - GLADE.x, z - GLADE.z) < GLADE.r + 6)) lumps.push(m4(x, y + 9 + k * 11 + hash(k, x) * 4, z, .75 + hash(x * 2, k) * .3, .7, .75, hash(x, k * 3) * 6.28));
   }
   // A wall of silhouettes along the forest's far edges: the sky never shows between the trunks at the ground line.
   for (let z = BOUNDS.z0 + 6; z < -160; z += 6.5) edge.push(m4(BOUNDS.x0 + 7 + hash(z, 1) * 4, FLOOR - 1, z, 2.2, 1.1, 2.2, hash(1, z) * 6.28));
@@ -748,9 +774,25 @@ export async function buildLand(group, toon, files, phone = false) {
   glowing.name = 'forest-glowing';
   group.add(glowing);
   group.add(makeShafts());
+  const hill = new THREE.Mesh(hillGeometry(), toon({ key: 'forest-hill', vertexColors: true, albedo: CROWN.replace('vStone.rgb * vec3(.48, .36, .12)', 'vStone.rgb * vec3(.30, .24, .08)') }));
+  hill.name = 'forest-hill';
+  hill.visible = false;
+  group.add(hill);
+  // What only the inside shows: everything of the wood but its ground, water and the Elder with his crown.
+  const keep = new Set(['forest-land', 'forest-water', 'forest-great', 'forest-elder', 'forest-hill']);
+  const insideOnly = group.children.filter(o => !keep.has(o.name));
+  let wasOut = null;
   return {
     update(run) {
-      // Under the roof the far giants are teal silhouettes; from outside they are bark, lit as trunks.
+      // From outside the forest's box or over its roof, the wood is its hill; inside, its trunks and roof.
+      const h = run.hero, out = !h || h.x > BOUNDS.x1 || h.x < BOUNDS.x0 || h.z > -158 || h.z < BOUNDS.z0 || h.y > ROOF;
+      if (out !== wasOut) {
+        wasOut = out;
+        hill.visible = out;
+        for (const o of insideOnly) o.visible = !out;
+      }
+      if (out) return;
+      // Under the roof the far giants are teal silhouettes.
       const inside = run.part === 'forest';
       wall.visible = inside;
       gladeWall.visible = inside && Math.hypot(run.hero.x - GLADE.x, run.hero.z - GLADE.z) < GLADE.r + 8;
