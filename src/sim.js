@@ -1248,6 +1248,7 @@ function isleVertical(run, at) {
     if (under && hero.y - under.y <= STEP_UP + 1e-9) {
       Object.assign(hero, { y: under.y, on: under.id, top: under.y });
       slideDown(run, level, under);
+      drown(run, level, at.events);
       return false;
     }
     // Walked over an edge: the fall begins here.
@@ -1274,17 +1275,33 @@ function isleVertical(run, at) {
     const thrown = hero.thrownFrom !== undefined && under.y <= hero.thrownFrom + .5;
     hero.thrownFrom = undefined;
     if (!softSupport(run, under.id) && !thrown) fallHarm(run, height, at.events);
+    drown(run, level, at.events);
     return true;
   }
   hero.y = y;
   // Down over the sea (or a part's deep water above it, the cave's lake) he goes under and stays there until the retry.
-  const sea = level.waterAt?.(hero.x, hero.z) ?? level.sea;
+  const sea = level.waterAt?.(hero.x, hero.z, run) ?? level.sea;
   if (run.status !== 'play' && !under && hero.y < sea - 2) Object.assign(hero, { y: sea - 2, vy: 0 });
   if (run.status === 'play' && !under && hero.y < sea - tuning.fall.depth) {
     Object.assign(hero, { state: 'fallen', stateTick: 0, haste: 0, cloak: 0 });
     at.events.push({ type: 'fell', ...position(hero), water: true });
   }
   return false;
+}
+
+/**
+ * Deep water over the ground he stands on (a part's tide, src/levels/isle/shore/): he goes under as over the sea. The
+ * part says how: 'deep' (he walked in), 'wave' (a wall of water took him), 'rise' (the water rose round him, gently)
+ * or 'free' (a wave forgiven); a gentle one costs no heart on the way back.
+ */
+function drown(run, level, events) {
+  const { hero } = run;
+  if (run.status !== 'play' || hero.state === 'fallen' || hero.state === 'held' || !level.drowns) return;
+  const how = level.drowns(run, hero);
+  if (!how) return;
+  Object.assign(hero, { state: 'fallen', stateTick: 0, haste: 0, cloak: 0 });
+  if (how === 'rise' || how === 'free') hero.gentle = true;
+  events.push({ type: 'fell', ...position(hero), water: true, tide: how });
 }
 
 /** Eight ways round, at a metre: none may be a drop he can fall down (a take-off at a rim is no place to come back to). */
@@ -1294,6 +1311,8 @@ function safeAt(run, x, z, y, support) {
   const { margin } = run.tuning.fall, level = levelOf(run);
   const under = floor(run, x, z, y);
   if (!under || Math.abs(under.y - y) > 1e-6 || under.id !== support || !level.fixedSupport(under.id)) return false;
+  // Ground the water will cover before it is still again is no place to come back to.
+  if (level.wetAt?.(run, x, z, y)) return false;
   // Fixed support all round: a ferry passing beside the rim does not make it safe.
   const all = [[margin, 0], [-margin, 0], [0, margin], [0, -margin]].every(([dx, dz]) => {
     const s = floor(run, x + dx, z + dz, y);
@@ -1322,8 +1341,10 @@ function isleBack(run, events) {
   // Checked again as it is used (ground under the feet, room round, in no solid): else the one before, else the
   // part's fire once it is lit, else the part's own anchor, which always stands.
   const good = p => p && safeAt(run, p.x, p.z, p.y, p.support);
-  let { x, z, y } = good(hero.safe) ? hero.safe : good(hero.safeBefore) ? hero.safeBefore : level.fireAt?.(run, run.part) ?? level.anchor(run.part);
-  if (!good(hero.safe)) {
+  // A part may name the place itself (the shore's refuges above the coming water, near where he went in).
+  const own = level.backAt?.(run, hero) ?? null;
+  let { x, z, y } = own ?? (good(hero.safe) ? hero.safe : good(hero.safeBefore) ? hero.safeBefore : level.fireAt?.(run, run.part) ?? level.anchor(run.part));
+  if (own || !good(hero.safe)) {
     // The anchor or the one before is the new safe place too: the old one stood on what is gone.
     hero.safe = { x, z, y, support: floor(run, x, z, y)?.id ?? 0 };
   }
@@ -1331,8 +1352,11 @@ function isleBack(run, events) {
     immune: Math.max(hero.immune, run.tuning.fall.immune), state: 'move', stateTick: 0, ramp: 0, haste: 0, roll: false });
   dropPresses(run);
   events.push({ type: 'back', x, z });
-  // The sea costs a heart, through harm: a hero thrown in by a blow is down by that blow.
-  if (level.rules.hearts) harm(run, hero, { amount: 1, way: 'fall', source: null, forced: true, x, z }, events);
+  // The sea costs a heart, through harm: a hero thrown in by a blow is down by that blow. Water that rose round him
+  // gently, or a wave forgiven, costs nothing.
+  const gentle = hero.gentle;
+  delete hero.gentle;
+  if (level.rules.hearts && !gentle) harm(run, hero, { amount: 1, way: 'fall', source: null, forced: true, x, z }, events);
 }
 
 export const ISLE_PHASES = {
