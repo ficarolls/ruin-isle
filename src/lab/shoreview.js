@@ -2,13 +2,16 @@
 // coast is taken, sets the sea to the view's level (and the floater laid where the view wants it), and lets the eye
 // settle. Views: road (the road's end on the Hearth's rim), tower-low, tower-middle, tower-high (the bell tower from the
 // beach at each level), floater (the bridge across the gut), ledge (the Crown ledge before the trench), hole (the
-// Dawn's hole from its rim at low water), dawn (at its stone).
+// Dawn's hole from its rim at low water), dawn (at its stone), rim-low and deck-low (the floor at low water to the hole).
 import { notesOf } from '../levels/isle/shore/index.js';
 import { HOLE, LEDGE, TOWER } from '../levels/isle/shore/land.js';
 import { LEVEL, TIMES } from '../levels/isle/shore/tide.js';
 
 const VIEWS = {
   road: { at: { x: 18, z: -331 }, face: { fx: .2, fz: -1 }, level: 'middle' },
+  // The rim and the tower at low water, looking out over the floor to the Dawn's hole (the tone's two views).
+  'rim-low': { at: { x: 18, z: -331 }, face: { fx: -.3, fz: -1 }, level: 'low' },
+  'deck-low': { at: { x: TOWER.x - 1, z: TOWER.z - 3 }, face: { fx: -.58, fz: -.82 }, level: 'low' },
   'tower-low': { at: { x: 10, z: -344 }, face: { fx: .5, fz: -1 }, level: 'low' },
   'tower-middle': { at: { x: 10, z: -344 }, face: { fx: .5, fz: -1 }, level: 'middle' },
   'tower-high': { at: { x: TOWER.x - 1, z: TOWER.z - 3 }, face: { fx: -.4, fz: -1 }, level: 'high' },

@@ -10,9 +10,10 @@ import { BELLS, FIXED, notesOf } from '../../../../levels/isle/shore/index.js';
 import { levels } from '../../../../levels/isle/shore/tide.js';
 import { makeDepthTexture, seaGrid, tide, tideSea, TIDE } from './water.js';
 
-/** The colours of the blocks (ash state: the colour wave of the shore's fire, when it comes, wakes them). */
-const TINT = { sand: [.74, .69, .58], wet: [.5, .47, .42], reef: [.66, .62, .62], coral: [.8, .76, .78], rock: [.46, .44, .47],
-  gut: [.2, .24, .27], deck: [.52, .45, .38], bell: [.62, .5, .3], floater: [.6, .56, .5], crown: [.5, .48, .52] };
+/** The colours of the blocks, in the plain pictures' range (the ash takes most of their colour; the colour wave of the
+ * shore's fire, when it comes, wakes them). The sea floor's own ground (dark, wet, rippled) is the shader's (FLOOR). */
+const TINT = { sand: [.44, .41, .35], floor: [.3, .29, .3], reef: [.33, .31, .32], coral: [.4, .38, .39], rock: [.31, .3, .31],
+  gut: [.12, .14, .16], deck: [.3, .26, .22], bell: [.42, .33, .2], floater: [.34, .3, .26], crown: [.29, .28, .31] };
 
 /** The land as the rules walk it: GRID's own corners and triangles, 2 m and half a metre where the rules are fine. */
 function landGeometry() {
@@ -22,7 +23,7 @@ function landGeometry() {
     for (let j = 0; j <= nz; j++) for (let i = 0; i <= nx; i++) {
       const x = x0 + i * step, z = z0 + j * step, y = land(x, z) ?? -20;
       pos.push(x, y, z);
-      const role = y > 4.5 ? 'rock' : y > -.2 ? 'sand' : y > -3 ? 'wet' : y < -10 ? 'gut' : Math.abs(x - HOLE.x) < 9 && Math.abs(z - HOLE.z) < 9 ? 'coral' : 'reef';
+      const role = y > 4.5 ? 'rock' : y > -.2 ? 'sand' : y > -3 ? 'floor' : y < -10 ? 'gut' : Math.abs(x - HOLE.x) < 9 && Math.abs(z - HOLE.z) < 9 ? 'coral' : 'reef';
       tint.push(...TINT[role]);
     }
     for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) {
@@ -76,16 +77,108 @@ function thingsGeometry() {
   return mergeGeometries(parts);
 }
 
-/** The blocks' light (the plain pictures' own), and wet sand: under the water and up to where it stood lately. */
-const WET = /* glsl */`
+/** The road the low sun lays on the wet floor: the straight line from the tower to the Dawn's hole. */
+const ROAD = { a: [TOWER.x - 3, TOWER.z - 6], b: [HOLE.x + 5, HOLE.z + 4] };
+
+/**
+ * The ground's light. Above the sea's own line, the beach: pale, dry. At that line, a band of weed and shells: how high
+ * the water comes before any bell. Below it, the sea floor: another ground, dark, wet, rippled, its thin streams and
+ * pools holding the sky and the low sun, and a wet runnel on the straight line from the tower to the hole. Under the
+ * water now, dark; on sand the water left lately, dark and drying.
+ */
+const FLOOR = /* glsl */`
 float top = smoothstep(.55, .9, vN.y);
 diffuseColor.rgb = vTint * mix(.86, 1.04, top);
-float level = tideLevel(vAt.xz);
+vec2 pXZ = vAt.xz;
+float level = tideLevel(pXZ);
 float under = 1. - smoothstep(level - .05, level + .05, vAt.y);
-float drying = (1. - smoothstep(level, max(level + .05, uWetMax * tideMask(vAt.xz) + .1), vAt.y)) * (1. - under);
-diffuseColor.rgb *= mix(1., .62, max(under, drying * .9));
-// The film of water left on it catches the sky a little.
-diffuseColor.rgb += vec3(.05, .06, .07) * drying * top;`;
+float n1 = vnoise(pXZ * .09), n2 = vnoise(pXZ * .37 + 7.);
+// The sea's own line, a little ragged.
+float strand = .2 + (n1 - .5) * .22;
+float seaFloor = (1. - smoothstep(strand - .25, strand - .05, vAt.y)) * tideMask(pXZ);
+float level0 = smoothstep(.8, .96, vN.y);
+// Ripples of sand on the floor, bent by the currents.
+float rip = sin(dot(pXZ, vec2(.82, .57)) * 2.3 + n1 * 10. + n2 * 2.) * .5 + .5;
+vec3 wetGround = vec3(.11, .11, .145) * mix(.8, 1.12, rip * level0) * mix(.9, 1.08, n2);
+diffuseColor.rgb = mix(diffuseColor.rgb, wetGround, seaFloor);
+// Weed and shells at the line.
+float band = 1. - smoothstep(.05, .16, abs(vAt.y - strand - .12) - .12);
+float weed = band * smoothstep(.25, .55, n2) * tideMask(pXZ);
+diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.07, .075, .055), weed * .9);
+float shell = band * step(.9, hash1(floor(pXZ * 2.7))) * top;
+diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.55, .53, .5), shell * .8);
+// Streams and pools left by the sea, and the runnel on the road; only on the floor's flat, out of the water.
+float pool = smoothstep(.7, .73, vnoise(pXZ * .07 + 3.));
+float stream = 1. - smoothstep(.012, .03, abs(vnoise(pXZ * .028 + 11.) - .5));
+vec2 rA = vec2(${ROAD.a[0].toFixed(1)}, ${ROAD.a[1].toFixed(1)}), rAB = vec2(${(ROAD.b[0] - ROAD.a[0]).toFixed(1)}, ${(ROAD.b[1] - ROAD.a[1]).toFixed(1)});
+float rH = clamp(dot(pXZ - rA, rAB) / dot(rAB, rAB), 0., 1.);
+float rOff = length(pXZ - rA - rAB * rH) + (vnoise(pXZ * .06) - .5) * 4.;
+float road = (1. - smoothstep(.7, 1.5, rOff)) * smoothstep(0., .04, rH);
+float shoreWater = max(max(pool, stream), road) * level0 * seaFloor * (1. - under);
+diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.05, .055, .07), shoreWater);
+// Under the water now: dark. Sand the water left lately: dark, drying.
+float drying = (1. - smoothstep(level, max(level + .05, uWetMax * tideMask(pXZ) + .1), vAt.y)) * (1. - under) * (1. - seaFloor);
+diffuseColor.rgb *= mix(1., .62, max(under, drying * .9));`;
+
+/** After the light: the wet floor and its water mirror the sky and the sun; the Dawn lights its hole, in rays. */
+const FLOOR_LIGHT = /* glsl */`
+{
+  vec3 rS = reflect(-v, vec3(0., 1., 0.));
+  float fres = .03 + .97 * pow(1. - max(v.y, 0.), 5.);
+  vec3 skyR = skyColor(normalize(vec3(rS.x, max(rS.y, .03), rS.z)));
+  float sunR = max(dot(rS, uSun), 0.), sh = getShadowMask();
+  vec3 glint = uSunlight * (pow(sunR, 900.) * 14. + pow(sunR, 120.) * .3) * sh;
+  float wetFilm = seaFloor * level0 * (1. - under);
+  // The wet floor shines a little, the water in it mirrors.
+  outgoingLight = mix(outgoingLight, skyR * .62 + glint, shoreWater * mix(.5, .9, fres));
+  outgoingLight += (skyR * .1 * fres + glint * .12) * wetFilm * (1. - shoreWater);
+  if (uDawn.w > 0.) {
+    vec3 toD = uDawn.xyz - vAt; float dD = length(toD);
+    float fallD = max(0., 1. - dD / 17.); fallD *= fallD;
+    float wrapD = clamp((dot(n, toD / max(dD, .001)) + .25) / 1.25, 0., 1.);
+    float angD = atan(vAt.z - uDawn.z, vAt.x - uDawn.x);
+    float raysD = .45 + .55 * pow(.5 + .5 * sin(angD * 9. + vnoise(vec2(angD * 2.5, 1.)) * 5.), 3.);
+    outgoingLight += vec3(1., .7, .32) * fallD * wrapD * raysD * 2.4 * uDawn.w * (1. - under);
+  }
+}`;
+
+/** A weak warm shaft standing up out of the Dawn's hole, seen from the tower at low water: one draw, additive, a
+ * plane that turns to the eye (as the fires' pillars do), soft at its edges and fading upward. */
+function makeShaft(shared) {
+  const geometry = new THREE.PlaneGeometry(2, 1, 1, 8).translate(0, .5, 0);
+  const material = new THREE.ShaderMaterial({
+    uniforms: { uOn: { value: 1 }, uTime: shared?.uTime ?? { value: 0 } },
+    transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
+    vertexShader: /* glsl */`
+varying vec2 vBeam; varying float vNear;
+void main() {
+  vBeam = position.xy;
+  vec3 foot = (modelMatrix * vec4(0., 0., 0., 1.)).xyz;
+  vec2 toward = cameraPosition.xz - foot.xz;
+  float away = length(toward);
+  vNear = mix(.35, 1., smoothstep(8., 40., away));
+  vec2 across = away > .01 ? vec2(toward.y, -toward.x) / away : vec2(1., 0.);
+  float width = mix(3.6, 5.5, position.y);
+  vec3 p = foot + vec3(across.x * position.x * width, position.y * 46., across.y * position.x * width);
+  gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.);
+}`,
+    fragmentShader: /* glsl */`
+uniform float uOn, uTime; varying vec2 vBeam; varying float vNear;
+void main() {
+  float x = abs(vBeam.x), y = vBeam.y;
+  float core = exp(-x * x * 9.), skirt = (1. - smoothstep(.05, 1., x)) * (1. - x);
+  float shimmer = 1. + .12 * sin(y * 17. - uTime * .9);
+  float fade = pow(1. - y, 2.2) * smoothstep(0., .12, y) * vNear * uOn;
+  gl_FragColor = vec4((vec3(.62, .42, .17) * core + vec3(.26, .16, .06) * skirt) * shimmer * fade, 1.);
+}`
+  });
+  const mesh = new THREE.Mesh(geometry, material);
+  mesh.position.set(HOLE.x, HOLE.y, HOLE.z);
+  mesh.name = 'shore-shaft';
+  mesh.frustumCulled = false;
+  mesh.renderOrder = 7;
+  return { mesh, on: material.uniforms.uOn };
+}
 
 let built = null;
 const once = () => built ??= { land: landGeometry(), things: thingsGeometry() };
@@ -101,12 +194,13 @@ export const shoreView = {
   foes: { crab: 4, drowned: 3, soldier: 1 }, files: ['husk', 'crab', 'drowned'],
   shapes: () => [{ geometry: once().things }],
   /** What the shore draws of its own all the time: the tide on the isle's sea, the floater where the rules put it. */
-  build({ tinted, sea }) {
+  build({ tinted, sea, shared }) {
     const group = new THREE.Group();
     group.name = 'shore-own';
     // The land, with its own light on it: dark and shining under the water and where the water has just been, drying.
-    const wetMax = { value: 0 };
-    const ground = new THREE.Mesh(once().land, tinted('shore-land', { head: `varying vec3 vTint; varying vec3 vN;\n${TIDE}uniform float uWetMax;\n`, uniforms: { ...tide, uWetMax: wetMax }, albedo: WET }));
+    const wetMax = { value: 0 }, dawnOn = { value: new THREE.Vector4(HOLE.x, HOLE.y + 1.1, HOLE.z, 1) };
+    const ground = new THREE.Mesh(once().land, tinted('shore-land', { head: `varying vec3 vTint; varying vec3 vN;\n${TIDE}uniform float uWetMax; uniform vec4 uDawn;\n`,
+      uniforms: { ...tide, uWetMax: wetMax, uDawn: dawnOn }, albedo: FLOOR, after: FLOOR_LIGHT }));
     ground.name = 'shore-land';
     ground.castShadow = ground.receiveShadow = true;
     group.add(ground);
@@ -134,6 +228,8 @@ export const shoreView = {
     dawn.position.set(HOLE.x, HOLE.y + 1.1, HOLE.z);
     dawn.name = 'shore-dawn';
     group.add(dawn);
+    const shaft = makeShaft(shared);
+    group.add(shaft.mesh);
     const floater = new THREE.Mesh(block(-FLOATER.beam / 2, FLOATER.beam / 2, -5, 0, -FLOATER.long / 2, FLOATER.long / 2, TINT.floater), tinted('shore-floater'));
     floater.name = 'shore-floater';
     floater.castShadow = floater.receiveShadow = true;
@@ -149,6 +245,11 @@ export const shoreView = {
         // The highest the water stood lately, falling slowly: what lies between it and the water now is wet sand drying.
         wetMax.value = Math.max(l.behind, l.ahead, wetMax.value - 1 / (60 * 25));
         dawn.visible = s.dawn !== 'taken';
+        // The Dawn's light while it lies there; its shaft full while the hole stands out of the water.
+        dawnOn.value.w = dawn.visible ? 1 : 0;
+        const over = levels(s.tide).ahead;
+        shaft.on.value = dawn.visible ? 1 - .7 * Math.min(1, Math.max(0, (over - HOLE.rim) / 4)) : 0;
+        shaft.mesh.visible = shaft.on.value > 0;
         const pose = s.floater.pose;
         if (pose) {
           floater.position.set(pose.x, pose.y, pose.z);
