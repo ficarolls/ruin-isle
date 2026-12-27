@@ -737,11 +737,11 @@ export async function createView(canvas, rig, { quality = null, picture = 'auto'
       });
     },
     /**
-     * Lab only: what is drawn at body height AT each point ([x, z, y]), by mesh name, or null: the point stands inside
-     * a drawn solid (its first hit is a back face three of four ways round, at `at` m over y) or a drawn surface passes within
-     * `near` m of it. For the places the rules close: a downward ray from inside a trunk sees nothing, its faces look out.
+     * Lab only: what is drawn at body height AT each point ([x, z, y]): [mesh name, ways] or null. The point stands
+     * inside a drawn body (a way's first hit, four ways round at `at` m over y, is a back face; `ways` how many) or a
+     * drawn surface passes within `near` m of it (ways 4). For the places the rules close: a downward ray from inside a trunk sees nothing, its faces look out.
      */
-    drawnAt(points, { at = 1, near = .3 } = {}) {
+    drawnAt(points, { at = 1, near = .3, open = [] } = {}) {
       const NOT = /grass|water|sea|foam|flame|smoke|spark|fog|cloud|sky|life|effect|flower|bush|aura|glow|light|toys/i;
       const solid = [], sides = [];
       scene.updateMatrixWorld(true);
@@ -755,7 +755,9 @@ export async function createView(canvas, rig, { quality = null, picture = 'auto'
       const ray = new THREE.Raycaster(), start = new THREE.Vector3(), ways = [[1, 0], [-1, 0], [0, 1], [0, -1]].map(([x, z]) => new THREE.Vector3(x, 0, z));
       ray.far = 40;
       try {
-        // Inside: three of the four ways first meet a back face (one open sheet seen from behind is not a solid).
+        // Inside: a way's first hit is a back face of a closed body. `open`: names of open shells (a sheet seen from
+        // behind is no body), asked only whether they pass within `near`. Each answer: [name, ways of four] or null;
+        // fewer than three of four ways is told, a closed mesh that may be open after all.
         return points.map(([x, z, y]) => {
           let backs = 0, name = null;
           for (const dir of ways) {
@@ -763,11 +765,12 @@ export async function createView(canvas, rig, { quality = null, picture = 'auto'
             const hit = ray.intersectObjects(solid, false)[0];
             if (!hit) continue;
             const what = hit.object.name || hit.object.parent?.name || 'mesh';
-            if (hit.distance <= near) return what;
+            if (hit.distance <= near) return [what, 4];
+            if (open.includes(what)) continue;
             const n = hit.face?.normal.clone().transformDirection(hit.object.matrixWorld);
             if (n && n.dot(dir) > 0) { backs++; name ??= what; }
           }
-          return backs >= 3 ? name : null;
+          return backs ? [name, backs] : null;
         });
       } finally {
         for (const [m, side] of sides) m.side = side;

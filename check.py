@@ -1483,15 +1483,19 @@ def check_ground(browser, url, out):
                 # height (the third blind player met open-looking ground that was rock).
                 # Inside a trunk a ray from above sees nothing (its faces look out): there the point must stand inside
                 # a drawn solid, or one must pass within .3 m (__lab.drawnAt).
-                inside = page.evaluate('p => __lab.drawnAt(p)', points)
+                inside = page.evaluate('([p, o]) => __lab.drawnAt(p, { open: o })', [points, list(OPEN)])
                 phantom = [(x, z, y, 0) for (x, z, y), d, held in zip(points, body, inside) if (d is None or d <= y + .6) and not held]
                 found[area] = (len(points), [], [], phantom)
                 continue
             air = [(x, z, y, d) for (x, z, y), d in zip(points, under) if d is None or d < y - .15]
             stone = [(x, z, y, d) for (x, z, y), d in zip(points, body) if d is not None and d > y + .6]
             # Inside a drawn trunk a ray from above sees nothing: a walked point inside a drawn solid is stone too.
-            inside = page.evaluate('p => __lab.drawnAt(p, { near: 0 })', points) if area.startswith('forest') else [None] * len(points)
-            walled = [(x, z, y, y + 1, name) for (x, z, y), name in zip(points, inside) if name and name not in SOFT]
+            inside = page.evaluate('([p, o]) => __lab.drawnAt(p, { near: 0, open: o })', [points, list(OPEN)]) if area.startswith('forest') else [None] * len(points)
+            walled = [(x, z, y, y + 1, held[0]) for (x, z, y), held in zip(points, inside) if held and held[0] not in SOFT]
+            # Inside by fewer than three of the four ways: a mesh meant to be closed that may be open (isle-wood's).
+            doubt = sorted({held[0] for held in inside if held and held[1] < 3 and held[0] not in SOFT})
+            if doubt:
+                print(f'ground {area}: inside by fewer than three ways (closed meshes that may be open): {doubt}', flush=True)
             if stone:
                 # What the picture draws there, by mesh name, so a fault says where to look.
                 named = page.evaluate('p => __lab.surfaces(p, { from: 1.8, far: 1.2, names: true })', [[x, z, y] for x, z, y, _ in stone])
@@ -1520,6 +1524,11 @@ def check_ground(browser, url, out):
             lines.append(f'{area}: {len(stone)} of {count} under drawn stone: {report(stone, lambda y, d: f"stone {d - y:.2f} m up")}')
     assert not lines, ' | '.join(lines)
     done(page, 'ground', places={a: f[0] for a, f in found.items()})
+
+# Drawn meshes that are open shells, by name with the reason: never asked "am I inside you?" (__lab.drawnAt), only
+# whether they pass within .3 m. Seen from behind, a sheet is no body.
+OPEN = {
+}
 
 # Drawn things a body walks through by design, by mesh name, each with its reason: never counted as stone.
 SOFT = {
