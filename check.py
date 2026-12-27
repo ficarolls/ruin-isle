@@ -22,7 +22,7 @@ import subprocess
 import sys
 import time
 
-from playwright.sync_api import sync_playwright
+from playwright.sync_api import sync_playwright, TimeoutError as PlaywrightTimeout
 
 HERE = pathlib.Path(__file__).resolve().parent
 # A browser that lets no sound play before a press, as a fresh Chrome or Safari usually does (Playwright's headless Chrome
@@ -413,7 +413,18 @@ def open_page(browser, url, size=(1440, 900), touch=False, pad=False, second=Fal
     page.on('requestfailed', lambda r: (page.log.append(f'{time.monotonic() - began:6.1f}s failed: {r.url} {r.failure}'), finished(r)))
     page.goto(url)
     try:
-        wait_state(page, *states)
+        # A page error while it loads ends the check at once, with its message (the build of a place threw: the game
+        # shows "The island could not be loaded" and would wait out the 40 s for nothing).
+        while True:
+            errors = [line for line in page.log if ' error: ' in line] + [p for p in page.problems if 'Error' in p and p not in str(page.log)]
+            if errors:
+                raise AssertionError(f'page error while loading, {time.monotonic() - began:.1f} s in: {errors[:3]}')
+            try:
+                wait_state(page, *states, timeout=500)
+                break
+            except PlaywrightTimeout:
+                if time.monotonic() - began > 40:
+                    raise
     except Exception:
         state = page.evaluate('() => ({ state: window.__game?.state ?? null, ready: document.readyState, step: window.__game?.loading ?? null })')
         print(f'LOAD TIMEOUT after {time.monotonic() - began:.1f} s: {state}; last file movement {time.monotonic() - page.moved[0]:.1f} s ago; '
