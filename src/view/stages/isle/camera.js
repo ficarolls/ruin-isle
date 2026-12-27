@@ -18,6 +18,9 @@ export function eyeFor(level, views = []) {
   /** Whether a point is inside the land or a platform: '' when free, else the name of the first test that refuses it
    *  (the lab's probe counts them). `t` is the tick for the moving ones. */
   function inside(x, y, z, t, run) {
+    // Where a part's picture lets the eye stand in its rock and look in (a room has no fourth wall: the cave's hall,
+    // whose rock is drawn from its inside faces only), nothing there refuses it.
+    if (views.some(view => view.soft?.(x, y, z, run))) return '';
     // Round the rock's way the eye keeps out of the drawn rock itself (meadow/full/eyerock.js, laid from the loaded
     // mesh): its wall is the picture's. Where no rock is drawn there, the land (the ledge, the meadow) still counts.
     const drawn = nearCrag(x, z) ? drawnRock.inside?.(x, y, z) : undefined;

@@ -18,11 +18,12 @@ export const COLUMNS = BELLS.map(b => ({ x: b.column.x, z: b.column.z, r: b.colu
 
 const at = (tick, shape) => ({ at: tick, shape });
 /**
- * Her table. hp: tuned so a careful player's first part lasts about a minute. Her walk 2 m/s; she keeps to her hall
+ * Her table. hp: tuned so a careful player's first part lasts about a minute. tall: to the tips of her raised ears (the
+ * eye takes her for a great foe, src/camera.js GREAT, and duels with her). Her walk 2 m/s; she keeps to her hall
  * (leash 13). A snap is white (the counter answers it); the sweep and the charge are violet.
  */
 export const LISTENER = {
-  name: 'listener', hp: 2400, keeps: 1, radius: 1.2, speed: 2, tall: 4.2, tire: 3, rest: 120, shift: 150, recover: 24,
+  name: 'listener', hp: 2400, keeps: 1, radius: 1.2, speed: 2, tall: 6, tire: 3, rest: 120, shift: 150, recover: 24,
   armor: .2, vulnerable: 1.5, leash: 13.5, shrug: 3, heavy: .12, stun: 150,
   /** Her walk on a ring, m/s; how long she listens where she struck; open after a miss, at a smashed bell. */
   walk: 2, listen: 120, forget: 600, missed: 90, bell: 120, missedFrom: 3, bellNear: 3.5,

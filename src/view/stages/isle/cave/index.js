@@ -6,7 +6,7 @@
 // the rings, the beam and the seal stay.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { BOUNDS, CEILINGS, CRATER, DORN, LISTENER_AT, NIB, SUN, inRoom, rock, DEEP, FORD_1, FORD_2, HALL, HAMMER, LAKE, LEDGE, ceilingAt, inMountain, land, roomAt } from '../../../../levels/isle/cave/land.js';
+import { ANTE, BOUNDS, CEILINGS, CRATER, DORN, LISTENER_AT, NIB, SUN, inRoom, rock, DEEP, FORD_1, FORD_2, HALL, HAMMER, LAKE, LEDGE, ceilingAt, inMountain, land, roomAt } from '../../../../levels/isle/cave/land.js';
 import { BODY_GRID } from '../../../../levels/isle/body.js';
 import { BEAM, BELLS, THINGS } from '../../../../levels/isle/cave/toys.js';
 import { HOURS } from '../mood.js';
@@ -171,6 +171,25 @@ export const caveView = {
     // The fords stand out of the dark water, pale like the shore: where one walks is seen (hands-1: four falls).
     ...[FORD_1, FORD_2].map(f => ({ role: 'stair', x0: f.x0, x1: f.x1, y0: f.y - .4, y1: f.y + .03, z0: f.z0, z1: f.z1 }))
   ],
+  /**
+   * The Listener's hall has no fourth wall: while the hero is in it, the eye may stand in the rock round it (8 m deep,
+   * up to under its vault) and look in. Its rock is drawn from the inside only (the field's faces look up and in, the
+   * ceilings' slabs out), so from there the hall is seen whole; a column on the line is cut out (cave-column).
+   */
+  /** The Listener for the eye: the middle of her body and the hero's gap to it, measured to the line along her length
+   *  (a capsule 7 m long, as wide as her), as Old Antler's (src/camera.js keeps a duel's distance by it). */
+  foeBody(run, e) {
+    if (e.guard !== 'listener') return null;
+    const h = run.hero, u = Math.max(-3.5, Math.min(3.5, (h.x - e.x) * e.fx + (h.z - e.z) * e.fz));
+    // She has no belly to stand under (it hangs low): the eye never goes in under her (camera.js UNDER, 2 m).
+    return { x: e.x, z: e.z, gap: Math.max(2.2, Math.hypot(h.x - (e.x + e.fx * u), h.z - (e.z + e.fz * u)) - e.radius) };
+  },
+  soft(x, y, z, run) {
+    const h = run?.hero;
+    if (!h || run.part !== 'cave' || Math.hypot(h.x - HALL.x, h.z - HALL.z) > HALL.r || Math.abs(h.y - HALL.y) > 3) return false;
+    const d = Math.hypot(x - HALL.x, z - HALL.z);
+    return d > HALL.r - 1 && d < HALL.r + 8 && y > HALL.y + .5 && y < HALL.vault - 4;
+  },
   /** The eye keeps under the rooms' ceilings and out of their rock. */
   eyeBlock(x, y, z) {
     if (x < BOUNDS.x0 || x > BOUNDS.x1 || z < BOUNDS.z0 || z > BOUNDS.z1 || !inMountain(x, z)) return false;
@@ -260,20 +279,31 @@ export const caveView = {
     // The Listener (isle-cast-2's model): slate and moss, her glass ears lit pale blue while she listens, violet veins
     // of the sickness pulsing in her cracks. Asleep on her far ring until the hero comes in.
     const listener = files.listener && body(toon, files.listener, 'listener', {
-      uniforms: { uEars: { value: .4 } },
+      // A great foe: seen through where she stands between the eye and him (light.js `see`).
+      see: true, uniforms: { uEars: { value: .4 } },
       head: 'varying float vGlass; varying float vSick; uniform float uEars;\n',
       vertexHead: 'attribute float _glass; attribute float _sick;\n', vertex: 'vGlass = _glass; vSick = _sick;\n',
       albedo: 'glow += vGlass * vec3(.5, .78, 1.5) * uEars; glow += vSick * vec3(.75, .25, 1.15) * .4 * (.6 + .4 * sin(uTime * 2.1));'
     });
     // Her hall: six slim columns of slate between her two gold rings, inlaid in the floor (she walks them blind); each
     // bell crystal grows round its column's foot, wider than it, so it shows.
-    const slate = toon({ key: 'cave-column', ash: false, albedo: 'diffuseColor.rgb = vec3(.25, .25, .29) * (.85 + .3 * vnoise(vAt.xz * 2. + vAt.y * .7));' });
+    // A column on the line from the eye to the hero is cut out cleanly (1.4 m round it): her hall has no blind side.
+    const cut = { uCutA: { value: new THREE.Vector3(0, -99, 0) }, uCutB: { value: new THREE.Vector3(0, -99, 0) } };
+    const slate = toon({ key: 'cave-column', ash: false, uniforms: cut, head: 'uniform vec3 uCutA; uniform vec3 uCutB;\n',
+      albedo: `{ vec3 ab = uCutB - uCutA; float t = clamp(dot(vAt - uCutA, ab) / max(dot(ab, ab), 1e-4), 0., 1.); if (length(vAt - (uCutA + ab * t)) < 1.4) discard; }
+diffuseColor.rgb = vec3(.25, .25, .29) * (.85 + .3 * vnoise(vAt.xz * 2. + vAt.y * .7));` });
     const columns = new THREE.Mesh(mergeGeometries(BELLS.map(b => new THREE.CylinderGeometry(b.column.r * .55, b.column.r * .7, HALL.vault - HALL.y, 9, 1)
       .translate(b.column.x, (HALL.vault + HALL.y) / 2, b.column.z))), slate);
     columns.castShadow = columns.receiveShadow = true;
     const gold = toon({ key: 'cave-rings', ash: false, albedo: 'diffuseColor.rgb = vec3(.42, .33, .16); glow = vec3(.55, .38, .1) * (.5 + .25 * sin(uTime * .6 + vAt.x));' });
     const goldRings = new THREE.Mesh(mergeGeometries([12, 7].map(r => new THREE.RingGeometry(r - .14, r + .14, 96).rotateX(-Math.PI / 2).translate(HALL.x, HALL.y + .03, HALL.z))), gold);
     group.add(columns, goldRings);
+    // The door of her hall: a slab of slate that rises out of the antechamber's floor behind him (script.js HALL_DOOR).
+    const door = new THREE.Mesh(new THREE.BoxGeometry(ANTE.x1 - ANTE.x0 + 2, 6, .8).translate((ANTE.x0 + ANTE.x1) / 2, 3, ANTE.z0 + 1.5), slate.clone());
+    door.material = toon({ key: 'cave-hall-door', ash: false, albedo: 'diffuseColor.rgb = vec3(.2, .2, .24) * (.85 + .3 * vnoise(vAt.xy * 1.5)); glow = vec3(.55, .38, .1) * .35 * step(.96, fract(vAt.x * .5));' });
+    door.position.y = HALL.y - 6.5;
+    door.castShadow = door.receiveShadow = true;
+    group.add(door);
     if (listener) { listener.blows = files.listener.scene.userData?.listener?.blows; listener.group.position.set(LISTENER_AT.x, HALL.y, LISTENER_AT.z); group.add(listener.group); }
     // The seal: a disc of crystal in the door, its charge filling it from below; open, it is gone.
     const sealMat = toon({ key: 'cave-seal', ash: false, albedo: 'diffuseColor.rgb = vec3(.34, .3, .5); glow = vec3(.32, .26, .7);' });
@@ -371,6 +401,10 @@ export const caveView = {
           dorn.update(dt);
         }
         if (listener) poseListener(run, s, listener, dt);
+        // The door rises in a second when it shuts, and sinks when the fight is over.
+        door.position.y += ((s?.listener?.shut ? HALL.y - 0.05 : HALL.y - 6.5) - door.position.y) * Math.min(1, dt * 5);
+        door.visible = run.part === 'cave' && door.position.y > HALL.y - 6.4;
+        if (frame?.camera) { cut.uCutA.value.copy(frame.camera.position); cut.uCutB.value.set(run.hero.x, run.hero.y + 1.2, run.hero.z); }
         const beam = s?.beam;
         legs.forEach((leg, i) => {
           const a = beam?.path?.[i], b = beam?.path?.[i + 1];

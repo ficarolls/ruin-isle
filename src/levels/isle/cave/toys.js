@@ -99,7 +99,7 @@ export const ECHO = [[110.6, -261, 0, 'star'], [112.6, -256.9, 2, 'wave'], [114.
  */
 export const BELLS = [26, 86, 146, 206, 266, 326].map((deg, i) => {
   const a = deg * Math.PI / 180, column = { x: HALL.x + Math.cos(a) * 9.5, z: HALL.z + Math.sin(a) * 9.5, r: .8 };
-  return crystal(3210 + i, column.x, column.z, [1, 3, 5, 2, 4, 6][i], { y: HALL.y + 1, size: 1.6, call: 30, column, fight: 'listener' });
+  return crystal(3210 + i, column.x, column.z, [1, 3, 5, 2, 4, 6][i], { y: HALL.y + 1, size: 2.6, call: 30, column, fight: 'listener' });
 });
 
 export const THINGS = [

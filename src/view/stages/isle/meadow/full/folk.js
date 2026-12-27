@@ -17,7 +17,7 @@ export function body(toon, gltf, name, glow = null) {
   model.traverse(o => {
     if (!o.isMesh) return;
     o.material = toon({ key: `folk-${name}-${o.material.name}`, map: o.material.map, color: o.material.map ? 0xffffff : o.material.color,
-      fade: true, uniforms, head: 'uniform float uStill;\n' + (glow?.head ?? ''), vertexHead: glow?.vertexHead ?? '', vertex: glow?.vertex ?? '',
+      fade: true, see: !!glow?.see, uniforms, head: 'uniform float uStill;\n' + (glow?.head ?? ''), vertexHead: glow?.vertexHead ?? '', vertex: glow?.vertex ?? '',
       albedo: STILL + (glow?.albedo ?? '') });
     o.castShadow = true;
     // Culled by a sphere wide enough for every clip it plays: far off (Granny 125 m below the crag's top) it is drawn
