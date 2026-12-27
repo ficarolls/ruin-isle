@@ -296,7 +296,7 @@ const TOUR = [
   { at: [-120, -204.6], jump: true, up: 24 }, [-120, -210],
   // T1's brazier lights the blade; the thorns on the bridge burn from it.
   { at: [-121.6, -209.6], strike: [-123, -209.5] }, { at: [-125, -210], strike: [-126.5, -210] }, { at: [-126.6, -210], strike: [-128, -210] },
-  [-132, -210], [-139, -210], [-143, -210], { at: [-149, -210], jump: true, gap: true },
+  [-132, -210], [-139, -210], [-141, -210], { at: [-154, -210], jump: true, gap: true, edge: -145.3 },
   [-155, -210], [-158, -216], [-158, -230], [-158, -240], [-167, -238], ...roomPoints(R.glade, 2, 12)
 ].map(p => Array.isArray(p) ? { at: p } : p)
   // Not onto the Elder's mushrooms on the way: they throw one up his shelves (a way of its own, not the wanderer's).
@@ -317,10 +317,10 @@ export function wanderer(run, memory) {
   const d = Math.hypot(p.at[0] - hero.x, p.at[1] - hero.z);
   // A jump point is passed once its jump is in the air; a plain one when reached.
   // A strike point: there, a few blows toward its thing (a brazier, thorns), then on.
-  const done = p.gap ? w.jumped && hero.air : p.jump ? hero.y > p.up : p.strike ? d < 1 && (w.blows ?? 0) >= 4 : d < 1.3;
+  const done = p.gap ? w.jumped && !hero.air && hero.x < -151 : p.jump ? hero.y > p.up : p.strike ? d < 1 && (w.blows ?? 0) >= 4 : d < 1.3;
   w.start ??= run.tick;
   if (done || run.tick - w.since > (p.jump ? 360 : 180) || run.tick - w.start > 600) {
-    w.i++; w.best = Infinity; w.since = w.start = run.tick; w.jumped = false; w.blows = 0;
+    w.i++; w.best = Infinity; w.since = w.start = run.tick; w.jumped = false; w.dashed = false; w.blows = 0;
     p = TOUR[w.i % TOUR.length];
   } else if (d < w.best - .3) { w.best = d; w.since = run.tick; }
   if (p.strike && d < 1) {
@@ -330,7 +330,9 @@ export function wanderer(run, memory) {
   }
   const out = toward(hero, p.at);
   // A jump point: onto the fork mushroom (jump from standing on it), over the gap (jump at its edge, running).
-  if (p.jump && !hero.air && (p.gap ? d < 2.2 : d < .6)) { out.jump = true; w.jumped = true; }
+  // Over the gap: a run from the deck's far side, the jump at its edge, a dash in the air.
+  if (p.gap) { out.run = true; if (w.jumped && hero.air > 12 && !w.dashed) { out.dash = true; w.dashed = true; } }
+  if (p.jump && !hero.air && !w.jumped && (p.gap ? hero.x <= p.edge : d < .6)) { out.jump = true; w.jumped = true; }
   // On the mushroom: stand still and jump, and let its throw do the rest.
   if (p.jump && !p.gap && (d < .6 || hero.air)) { out.x = 0; out.z = 0; }
   return out;

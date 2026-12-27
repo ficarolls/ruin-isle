@@ -60,10 +60,11 @@ export function outside(x, z) {
   return Math.max(0, d);
 }
 
-/** The closed wood's rise over its own ground at depth `d` outside the rooms: 3.2 m in the first metre (a wall), then
+/** The closed wood's rise over its own ground at depth `d` outside the rooms (from 2.2 m out): 3.2 m in its first metre, then
  *  a roof's slope of 1.25 (51°, over the 45° one slides down), up to TOP. */
 export const WALL = { first: 3.2, slope: 1.25, top: 45 };
-export const wallAt = d => d <= 0 ? 0 : Math.min(WALL.top, d < 1 ? WALL.first * d : WALL.first + (d - 1) * WALL.slope);
+// The slope begins RIM.back m out, behind the rim's first row of trunks (RIM_TRUNKS), which are the walls one meets.
+export const wallAt = d => { d -= 2.2; return d <= 0 ? 0 : Math.min(WALL.top, d < 1 ? WALL.first * d : WALL.first + (d - 1) * WALL.slope); };
 
 /** The way down off the closed wood at (x, z): toward the nearest room or way (numerically), or null inside. */
 export function downhill(x, z) {
@@ -72,3 +73,25 @@ export function downhill(x, z) {
   const e = .25, gx = outside(x + e, z) - outside(x - e, z), gz = outside(x, z + e) - outside(x, z - e), n = Math.hypot(gx, gz) || 1;
   return { gx: -gx / n, gz: -gz / n, d };
 }
+
+/**
+ * The first row of trunks at every room's rim (the driver: at eye height one sees trunks and roots, not earth; the
+ * slope begins behind them): a trunk every RIM.step m, RIM.out m outside the room, none where a way leaves it or
+ * another room touches. They are walls in the rules and isle-wood draws them; the hero never reaches the slope itself.
+ */
+export const RIM = { out: 1.1, step: 3.6, r: .75, back: 2.2 };
+const placed = [];
+export const RIM_TRUNKS = Object.entries(ROOMS).flatMap(([name, room]) => {
+  const n = Math.max(6, Math.round(2 * Math.PI * (room.r + RIM.out) / RIM.step)), out = [];
+  for (let i = 0; i < n; i++) {
+    const a = (i + (name.length % 3) * .33) / n * 2 * Math.PI, x = room.x + Math.cos(a) * (room.r + RIM.out), z = room.z + Math.sin(a) * (room.r + RIM.out);
+    // Not in a way's mouth, nor inside another room.
+    if (WAYS.some(w => w.line.some((p, k) => k > 0 && segment(x, z, w.line[k - 1], p) < w.half + RIM.r + .4))) continue;
+    if (Object.entries(ROOMS).some(([other, r]) => other !== name && Math.hypot(x - r.x, z - r.z) < r.r + RIM.r)) continue;
+    // Two rooms' rims meet: no trunk so near another that a body could not pass between them.
+    if (placed.some(([u, w]) => { const g = Math.hypot(u - x, w - z) - 2 * RIM.r; return g < 1.4; })) continue;
+    placed.push([x, z]);
+    out.push([x, z, RIM.r]);
+  }
+  return out;
+});

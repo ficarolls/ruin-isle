@@ -345,7 +345,7 @@ test('the forest is a chain of rooms: every way is walked both ways, at its midd
 });
 
 test('whoever comes down on the closed wood slides into a room: 200 landings, none stranded', async () => {
-  const { outside } = await import('../src/levels/isle/forest/rooms.js');
+  const { RIM, outside } = await import('../src/levels/isle/forest/rooms.js');
   const rand = (() => { let s = 7; return () => (s = (s * 16807) % 2147483647) / 2147483647; })();
   let landings = 0, stranded = [];
   while (landings < 200) {
@@ -355,8 +355,31 @@ test('whoever comes down on the closed wood slides into a room: 200 landings, no
     const run = forestRun(3);
     put(run, x, z, g + 6);
     Object.assign(run.hero, { air: 1, vy: 0, on: null, top: g + 6 });
-    for (let t = 0; t < 60 * 60 && outside(run.hero.x, run.hero.z) > .3 && run.status === 'play'; t++) step(run, {});
-    if (run.status === 'play' && outside(run.hero.x, run.hero.z) > .3) stranded.push([x, z, run.hero.x, run.hero.z].map(n => Math.round(n)));
+    // Down off the slope: in a room, or on the flat strip behind its rim's trunks, whose gaps one walks through.
+    const off = () => outside(run.hero.x, run.hero.z) <= RIM.back + .3;
+    for (let t = 0; t < 60 * 60 && !off() && run.status === 'play'; t++) step(run, {});
+    if (run.status === 'play' && !off()) stranded.push([x, z, run.hero.x, run.hero.z].map(n => Math.round(n)));
   }
   assert.deepEqual(stranded, []);
+});
+
+test('jumped onto, the hall\'s fork mushroom carries him onto the first deck though he does nothing more', () => {
+  const run = forestRun(9), m = MUSHROOMS.hall;
+  put(run, m.x, m.z, m.y + .45);
+  play(run, {}, 120);
+  play(run, { jump: true }, 1);
+  play(run, {}, 300);
+  assert.equal(run.hero.on, 2901, `on ${run.hero.on} at ${run.hero.x.toFixed(1)}, ${run.hero.y.toFixed(1)}, ${run.hero.z.toFixed(1)}`);
+  assert.equal(run.hero.hearts, run.hero.maxHearts);
+});
+
+test('a room\'s rim of trunks leaves gaps a body walks through', async () => {
+  const { RIM_TRUNKS } = await import('../src/levels/isle/forest/rooms.js');
+  let narrow = 0;
+  for (const [x, z, r] of RIM_TRUNKS) for (const [u, w, q] of RIM_TRUNKS) {
+    if (u === x && w === z) continue;
+    const gap = Math.hypot(u - x, w - z) - r - q;
+    if (gap > 0 && gap < 1.4) narrow++;
+  }
+  assert.equal(narrow, 0);
 });

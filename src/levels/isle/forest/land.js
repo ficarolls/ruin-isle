@@ -4,7 +4,7 @@
 // from the Hearth through a passage of fog 50 m long. Plane x/z, y up, 1 unit is about 1 m; north is -z.
 // The picture is made from these very numbers: nothing drawn decides a rule.
 
-import { ROAD_LINES, inWay, outside, wallAt } from './rooms.js';
+import { RIM_TRUNKS, ROAD_LINES, inWay, outside, wallAt } from './rooms.js';
 import { clamp, fbm, mix, smoothstep } from '../../../geometry.js';
 import { body } from '../body.js';
 import { wall } from '../make.js';
@@ -192,6 +192,8 @@ export const rampTop = deg => {
   return a > RAMP.a1 ? null : mix(FLOOR, UPPER, Math.min(1, (a - RAMP.a0) / (RAMP.top - RAMP.a0)));
 };
 /** The great tree's ramp at (x, z): rising along its band from the ground to the deck's top, or null off it. */
+/** Near the great tree's walk-up root (2 m round its band): no rim trunk stands there. */
+const inRampBand = (x, z) => { const r = Math.hypot(x - GREAT_TREE.x, z - GREAT_TREE.z); return r > RAMP.r0 - 2 && r < RAMP.r1 + 2; };
 export function rampAt(x, z) {
   const dx = x - GREAT_TREE.x, dz = z - GREAT_TREE.z, r = Math.hypot(dx, dz);
   if (r < RAMP.r0 || r > RAMP.r1) return null;
@@ -351,6 +353,8 @@ export const EDGES = [
   // Only the trunks that stand in a room or by a way are walls: in the closed wood the land itself is the wall, and a
   // body sliding down it must not hang on a trunk.
   ...GIANTS.filter(([x, z, r]) => outside(x, z) < r + 1).map(g => trunk(g)),
+  // The rooms' first row of trunks at their rims (rooms.js RIM_TRUNKS).
+  ...RIM_TRUNKS.filter(([x, z]) => rampAt(x, z) === null && !inRampBand(x, z)).map(([x, z, r]) => ({ x, z, r, name: 'rim-trunk' })),
   ...ROOTS.walls.filter(w => outside(w.x, w.z) < 1),
   { x: ROOT_MASS.x, z: ROOT_MASS.z, r: ROOT_MASS.r, name: 'trunk' },
   ...ROOT_MASS_ROOTS.flatMap(offRamp).map(rootWall).filter(w => outside(w.x, w.z) < 1),
