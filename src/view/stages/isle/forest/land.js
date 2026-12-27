@@ -6,7 +6,7 @@
 // its goal. Before its fire the stage's ash pales it all; its fire's wave brings the colours.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { BANK, BED, BOUNDS, BROOK, ELDER, EMBER, FIXED, FLOOR, GIANTS, GLADE, GLADE_RIM, GRID, HALL, POOL, RAMP, ROOTS as ROOTWORK, ROOT_MASS, SPIT, WATER, brookX, fineAt, land as ruleLand, rampAt, rampTop, rawLand, trunkRadius }
+import { BANK, BED, BOUNDS, BROOK, ELDER, EMBER, FIXED, FLOOR, GIANTS, GLADE, GLADE_RIM, GRID, HALL, POOL, RAMP, ROOTS as ROOTWORK, ROOT_MASS, SPIT, UPPER, WATER, brookX, fineAt, land as ruleLand, rampAt, rampTop, rawLand, trunkRadius }
   from '../../../../levels/isle/forest/land.js';
 import { FIELDS, MUSHROOMS, ROAD } from '../../../../levels/isle/forest/toys.js';
 import { RIM_TRUNKS, WINGS, outside, wallAt } from '../../../../levels/isle/forest/rooms.js';
@@ -172,6 +172,19 @@ function rampGeometry() {
     const a = i * n + k, b = i * n + (k + 1) % n, c = a + n, d = b + n;
     index.push(a, c, b, b, c, d);
   }
+  // The slot under the bridge, between the root's top end and its own foot one turn below (rules: rampAt fills it
+  // inside r0 at the top's height): a block of root from the bark out to r0, its face toward the foot closed.
+  const base = pos.length / 3, wedge = [[inner, UPPER + .02], [RAMP.r0, UPPER + .02], [RAMP.r0 + .25, FLOOR - .4], [inner, FLOOR - .4]], m = 4, ws = 4;
+  for (let i = 0; i <= ws; i++) {
+    const a = (a1 + (a0 + 360 - a1) * i / ws) * Math.PI / 180;
+    for (const [r, y] of wedge) { pos.push(RAMP.x + Math.cos(a) * r, y, RAMP.z + Math.sin(a) * r); uv.push(r, 2 + i * .2); col.push(.30, .13, .056, 1); }
+  }
+  for (let i = 0; i < ws; i++) for (let k = 0; k < m; k++) {
+    const a = base + i * m + k, b = base + i * m + (k + 1) % m, c = a + m, d = b + m;
+    index.push(a, c, b, b, c, d);
+  }
+  const cap = base + ws * m;
+  index.push(cap, cap + 1, cap + 2, cap, cap + 2, cap + 3);
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
   g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));

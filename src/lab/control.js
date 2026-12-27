@@ -228,6 +228,8 @@ export function createLab(game) {
     held: () => game.view.held(),
     surfaces: (points, how) => game.view.surfaces(points, how),
     find: name => game.view.find(name),
+    /** How much of the hero the eye truly sees (the depth test): { seen, whole } pixels of a 160x90 picture. */
+    heroSeen: () => game.view.heroSeen(),
     /** Leaves the draws whose path contains `part` (or `#materialId`) out of the picture, to find what is what; '' ends it. */
     hide: part => game.view.hideDraws(part),
     /** The lighter shadow bodies: `shadows()` lists them, `shadows(false)` gives every body its own shadow back. */
@@ -588,6 +590,8 @@ export function createLab(game) {
     },
     /** Turns the eye as the player's hand does (radians): the wanderer's look round (check.py wander). */
     turnView(dx = 0, dy = 0) { game.rig.turn(dx, dy); return game.rig.yaw; },
+    /** The picture's way along the ground (from the camera itself) and the count of the hand's turns: the wander's jump gate. */
+    viewWay() { const d = game.rig.camera.getWorldDirection(game.rig.camera.position.clone()); return { way: Math.atan2(d.x, d.z), turns: game.rig.turns, settle: !!game.run?.settle }; },
     /** The hero's hearts full again (the wanderer's walk is not a fight). */
     fillHearts() { const h = game.run?.hero; if (h) h.hearts = h.maxHearts; return h?.hearts ?? null; },
     /**

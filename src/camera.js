@@ -21,7 +21,7 @@ const DRIFT = 40, FAST = 120, HAND = 1.2;
 export function createCamera() {
   const camera = new THREE.PerspectiveCamera(48, 1, .1, 1400);
   const pivot = new THREE.Vector3(), look = new THREE.Vector3(), offset = new THREE.Vector3(), shake = new THREE.Vector3(), freeAt = new THREE.Vector3(), seen = {};
-  let yaw = 0, pitch = 20 * RAD, hand = 0, length = 7.5, free = 7.5, spread = 0, trauma = 0, clock = 0, push = 0, foe = 0, squeeze = 0, vista = 0, fast = 0;
+  let tightSide = 0, aside = 0, asideOn = false, asideFor = 0, yaw = 0, pitch = 20 * RAD, hand = 0, length = 7.5, free = 7.5, spread = 0, trauma = 0, clock = 0, push = 0, foe = 0, squeeze = 0, vista = 0, fast = 0;
   // glide: an open cloak, the eye comes in close and a little above; aloft: the hero far over his floor, the eye goes
   // with him; rise: a wall behind a flier lifts the eye over him; roll: the eye leans with his turn; turnAt: his last way.
   let glide = 0, aloft = 0, rise = 0, risen = false, roll = 0, turnAt = null, rush = 0, lift = 0;
@@ -49,7 +49,7 @@ export function createCamera() {
   function settle(run, x, y, z, boss) {
     pivot.set(x, y + EYE * tall, z);
     foot = y;
-    hand = keepSpeed = covered = squeeze = 0; keeping = coverSwing = false;
+    hand = keepSpeed = covered = squeeze = tightSide = aside = asideFor = 0; asideOn = keeping = coverSwing = false;
     // How far behind him the eye stands: the place's own duel eye (place.reach), else the rig's usual distance.
     const duel = place.reach?.(run, portrait);
     const back = duel ?? ((portrait ? place.portrait.length : place.length) + (boss ? 1.5 : 0)) * Math.cos(base() - (boss ? 9 * RAD : 0));
@@ -77,6 +77,8 @@ export function createCamera() {
     camera, shot, hold,
     /** Direction the picture looks at on the ground: forward is (sin, cos) of it. */
     get yaw() { return yaw; },
+    /** The way the picture looks along the ground: the yaw and the eye's turn aside from a wall (the keys walk by it). */
+    get heading() { return yaw + aside; },
     /** 0-1: how far the eye has gone up and back for a great foe close by. */
     get near() { return near; },
     /** 0-1: the hero right by a great foe's body, where it may stand between: what of it does is seen through. */
@@ -149,7 +151,7 @@ export function createCamera() {
     /** A scene that hides the play's eye sets the yaw it gives back with: the eye stands there at once (as settle). */
     settleTo(to) {
       yaw = wrap(to); pitch = base();
-      hand = keepSpeed = covered = squeeze = 0; keeping = coverSwing = manualCover = false;
+      hand = keepSpeed = covered = squeeze = tightSide = aside = asideFor = 0; asideOn = keeping = coverSwing = manualCover = false;
       settling = 6;
     },
     shake(amount) { trauma = Math.min(1, trauma + amount); },
@@ -284,12 +286,16 @@ export function createCamera() {
       const climb = back < length * Math.cos(pitch) - (still ? .3 : 0) ? Math.acos(clamp(back / length, .60, 1)) : pitch;
       // A place may ask (swingTight, the forest's rooms) that a wall right at his back turns the eye aside even while the
       // hand holds it: a free line at his height beside him, never the eye pressed on a trunk or lifted over him.
-      const tight = !still && back < Math.min(2.4, length * .35) && !!place.swingTight?.(run);
+      // Not while his hand turns the eye (.3 s after it lets go), nor while he walks: the way he holds must not curve.
+      // The side it turns to is kept until he is free again, so nearly equal rooms do not rock it.
+      const tight = !still && back < Math.min(2.4, length * .35) && hand < 1.7 && pace0 < .3 && !!place.swingTight?.(run);
+      if (back > length * .6) tightSide = 0;
       if (tight || back < length * .75 && !hand && (wide || steady && walking) && !still) {
         // Still tight: swing to the side where there is more room (on a narrow way, toward its open side).
         const left = place.room(pivot.x, pivot.z, -Math.sin(yaw + .5), -Math.cos(yaw + .5), length + .4, run);
         const right = place.room(pivot.x, pivot.z, -Math.sin(yaw - .5), -Math.cos(yaw - .5), length + .4, run);
-        yaw = wrap(yaw + Math.sign(left - right) * (1 - back / (length * .75)) * 2.2 * dt);
+        if (tight && !tightSide) tightSide = Math.abs(left - right) > .3 ? Math.sign(left - right) : 1;
+        yaw = wrap(yaw + (tight ? tightSide : Math.sign(left - right)) * (1 - back / (length * .75)) * 2.2 * dt);
       }
       squeeze = ease(squeeze, Math.max(0, climb - pitch), 5, dt);
       // A flier is never seen from under: the eye keeps above him, and climbs higher when a wall stands behind.
@@ -315,8 +321,38 @@ export function createCamera() {
         offset.set(dx, dy, dz);
         limit = place.clip(pivot, offset, length, run);
       }
+      // Pressed against a wall (a place that asks: swingTight): the eye goes ASIDE, round him to the nearest free line,
+      // an angle eased in at most 1.8 rad/s (never a cut; with the turn aside of the yaw under 4° a tick). It goes in when the plain line is shut under 1.2 m, comes out only
+      // after the plain line has been free past 2.4 m for .3 s; its side is chosen once (tightSide). While he walks or
+      // the hand holds it goes at most 1 rad round: past that the eye stays near. The keys follow it (heading).
+      if (place.swingTight?.(run) && !still) {
+        const plain = limit, most = walking || hand > 1.7 ? 1 : 2.2;
+        if (plain < 1.2) { asideFor = 0; asideOn = true; }
+        else if (plain > 2.4) { asideFor += dt; if (asideFor > .3) { asideOn = false; tightSide = 0; } }
+        let wantAside = 0;
+        if (asideOn) {
+          const tryTurn = turn => { const a = yaw + turn; offset.set(-Math.sin(a) * cp, dy, -Math.cos(a) * cp); return place.clip(pivot, offset, length, run); };
+          if (!tightSide) {
+            // The side whose free line is nearer round, once.
+            for (let t = .25; t <= 2.2 && !tightSide; t += .25) {
+              if (tryTurn(t) >= Math.min(3, length * .5)) tightSide = 1;
+              else if (tryTurn(-t) >= Math.min(3, length * .5)) tightSide = -1;
+            }
+            tightSide ||= 1;
+          }
+          wantAside = tightSide * most;
+          for (let t = .25; t <= most + 1e-6; t += .25) if (tryTurn(tightSide * t) >= Math.min(3, length * .5)) { wantAside = tightSide * t; break; }
+        }
+        aside += clamp(wantAside - aside, -1.8 * dt, 1.8 * dt);
+      } else aside += clamp(-aside, -1.8 * dt, 1.8 * dt);
+      if (Math.abs(aside) > 1e-4) {
+        const a = yaw + aside;
+        dx = -Math.sin(a) * cp; dz = -Math.cos(a) * cp;
+        offset.set(dx, dy, dz);
+        limit = place.clip(pivot, offset, length, run);
+      }
       offset.set(dx, dy, dz);
-      Object.assign(seen, { back, limit, above, lift, squeeze, high, length });
+      Object.assign(seen, { back, limit, above, lift, squeeze, high, length, aside });
       free = limit < free ? ease(free, limit, 24, dt) : ease(free, limit, 3, dt);
       if (free > limit + .25) free = limit + .25;
       trauma = Math.max(0, trauma - dt * 1.9);
