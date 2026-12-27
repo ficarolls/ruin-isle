@@ -60,7 +60,7 @@ test('a ringer that lost the sound comes searching at head height; close to him 
   loud(run, 158, -214, 14);
   let close = null, listened = false, heard = false;
   for (let t = 0; t < 600 && !heard; t++) {
-    const events = step(run, listened && t % 2 ? { x: 1, z: 0 } : {});
+    const events = step(run, listened ? { x: 1, z: 0 } : {});
     for (const e of events) {
       if (e.type === 'listen') { listened = true; close = t; }
       if (e.type === 'heard' && e.by === 'hero' && e.r === TUNING.ringer.search.heard) heard = true;

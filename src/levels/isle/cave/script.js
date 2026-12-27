@@ -262,6 +262,8 @@ function update(run, events) {
   beamStep(run, events);
   chests(run, events);
   folkStep(run, events);
+  // A bell listening at his face: the sound of the cave holds its breath (sound/score.js caveHeld).
+  s.held = run.enemies.some(e => e.listening > 0 && Math.hypot(e.x - run.hero.x, e.z - run.hero.z) < 1.9);
 }
 
 /** Leaving the cave: the groups are forgotten (build.md 3); what was won stays. */

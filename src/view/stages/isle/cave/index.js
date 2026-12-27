@@ -198,10 +198,10 @@ export const caveView = {
       return m;
     });
     // The shaft of the hour through the fallen vault: a soft cone of light from the hole to the circle on the floor.
-    const shaftMat = new THREE.MeshBasicMaterial({ transparent: true, opacity: .16, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide });
+    const shaftMat = new THREE.MeshBasicMaterial({ transparent: true, opacity: .05, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide });
     const shaft = new THREE.Mesh(new THREE.CylinderGeometry(HALL.hole, SUN.r, HALL.roof - HALL.y, 40, 1, true).translate(SUN.x, (HALL.roof + HALL.y) / 2, SUN.z), shaftMat);
     const pool = new THREE.Mesh(new THREE.CircleGeometry(SUN.r, 48).rotateX(-Math.PI / 2).translate(SUN.x, HALL.y + .05, SUN.z), shaftMat.clone());
-    pool.material.opacity = .32;
+    pool.material.opacity = .14;
     shaft.visible = pool.visible = false;
     group.add(shaft, pool);
     // The seal: a disc of crystal in the door, its charge filling it from below; open, it is gone.

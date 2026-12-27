@@ -66,7 +66,8 @@ function search(run, e, events) {
   if (e.listening > 0) {
     e.listening--;
     // Under its nose a step is heard: it knows where he is.
-    const moved = Math.hypot(hero.x - e.stillAt.x, hero.z - e.stillAt.z) > .12;
+    // His own step, not a shove: a body thrown by a blow (hands-4) is not a step.
+    const moved = Math.hypot(hero.x - e.stillAt.x, hero.z - e.stillAt.z) > .3 && hero.state === 'move';
     if (moved && gap <= spec.close + .3) {
       events.push({ type: 'noise', id: 0, by: 'hero', x: hero.x, z: hero.z, y: hero.y, r: spec.heard });
       e.listening = 0;
