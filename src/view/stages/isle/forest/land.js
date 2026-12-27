@@ -371,7 +371,7 @@ function outsideCrowns() {
     const top = y + outsideTop(jx, jz) * (.45 + .55 * edge);
     // (the first rows toward the meadow and the Hearth stand among their pale trees: their heads go grey-green there, so
     // no hard line runs between the wood and the land's own trees)
-    const land = Math.min(BOUNDS.x1 - jx, -160 - jz), pale = 1 - smoothstepJs(2, 16, land);
+    const inland = Math.min(BOUNDS.x1 - jx, -160 - jz), pale = 1 - smoothstepJs(2, 16, inland);
     const c = mix3(hash(jx * 3.1, jz * .7) < .12 ? gold[(hash(jz, 3) * 2) | 0] : dark[(hash(jx, 5) * 4) | 0], [.27, .29, .27], pale * .7);
     out.push([m4(jx, top - r * .35, jz, r * 1.08, r * .82, r * 1.08, hash(jz, jx) * 6.28), c]);
   }
@@ -1048,12 +1048,13 @@ export async function buildLand(group, toon, files, phone = false) {
   // faceted as the wood's heads, darker under, lit gold over; no stack of plates.
   const cloud = (x, y, z, r) => {
     const g = new THREE.IcosahedronGeometry(r, 2).scale(1.15, .72, 1.1).translate(ELDER.x + x, y, ELDER.z + z);  // (non-indexed already)
-    const pos = g.attributes.position, c = new Float32Array(pos.count * 3);
+    const pos = g.attributes.position, c = new Float32Array(pos.count * 4);  // (four channels, as the file's shelves)
     for (let i = 0; i < pos.count; i++) {
       const up = Math.min(1, Math.max(0, (pos.getY(i) - y) / (r * .72) * .5 + .5)), tone = .82 + hash(pos.getX(i) * .3, pos.getZ(i) * .3) * .3;
-      c.set(mix3([.30, .17, .05], [.86, .62, .16], up).map(v => v * tone), i * 3);
+      c.set([...mix3([.30, .17, .05], [.86, .62, .16], up).map(v => v * tone), 1], i * 4);
     }
-    g.setAttribute('color', new THREE.BufferAttribute(c, 3));
+    g.setAttribute('color', new THREE.BufferAttribute(c, 4));
+    g.deleteAttribute('uv');
     g.computeVertexNormals();
     return g;
   };
@@ -1061,7 +1062,7 @@ export async function buildLand(group, toon, files, phone = false) {
   const ones = [
     [crownClouds, new THREE.Matrix4()],
     ...FIXED.filter(p => p.id >= 2930 && p.id <= 2932).map(p => [geo('ElderShelf'), m4((p.x0 + p.x1) / 2, p.top - .35, (p.z0 + p.z1) / 2, 1.1, 1, 1.1)])
-  ].map(([g, mat]) => g.applyMatrix4(mat));
+  ].map(([g, mat]) => (g.index ? g.toNonIndexed() : g).applyMatrix4(mat));  // (one kind: the clouds are non-indexed)
   const great = new THREE.Mesh(mergeGeometries(ones), wood);
   great.castShadow = great.receiveShadow = true;
   great.name = 'forest-great';
