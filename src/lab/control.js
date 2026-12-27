@@ -29,6 +29,7 @@ import { LEVELS } from '../levels/index.js';
 import { HEARTH } from '../levels/isle/hearth/land.js';
 import { beginWinters } from '../levels/isle/terrace/winters.js';
 import { HUNT_FROM } from '../hunt.js';
+import { HOUSES } from '../levels/isle/hearth/village.js';
 import { script as forestScript } from '../levels/isle/forest/script.js';
 import { EMBER } from '../levels/isle/forest/land.js';
 import { BOUNDS as FOREST_BOX, ELDER, GIANTS, ROOT_MASS, rampAt } from '../levels/isle/forest/land.js';
@@ -419,6 +420,48 @@ export function createLab(game) {
       }
       const [x, z] = spots[kind] ?? spots.hall;
       return place(run, { at: { x, z }, face: { fx: -1, fz: 0 }, powers });
+    },
+    /**
+     * Lab (isle-hunt): the King's hand held still in a pose, 'open' (a reach coming down), 'claws' (stalking), 'fist'
+     * (closed on what it took) or 'burnt' (thrown back by the Ward, its fire nearly out), beside a house of the Hearth
+     * (HOUSES[house]) with Tavi near it, the hunt's dark over all.
+     * `shot`: a held eye on the three (false: the game's own eye). Nothing ticks here; the next advance runs the rules.
+     */
+    hand(pose = 'claws', { house = 6, shot = true, far = false, lens = 55 } = {}) {
+      const run = game.run;
+      if (!run || run.level !== 'isle' || !run.tale) throw new Error('The hand hunts on the isle (?level=isle&lab).');
+      const phase = { open: 'reach', claws: 'stalk', fist: 'take', burnt: 'recoil' }[pose];
+      if (!phase) throw new Error(`Unknown pose "${pose}": open, claws, fist or burnt.`);
+      const H = HOUSES[house], out = Math.hypot(H.x - HEARTH.x, H.z - HEARTH.z) || 1;
+      const ox = (H.x - HEARTH.x) / out, oz = (H.z - HEARTH.z) / out;
+      // Tavi outside the house, a step off its wall; the palm beyond him, out from the square.
+      const tavi = { x: H.x + ox * 9 + oz * 4, z: H.z + oz * 9 - ox * 4 };
+      const palm = { x: H.x + ox * 13 - oz * 6, z: H.z + oz * 13 + ox * 6 };
+      place(run, { at: tavi, face: { fx: -ox, fz: -oz }, powers: ['spear', 'flame'] });
+      run.status = 'play';
+      run.hero.hearts = run.hero.maxHearts;
+      run.lit = ['meadow', 'forest'];
+      Object.assign(run.tale, { phase: 'isle', memory: null, hunt: 'active', huntFrom: 'forest' });
+      const t = run.tuning.hunt, h = { open: 2.5, claws: t.over, fist: 0, burnt: 3 }[pose];
+      run.hunt = { phase, t: { open: t.reach - 6, claws: 10, fist: 32, burnt: 8 }[pose], tick: 300, hand: { ...palm, h, vx: 0, vz: 0 },
+        aim: pose === 'open' ? { ...palm } : null, lockedFrom: { ...palm, h: t.over + 4 }, taken: pose === 'fist' ? { ...palm } : null,
+        glow: { head: null, rolled: false }, passed: 0, snags: [], held: 0, reaches: 0, legCatches: {}, tries: 0, from: 'forest', caught: false, led: null, said: true, still: 300 };
+      game.view.setHourOverride(null, run);
+      if (shot) {
+        // From the open side, low, so the hand stands over the house's roof and Tavi under it; `far`: from the circle of
+        // light across the square, to see its sleeve go up into the storm.
+        const mx = (H.x + tavi.x + palm.x) / 3, mz = (H.z + tavi.z + palm.z) / 3;
+        game.rig.hold.on = true; game.rig.hold.lens = far ? 62 : lens;
+        if (far) {
+          game.rig.hold.at.set(HEARTH.x + oz * 8, run.hero.y + 3, HEARTH.z - ox * 8);
+          game.rig.hold.to.set(palm.x, run.hero.y + 16, palm.z);
+        } else {
+          game.rig.hold.at.set(mx + ox * 34 - oz * 12, run.hero.y + 2.5, mz + oz * 34 + ox * 12);
+          game.rig.hold.to.set(mx, run.hero.y + 8, mz);
+        }
+      } else game.rig.hold.on = false;
+      game.advance(0);
+      return { pose, phase, house: H.kind, tavi, palm };
     },
     court(kind = 'watcher') {
       const run = game.run;

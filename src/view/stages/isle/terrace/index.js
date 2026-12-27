@@ -29,6 +29,23 @@ export const MEMORY = {
 const WINTER = winterHour(MEMORY, TOWARD);
 
 const eyeAt = new THREE.Vector3(), lookAt = new THREE.Vector3(), v = new THREE.Vector3();
+// The frame rule of src/camera.js (the forest's eye): he stays in the middle 80 % of the picture, feet and head (held
+// at 75 %: the eye eases toward its aim over some frames, and his walk swings his feet).
+const probe = new THREE.PerspectiveCamera(), want = new THREE.Vector3(), tried = new THREE.Vector3();
+function keepInFrame(at, aspect, lens) {
+  probe.aspect = aspect; probe.fov = lens; probe.updateProjectionMatrix();
+  probe.position.copy(eyeAt);
+  const out = to => {
+    probe.lookAt(to); probe.updateMatrixWorld();
+    return [0, .95, 1.8].some(up => { v.set(at.x, at.y + up, at.z).project(probe); return Math.abs(v.x) > .75 || Math.abs(v.y) > .75 || v.z > 1; });
+  };
+  if (!out(lookAt)) return;
+  // The look turns toward his middle only as far as needed (found by halving), so the shot keeps what it can.
+  want.set(at.x, at.y + .95, at.z);
+  let lo = 0, hi = 1;
+  for (let k = 0; k < 8; k++) { const mid = (lo + hi) / 2; if (out(tried.copy(lookAt).lerp(want, mid))) lo = mid; else hi = mid; }
+  lookAt.lerp(want, hi);
+}
 // Memory 2's eye at rest (see shot): how long the hand has been still, where the hero stood, and the eye's turn round him.
 const rest = { still: 0, x: null, z: null, turn: 0 };
 let winterLights = null;
@@ -117,10 +134,12 @@ export const terraceView = {
         eyeAt.set(at.x + ox * lo, eyeAt.y + (1 - lo) * .8, at.z + oz * lo);
       }
     }
+    const lens = upright ? 50 : 42;
+    if (s2) keepInFrame(at, rig.camera?.aspect ?? (typeof innerWidth === 'number' ? innerWidth / innerHeight : 16 / 9), lens);
     const k = shot.memory && !calm ? Math.min(1, (real || 0) * 5) : 1;
     shot.at.lerp(eyeAt, k);
     shot.to.lerp(lookAt, k);
-    shot.lens = upright ? 50 : 42;
+    shot.lens = lens;
     // The walk follows the eye shown: forward is where this eye looks (main.js moves by rig.yaw).
     rig.yaw = Math.atan2(shot.to.x - shot.at.x, shot.to.z - shot.at.z);
     shot.on = 1;
