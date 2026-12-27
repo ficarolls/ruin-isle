@@ -378,10 +378,10 @@ function outsideCrowns() {
 const HILL = `diffuseColor.rgb = vStone.rgb;
 ao = 1.;
 float clump = vnoise(vAt.xz * .45 + vAt.y * .2) * .6 + vnoise(vAt.xz * 1.4 - vAt.y * .5) * .4;
-diffuseColor.rgb *= .62 + .62 * clump;
+diffuseColor.rgb *= vDown < -.5 ? .85 + .3 * clump : .62 + .62 * clump;
 float trunks = smoothstep(.35, .5, fract((vAt.x * .7 + vAt.z * .7) * .18 + vnoise(vAt.xz * .05) * 2.)) * smoothstep(.15, .65, vDown);
 diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.025, .03, .03), trunks * .85);
-glow += vStone.rgb * vec3(.20, .16, .05) * clump * (1. - vDown) * (.55 + .45 * smoothstep(-.4, .7, n.y));`;
+glow += vStone.rgb * vec3(.20, .16, .05) * clump * (vDown < -.5 ? .3 : 1. - vDown) * (.55 + .45 * smoothstep(-.4, .7, n.y));`;
 
 /** Gold leaves fallen on the road (06): small flat flakes scattered over the trodden way, a gold that is never far. */
 function fallenLeaves(itemSize) {
@@ -1074,28 +1074,14 @@ export async function buildLand(group, toon, files, phone = false) {
   elder.castShadow = elder.receiveShadow = true;
   elder.name = 'forest-elder';
   group.add(elder);
-  // The Elder's crown, the tree everyone looks at for half the game (the driver's map.png): four round gold clouds, low
-  // faceted as the wood's heads, darker under, lit gold over; no stack of plates.
-  const cloud = (x, y, z, r) => {
-    const g = new THREE.IcosahedronGeometry(r, 2).scale(1.15, .72, 1.1).translate(ELDER.x + x, y, ELDER.z + z);  // (non-indexed already)
-    const pos = g.attributes.position, c = new Float32Array(pos.count * 4);  // (four channels, as the file's shelves)
-    for (let i = 0; i < pos.count; i++) {
-      const up = Math.min(1, Math.max(0, (pos.getY(i) - y) / (r * .72) * .5 + .5)), tone = .82 + hash(pos.getX(i) * .3, pos.getZ(i) * .3) * .3;
-      c.set([...mix3([.30, .17, .05], [.86, .62, .16], up).map(v => v * tone), 1], i * 4);
-    }
-    g.setAttribute('color', new THREE.BufferAttribute(c, 4));
-    g.deleteAttribute('uv');
-    g.computeVertexNormals();
-    return g;
-  };
-  // (the tree that rules the isle, after map.png: some four times as wide as his trunk, as high as the bare trunk under
-  //  it, two sizes, the side clouds hanging lower over the trunk; all above his shelves)
-  const ring = [0, 1, 2, 3, 4].map(k => { const a = k / 5 * 2 * Math.PI + .4, d = 27 + hash(k, 3) * 5; return cloud(Math.cos(a) * d, 69 + hash(3, k) * 5, Math.sin(a) * d, 15 + hash(k, 7) * 3); });
-  const crownClouds = mergeGeometries([cloud(0, 84, 0, 23), ...ring]);
+  // The Elder's crown, the tree everyone looks at for half the game (the driver's map.png): six round gold clouds as
+  // the wood's own heads (one instanced draw with them, forest-out-crowns), some four times as wide as his trunk, as
+  // high as the bare trunk under it, two sizes, the side ones hanging lower over the trunk; all above his shelves.
+  const crownHeads = [[0, 84, 0, 23], ...[0, 1, 2, 3, 4].map(k => { const a = k / 5 * 2 * Math.PI + .4, d = 27 + hash(k, 3) * 5; return [Math.cos(a) * d, 69 + hash(3, k) * 5, Math.sin(a) * d, 15 + hash(k, 7) * 3]; })]
+    .map(([x, y, z, r], k) => [m4(ELDER.x + x, y, ELDER.z + z, r * 1.15, r * .72, r * 1.1, hash(k, 11) * 6.28), mix3([.80, .57, .14], [.92, .68, .18], hash(k, 13))]);
   const ones = [
-    [crownClouds, new THREE.Matrix4()],
     ...FIXED.filter(p => p.id >= 2930 && p.id <= 2932).map(p => [geo('ElderShelf'), m4((p.x0 + p.x1) / 2, p.top - .35, (p.z0 + p.z1) / 2, 1.1, 1, 1.1)])
-  ].map(([g, mat]) => (g.index ? g.toNonIndexed() : g).applyMatrix4(mat));  // (one kind: the clouds are non-indexed)
+  ].map(([g, mat]) => g.applyMatrix4(mat));
   const great = new THREE.Mesh(mergeGeometries(ones), wood);
   great.castShadow = great.receiveShadow = true;
   great.name = 'forest-great';
@@ -1137,10 +1123,16 @@ export async function buildLand(group, toon, files, phone = false) {
   // (a phone's heads have 20 faces, not 80: from the meadow they are far, and the meadow's walk is the phone's dearest)
   const heads = outsideCrowns(), headGeo = new THREE.IcosahedronGeometry(1, phone ? 0 : 1);  // already non-indexed (a polyhedron)
   headGeo.computeVertexNormals();
-  const outCrowns = new THREE.InstancedMesh(headGeo, toon({ key: 'forest-out-crowns', albedo: 'diffuseColor.rgb *= .85 + .3 * vnoise(vAt.xz * .3 + vAt.y * .4);' }), heads.length);
-  heads.forEach(([m, c], i) => { outCrowns.setMatrixAt(i, m); outCrowns.setColorAt(i, new THREE.Color(...c)); });
+  // The Elder's crown clouds come first: inside the wood only they are drawn (count), from outside all the heads.
+  const allHeads = [...crownHeads, ...heads];
+  const outCrowns = new THREE.InstancedMesh(headGeo, toon({ key: 'forest-out-crowns', albedo: `diffuseColor.rgb *= .85 + .3 * vnoise(vAt.xz * .3 + vAt.y * .4);
+// In the ash only the Elder's crown (the one thing over 60 m) keeps a little warmth at its edge, as if it remembered.
+glow += vec3(.30, .17, .05) * pow(1. - max(dot(n, v), 0.), 2.5) * smoothstep(58., 64., vAt.y) * clamp(uAsh.x, 0., 1.) * .8;` }), allHeads.length);
+  allHeads.forEach(([m, c], i) => { outCrowns.setMatrixAt(i, m); outCrowns.setColorAt(i, new THREE.Color(...c)); });
   outCrowns.name = 'forest-out-crowns';
-  outCrowns.visible = false;
+  outCrowns.count = crownHeads.length;
+  outCrowns.computeBoundingSphere();
+  outCrowns.frustumCulled = false;
   // (no shadow: from outside the wood is far from the sun's box round the hero; one draw less in the meadow)
   outCrowns.castShadow = false;
   group.add(outCrowns);
@@ -1149,14 +1141,25 @@ export async function buildLand(group, toon, files, phone = false) {
   const gateTrunks = at.outRow.map(m => { const g = geo('TrunkFar'); g.deleteAttribute('normal'); const n = g.attributes.position.count;
     g.setAttribute('color', new THREE.Float32BufferAttribute(new Float32Array(n * 3).fill(.03), 3)); g.setAttribute('aDown', new THREE.Float32BufferAttribute(new Float32Array(n).fill(.8), 1));
     const t = (g.index ? g.toNonIndexed() : g).applyMatrix4(m); t.computeVertexNormals(); return t; });
-  const hill = new THREE.Mesh(mergeGeometries([hillGeometry(), ...gateTrunks]), toon({ key: 'forest-hill', vertexColors: true, albedo: HILL, head: 'varying float vDown;', vertexHead: 'attribute float aDown;', vertex: 'vDown = aDown;' }));
+  // From outside the Elder's trunk is part of the sheet's draw too (its own colours; aDown -1 tells the look it is bark).
+  const elderOut = (() => {
+    const g = elderFoot(geo('Elder')).applyMatrix4(m4(ELDER.x, (land(ELDER.x + ELDER.r + 2, ELDER.z) ?? FLOOR) - .3, ELDER.z, ELDER.r, 1, ELDER.r));
+    const t = g.index ? g.toNonIndexed() : g, c = t.attributes.color, n = t.attributes.position.count, rgb = new Float32Array(n * 3);
+    for (let i = 0; i < n; i++) rgb.set([c.getX(i), c.getY(i), c.getZ(i)], i * 3);
+    t.setAttribute('color', new THREE.Float32BufferAttribute(rgb, 3));
+    t.setAttribute('aDown', new THREE.Float32BufferAttribute(new Float32Array(n).fill(-1), 1));
+    t.computeVertexNormals();
+    return t;
+  })();
+  const hill = new THREE.Mesh(mergeGeometries([hillGeometry(), ...gateTrunks, elderOut]), toon({ key: 'forest-hill', vertexColors: true, albedo: HILL, head: 'varying float vDown;', vertexHead: 'attribute float aDown;', vertex: 'vDown = aDown;' }));
   hill.name = 'forest-hill';
   hill.visible = false;
   group.add(hill);
-  // What only the inside shows: everything of the wood but the Elder with his crown and the outside's own sheet and heads.
+  // What only the inside shows: everything of the wood but the outside's own sheet (with the Elder's trunk) and heads (with
+  // his crown, which the inside draws too).
   // (from outside the land and its water lie wholly under the closed sheet: not drawn, 32k triangles and two draws less
   // in the meadow, the phone's dearest place)
-  const keep = new Set(['forest-great', 'forest-elder', 'forest-hill', 'forest-out-trunks', 'forest-out-crowns']);
+  const keep = new Set(['forest-hill', 'forest-out-trunks', 'forest-out-crowns']);
   const insideOnly = group.children.filter(o => !keep.has(o.name));
   let wasOut = null;
   return {
@@ -1169,7 +1172,7 @@ export async function buildLand(group, toon, files, phone = false) {
         wasOut = out;
         hill.visible = out;
         if (outTrunks) outTrunks.visible = out;
-        outCrowns.visible = out;
+        outCrowns.count = out ? allHeads.length : crownHeads.length;
         outside.value = out ? 1 : 0;
         for (const o of insideOnly) o.visible = !out;
       }
