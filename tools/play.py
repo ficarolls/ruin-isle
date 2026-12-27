@@ -9,6 +9,8 @@
                              [--calm] [--url-extra a=b] [--no-build]
   uv run tools/play.py look
   uv run tools/play.py do "forward 1.2, jump, left+strike 0.3" [--picture] [--live]
+                             (forward/back/left/right mean the picture as it was when the command began, to its
+                             end; a turn in it takes the way afresh)
   uv run tools/play.py press KEY [times] | tap X,Y | tap "Button name"
   uv run tools/play.py hold KEY seconds | menu up|down|left|right|confirm|pause
   uv run tools/play.py state [path] | events [n] | sound | errors
@@ -584,6 +586,9 @@ class Session:
     def act(self, orders, live):
         start = time.monotonic()
         spent = 0
+        # The way the move keys mean is taken from the picture when the command begins and held to its end: the eye
+        # swinging behind a run or after a blow does not bend a long order (a `turn` in it takes the way afresh).
+        self.lab('holdWay', True)
         try:
             for i, order in enumerate(orders, 1):
                 state = self.lab('state', 'state')
@@ -627,6 +632,7 @@ class Session:
                         return f"Stopped at segment {i}: {result['reason']}."
         finally:
             self.hands.clear()
+            self.lab('holdWay', False)
         return f'Advanced {spent} frames ({spent / 60:.2f} s).'
 
     LOOKS = ('firstLook', 'wayLook', 'scene', 'film')

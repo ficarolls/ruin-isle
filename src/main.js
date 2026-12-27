@@ -1078,7 +1078,8 @@ export function advance(ms, draw = true) {
         if (wayKey !== heldWay || rig.turns !== heldTurns || rig.alongWay) { heldWay = wayKey; heldYaw = rig.heading; heldTurns = rig.turns; }
       } else heldWay = null;
       // (the heading: the yaw and the eye's turn aside from a wall, so a new press walks by what the picture shows)
-      const looks = heldWay ? heldYaw : rig.heading, fx = Math.sin(looks), fz = Math.cos(looks);
+      // The lab's hands (tools/play.py do) may hold the way of the whole command, as a person's thumb corrects it.
+      const looks = lab?.way?.() ?? (heldWay ? heldYaw : rig.heading), fx = Math.sin(looks), fz = Math.cos(looks);
       // A glance of the eye (the first look) lasts until the player does anything new: a key, a stick, a press.
       // What was held at the tick that began it counts, so a new way taken before this tick ends it too; the fast run
       // is part of the way.
