@@ -289,8 +289,9 @@ export const caveView = {
       see: true, uniforms: { uEars: { value: .4 } },
       head: 'varying float vGlass; varying float vSick; uniform float uEars;\n',
       vertexHead: 'attribute float _glass; attribute float _sick;\n', vertex: 'vGlass = _glass; vSick = _sick;\n',
-      // Her glass ears thin out first where they stand on the line to his chest (the body keeps the half light.js gives).
-      albedo: `if (uSee.w > 0. && vGlass > .5) {
+      // Her ears (their glass and ribs, all of her over 3.2 m) thin out first where they stand on the line to his chest
+      // (the body keeps the half light.js gives).
+      albedo: `if (uSee.w > 0. && (vGlass > .5 || vAt.y > ${(HALL.y + 3.2).toFixed(1)})) {
   vec3 line = uSee.xyz - cameraPosition; float far = length(line); vec3 way = line / far;
   float along = dot(vAt - cameraPosition, way), off = length(vAt - cameraPosition - way * along) * far / max(.5, along);
   float keep = 1. - .8 * uSee.w * (1. - smoothstep(1.2, 1.8, off)) * step(.2, along) * (1. - smoothstep(far - 1.2, far - .4, along));
