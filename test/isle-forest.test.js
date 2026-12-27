@@ -236,13 +236,19 @@ test('the forest as the second fire: its bowl burns once the light is taken, mem
   assert.equal(back.arts.plunge, true);
 });
 
-test('a mushroom throws one up and catches a fall; the well is a fall without harm', () => {
+test('a mushroom one walks onto hops him softly; jumped onto, it throws him up, and catches his fall', () => {
   const run = forestRun(8), m = MUSHROOMS.hall;
   put(run, m.x, m.z, m.y + .45);
-  const ev = play(run, {}, 30);
-  assert.ok(ev.some(e => e.type === 'launch' && e.by === 'mushroom'));
-  assert.ok(run.hero.y > m.y + 8, `up: ${run.hero.y}`);
-  play(run, {}, 120);
+  let top = 0, ev = [];
+  for (let t = 0; t < 120; t++) { ev.push(...step(run, {})); top = Math.max(top, run.hero.y); }
+  assert.ok(ev.some(e => e.type === 'launch' && e.hop), 'a hop');
+  assert.ok(top < m.y + .45 + 5 && top > m.y + 2, `hop: ${top}`);
+  assert.ok(!run.hero.air, 'he stands on it after its hop');
+  ev = play(run, { jump: true }, 1);
+  top = 0;
+  for (let t = 0; t < 240; t++) { ev.push(...step(run, {})); top = Math.max(top, run.hero.y); }
+  assert.ok(ev.some(e => e.type === 'launch' && !e.hop), 'thrown');
+  assert.ok(top > m.y + 12, `up: ${top}`);
   assert.equal(run.hero.hearts, run.hero.maxHearts);
   for (const st of STATIONS) assert.ok(Math.hypot(st.mushroom.x - GLADE.x, st.mushroom.z - GLADE.z) < GLADE.r, 'stations on the glade');
 });
@@ -294,4 +300,67 @@ test('the great tree\'s root is walked up from the bank\'s lip round its trunk t
   }
   assert.equal(run.hero.on, 2902, `reached the bridge: on ${run.hero.on}, highest ${top.toFixed(1)}`);
   assert.equal(run.hero.hearts, run.hero.maxHearts, 'no fall on the way');
+});
+
+/** Walks the hero along `line` (world points) with plain direction input; gives the index of the last point reached. */
+function walkLine(run, line, limit = 60 * 40) {
+  let i = 0;
+  for (let t = 0; t < limit && i < line.length; t++) {
+    const [x, z] = line[i], dx = x - run.hero.x, dz = z - run.hero.z, d = Math.hypot(dx, dz);
+    if (d < (i === line.length - 1 ? 2.5 : 1.2)) { i++; continue; }
+    step(run, { x: dx / d, z: dz / d });
+  }
+  return i;
+}
+
+test('the forest is a chain of rooms: every way is walked both ways, at its middle and near both its sides', async () => {
+  const { ROOMS, WAYS } = await import('../src/levels/isle/forest/rooms.js');
+  const roomOf = ([x, z]) => Object.values(ROOMS).find(r => Math.hypot(x - r.x, z - r.z) < r.r) ?? null;
+  // A way's legs: from the room it leaves (its middle) along its own points to the room it enters (its middle); a way
+  // that begins outside every room (the road from the Hearth) begins at its first point.
+  // A way's legs: from its last point in the room it leaves, along its own points (beside the middle by `off`) to its
+  // first point in the room it enters. In a room one walks round its things as one likes: those ends stay on the line.
+  const legsOf = (line, shifted) => {
+    const legs = [];
+    let leg = [line[0]];
+    for (let i = 1; i < line.length; i++) {
+      if (!roomOf(line[i])) { leg.push(shifted[i]); continue; }
+      if (leg.length > 1 || !roomOf(leg[0])) { leg.push(line[i]); if (leg.length > 1) legs.push(leg); }
+      leg = [line[i]];
+    }
+    if (leg.length > 1) legs.push(leg);
+    return legs.filter(l => l.length > 2 || !roomOf(l[0]) || !roomOf(l[1]) || roomOf(l[0]) !== roomOf(l[1]));
+  };
+  for (const way of WAYS.filter(w => w.kind !== 'above')) {
+    for (const side of [0, -1, 1]) {
+      // A line beside the middle, a step in from the way's side.
+      const off = side * Math.max(0, way.half - 1.2), line = way.line.map(([x, z], i, all) => {
+        const [ax, az] = all[Math.max(0, i - 1)], [bx, bz] = all[Math.min(all.length - 1, i + 1)], dx = bx - ax, dz = bz - az, d = Math.hypot(dx, dz) || 1;
+        return [x - dz / d * off, z + dx / d * off];
+      });
+      for (const leg of legsOf(way.line, line)) for (const path of [leg, leg.slice().reverse()]) {
+        const run = forestRun(2);
+        put(run, path[0][0], path[0][1]);
+        const got = walkLine(run, path);
+        assert.ok(got === path.length, `${way.kind} ${JSON.stringify(way.line[0])}: side ${side}, stopped at ${JSON.stringify(path[got])} from ${run.hero.x.toFixed(1)}, ${run.hero.z.toFixed(1)}`);
+      }
+    }
+  }
+});
+
+test('whoever comes down on the closed wood slides into a room: 200 landings, none stranded', async () => {
+  const { outside } = await import('../src/levels/isle/forest/rooms.js');
+  const rand = (() => { let s = 7; return () => (s = (s * 16807) % 2147483647) / 2147483647; })();
+  let landings = 0, stranded = [];
+  while (landings < 200) {
+    const x = BOUNDS.x0 + rand() * (BOUNDS.x1 - BOUNDS.x0), z = BOUNDS.z0 + rand() * (BOUNDS.z1 - BOUNDS.z0), g = land(x, z);
+    if (g === null || outside(x, z) <= 0 || x > -140 && z > -158) continue;
+    landings++;
+    const run = forestRun(3);
+    put(run, x, z, g + 6);
+    Object.assign(run.hero, { air: 1, vy: 0, on: null, top: g + 6 });
+    for (let t = 0; t < 60 * 60 && outside(run.hero.x, run.hero.z) > .3 && run.status === 'play'; t++) step(run, {});
+    if (run.status === 'play' && outside(run.hero.x, run.hero.z) > .3) stranded.push([x, z, run.hero.x, run.hero.z].map(n => Math.round(n)));
+  }
+  assert.deepEqual(stranded, []);
 });

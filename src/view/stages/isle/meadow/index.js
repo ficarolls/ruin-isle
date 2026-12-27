@@ -1,5 +1,5 @@
 // The meadow's pictures on the isle: the plain one always, the full one streamed in as the hero comes near.
-import { meadowField, plainCrag } from './plain.js';
+import { cragSlices, fieldSlices, meadowField, plainCrag } from './plain.js';
 import { AREA } from './full/land.js';
 import { buildMeadow } from './full/index.js';
 import { BOWL, CRAG, TOWER } from '../../../../levels/isle/meadow/land.js';
@@ -63,10 +63,17 @@ export const meadowView = {
   reset: (full, run, fresh) => run.part === 'meadow' && full.reset(run, fresh),
   event: (full, e, run, calm) => run.part === 'meadow' && full.event(e, run, calm),
   update: (full, run, frame) => run.part === 'meadow' && full.update(run, frame),
+  // At the stage's start a few milliseconds' stand-in: the field every 6 m and the crag's far mesh. The true plain
+  // picture (a metre over the ridge, the phone's rock) is made later, a slice at a time (make.js `later`): on a phone
+  // its 50 ms here were a quarter of a second in one piece.
   shapes: files => [
-    { role: 'ground', geometry: meadowField() },
+    { role: 'ground', geometry: meadowField({ step: 6, fine: false }) },
     { role: 'cliff', geometry: plainCrag(files.crag.scene.getObjectByName('crag_far')) }
   ],
+  later: function* (files) {
+    const rock = yield* cragSlices(files.crag.scene.getObjectByName('crag_phone'));
+    return yield* fieldSlices({ then: [rock] });
+  },
   /** The bowl on the crag's top and its fire: the eye stands neither in it nor in its column. */
   eyeBlock: (x, y, z) => Math.hypot(x - BOWL.x, z - BOWL.z) < BOWL.r + .5 && y > BOWL.y - 1 && y < BOWL.y + 9,
   /** On the tower's top and on the crag's the eye stands back and looks north, over the isle to the temple. */

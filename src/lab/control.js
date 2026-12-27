@@ -115,7 +115,8 @@ export function createLab(game) {
     for (const name of Object.keys(run.powers)) run.powers[name] = powers.includes(name);
     const { hero } = run;
     if (at) {
-      const under = floor(run, at.x, at.z, 99), y = under?.y ?? hero.y;
+      // `at.y`: the floor at or under that height (a room under its roof), else the highest.
+      const under = floor(run, at.x, at.z, at.y ?? 99), y = under?.y ?? hero.y;
       Object.assign(hero, { x: at.x, z: at.z, y, px: at.x, pz: at.z, py: y, top: y, on: under?.id ?? 0, air: 0, vy: 0,
         safe: { x: at.x, z: at.z, y, support: under?.id ?? 0 } });
       if (over > 0) Object.assign(hero, { y: y + over, py: y + over, top: y + over, air: 1 });
@@ -441,7 +442,7 @@ export function createLab(game) {
       if (kind === 'hunt') {
         // The hunt owed after memory 2 in the forest (isle-hunt): Tavi in the hall a step before its line, facing the way out.
         const from = HUNT_FROM.forest.line;
-        place(run, { at: { x: from.x - 3, z: -226 }, face: { fx: 1, fz: 0 }, powers: ['spear', 'flame'] });
+        place(run, { at: { x: from.x - 6, z: from.z }, face: { fx: 1, fz: 0 }, powers: ['spear', 'flame'] });
         run.lit = ['meadow', 'forest'];
         run.arts = { ...(run.arts ?? {}), counter: true, plunge: true };
         for (const p of run.lit) (run.parts[p] ??= { step: null, stepTick: 0, story: {}, gates: {}, anchor: null }).done = true;
@@ -587,13 +588,54 @@ export function createLab(game) {
       const framed = to => { const p = c.clone().set(to.x, to.y, to.z).project(game.rig.camera); return p.z < 1 && Math.abs(p.x) < .96 && Math.abs(p.y) < .96; };
       const hidden = blocked(chest);
       // The ground under his feet, where a foe's mark under him lands: seen when framed and no trunk or land between.
-      const feet = { x: h.x, y: h.y + .1, z: h.z };
+      // At the ankle: the drawn land's 2 m grid stands up to .3 m off the rules' land between its points.
+      const feet = { x: h.x, y: h.y + .3, z: h.z };
       const r = n => Math.round(n * 100) / 100;
       const foe = run.enemies?.find(e => e.guardian && !['sleep', 'awake'].includes(e.state));
+      // The share of the picture seen through a great foe (light.js SEE): its window, a disc of 1.4 m round the hero,
+      // where his body (a capsule along his length, the story's board) crosses the line from the eye to the hero.
+      let through = 0, between = false;
+      const w = game.rig.under ?? 0, board = run.story?.board;
+      // On the ground only: on his back the hero stands on him, not behind him.
+      if (foe && h.y - (foe.y ?? 0) < (foe.tall ?? 6) * .4) {
+        const yaw = board?.pose?.yaw ?? 0, half = board?.hl ?? foe.radius, ax = Math.cos(yaw), az = Math.sin(yaw);
+        const a = { x: (board?.pose?.x ?? foe.x) - ax * half, z: (board?.pose?.z ?? foe.z) - az * half }, b = { x: a.x + ax * 2 * half, z: a.z + az * 2 * half };
+        // Nearest approach of the two segments in the ground plane, sampled (the eye's line ends a step short of the hero).
+        // Under his belly (BELLY of his height) the line passes between his legs, not through him.
+        const belly = (foe.y ?? 0) + (foe.tall ?? 6) * .45;
+        for (let i = 0; i <= 20 && !between; i++) {
+          const t = i / 20 * .92, px = c.x + (chest.x - c.x) * t, pz = c.z + (chest.z - c.z) * t, py = c.y + (chest.y - c.y) * t;
+          const u = Math.max(0, Math.min(1, ((px - a.x) * (b.x - a.x) + (pz - a.z) * (b.z - a.z)) / (4 * half * half || 1)));
+          between = py > belly && Math.hypot(px - (a.x + (b.x - a.x) * u), pz - (a.z + (b.z - a.z) * u)) < foe.radius;
+        }
+        if (between && w > .01) {
+          const cam = game.rig.camera, d = Math.hypot(chest.x - c.x, chest.y - c.y, chest.z - c.z), px = 1.4 / d / Math.tan(cam.fov * Math.PI / 360);
+          through = Math.min(1, Math.PI * px * px / (4 * cam.aspect)) * w;
+        }
+      }
       return { tick: run.tick, part: run.part, status: run.status, state: game.state, film: !!(run.film || game.scene),
         eye: [r(c.x), r(c.y), r(c.z)], hero: [r(h.x), r(h.y), r(h.z)], inside: !!forest?.eyeBlock(c.x, c.y, c.z), hidden,
-        framed: framed(chest), feetSeen: framed(feet) && !blocked(feet), near: r(game.rig.near ?? 0),
+        framed: framed(chest), feetSeen: framed(feet) && !blocked(feet), near: r(game.rig.near ?? 0), through: r(through), between,
         foe: foe ? { gap: r(Math.hypot(foe.x - h.x, foe.z - h.z) - foe.radius), state: foe.state, part: foe.part } : null };
+    },
+    /** Turns the eye as the player's hand does (radians): the wanderer's look round (check.py wander). */
+    turnView(dx = 0, dy = 0) { game.rig.turn(dx, dy); return game.rig.yaw; },
+    /** The hero's hearts full again (the wanderer's walk is not a fight). */
+    fillHearts() { const h = game.run?.hero; if (h) h.hearts = h.maxHearts; return h?.hearts ?? null; },
+    /**
+     * Whether something drawn stands within `reach` m before the eye (the forest's eye rule, the drawn land and its
+     * things), sampled along its line of sight and round the eye itself: the blind-picture test's "nearer than 1.2 m".
+     */
+    eyeNear(reach = 1.2) {
+      const run = game.run, cam = game.rig.camera, c = cam.position, forest = game.view?.stage?.parts?.find(v => v.name === 'forest');
+      if (!run || !forest?.eyeBlock) return false;
+      const d = c.clone(), v = c.clone();
+      cam.getWorldDirection(d);
+      for (let s = 0; s <= reach + 1e-6; s += reach / 6) {
+        v.copy(c).addScaledVector(d, s);
+        if (forest.eyeBlock(v.x, v.y, v.z, run) || forest.thingBlock?.(run, v.x, v.y, v.z)) return true;
+      }
+      return false;
     },
     /** Tavi stands at `at` {x, z} of any level of parts (the meadow's tower, the crag), as the yard command puts him. */
     stand(options = {}) {

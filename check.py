@@ -2,8 +2,12 @@
 
 npm run build, then: uv run --no-project --with playwright python check.py [--out DIR] [part ...]
 Parts: keys pad touch camera focus vigil vigil_touch ftue begin skip second menu pause lost reloads power shaders.
-forest (asked by name only) lets the lab's walker play the forest live to its fire, up to 8 minutes.
+forest (asked by name only) lets the lab's walker play the forest live to its fire, up to 8 minutes, and leaves a strip of
+the walk: a picture every FOREST_EVERY seconds of game time (default 10) in FOREST_FRAMES, else --out/forest-walk, else
+.local/check/forest-walk, with an index.html that lays them out.
 antler (asked by name only) lets the careful bot fight Old Antler live and measures the eye, up to 7 minutes.
+wander (asked by name only) lets the wanderer roam every room and deck of the forest 6 minutes, the eye turning, and
+judges the blind picture.
 power builds the lab page (dist-lab) and plays it on its own loopback port.
 Without a part all of them run. Starts and stops its own server.
 """
@@ -1568,6 +1572,13 @@ def check_forest(browser, url, out):
         began = time.monotonic()
         last_tick, still_since, longest_still, slowest_answer = None, began, 0.0, 0.0
         states, trail, lit = set(), [], False
+        # A strip of the live walk, always: a picture every FOREST_EVERY seconds of game time (default 10) in FOREST_FRAMES,
+        # else in --out's forest-walk, else in .local/check/forest-walk; with a page that lays them out in a row (index.html).
+        frames_dir = os.environ.get('FOREST_FRAMES') or str((out or HERE / '.local' / 'check') / 'forest-walk')
+        every, shot_at, shots = float(os.environ.get('FOREST_EVERY', '10')), -1, []
+        pathlib.Path(frames_dir).mkdir(parents=True, exist_ok=True)
+        for old in pathlib.Path(frames_dir).glob('walk-*.png'):
+            old.unlink()
         while time.monotonic() - began < 480:
             asked = time.monotonic()
             now = page.evaluate("""() => { const r = k => __lab.state(k), h = r('hero'); return { tick: r('tick'), state: r('state'),
@@ -1583,6 +1594,11 @@ def check_forest(browser, url, out):
             assert answered - asked <= 2, f'froze: the page took {answered - asked:.1f} s to answer at tick {now["tick"]}'
             if not trail or answered - trail[-1][0] >= 30:
                 trail.append((answered, now['tick'], now['part'], now['hero']))
+            if now['tick'] // round(every * 60) > shot_at:
+                shot_at = now['tick'] // round(every * 60)
+                name = f"walk-{now['tick']:06d}-{now['hero'][0]:.0f}_{now['hero'][1]:.0f}.png"
+                page.screenshot(path=str(pathlib.Path(frames_dir) / name))
+                shots.append((name, now['tick']))
             assert not page.problems, f'errors at tick {now["tick"]}: {page.problems[:5]}'
             if 'forest' in now['lit']:
                 lit = True
@@ -1590,6 +1606,10 @@ def check_forest(browser, url, out):
             page.wait_for_timeout(250)
         played = round(time.monotonic() - began)
         page.evaluate("() => __lab.drive(null)")
+        (pathlib.Path(frames_dir) / 'index.html').write_text('<!doctype html><meta charset="utf-8"><title>forest walk</title>'
+            '<style>body{margin:0;background:#111;color:#ccc;font:12px sans-serif;display:grid;grid-template-columns:repeat(4,1fr);gap:4px}'
+            'figure{margin:0}img{width:100%;display:block}</style>' + ''.join(
+                f'<figure><img src="{n}"><figcaption>{t / 60:.0f} s</figcaption></figure>' for n, t in shots), encoding='utf-8')
         w = page.evaluate('() => window.__sight')
         story = page.evaluate("""() => { const r = k => __lab.state(k), s = r('story'), h = r('hero'); return { part: r('part'),
           status: r('status'), step: r('step'), hero: [h.x, h.y, h.z].map(n => Math.round(n * 10) / 10), hearts: h.hearts, ring: s.ring,
@@ -1608,7 +1628,7 @@ def check_forest(browser, url, out):
 # Counted in the page every frame of Old Antler's live fight: the hero hidden behind a trunk or the drawn land, his chest
 # out of the frame, the ground under his feet unseen (the marks under him land there); the same within 6 m of his body.
 ANTLER_WATCH = """(() => {
-  const w = window.__eye = { frames: 0, ticks: 0, hidden: 0, unframed: 0, feet: 0, nearTicks: 0, nearFeet: 0, nearHidden: 0, at: [] };
+  const w = window.__eye = { frames: 0, ticks: 0, hidden: 0, unframed: 0, feet: 0, nearTicks: 0, nearFeet: 0, nearHidden: 0, dither: 0, ditherWide: 0, between: 0, gap: [], at: [] };
   let last = null;
   const loop = () => {
     requestAnimationFrame(loop);
@@ -1624,6 +1644,10 @@ ANTLER_WATCH = """(() => {
     if (!s.framed) w.unframed += dt;
     if (!s.feetSeen) w.feet += dt;
     if (close) { w.nearTicks += dt; if (!s.feetSeen) w.nearFeet += dt; if (s.hidden) w.nearHidden += dt; }
+    if (s.through > 0) w.dither += dt;
+    if (s.between) w.between += dt;
+    if (s.through > .1) w.ditherWide += dt;
+    if (dt && w.frames % 30 === 0) w.gap.push([Math.round(s.foe.gap), Math.round(Math.hypot(s.eye[0] - s.hero[0], s.eye[2] - s.hero[2])), Math.round(s.eye[1] - s.hero[1])]);
     if (miss && dt && w.at.length < 8) w.at.push({ tick: s.tick, eye: s.eye, hero: s.hero, foe: s.foe, hidden: s.hidden, framed: s.framed, feet: s.feetSeen, near: s.near });
   };
   requestAnimationFrame(loop);
@@ -1654,21 +1678,133 @@ def check_antler(browser, url, out):
         page.evaluate('() => __lab.live(true)')
         page.evaluate("() => __lab.drive('careful')")
         began, won = time.monotonic(), False
+        # A picture every 8 s of the fight (--out's antler-fight, else .local/check/antler-fight).
+        frames_dir, shot_at = (out or HERE / '.local' / 'check') / 'antler-fight', -1
+        frames_dir.mkdir(parents=True, exist_ok=True)
+        for old in frames_dir.glob('fight-*.png'):
+            old.unlink()
         while time.monotonic() - began < 420:
             now = page.evaluate("() => { const s = __lab.state('story'); return { won: !!s.fight?.won, mode: s.antler?.mode, tick: __lab.state('tick') }; }")
             assert not page.problems, f'errors at tick {now["tick"]}: {page.problems[:5]}'
+            if now['tick'] // 480 > shot_at:
+                shot_at = now['tick'] // 480
+                page.screenshot(path=str(frames_dir / f"fight-{now['tick']:06d}.png"))
             if now['won']:
                 won = True
                 break
             page.wait_for_timeout(500)
         page.evaluate("() => __lab.drive(null)")
         w = page.evaluate('() => window.__eye')
-        facts = {'won': won, 'played_s': round(time.monotonic() - began), **{k: w[k] for k in ('frames', 'ticks', 'hidden', 'unframed', 'feet', 'nearTicks', 'nearFeet', 'nearHidden')}, 'misses': w['at']}
+        near = [g for g in w['gap'] if g[0] < 12]
+        far = sorted(g[1] for g in near) if near else [0]
+        up = sorted(g[2] for g in near) if near else [0]
+        facts = {'won': won, 'played_s': round(time.monotonic() - began), **{k: w[k] for k in ('frames', 'ticks', 'hidden', 'unframed', 'feet', 'nearTicks', 'nearFeet', 'nearHidden', 'dither', 'ditherWide', 'between')},
+                 'eye_off_median_m': far[len(far) // 2], 'eye_up_median_m': up[len(up) // 2], 'misses': w['at']}
         print(f'antler eye: {w["ticks"]} fight ticks; hidden {w["hidden"]}, unframed {w["unframed"]}, feet unseen {w["feet"]}; '
-              f'within 6 m {w["nearTicks"]}: feet unseen {w["nearFeet"]}, hidden {w["nearHidden"]}', flush=True)
+              f'within 6 m {w["nearTicks"]}: feet unseen {w["nearFeet"]}, hidden {w["nearHidden"]}; seen through {w["dither"]} ticks '
+              f'({100 * w["dither"] / max(1, w["ticks"]):.1f} %), over 10 % of the picture {w["ditherWide"]}; his body between the eye and the hero {w["between"]} ({100 * w["between"] / max(1, w["ticks"]):.1f} %); within 12 m the eye {facts["eye_off_median_m"]} m off, {facts["eye_up_median_m"]} m up (medians)', flush=True)
         assert w['ticks'] > 600, f'too little of his fight seen: {facts}'
         assert w['hidden'] == 0 and w['nearFeet'] == 0, f'the eye lost the hero or the ground under him: {facts}'
+        assert w['dither'] <= w['ticks'] * .1 and w['ditherWide'] <= w['ticks'] * .05, f'too much of him seen through: {facts}'
+        # The limit is 6 % (the driver accepted the measured 5.1 % on 27 Dec); the wish is 2 % (docs/testing.md).
+        assert w['between'] <= w['ticks'] * .06, f'his body stood between the eye and the hero too often: {facts}'
         done(page, 'antler', **facts)
+
+
+# The wanderer's watch, every frame: the hero hidden, and the BLIND PICTURE: more than 60 % of a small copy of the frame
+# without an edge (its light flat to its neighbours), or something drawn nearer than 1.2 m before the eye. Each blind
+# stretch is timed in ticks; the longest and the places of the first ones are told.
+WANDER_WATCH = """(() => {
+  const w = window.__wander = { frames: 0, ticks: 0, hidden: 0, blind: 0, flat: 0, near: 0, run: 0, longest: 0, over: 0, at: [], rooms: {} };
+  const small = document.createElement('canvas'); small.width = 64; small.height = 36;
+  const g = small.getContext('2d', { willReadFrequently: true });
+  let last = null, seenAt = 0;
+  const loop = () => {
+    requestAnimationFrame(loop);
+    const s = __lab.sight();
+    if (!s) return;
+    w.frames++;
+    const dt = last === null ? 0 : Math.max(0, s.tick - last);
+    last = s.tick;
+    if (s.state !== 'playing' || s.status !== 'play' || s.film || s.part !== 'forest') { w.run = 0; return; }
+    w.ticks += dt;
+    if (s.hidden) w.hidden += dt;
+    const canvas = document.querySelector('canvas');
+    let flat = false;
+    try {
+      g.drawImage(canvas, 0, 0, 64, 36);
+      const px = g.getImageData(0, 0, 64, 36).data, lum = i => px[i] * .3 + px[i + 1] * .59 + px[i + 2] * .11;
+      let calm = 0, all = 0;
+      for (let y = 4; y < 35; y++) for (let x = 0; x < 63; x++) {          // the top rows hold the HUD's hearts
+        const i = (y * 64 + x) * 4, a = lum(i);
+        if (Math.abs(a - lum(i + 4)) < 5 && Math.abs(a - lum(i + 256)) < 5) calm++;
+        all++;
+      }
+      flat = calm / all > .6;
+    } catch (e) { flat = false; }
+    const near = __lab.eyeNear(1.2), blind = flat || near;
+    if (flat) w.flat += dt;
+    if (near) w.near += dt;
+    if (blind) {
+      w.blind += dt; w.run += dt;
+      if (w.run > w.longest) w.longest = w.run;
+      if (w.run > 12 && w.run - dt <= 12) { w.over++; if (w.at.length < 12) w.at.push({ tick: s.tick, eye: s.eye, hero: s.hero, flat, near }); }
+    } else w.run = 0;
+    if (s.tick - seenAt > 60) { seenAt = s.tick; __lab.fillHearts(); }
+  };
+  requestAnimationFrame(loop);
+})()"""
+
+
+def check_wander(browser, url, out):
+    """The forest's WANDERER (the driver's order after the third blind player): not the walker on the road but a bot that
+    roams every room and the way above for 6 minutes while the eye turns round now and then, as a person's hand does.
+    Judged: no page error, the hero never hidden behind the forest, and no BLIND stretch longer than .2 s (more than 60 %
+    of the picture without an edge, or something drawn nearer than 1.2 m before the eye). Its strip: a picture every 10 s
+    in --out's forest-wander, else .local/check/forest-wander."""
+    built = subprocess.run(['node', 'build.mjs', '--lab'], cwd=HERE, capture_output=True, text=True, timeout=180)
+    assert built.returncode == 0, f'lab build failed: {(built.stderr or built.stdout)[-400:]}'
+    sys.path.insert(0, str(HERE / 'tools'))
+    from site_server import site
+    frames_dir = (out or HERE / '.local' / 'check') / 'forest-wander'
+    frames_dir.mkdir(parents=True, exist_ok=True)
+    for old in frames_dir.glob('wander-*.png'):
+        old.unlink()
+    with site(HERE / 'dist-lab') as lab:
+        page = open_page(browser, lab + '?lab=1&level=isle&seed=7', size=(1280, 720), states=('playing', 'menu', 'shore'))
+        for _ in range(60):
+            if page.evaluate('() => __game.state') not in ('water', 'shore'):
+                break
+            page.evaluate('() => __lab.advance(15, { draw: false })')
+        if page.evaluate('() => __game.state') == 'menu':
+            page.keyboard.press('Enter')
+            page.evaluate('() => __lab.advance(5)')
+        page.evaluate("() => __lab.forest('hall')")
+        page.evaluate('() => __lab.advance(30)')
+        page.evaluate(WANDER_WATCH)
+        page.evaluate('() => __lab.live(true)')
+        page.evaluate("() => __lab.drive('wanderer')")
+        began, shot_at, turn_at, k = time.monotonic(), -1, 0.0, 0
+        while time.monotonic() - began < 360:
+            tick = page.evaluate("() => __lab.state('tick')")
+            assert not page.problems, f'errors at tick {tick}: {page.problems[:5]}'
+            now = time.monotonic() - began
+            if now - turn_at > 2.5:
+                turn_at, k = now, k + 1
+                page.evaluate(f'() => __lab.turnView({[.9, -1.3, .5, -.6, 1.6, -.4][k % 6]}, {[.05, -.08, .1, 0, -.05, .06][k % 6]})')
+            if tick // 600 > shot_at:
+                shot_at = tick // 600
+                page.screenshot(path=str(frames_dir / f'wander-{tick:06d}.png'))
+            page.wait_for_timeout(250)
+        page.evaluate("() => __lab.drive(null)")
+        w = page.evaluate('() => window.__wander')
+        facts = {k: w[k] for k in ('frames', 'ticks', 'hidden', 'blind', 'flat', 'near', 'longest', 'over')}
+        facts['first'] = w['at']
+        print(f'forest wander: {w["ticks"]} ticks; hero hidden {w["hidden"]}; blind {w["blind"]} (flat {w["flat"]}, near {w["near"]}); '
+              f'stretches over .2 s {w["over"]}, longest {w["longest"] / 60:.2f} s', flush=True)
+        assert w['ticks'] > 60 * 200, f'too little wandered: {facts}'
+        assert w['hidden'] == 0 and w['over'] == 0, f'the eye went blind or lost the hero: {facts}'
+        done(page, 'wander', **facts)
 
 def main():
     parser = argparse.ArgumentParser()

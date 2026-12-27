@@ -4,8 +4,8 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { GROUND, HEARTH } from '../../../../levels/isle/hearth/land.js';
 import { BASE } from '../shapes.js';
 import { inCrown, makeBodyLand } from './land.js';
-import { BACK_TREES, FIGURES, FIRE_PLACE, TOWER, TREE, WAKE } from '../../../../levels/isle/hearth/village.js';
-import { BOARDS, FIRE_LIGHT } from '../../../../levels/isle/hearth/shell.js';
+import { BACK_TREES, FIGURES, FIRE_PLACE, HOUSES, TOWER, TREE, WAKE } from '../../../../levels/isle/hearth/village.js';
+import { BOARDS, DOORS, FIRE_LIGHT, SHELLS, into, out } from '../../../../levels/isle/hearth/shell.js';
 import { topOf } from '../../../../board.js';
 import { MAP_QUARTERS, blockMaterial, doorBlocks, staticBlocks } from './blocks.js';
 import { makePeople } from './people.js';
@@ -116,6 +116,22 @@ const underRoof = (x, y, z) => {
   for (const b of ROOFED) { const top = topOf(b, x, z); if (top !== null && y < top + .3 && y > GROUND - 1) return true; }
   return false;
 };
+// The rooms behind the doors: inside one the eye stands between the hero and the door, looking in (the roof and the
+// walls round it left it close behind the head, facing a wall).
+const ROOMS = DOORS.map(d => {
+  const h = HOUSES[d.house], s = SHELLS[d.house];
+  // Just inside the door (the book house's is off the middle): the eye stands toward it from the hero.
+  return { h, floor: s.door.base, top: s.door.base + h.eave, door: out(h, s.door.a, s.door.f - .8) };
+});
+const roomOf = (x, y, z) => ROOMS.find(({ h, floor, top }) => {
+  if (y < floor - .5) return false;
+  // Up into the roof's hollow, to half a metre under the roof itself (the book house's eaves are 2.6 m).
+  let roof = null;
+  for (const b of ROOFED) { const t = topOf(b, x, z); if (t !== null && (roof === null || t > roof)) roof = t; }
+  if (y > (roof !== null ? Math.max(top, roof - .5) : top)) return false;
+  const { a, f } = into(h, x, z);
+  return Math.abs(a) < h.w / 2 - .1 && Math.abs(f) < h.d / 2 - .1;
+}) ?? null;
 const VILLAGE_TREES = [TREE, ...BACK_TREES];
 const inVillageCrown = (x, y, z) => VILLAGE_TREES.some(({ crown, y: base = GROUND, x: tx, z: tz }) =>
   y > base + crown.y0 && y < base + crown.y1 && Math.hypot(x - tx, z - tz) < crown.r + .3);
@@ -137,8 +153,13 @@ export const hearthView = {
   fire: run => hearthStory(run)?.kindled ? fires[lookOf(run)] : null,
   lights: run => hearthStory(run)?.kindled ? lights[lookOf(run)] : dark,
   // the trees' crowns are no place for the eye (in one it saw only leaves)
-  // nor a house under its roof (its rooms too: there the eye comes close to the hero instead of going over the roof)
-  eyeBlock: (x, y, z) => inVillageCrown(x, y, z) || (x < -20 && inCrown(x, y, z)) || underRoof(x, y, z),
+  // nor a house under its roof; inside a room, though, the eye may stand in the room (its walls still stop it)
+  /** In a room: the eye's way in (`aim`, the camera's yaw) and a wider lens. */
+  room: run => {
+    const h = run.hero, room = run.part === 'hearth' && h ? roomOf(h.x, h.y, h.z) : null;
+    return room ? { aim: Math.atan2(-(room.door.x - h.x), -(room.door.z - h.z)), lens: 14 } : null;
+  },
+  eyeBlock: (x, y, z) => inVillageCrown(x, y, z) || (x < -20 && inCrown(x, y, z)) || underRoof(x, y, z) && !roomOf(x, y, z),
   files: ['hearth'],
   shapes: [{ role: 'ground', geometry: STATIC }],
   build({ toon, cue }) {

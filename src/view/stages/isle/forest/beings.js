@@ -7,6 +7,7 @@ import { ROOTS, TORCHES, points } from '../../../../levels/isle/forest/antler.js
 import { sample } from '../../../../levels/isle/forest/antlerPath.js';
 import { GLOW_FLAME, auraMaterial } from '../../../flick.js';
 import { HOURS } from '../mood.js';
+import { shared } from '../../../light.js';
 import { GLADE_DRY } from '../../../../levels/isle/forest/toys.js';
 
 export const ANTLER_PROPS = {
@@ -30,7 +31,7 @@ glow += vEyes * vec3(1.9, 1.3, .4) * (1. - uSick);`
 /**
  * Seconds of the scene of the power, a beat each, with the White Flame's own motions (public/whiteflame.glb): it peeks
  * from the hollow, steps out, looks Flick up and down, turns its back on him, bows to Tavi, goes along his arm into the
- * blade; the sword is lifted and held. The rules' lines fall in them (script.js FLAME: hello .87 s, rude 3.83 s, the
+ * blade; the sword is lifted and held. The rules' lines fall in them (script.js FLAME: hello .87 s, rude 3.33 s, gone before the lift; the
  * blade 5.2 s); the rules hold Tavi FLAME.ticks (408): `end` is the same.
  */
 export const SCENE = { out: 1, look: 1.9, turn: 2.9, bow: 3.85, blade: 5.2, top: 5.75, end: 408 / 60 };
@@ -78,13 +79,15 @@ function stageOf(run, blocked = sideOf?.blocked ?? (() => false)) {
     // StepOut: the two flames from behind Tavi's shoulder, the trunk and its hollow behind them.
     twoEye: at(-.5, 1.25, .2),
     // LookOver: over Flick's shoulder onto the White Flame looking him over.
-    lookEye: { x: flick.x - S.x * 1.1 - D.x * .75, y: y + .12, z: flick.z - S.z * 1.1 - D.z * .75 },
+    // (from the tree's side, so Flick stands at the frame's edge and Tavi watches behind the White Flame)
+    lookEye: { x: flick.x - S.x * .9 + D.x * .35, y: y + .1, z: flick.z - S.z * .9 + D.z * .35 },
     // TurnBack: over the White Flame's turned back onto Flick's face as he is snubbed.
     backEye: { x: white.x + S.x * 1.1 - D.x * .7, y: y + .1, z: white.z + S.z * 1.1 - D.z * .7 },
     // Bow: low beside the White Flame (the bark leaves no room behind it), up at Tavi's face as it bows to him.
     bowEye: { x: white.x + S.x * 1.3 + D.x * .1, y: h.y + 1.1, z: white.z + S.z * 1.3 + D.z * .1 },
-    // IntoBlade and the lift: from his side, the whole blade over his head in the picture.
-    liftEye: at(.3, 3.6, -.45),
+    // IntoBlade and the lift: from his side at the height of his chest, the whole blade over his head in the picture
+    // (lower, the grass and the mushrooms' stems stood before him).
+    liftEye: at(1, 2.6, -.2),
     hand: at(.35, .25, -.35),
     tip: at(.3, 0, 1.15)
   };
@@ -96,14 +99,18 @@ function flameAt(run, t) {
   const atFlick = face(st.white, st.flick), atTavi = face(st.white, h), i = beatAt(t), [from, clip, long] = BEATS[i];
   const next = BEATS[i + 1]?.[0] ?? SCENE.end, k = (t - from) / Math.max(.01, next - from), time = Math.min(long, (t - from) * (long / Math.max(.01, next - from)));
   const inHollow = { x: o.x, y: o.y - .3, z: o.z };
+  // Turned to Flick, but open to the eye of the beat (a three-quarter face, never edge-on).
+  const toward = eye => face(st.white, lerp3(st.flick, eye, .45));
   let p = st.white, yaw = atFlick, size = 1;
   if (clip === 'Peek') { p = inHollow; yaw = face(o, h); }
-  else if (clip === 'StepOut') { p = lerp3(inHollow, st.white, ease(k)); yaw = face(p, st.flick); }
+  else if (clip === 'StepOut') { p = lerp3(inHollow, st.white, ease(k)); yaw = face(p, lerp3(st.flick, st.twoEye, .45)); }
+  else if (clip === 'LookOver') yaw = toward(st.lookEye);
   else if (clip === 'TurnBack') yaw = atFlick;                       // the motion itself turns it round
-  else if (clip === 'Bow') yaw = atTavi;
+  else if (clip === 'Bow') { p = { ...st.white, y: st.white.y - .3 * ease(k / .3) }; yaw = atTavi; }
   else if (clip === 'IntoBlade') {
     // Along his arm, from the hand up to the blade, thinning as it goes.
-    p = k < .45 ? lerp3(st.white, st.hand, ease(k / .45)) : lerp3(st.hand, st.tip, ease((k - .45) / .55));
+    const low = { ...st.white, y: st.white.y - .3 };
+    p = k < .45 ? lerp3(low, st.hand, ease(k / .45)) : lerp3(st.hand, st.tip, ease((k - .45) / .55));
     yaw = atTavi;
     size = 1 - .9 * ease(k);
   } else if (clip === 'Idle') size = 0;
@@ -146,7 +153,7 @@ export function flameShot(run, rig, at, real, calm, blocked = () => false) {
   else if (t < SCENE.turn) { eye = st.lookEye; look = { x: st.white.x, y: st.white.y + .05, z: st.white.z }; mm = lens.look; }
   else if (t < SCENE.bow) { eye = st.backEye; look = { x: st.flick.x, y: st.flick.y + .05, z: st.flick.z }; mm = lens.back; }
   else if (t < SCENE.blade) { eye = st.bowEye; look = mid(st.white, { x: st.h.x, y: st.h.y + 1.45, z: st.h.z }); mm = lens.bow; }
-  else { eye = st.liftEye; look = { x: st.h.x + st.D.x * .2, y: st.h.y + 1.75, z: st.h.z + st.D.z * .2 }; mm = lens.lift; }
+  else { eye = st.liftEye; look = { x: st.h.x + st.D.x * .2, y: st.h.y + 1.65, z: st.h.z + st.D.z * .2 }; mm = lens.lift; }
   rig.shot.at.set(eye.x, eye.y, eye.z);
   rig.shot.to.set(look.x, look.y, look.z);
   rig.shot.lens = mm;
@@ -175,16 +182,42 @@ export function makeFlameScene(files, toon) {
   // uNear: near the eye its glow is halved and its face reads (the shore's meeting does the same for Flick).
   const fu = { uCool: { value: 0 }, uAura: { value: .3 }, uNear: { value: 1 }, uWhite: { value: 1 } };
   const hollow = new THREE.Group();
-  const glowAt = (r, color, z, op) => new THREE.Mesh(new THREE.CircleGeometry(r, 24).scale(.78, 1.3, 1).translate(0, -.05, z),
-    new THREE.MeshBasicMaterial({ color, transparent: true, opacity: op, blending: THREE.AdditiveBlending, depthWrite: false }));
-  const dark = new THREE.Mesh(new THREE.CircleGeometry(.5, 24).scale(.78, 1.35, 1), new THREE.MeshBasicMaterial({ color: 0x0c0503 }));
+  // The hollow: a deep hole in the bark, drawn on its mouth with depth (a parallax): its far end burns, its walls are
+  // lit by that fire from below and go dark toward the mouth; seen from the side, the far fire slides behind the rim.
+  const eyeIn = new THREE.Vector3();
+  const deep = new THREE.ShaderMaterial({
+    uniforms: { uEye: { value: eyeIn }, uTime: shared.uTime },
+    vertexShader: `varying vec2 vP; void main() { vP = position.xy; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }`,
+    fragmentShader: `uniform vec3 uEye; uniform float uTime; varying vec2 vP;
+void main() {
+  vec2 q = vP / vec2(.39, .675);                                // the mouth's oval as a unit disc
+  if (dot(q, q) > 1.) discard;
+  vec3 v = normalize(uEye - vec3(vP, 0.));                      // to the eye, in the hollow's own frame (+z out of the bark)
+  float depth = .75;                                            // metres to its far end
+  vec2 far = (vP - v.xy / max(.2, v.z) * depth) / vec2(.3, .5);   // where this ray meets the far end, in its oval
+  float atFar = dot(far, far);
+  float flick = .85 + .15 * sin(uTime * 7.3) * sin(uTime * 3.1 + 1.);
+  vec3 fire = mix(vec3(1., .78, .32), vec3(.85, .22, .03), smoothstep(.0, .9, atFar)) * (1.6 * flick);
+  // A ray that misses the far end runs along the walls: lit from the fire below, dark toward the mouth.
+  float wall = clamp(1. - (dot(q, q) - .25) / .75, 0., 1.);
+  vec3 walls = vec3(.2, .05, .012) * wall * wall * (.5 + .5 * smoothstep(.2, -.8, q.y)) * flick;
+  vec3 c = mix(walls, fire, smoothstep(1.05, .75, atFar));
+  c *= smoothstep(1., .8, dot(q, q)) * .85 + .15;               // the rim's own shadow
+  gl_FragColor = vec4(c, 1.);
+}`
+  });
+  const dark = new THREE.Mesh(new THREE.CircleGeometry(.5, 32).scale(.78, 1.35, 1), deep);
+  dark.name = 'forest-hollow';
+  // The eye in the hollow's own frame, for its depth, as each picture draws it.
+  dark.onBeforeRender = (_r, _s, camera) => { eyeIn.copy(camera.position); dark.worldToLocal(eyeIn); };
   const inner = new THREE.Group();
-  inner.add(glowAt(.42, 0x8a2a06, .01, .9), glowAt(.3, 0xd06010, .02, .9), glowAt(.18, 0xffc050, .03, .9));
   const lick = new THREE.MeshBasicMaterial({ color: 0xff9a30, transparent: true, opacity: .8, blending: THREE.AdditiveBlending, depthWrite: false });
   // Tongues inside the hollow, licking up from its floor: the fire lives in the tree.
   const tongues = [[-.14, .42, .1], [.02, .55, .13], [.15, .38, .09]].map(([x, h, r]) => {
     const m = new THREE.Mesh(new THREE.ConeGeometry(r, h, 7).translate(0, h / 2, 0), lick);
-    m.position.set(x, -.55, .04);
+    // Deep in the hollow (behind its mouth, seen only through it as the far fire is).
+    m.position.set(x * .6, -.5, .02);
+    m.scale.setScalar(.6);
     return m;
   });
   hollow.add(dark, inner, ...tongues);
@@ -198,6 +231,30 @@ export function makeFlameScene(files, toon) {
     crown.add(m);
   }
   group.add(crown);
+  // Over the crowns: a column of warm light and sparks rising from the burning tree, seen from the hall, the bank and
+  // the decks above the roof of the wood (the driver's plan: every room's far end shows the next bright thing).
+  const COLUMN = { from: FLOOR + 9, to: FLOOR + 64, r: 2.2 }, SPARKS = 40;
+  const columnMat = new THREE.ShaderMaterial({
+    uniforms: { uTime: shared.uTime }, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide,
+    vertexShader: `varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }`,
+    fragmentShader: `uniform float uTime; varying vec2 vUv;
+void main() {
+  float up = vUv.y, side = 1. - abs(vUv.x * 2. - 1.);
+  float ripple = .75 + .25 * sin(up * 14. - uTime * 2.3 + vUv.x * 9.);
+  float a = smoothstep(0., .12, up) * pow(1. - up, 1.6) * side * side * ripple * .5;
+  gl_FragColor = vec4(vec3(1., .66, .26) * a, a);
+}`
+  });
+  const column = new THREE.Mesh(new THREE.CylinderGeometry(COLUMN.r * .6, COLUMN.r, COLUMN.to - COLUMN.from, 16, 1, true).translate(0, (COLUMN.to - COLUMN.from) / 2, 0), columnMat);
+  column.position.set(EMBER.x, COLUMN.from, EMBER.z);
+  column.frustumCulled = false;
+  column.name = 'forest-fire-column';
+  const sparks = new THREE.InstancedMesh(new THREE.OctahedronGeometry(.12, 0),
+    new THREE.MeshBasicMaterial({ color: 0xffc060, transparent: true, opacity: .9, blending: THREE.AdditiveBlending, depthWrite: false }), SPARKS);
+  sparks.frustumCulled = false;
+  sparks.name = 'forest-fire-sparks';
+  group.add(column, sparks);
+  const sm = new THREE.Matrix4(), sq = new THREE.Quaternion(), sv = new THREE.Vector3(), ss = new THREE.Vector3();
   // The White Flame: its own file and motions, lit as Flick is lit (GLOW_FLAME with uWhite 1).
   const file = files.whiteflame ?? files.flick, model = cloneSkinned(file.scene), person = new THREE.Group(), spin = new THREE.Group();
   model.traverse(o => {
@@ -237,6 +294,18 @@ export function makeFlameScene(files, toon) {
       hollow.rotation.set(0, Math.atan2(o.fx, o.fz), 0);
       tongues.forEach((m, i) => m.scale.set(1, .8 + .35 * Math.abs(Math.sin(now * (5 + i) + i)), 1));
       crown.children.forEach((m, i) => m.scale.set(1, .75 + .4 * Math.abs(Math.sin(now * (3 + i * .7) + i)), 1));
+      // The column burns while the tree does: until the forest's fire is lit (then the whole wood is alight).
+      const tall = !run.lit?.includes('forest');
+      column.visible = sparks.visible = tall;
+      if (tall) {
+        for (let i = 0; i < SPARKS; i++) {
+          const t = (now * (.06 + (i % 7) * .008) + i / SPARKS) % 1, a = i * 2.39 + now * .3;
+          sv.set(EMBER.x + Math.cos(a) * (1 + t * 3) + Math.sin(now * .7 + i) * .6, COLUMN.from + t * (COLUMN.to - COLUMN.from), EMBER.z + Math.sin(a) * (1 + t * 3));
+          sm.compose(sv, sq, ss.setScalar((1 - t) * (1.4 + (i % 3) * .5)));
+          sparks.setMatrixAt(i, sm);
+        }
+        sparks.instanceMatrix.needsUpdate = true;
+      }
       const scene = run.part === 'forest' && s.flame === 'scene';
       // Before the scene the flame sits unseen in the fire of the hollow; after it, it is in the blade.
       person.visible = scene;
@@ -409,16 +478,20 @@ export function makeRise(toon) {
 
 // ---------------------------------------------------------------- Old Antler and Pip from their files
 
-function toonFor(o, toon, uniforms, key, see = false) {
-  const name = o.material.name;
+/** Old Antler in the unlit forest keeps his own colours, the bark brown and the back green: only a dust of the ash on
+ *  him (a quarter of it), so his wind-ups read against the grey land (he is alive under it). */
+const DUST = `
+if (uAsh.x > 0.) diffuseColor.rgb = mix(diffuseColor.rgb, vec3(dot(diffuseColor.rgb, vec3(.30, .55, .15))) * vec3(.82, .86, .98), .25);`;
+function toonFor(o, toon, uniforms, key, see = false, alive = false) {
+  const name = o.material.name, dust = alive ? DUST : '';
   // His moss keeps its own colour in the unlit forest (he is alive, not the land): the stain of ash round his wounds
   // while he is sick, and a warm green once he is healed.
   if (name === 'Turf') return toon({ key: `${key}-turf`, map: o.material.map, uniforms, see, ash: false, head: 'varying float vAshes; uniform float uSick;\n',
     vertexHead: 'attribute float _ash;\n', vertex: 'vAshes = _ash;\n',
     albedo: `diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.62, .60, .63) * (.8 + .4 * diffuseColor.g), vAshes * .8 * uSick);
-diffuseColor.rgb *= mix(vec3(1.06, 1.04, .9), vec3(.92, .95, 1.), uSick);` });
-  if (name === 'Props') return toon({ key: `${key}-props`, vertexColors: true, uniforms, see, ...ANTLER_PROPS });
-  return toon({ key: `${key}-${o.name}`, map: o.material.map, color: o.material.map ? 0xffffff : o.material.color, uniforms, see });
+diffuseColor.rgb *= mix(vec3(1.06, 1.04, .9), vec3(.92, .95, 1.), uSick);` + dust });
+  if (name === 'Props') return toon({ key: `${key}-props`, vertexColors: true, uniforms, see, ...ANTLER_PROPS, ...alive ? { ash: false, albedo: ANTLER_PROPS.albedo + dust } : {} });
+  return toon({ key: `${key}-${o.name}`, map: o.material.map, color: o.material.map ? 0xffffff : o.material.color, uniforms, see, ...alive ? { ash: false, albedo: dust } : {} });
 }
 
 const LOOPS = new Set(['Sleep', 'Idle', 'Walk', 'Run', 'Rest', 'Tired', 'Kneel', 'Charge']);
@@ -430,7 +503,7 @@ export function makeAntler(gltf, toon) {
   model.traverse(o => {
     if (!o.isMesh) return;
     // A great foe: seen through where he stands between the eye and the hero (src/camera.js `near`).
-    o.material = toonFor(o, toon, uniforms, 'forest-antler', true);
+    o.material = toonFor(o, toon, uniforms, 'forest-antler', true, true);
     o.castShadow = o.receiveShadow = true;
     o.frustumCulled = false;
   });

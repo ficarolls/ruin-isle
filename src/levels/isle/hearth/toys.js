@@ -62,11 +62,12 @@ const bookDoor = SHELLS[DOORS.find(d => d.name === 'book').house].door;
 const bookHouse = HOUSES[bookDoor.house];
 const xz = ({ x, z }) => [x, z];
 const byBook = forward => xz(out(bookHouse, bookDoor.a, bookDoor.f + forward));
-const squareSouth = [0, -173], squareEast = byBook(8);
+// Round the family before the fire (village.js FIGURES), west of the heart, to the square's south side.
+const roundFamily = [-4.9, -167.8], squareSouth = [-3.8, -174.2], squareEast = byBook(8);
 export const ROAD = {
   width: 3,
   lines: [
-    [xz(landing), squareSouth, [-5, -175], xz(bench), ROADS[0].points[0]],
+    [xz(landing), roundFamily, squareSouth, [-5, -175], xz(bench), ROADS[0].points[0]],
     [squareSouth, squareEast, ROADS[1].points[0]],
     [squareEast, [5, -179], [4, -187], ROADS[2].points[0]],
     // Turn toward the lectern deep enough inside that the hint clears the jambs.

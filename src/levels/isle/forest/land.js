@@ -4,6 +4,7 @@
 // from the Hearth through a passage of fog 50 m long. Plane x/z, y up, 1 unit is about 1 m; north is -z.
 // The picture is made from these very numbers: nothing drawn decides a rule.
 
+import { ROAD_LINES, inWay, outside, wallAt } from './rooms.js';
 import { clamp, fbm, mix, smoothstep } from '../../../geometry.js';
 import { body } from '../body.js';
 import { wall } from '../make.js';
@@ -21,10 +22,7 @@ export const ROAD_IN = [[-72, -214], [-90, -217], [-108, -220], [-122, -222]];
  * riddle's bank heading west (the frame of postcard 06), over the brook north of the pool, round the ring of thorns to
  * the burning tree; from it north to the thicket, then south past the root mass to the glade.
  */
-export const ROAD_LINES = [
-  [[-72, -214], [-108, -220], [-122, -222], [-112, -213], [-114, -204], [-128, -203.5], [-131, -196], [-138, -190], [-150, -192], [-157, -197]],
-  [[-164, -196], [-167, -188], [-167, -198], [-168, -210], [-171, -217], [-170, -224], [-182, -232]]
-];
+export { ROAD_LINES };
 /** The hall of lanterns: the first view. */
 export const HALL = { x: -122, z: -222, r: 14 };
 /** The brook: its middle by z, its bed and water, how far it runs. */
@@ -147,7 +145,9 @@ export function land(x, z) {
   // The pool: dark water over a bed one wades on (a fall in costs nothing, the blade goes out); never a hole.
   const basin = basinAt(x, z), onRamp = rampAt(x, z);
   // The great tree's root crosses the basin's edge as a ridge over the water.
-  if (basin !== null) return onRamp !== null ? Math.max(basin, onRamp) : basin;
+  // Its south-east shore is a gentle beach back up to the bank (whoever falls in walks out, not only north to the ford).
+  const shore = basin !== null && z < -203 && x > POOL.x1 - 6 ? Math.max(basin, mix(basin, FLOOR, smoothstep(POOL.x1 - 6, POOL.x1 + 1, x))) : basin;
+  if (basin !== null) return onRamp !== null ? Math.max(shore, onRamp) : shore;
   // The spit stands at the floor up to the pool.
   // The brook: a bed 4 m down, banks of 5 m one walks up and down.
   // (Where the riddle's water lies, its basin is the brook: no second channel beside it.)
@@ -171,6 +171,14 @@ export function land(x, z) {
   if (x >= RIDGE.x0 && x <= RIDGE.x1 && z >= RIDGE.z0 && z <= RIDGE.z1) y = Math.max(y, mix(UPPER, y, (RIDGE.z1 - z) / (RIDGE.z1 - RIDGE.z0)));
   const bed = Math.hypot(Math.max(BED.x0 - x, 0, x - BED.x1), Math.max(BED.z0 - z, 0, z - BED.z1));
   if (bed < BED.mound) y = Math.max(y, mix(BED.rim, y, smoothstep(2, BED.mound, bed)));
+  // Between the rooms the wood is closed (rooms.js): a wall rising from the room's edge, then a roof's slope one slides
+  // down from. The great tree's root is the way above and stays as it is.
+  // Over its own ground near the room, over the forest's floor further out: it only ever rises away from the rooms, so
+  // a slide down it always ends in one. (Not in the meadow's arm north of the hall, which is the meadow's.)
+  if (ramp === null && y >= 0 && !(x > -140 && z > -158)) {
+    const d = outside(x, z);
+    if (d > 0) y = mix(y, Math.max(y, FLOOR), smoothstep(0, 2, d)) + wallAt(d);
+  }
   // Under the sea's face it is the sea: the coast's slope runs on under the water (5 m down at the glade's cliff foot),
   // and a hero who landed on it stood there under the water for ever instead of going back (sim.js: only no floor
   // under the sea is the sea).
@@ -276,7 +284,8 @@ function rows() {
   return out;
 }
 /** Trunks of the giants: x, z, r. */
-export const GIANTS = rows();
+// No giant stands in a way between the rooms (rooms.js): the way is free at its whole width.
+export const GIANTS = rows().filter(([x, z, r]) => !inWay(x, z, r));
 
 /**
  * Walls of root along the edges of rooms (low: a jump of 1.25 m goes over), between two giants 6-13 m apart where no
@@ -339,10 +348,12 @@ function offRamp(root) {
 }
 
 export const EDGES = [
-  ...GIANTS.map(g => trunk(g)),
-  ...ROOTS.walls,
+  // Only the trunks that stand in a room or by a way are walls: in the closed wood the land itself is the wall, and a
+  // body sliding down it must not hang on a trunk.
+  ...GIANTS.filter(([x, z, r]) => outside(x, z) < r + 1).map(g => trunk(g)),
+  ...ROOTS.walls.filter(w => outside(w.x, w.z) < 1),
   { x: ROOT_MASS.x, z: ROOT_MASS.z, r: ROOT_MASS.r, name: 'trunk' },
-  ...ROOT_MASS_ROOTS.flatMap(offRamp).map(rootWall),
+  ...ROOT_MASS_ROOTS.flatMap(offRamp).map(rootWall).filter(w => outside(w.x, w.z) < 1),
   ...GLADE_RIM.map(r => ({ ...rootWall(r), low: FLOOR - 3, name: 'rim' })),
   { x: ELDER.x, z: ELDER.z, r: ELDER.r, high: ELDER.top ?? 55.5, name: 'elder' },
   // Pip's stump stands as a low wall.

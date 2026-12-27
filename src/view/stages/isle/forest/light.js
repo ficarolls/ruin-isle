@@ -18,19 +18,38 @@ const AIR = {
   shadowRadius: 3.5
 };
 
+/** Where the roof begins: the gate at the way in. East of GATE_OPEN the morning is open; by GATE_SHUT it is teal. */
+const GATE_OPEN = -76, GATE_SHUT = -100;
+const blend = (a, b, k) => Array.isArray(a) ? a.map((v, i) => v + (b[i] - v) * k) : a + (b - a) * k;
+
 /** Under the roof the hour is bent: the sky's light comes down teal and dim, the sun through the holes amber, the air
- *  between the trunks teal in three planes. */
+ *  between the trunks teal in three planes; at the way in it bends little by little, from the open morning to the teal
+ *  within ten steps of the gate. Shadow sides lean blue. */
 export function bend(run, hour) {
   if (run.part !== 'forest' || !hour) return null;
   const h = run.hero;
-  if (Math.hypot(h.x - GLADE.x, h.z - GLADE.z) < GLADE.r - 4 || h.y > 50) return null;
+  if (h.y > 50) return null;
+  // The glade (the arena): its own open light: the sky of the hour, a long warm light low from the sea through the gap,
+  // the air clear: light ground before the dark wall of trunks.
+  if (Math.hypot(h.x - GLADE.x, h.z - GLADE.z) < GLADE.r - 4) return hour.sun?.[1] < .02 ? null : {
+    sunlight: [hour.sunlight[0] * 1.25, hour.sunlight[1] * 1.02, hour.sunlight[2] * .72],
+    skylight: [hour.skylight[0] * .9, hour.skylight[1] * .95, hour.skylight[2] * 1.05],
+    bounce: [.30, .25, .16], sunBands: [-.05, .12, .35, .7], shadowRadius: 2.5
+  };
   const night = hour.sun?.[1] < .02;
-  return {
-    skylight: night ? [hour.skylight[0] * .8, hour.skylight[1] * .9, hour.skylight[2] * .9] : [.20, .27, .26],
-    bounce: night ? hour.bounce : [.18, .14, .07],
+  const k = Math.min(1, Math.max(0, (GATE_OPEN - h.x) / (GATE_OPEN - GATE_SHUT)));
+  if (k <= 0) return null;
+  const under = {
+    skylight: night ? [hour.skylight[0] * .8, hour.skylight[1] * .9, hour.skylight[2] * .9] : [.16, .25, .30],
+    bounce: night ? hour.bounce : [.15, .12, .08],
     sunlight: night ? hour.sunlight : [hour.sunlight[0] * 1.1, hour.sunlight[1] * .9, hour.sunlight[2] * .5],
     ...(night ? { airDensity: [hour.airDensity[0] * 1.6, hour.airDensity[1], hour.airDensity[2], hour.airDensity[3]] } : AIR)
   };
+  if (k >= 1) return under;
+  // Ten steps of the gate: every number of the hour moves toward the roof's (a step of the patch, held by its value).
+  const patch = {};
+  for (const [key, v] of Object.entries(under)) patch[key] = hour[key] === undefined ? v : blend(hour[key], v, Math.round(k * 8) / 8);
+  return patch;
 }
 
 /** The warm lights near the eye: the riddle's torch, the burning tree, the torches and bowl on his back. */
@@ -40,6 +59,8 @@ export function lights(run) {
     { x: RIDDLE.torch.x, y: RIDDLE.torch.y + 1.1, z: RIDDLE.torch.z, r: 9, strength: 1.6 },
     { x: EMBER.x, y: FLOOR + 8, z: EMBER.z, r: 18, strength: 2.6 }
   ];
+  // The way in's first lamps throw warm pools on the path while one is near them.
+  if (run.hero.x > -112) for (const side of [-1, 1]) out.push({ x: -88, y: FLOOR + 1, z: -215.5 + side * 2.4, r: 6, strength: .9 });
   if (s?.board) {
     const st = s.antler, sm = sample(st.clip, Math.max(0, (run.tick - st.since) / 60)), pts = points(st, sm);
     TORCHES.forEach((k, i) => { if (s.torches[i]) out.push({ x: pts.torches[k].x, y: pts.torches[k].y + .4, z: pts.torches[k].z, r: 10, strength: 1.4 }); });
@@ -53,7 +74,7 @@ export function lights(run) {
 const SLANT = new THREE.Vector3(.36, -1, .28).normalize();
 const SHAFTS = [[-118, -216, 3.2], [-127, -209, 2.4], [-134, -199, 3.6], [-146, -207, 2.6], [-153, -196, 3], [-139, -222, 3.4],
   [-110, -227, 2.8], [-161, -213, 3.8], [-171, -204, 2.6], [-176, -190, 3.2], [-150, -250, 4], [-161, -262, 3.4],
-  [-131, -240, 3], [-96, -216, 2.6], [-186, -214, 3.6], [-166, -180, 3]];
+  [-131, -240, 3], [-96, -216, 2.6], [-186, -214, 3.6], [-166, -180, 3], [-101, -213, 2.2], [-105, -221, 2.8], [-93, -219, 1.8]];
 
 export function makeShafts() {
   const card = new THREE.PlaneGeometry(2, 1).translate(0, .5, 0);

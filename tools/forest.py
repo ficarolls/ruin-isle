@@ -44,10 +44,10 @@ FOOT_FACES = int(os.environ.get('FOREST_FOOT_FACES', 4000))
 
 # Linear colours by role (concept 06: warm bark, yellow-green moss, teal shade, gold crowns of the Elder).
 C = {'bark': (.36, .18, .08), 'barkDark': (.18, .09, .05), 'barkLight': (.50, .28, .12), 'moss': (.40, .58, .08),
-     'mossDark': (.18, .32, .07), 'crown': (.62, .44, .05), 'crownLight': (1.0, .70, .14), 'crownDark': (.10, .20, .12),
+     'mossDark': (.18, .32, .07), 'crown': (.62, .44, .05), 'crownLight': (1.0, .70, .14), 'crownDark': (.42, .20, .04),
      'gold': (.80, .46, .06), 'goldLight': (1.0, .68, .16), 'fungus': (.62, .34, .12), 'gill': (.95, .62, .25),
      'lamp': (1.0, .52, .12), 'stem': (.62, .56, .42), 'reed': (.20, .30, .10), 'reedTip': (.38, .32, .12),
-     'ember': (.05, .03, .02), 'emberGlow': (1.0, .32, .04), 'stone': (.30, .27, .22), 'barkTrunk': (.30, .13, .056), 'hollow': (.025, .09, .10), 'silhouette': (.06, .16, .17), 'leaf': (.08, .26, .05), 'leafLight': (.30, .52, .10)}
+     'ember': (.05, .03, .02), 'emberGlow': (1.0, .32, .04), 'stone': (.30, .27, .22), 'tuft': (.16, .32, .06), 'tuftTip': (.36, .52, .12), 'goldUnder': (.62, .30, .05), 'barkTrunk': (.30, .13, .056), 'hollow': (.025, .09, .10), 'silhouette': (.06, .16, .17), 'leaf': (.08, .26, .05), 'leafLight': (.30, .52, .10)}
 
 
 def game(x, y, z):
@@ -575,8 +575,8 @@ def leaf_blade(bm, base, yaw, lift, length, width, rng, cols=(0, 4)):
     and down at its tip. A strip of 10 rows across 4 columns."""
     c, s = math.cos(yaw), math.sin(yaw)
     rows = []
-    for i in range(7):
-        t = i / 6
+    for i in range(5):
+        t = i / 4
         out = length * t
         up = lift * math.sin(min(1, t * 1.5) * math.pi * .5) - length * .7 * max(0, t - .4) ** 2
         w = width * math.sin(math.pi * min(1, .08 + t * .95)) ** .55
@@ -636,6 +636,18 @@ def stone():
     return part.finish()
 
 
+def tuft():
+    """A tuft of short grass (about 0.5 m), a dozen soft blades leaning out, green at the root, lighter at the tip."""
+    rng, part = random.Random(15), Part('Tuft')
+    for k in range(7):
+        a, d = rng.random() * math.tau, rng.random() * .18
+        x, z, h = math.cos(a) * d, math.sin(a) * d, .35 + rng.random() * .25
+        lean = .12 + rng.random() * .15
+        part.add(tube([[x, 0, z], [x + math.cos(a) * lean * .5, h * .6, z + math.sin(a) * lean * .5], [x + math.cos(a) * lean, h, z + math.sin(a) * lean]],
+                      [.03, .02, .005], sides=3, cap=False), lambda f: C['tuftTip'] if f.calc_center_median().z > .2 else C['tuft'])
+    return part.finish()
+
+
 def reed():
     """A tuft of nine reeds, about 1.4 m."""
     rng, part = random.Random(5), Part('Reed')
@@ -655,7 +667,8 @@ def ember_trunk():
     def cracked(f):
         at = f.calc_center_median()
         seam = math.sin(math.atan2(at.y, at.x) * 5 + at.z * .9)
-        return C['emberGlow'] if seam > .82 and at.z < 6.5 else C['ember']
+        # Thin seams near the eye (under 3 m the scene's close shots look at the hollow), wider up the trunk.
+        return C['emberGlow'] if seam > (.95 if at.z < 3 else .84) and at.z < 6.5 else C['ember']
     part.add(tube(pts, [.95 - i * .07 for i in range(8)], sides=16, rng=rng, wobble=.06), cracked)
     for k in range(4):
         part.add(buttress(k / 4 * math.tau + .3, 1.8, 2.2, .3, rng), lambda f: C['ember'])
@@ -686,12 +699,13 @@ far.finish()
 # Gold at eye level (06): a low limb out of a giant with three cushions on it, about 12-20 m up, backlit.
 low = Part('LowCrown', smooth=True)
 low.add(tube([[0, 0, 0], [2.5, 2.2, .3], [5.5, 3.4, -.2], [8, 3.8, .4]], [.55, .4, .28, .16], sides=8), bark((0, 1)))
-for k, (x, y, z, r) in enumerate([(4.5, 4.6, .8, 2.6), (7.6, 5.0, -.6, 2.2), (6.2, 6.2, 1.8, 1.9), (2.8, 4.4, -1.2, 1.7)]):
-    low.add(lump(x, y, z, r, 1.2, .72, 1.1, .05, 2, 500 + k), lambda f: C['goldLight'] if up_of(f) > .35 else C['gold'] if up_of(f) > -.3 else C['crownDark'])
+# Its cloud of gold (puffs and leaf clusters) is the view's (forest/land.js goldCloud), round the limb's end.
 low.finish()
 # The giants near the road that are not whole: the same giant on a light foot.
-trunk('TrunkMid', 151, faces=1500)
-crown('Lump', 301, r=11, n=3, detail=(2, 1))
+trunk('TrunkMid', 151, faces=2200)
+# The phone's giants by the road: the same giant on the lightest foot.
+trunk('TrunkLite', 151, faces=1100)
+crown('Lump', 301, r=11, n=3, detail=(1, 1))
 root_wall()
 great_tree()
 great_lamps()
@@ -703,6 +717,7 @@ lamp()
 leaves()
 vine()
 stone()
+tuft()
 reed()
 total = sum(len(o.data.polygons) for o in bpy.data.objects if o.type == 'MESH')
 print('FOREST', total, 'triangles')

@@ -22,7 +22,7 @@ function pending(seed = 1, { past = false, y: up = 0, field = false } = {}) {
   for (const p of run.lit) (run.parts[p] ??= { step: null, stepTick: 0, story: {}, gates: {}, anchor: null }).done = true;
   Object.assign(run.tale, { phase: 'isle', memory: null, hunt: 'pending', huntFrom: 'forest' });
   // `field`: out on the Hearth's open ground west of the village, where the hunt is begun by leaving the forest.
-  const at = field ? { x: -60, z: -212 } : { x: past ? LINE.x + 1 : -131, z: -226 }, ground = isle.floor(at.x, at.z, 300, run).y, y = ground + up;
+  const at = field ? { x: -60, z: -212 } : { x: past ? LINE.x + 1 : -127, z: -204 }, ground = isle.floor(at.x, at.z, 300, run).y, y = ground + up;
   Object.assign(run.hero, { x: at.x, z: at.z, y, px: at.x, pz: at.z, py: y, top: y, fx: 1, fz: 0, air: up ? 10 : 0, vy: 0,
     safe: { x: at.x, z: at.z, y: ground, support: 0 } });
   isle.goTo(run, field ? 'hearth' : 'forest', []);
@@ -79,9 +79,10 @@ test('who stands is caught by the hand, the book names it, and he runs again fro
   assert.equal(run.hero.hearts, run.hero.maxHearts);
 });
 
-test('one who keeps his line is caught; after he has passed the forest\'s edge he runs again from the edge', () => {
-  const run = pending(2);
-  const seen = play(run, huntBot('runner'), 60 * 60, (r, s) => s.filter(e => e.type === 'hunt' && e.state === 'again').length >= 3);
+test('caught after he has passed the forest\'s edge, he runs again from the edge', () => {
+  // Out on the field, past the forest's edge: a catch there runs again from the edge.
+  const run = pending(2, { field: true });
+  const seen = play(run, huntBot('idle'), 180 * 60, (r, s) => s.some(e => e.type === 'hunt' && e.state === 'again' && Math.hypot(e.x - HUNT_FROM.forest.points[1].x, e.z - HUNT_FROM.forest.points[1].z) < .01));
   const agains = seen.filter(e => e.type === 'hunt' && e.state === 'again');
   assert.ok(agains.length >= 1, 'caught at least once');
   const edge = HUNT_FROM.forest.points[1];
@@ -112,13 +113,14 @@ test('leaving in the air, he is struck down to the ground first, unhurt, and the
 test('what he broke behind him holds the hand: a felled thing, wood in pieces, fire; each once an attempt, and seen', () => {
   const held = {};
   for (const kind of ['heavy', 'wood', 'fire']) {
-    const run = pending(1, { past: true });
+    const run = pending(1, { field: true });
     // Until it stalks; then the thing lies between it and him.
     for (let t = 0; t < 10 * 60 && run.hunt?.phase !== 'stalk'; t++) step(run, {});
     const hand = run.hunt.hand, hero = run.hero;
-    run.hunt.snags.push({ kind, x: (hand.x + hero.x) / 2, z: (hand.z + hero.z) / 2, r: 1, used: false, until: run.tick + 600 });
+    run.hunt.snags.push({ kind, x: hand.x + (hero.x - hand.x) * .3, z: hand.z + (hero.z - hand.z) * .3, r: 1, used: false, until: run.tick + 600 });
+    // He walks on; the hand follows over it.
     const seen = [];
-    for (let t = 0; t < 300; t++) seen.push(...step(run, {}));
+    for (let t = 0; t < 300; t++) seen.push(...step(run, { x: 1, z: 0 }));
     const snag = seen.find(e => e.type === 'snag');
     assert.ok(snag, kind);
     assert.equal(snag.kind, kind);
@@ -202,8 +204,11 @@ test('the first reach of the first attempt aims where he is (a lesson), the late
   assert.ok(aims[1] > .5, `second: ${aims[1]}`);
 });
 
-test('the small foes flee while it runs: none strikes, the touch sweeps one up, and at the circle they are gone', () => {
+test('the small foes flee while it runs: none strikes, the touch sweeps one up, and at the circle they are gone', async () => {
+  const { addEnemy } = await import('../src/enemies.js');
   const run = pending(1);
+  // Two thornlings in the bank, awake, by him.
+  for (const [dx, dz] of [[3, 2], [4, -1]]) addEnemy(run, 'thornling', { x: run.hero.x + dx, z: run.hero.z + dz, y: run.hero.y }, 'move', []);
   const bot = huntBot('walker'), seen = [];
   for (let t = 0; t < 120 * 60 && run.tale.hunt !== 'done'; t++) {
     const ev = step(run, bot(run));

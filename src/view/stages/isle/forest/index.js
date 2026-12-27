@@ -6,6 +6,42 @@ import { flameHeroPose, flameShot, makeAntler, makeFlameScene, makePip, makeRise
 import { buildLand, drawnLand, eyeInTrunk } from './land.js';
 import { bend, lights } from './light.js';
 
+/**
+ * The forest's living circles: its fire on Old Antler's back wakes the whole forest (reach 170); before it, the four
+ * torches on his back, all burning, wake his glade alone (ARENA m round it, over the rise's seconds): green ground,
+ * brown trunks, gold light, the best fight in colour while the forest behind stays ash. A defeat keeps the torches (and
+ * the circle); leaving the forest puts them out (script.js leave), and the glade sleeps again.
+ */
+const BOX = { x0: BOUNDS.x0, z0: BOUNDS.z0, x1: BOUNDS.x1, z1: -158 }, ARENA = 34;
+function forestFire(run) {
+  if (run.lit?.includes('forest')) return { x: GLADE.x, y: FLOOR + 4, z: GLADE.z, reach: 170, box: BOX };
+  const s = run.part === 'forest' ? run.story : run.parts?.forest?.story;
+  return s?.torches?.every(Boolean) ? { x: GLADE.x, y: FLOOR + 4, z: GLADE.z, reach: ARENA, box: BOX } : null;
+}
+
+/** Old Antler for the eye: the middle of his body (his board's, not his root's) and the hero's gap to it, measured to
+ *  the line along his length (a capsule as long as his back, as wide as his body). */
+function foeBody(run, e) {
+  const s = run.part === 'forest' ? run.story : null, b = s?.board;
+  if (e.guard !== 'antler' || !b?.pose) return null;
+  const { x, z, yaw } = b.pose, ax = Math.cos(yaw), az = Math.sin(yaw), h = run.hero;
+  const u = Math.max(-b.hl, Math.min(b.hl, (h.x - x) * ax + (h.z - z) * az));
+  return { x, z, gap: Math.hypot(h.x - (x + ax * u), h.z - (z + az * u)) - e.radius };
+}
+
+/**
+ * The forest's things for the eye (isle-wood's eyeBlock asks it after its grid): what the rules hold solid now, the
+ * standing trees, felled logs, thorns, braziers, mushrooms (run.solids: circles and boxes with their heights), with a
+ * margin of .3 m. Cheap: a distance test per solid, the solids of the run only.
+ */
+function thingBlock(run, x, y, z) {
+  for (const c of run?.solids ?? []) {
+    if (y < (c.low ?? -Infinity) - .3 || y > (c.high ?? Infinity) + .3) continue;
+    if (c.r !== undefined ? (x - c.x) ** 2 + (z - c.z) ** 2 < (c.r + .3) ** 2 : Math.abs(x - c.x) < (c.hx ?? 0) + .3 && Math.abs(z - c.z) < (c.hz ?? 0) + .3) return true;
+  }
+  return false;
+}
+
 export const forestView = {
   name: 'forest',
   // The forest's foes, the most that stand at once (one group awake at a time; soldiers from two fires).
@@ -15,7 +51,9 @@ export const forestView = {
   // The land as drawn, for the lab's sight (src/lab/control.js): the lab page must not import the view's files twice.
   drawn: drawnLand,
   // Its fire on Old Antler's back in his glade: the colour wave runs from there over the whole forest.
-  fire: { x: GLADE.x, y: FLOOR + 4, z: GLADE.z, reach: 170, box: { x0: BOUNDS.x0, z0: BOUNDS.z0, x1: BOUNDS.x1, z1: -158 } },
+  fire: forestFire,
+  foeBody,
+  thingBlock,
   bend,
   lights,
   // The scene of the power and the hero in it (beings.js, isle-forest's).
@@ -39,7 +77,7 @@ export const forestView = {
       /** The scene of the power's look of the hero (make.js `shore`, view.js dress): the burning blade lifted. */
       get shore() { const look = scene.look; return look ? { look } : null; },
       update(run) {
-        if (run.part === 'forest') land.update(run);
+        land.update(run);
         const s = run.parts?.forest && (run.part === 'forest' ? run.story : run.parts.forest.story);
         if (!s?.board) return;
         scene.update(run, s);

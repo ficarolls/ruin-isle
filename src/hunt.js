@@ -17,10 +17,11 @@ const at = (x, z, fx, fz) => ({ x, z, fx, fz });
 /** The places of a second fire. `line`: crossed along (fx, fz) the hunt begins; `points`: start, the place's edge. */
 export const HUNT_FROM = {
   // The forest: from the hall by the riddle's bank, out under the gate, over the field, into the village from the west.
-  forest: { line: at(-128, -224, 1, 0), points: [at(-122, -222, 1, 0), at(-74, -214, 1, .15)], 
-    // The way a runner takes to the circle (the lab's bots): through the hall, out of the forest, along its road.
-    way: [[-122, -225], [-90, -217], [-74, -214], [-40, -194], [-26, -178.4], [-12, -181], [0, -180]] }
-};
+  // The forest (its rooms, src/levels/isle/forest/rooms.js): from the riddle's bank out under the arch, through the
+  // hall under its roof, out along the road over the field and into the village from the west. About 150 m of way.
+  forest: { line: at(-120, -204, 1, 0), points: [at(-113.5, -207, .2, -.98), at(-74, -214, 1, .15)],
+    // The way a runner takes to the circle (the lab's bots): the road of the story, then the Hearth's forest road.
+    way: [[-114, -204], [-112, -213], [-122, -222], [-108, -220], [-90, -217], [-72, -214], [-40, -194], [-26, -178.4], [-12, -181], [0, -180]] }};
 
 const dist = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
 const groundY = (run, x, z, y = 200) => floor(run, x, z, y)?.y ?? levelOf(run).land?.(x, z) ?? null;
@@ -178,7 +179,7 @@ function beat(run, events) {
   const x = led.from.x + (led.to.x - led.from.x) * k, z = led.from.z + (led.to.z - led.from.z) * k;
   const y = led.from.y + (led.to.y - led.from.y) * k * k;
   Object.assign(hero, { x, z, y, px: x, pz: z, py: y, top: y, vy: 0, cloak: 0, locked: run.tick + 2 });
-  Object.assign(h.hand, { x: x - toCircle(hero).x * 3, z: z - toCircle(hero).z * 3, h: 4 });
+  Object.assign(h.hand, { x: x - toCircle(hero).x * t.near, z: z - toCircle(hero).z * t.near, h: 4 });
   if (k >= 1) {
     Object.assign(hero, { air: 0, vx: 0, vz: 0, safe: { ...led.to, support: floor(run, led.to.x, led.to.z, led.to.y + .5)?.id ?? 0 } });
     events.push({ type: 'land', x, z, y, hard: false, height: 0 });
