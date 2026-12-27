@@ -220,7 +220,9 @@ export function forestOrder(run, memory, style = 'careful', walks = true) {
     if (hero.on !== 'antler') {
       // Fallen off: to the mushroom under his left flank, which throws one back up.
       const st = STATIONS.reduce((b, x) => Math.hypot(x.root.x - antler.x, x.root.z - antler.z) < Math.hypot(b.root.x - antler.x, b.root.z - antler.z) ? x : b);
-      return toward(hero, [st.mushroom.x, st.mushroom.z]);
+      // A mushroom one walks onto only hops: near it, jump onto it.
+      const near = Math.hypot(st.mushroom.x - hero.x, st.mushroom.z - hero.z) < 2.2;
+      return { ...toward(hero, [st.mushroom.x, st.mushroom.z]), jump: near && !hero.air };
     }
     if ((style === 'careful' || style === 'skilled') && jumpOver(run)) return { jump: !hero.air };
     const name = ROOTS.find(r => s.roots[r] < BACK.burns);

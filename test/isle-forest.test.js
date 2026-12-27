@@ -232,13 +232,19 @@ test('the forest as the second fire: its bowl burns once the light is taken, mem
   assert.equal(back.arts.plunge, true);
 });
 
-test('a mushroom throws one up and catches a fall; the well is a fall without harm', () => {
+test('a mushroom one walks onto hops him softly; jumped onto, it throws him up, and catches his fall', () => {
   const run = forestRun(8), m = MUSHROOMS.hall;
   put(run, m.x, m.z, m.y + .45);
-  const ev = play(run, {}, 30);
-  assert.ok(ev.some(e => e.type === 'launch' && e.by === 'mushroom'));
-  assert.ok(run.hero.y > m.y + 8, `up: ${run.hero.y}`);
-  play(run, {}, 120);
+  let top = 0, ev = [];
+  for (let t = 0; t < 120; t++) { ev.push(...step(run, {})); top = Math.max(top, run.hero.y); }
+  assert.ok(ev.some(e => e.type === 'launch' && e.hop), 'a hop');
+  assert.ok(top < m.y + .45 + 5 && top > m.y + 2, `hop: ${top}`);
+  assert.ok(!run.hero.air, 'he stands on it after its hop');
+  ev = play(run, { jump: true }, 1);
+  top = 0;
+  for (let t = 0; t < 240; t++) { ev.push(...step(run, {})); top = Math.max(top, run.hero.y); }
+  assert.ok(ev.some(e => e.type === 'launch' && !e.hop), 'thrown');
+  assert.ok(top > m.y + 12, `up: ${top}`);
   assert.equal(run.hero.hearts, run.hero.maxHearts);
   for (const st of STATIONS) assert.ok(Math.hypot(st.mushroom.x - GLADE.x, st.mushroom.z - GLADE.z) < GLADE.r, 'stations on the glade');
 });

@@ -1267,7 +1267,7 @@ function isleVertical(run, at) {
   if (speed <= 0 && under && y <= under.y + 1e-9) {
     const height = hero.top - under.y;
     if (hero.cloak) at.events.push({ type: 'cloak', open: false, x: hero.x, z: hero.z, y: under.y });
-    Object.assign(hero, { y: under.y, vy: 0, air: 0, leap: false, airDash: false, on: under.id, top: under.y, cloak: 0 });
+    Object.assign(hero, { y: under.y, vy: 0, air: 0, leap: false, airDash: false, on: under.id, top: under.y, cloak: 0, landAt: run.tick });
     at.events.push({ type: 'land', ...position(hero), y: under.y, hard: speed < -tuning.jump.hard, height });
     // A mushroom catches the fall and throws him up again (toys.js); one that threw him lets him fall back to its own
     // level unharmed.
