@@ -558,6 +558,8 @@ export function moveEnemies(run, events) {
     if (e.type === 'colossus') colossus.recover(run, e, events);
     if (e.ring !== undefined && e.state === 'tell') crowdTravel(run, e);
     if (e.ring !== undefined) e.circling = false;
+    // The place's own word on a foe's way this tick (the forest: back into its room, or away from a hero beyond the rim).
+    if (e.state === 'move' && LEVELS[run.level]?.foeStep?.(run, e, events)) continue;
     if (ownOf(e)?.step?.(run, e, events)) continue;
     if (e.state !== 'move') continue;
     if (e.type === 'colossus') {

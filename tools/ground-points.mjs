@@ -18,7 +18,8 @@ export function groundPoints(part) {
   Object.assign(run.gates, { front: 'open', court: 'open', far: 'open', breach: 'open', heap: 'open' });
   // Every solid of the isle but the black walls of closed parts (which stand where nothing is walked).
   const SOLIDS = [...EDGES, ...LEVELS.isle.colliders.filter(c => c.name !== 'closed')];
-  const blocked = (x, z, y) => SOLIDS.some(c => !(c.gate && run.gates[c.gate] === 'open') && y + 1 > c.low && y + .5 < c.high &&
+  // A solid without heights fills every height, as the rules take it (space.js span): a trunk has only its top.
+  const blocked = (x, z, y) => SOLIDS.some(c => !(c.gate && run.gates[c.gate] === 'open') && y + 1 > (c.low ?? -Infinity) && y + .5 < (c.high ?? Infinity) &&
     // A box is turned (`turn`): its gap is taken in its own frame (as axis-aligned, the corners of the turned houses
     // were counted as walked places).
     (c.box ? boxGapOf(c, x, z) < .2 : Math.hypot(x - c.x, z - c.z) < c.r + .2));

@@ -164,9 +164,8 @@ function step(run, e, spec) {
 
 /** A guardian walks by its own will, so never off an edge. */
 function walk(run, e, dx, dz) {
-  const point = { x: e.x, z: e.z }, own = guardianSpec(e).solids?.(run, e);
-  // A place may give it walls of its own (`solids`): ones that keep it whatever the hero's own walls are now.
-  groundOf(run).slide(point, dx, dz, e.radius, run.gates, own ? [...run.solids, ...own] : run.solids);
+  const point = { x: e.x, z: e.z };
+  groundOf(run).slide(point, dx, dz, e.radius, run.gates, run.solids);
   const { hole } = levelOf(run);
   // Its own steps never leave the support at its height: not into a hole, not off a deck.
   const rim = [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1]].some(([x, z]) => {

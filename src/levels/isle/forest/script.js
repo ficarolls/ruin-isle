@@ -11,7 +11,7 @@ import { groundOf } from '../../ground.js';
 import { blowSpan, overlap } from '../../../space.js';
 import { local, settleBoard } from '../../../board.js';
 import { BED, ELDER, EMBER, FIXED, FLOOR, GIANTS, GLADE, HALL, RIM_WALLS, SHELVES, SPOTS, THICKET, WELL } from './land.js';
-import { outside } from './rooms.js';
+import { nearestWay, outside } from './rooms.js';
 import { GLADE_DRY, GLADE_TREES, MUSHROOMS, RIDDLE } from './toys.js';
 import { rollBack } from './foes.js';
 import { ANTLER, BOARD_ID, CLIP_OF, ROOTS, ROUND, SLEEP_ROOT, STATIONS, TORCHES, aheadOf, clipDone, clipTime, newAntler, newBoard, onBoard,
@@ -57,7 +57,8 @@ export const GROUPS = {
     roster: [['thornling', 'thornling'], ['thornling', 'thornling', 'thornling', 'pretender'], ['thornling', 'thornling', 'thornling', 'soldier']] },
   thicket: { x: THICKET.x, z: THICKET.z, y: FLOOR, r: 10, spots: [[-174, -184], [-166, -189], [-172, -190], [-168, -183]],
     roster: [['thornling', 'thornling', 'thornling'], ['thornling', 'thornling', 'pretender', 'soldier'], ['thornling', 'pretender', 'pretender', 'soldier']] },
-  rim: { x: -172, z: -222, y: FLOOR, r: 9, spots: [[-172, -220], [-170, -228], [-176, -228], [-166, -230]],
+  // Its spots keep clear of the glade's trees (toys.js GLADE_TREES, 6 m in from the glade's rim of 31 m).
+  rim: { x: -172, z: -222, y: FLOOR, r: 9, spots: [[-172, -220], [-166, -225], [-176, -228], [-166, -230]],
     roster: [['pretender'], ['pretender', 'thornling', 'thornling'], ['pretender', 'pretender', 'thornling', 'soldier']] },
   upper: { x: -155, z: -210, y: FLOOR + 16, r: 5, spots: [[-155, -208]],
     roster: [[], ['pretender'], ['pretender']] }
@@ -144,7 +145,7 @@ function antlerDrive(run, e, move) {
     const before = position(e);
     const point = { x: e.x, z: e.z };
     // By his own will: the charge stops at the glade's edge, as his walk does (before, it ran him out over the cliff).
-    groundOf(run).slide(point, e.fx * per, e.fz * per, e.radius, run.gates, [...run.solids, ...RIM_WALLS], true);
+    groundOf(run).slide(point, e.fx * per, e.fz * per, e.radius, run.gates, run.solids, true);
     // Against a wall (the rim on the cliff, a fallen trunk) he stops where he stands: his body never goes into it.
     if (!point.hit) Object.assign(e, point);
     if (distance(before, e) < per * .4 && e.stateTick > 4 && GIANTS.some(([x, z, r]) => Math.hypot(e.x - x, e.z - z) < r + e.radius + 1)) {
@@ -189,10 +190,7 @@ function antlerMark(run, e, shape, hit) {
 const antlerImmune = (run, e, hit) => e.part === 0 && hit.way !== 'root';
 
 /** Old Antler as the engine knows him: his table and his place's sense. The part gives him (make.js `guardians`). */
-// His own walls: the rooms' rims stop him always (the hero's stand only while he is inside: from the wings he slides
-// through them); a charge after a hero in the wings once took him into the glade's rim.
-const antlerSolids = () => RIM_WALLS;
-export const SPEC = { ...ANTLER, walk: antlerWalk, drive: antlerDrive, mark: antlerMark, immune: antlerImmune, solids: antlerSolids };
+export const SPEC = { ...ANTLER, walk: antlerWalk, drive: antlerDrive, mark: antlerMark, immune: antlerImmune };
 
 // ---------------------------------------------------------------- setup, entering, leaving
 
@@ -737,10 +735,47 @@ function bowlStep(run, events) {
   }
 }
 
-/** The rims' trunks, walls only to one inside the rooms: from the wings behind them (a fall, a glide) one slides through. */
-function solids(run) {
-  return outside(run.hero.x, run.hero.z) <= 0 ? RIM_WALLS : [];
+/**
+ * The rims hold foes in (solids 'foes'), so two cases are the place's own:
+ *  - a foe out of the rooms (thrown or rolled out, off a deck, from flight, out past a way's side into the wings)
+ *    walks back in after OUT_BACK ticks: to the nearest way (ways have no rim), then on as ever;
+ *  - with the hero out of the rooms beyond the rim (a jump, a glide), foes go back to where they woke, out of his reach,
+ *    and wait there; they never stand at the rim to be speared.
+ */
+const OUT_BACK = 30;
+function foeStep(run, e) {
+  if (e.guardian || !e.home) return false;
+  const out = outside(e.x, e.z);
+  if (out > .5) {
+    e.outFor = (e.outFor ?? 0) + 1;
+    if (e.outFor < OUT_BACK) return false;
+    // Behind a rim (it holds foes) to the nearest way, which has none, along the wings; once in it, home as ever.
+    const way = nearestWay(e.x, e.z);
+    if (!way || way.d < .1) return false;
+    const pace = Math.min(way.d, (run.tuning[e.type]?.speed ?? 3) / 60), gx = (way.x - e.x) / way.d, gz = (way.z - e.z) / way.d;
+    groundOf(run).slide(e, gx * pace, gz * pace, e.radius, run.gates, run.solids);
+    Object.assign(e, { fx: gx, fz: gz });
+    e.request = null;
+    return true;
+  }
+  e.outFor = 0;
+  if (outside(run.hero.x, run.hero.z) <= 0 || run.hero.air) return false;
+  const dx = e.home.x - e.x, dz = e.home.z - e.z, d = Math.hypot(dx, dz);
+  if (d > .3) {
+    const pace = Math.min(d, (run.tuning[e.type]?.speed ?? 3) / 60);
+    groundOf(run).slide(e, dx / d * pace, dz / d * pace, e.radius, run.gates, run.solids);
+  }
+  const hx = run.hero.x - e.x, hz = run.hero.z - e.z, h = Math.hypot(hx, hz) || 1;
+  Object.assign(e, { fx: hx / h, fz: hz / h });
+  e.request = null;
+  return true;
 }
 
-export const script = { level: null, steps, story, setup, enter, update, contact, onChoose, leave, solids };
+/** The rims' trunks: walls to the hero only inside the rooms (from the wings behind them, after a fall or a glide, he
+ *  slides through), to foes always (`who` 'foes'): a foe that followed him out stood in the wings behind them for ever. */
+function solids(run, who) {
+  return who === 'foes' || outside(run.hero.x, run.hero.z) <= 0 ? RIM_WALLS : [];
+}
+
+export const script = { level: null, steps, story, setup, enter, update, contact, onChoose, leave, solids, foeStep };
 export { BED, HALL, SPOTS };
