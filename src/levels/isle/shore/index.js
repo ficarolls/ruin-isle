@@ -93,7 +93,13 @@ function floaterSolids(run) {
   const p = notes.floater.pose ?? floaterPose(notes);
   // Its bow rests on the ledge's lip: the hull stands as a wall only south of the ledge, never in its way.
   const north = Math.max(p.z - FLOATER.long / 2, LEDGE.z1 + .2), south = p.z + FLOATER.long / 2;
-  return [{ box: true, x: p.x, z: (north + south) / 2, hx: FLOATER.beam / 2, hz: (south - north) / 2, low: -14, high: p.y - .5, name: 'floater-hull' }];
+  const hull = { box: true, x: p.x, z: (north + south) / 2, hx: FLOATER.beam / 2, hz: (south - north) / 2, low: -14, high: p.y - .5, name: 'floater-hull' };
+  // Across the gut its rope rails are real: one does not walk off a bridge through its rope (the picture draws them).
+  if (!notes.floater.floated) return [hull];
+  // They end where its bow rests on the ledge, as its hull does.
+  const r0 = north + .1, r1 = south - .3;
+  const rail = side => ({ box: true, x: p.x + side * (FLOATER.beam / 2 - .12), z: (r0 + r1) / 2, hx: .08, hz: (r1 - r0) / 2, low: p.y - .5, high: p.y + 1, name: 'floater-rail' });
+  return [hull, rail(-1), rail(1)];
 }
 
 // ---------------------------------------------------------------- the water and the hero

@@ -2,7 +2,7 @@
 // broken ribs of a hull's end or a bare skeleton standing out of the sand, a mast leaning off a deck, a chain from a
 // bow down to its anchor in the sand. Their feet are walls one walks into (height is real), as thin as they are drawn; the picture
 // (view/stages/isle/shore) builds them from this same list. Each lies off the ways: the bars, the ramps, the floater.
-import { WRECKS } from './land.js';
+import { TOWER, WRECKS } from './land.js';
 
 const { kettle, gull, barrow } = WRECKS;
 
@@ -32,6 +32,19 @@ export const CHAINS = [
   { from: { x: kettle.x - 2, y: kettle.top - .2, z: kettle.z - kettle.half[1] }, anchor: { x: kettle.x - 1, z: kettle.z - kettle.half[1] - 3.5 } }
 ];
 
+/**
+ * The rails round the tower's deck and along its causeway: real walls (found by hand: ringing the great bell at the
+ * deck's north edge, a blow's step carried him off it, twice). Each is a line [x0, z0, x1, z1] at the deck's height
+ * or along the causeway; the causeway's foot (1.5 m) and its top onto the deck stay open.
+ */
+const D = { x0: TOWER.x - 4.5, x1: TOWER.x + 4.5, z0: TOWER.z - 5, z1: TOWER.z - 1 }, C = { x0: TOWER.x - 4.5, x1: TOWER.x - 1 };
+export const RAILS = [
+  [D.x0, D.z0, D.x1, D.z0], [D.x1, D.z0, D.x1, D.z1], [D.x0, D.z0, D.x0, D.z1], [C.x1, D.z1, D.x1, D.z1],
+  [C.x0, D.z1, C.x0, -337.5], [C.x1, D.z1, C.x1, -337.5]
+];
+const rail = ([x0, z0, x1, z1]) => ({ box: true, x: (x0 + x1) / 2, z: (z0 + z1) / 2, hx: Math.max(.08, Math.abs(x1 - x0) / 2), hz: Math.max(.08, Math.abs(z1 - z0) / 2),
+  low: -6, high: TOWER.deck + 1, name: 'tower-rail' });
+
 const post = (x, z, h, name) => ({ box: true, x, z, hx: .16, hz: .16, low: -14, high: h, name });
 
 /** The walls of their feet, for the part's edges. */
@@ -41,5 +54,6 @@ export function wreckEdges(floor) {
   for (const m of MASTS) edges.push(post(m.x, m.z, m.y + 2, 'wreck-mast'));
   for (const st of STUMPS) edges.push(post(st.x, st.z, (floor(st.x, st.z) ?? -2) + st.tall, 'bridge-stump'));
   for (const c of CHAINS) edges.push(post(c.anchor.x, c.anchor.z, (floor(c.anchor.x, c.anchor.z) ?? -2) + 1.6, 'wreck-anchor'));
+  edges.push(...RAILS.map(rail));
   return edges;
 }

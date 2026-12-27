@@ -8,7 +8,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { BOUNDS, CROWN, FLOATER, FLOATER_AT, GRID, GUT, HALL, HOLE, LEDGE, MAST, RAMPS, RING, TOWER, fineAt, land, pondAt, rampAt, ringCorner } from '../../../../levels/isle/shore/land.js';
 import { BELLS, FIXED, RAMP_RUN, notesOf, rampPose } from '../../../../levels/isle/shore/index.js';
 import { levels, stage } from '../../../../levels/isle/shore/tide.js';
-import { CHAINS, MASTS, RIBS, STUMPS } from '../../../../levels/isle/shore/wrecks.js';
+import { CHAINS, MASTS, RAILS, RIBS, STUMPS } from '../../../../levels/isle/shore/wrecks.js';
 import { makeDepthTexture, seaGrid, tide, tideSea, TIDE } from './water.js';
 
 /** The colours of the blocks, in the plain pictures' range (the ash takes most of their colour; the colour wave of the
@@ -125,13 +125,18 @@ function wreckParts() {
       return [x, (rampAt(Math.min(Math.max(x, r.x0 + .01), r.x1 - .01), Math.min(Math.max(z, r.z0 + .01), r.z1 - .01)) ?? r.from) + lift, z];
     };
     for (let i = 0; i < n; i++) { const u = (i + .5) / n; parts.push(beam(at(u, .04, .05), at(u, .96, .05), .11, TINT.floater)); }
-    // The tower's runs along its deck's side and steps onto it at its top: no rail on that side.
-    for (const v of r.to === TOWER.deck ? [1] : [0, 1]) {
+    for (const v of [0, 1]) {
       parts.push(beam(at(0, v, 0), at(1, v, 0), .16, TINT.deck));
       const posts = Math.max(2, Math.round(len / 1.8) + 1);
       for (let k = 0; k < posts; k++) { const u = k / (posts - 1), f = at(u, v, 0); parts.push(beam(f, [f[0], f[1] + 1, f[2]], .12, TINT.deck)); }
       parts.push(beam(at(0, v, .95), at(1, v, .95), .05, TINT.rope));
     }
+  }
+  // The rails round the tower's deck (wrecks.js RAILS: walls in the rules), posts and a rope at the deck's height.
+  for (const [x0, z0, x1, z1] of RAILS.slice(0, 4)) {
+    const len = Math.hypot(x1 - x0, z1 - z0), n = Math.max(2, Math.round(len / 1.8) + 1), y = TOWER.deck;
+    for (let k = 0; k < n; k++) { const u = k / (n - 1), x = x0 + (x1 - x0) * u, z = z0 + (z1 - z0) * u; parts.push(beam([x, y - .05, z], [x, y + 1, z], .12, TINT.deck)); }
+    parts.push(beam([x0, y + .95, z0], [x1, y + .95, z1], .05, TINT.rope));
   }
   for (const st of STUMPS) {
     const y0 = (land(st.x, st.z) ?? -2) - .4, y1 = y0 + .4 + st.tall;
