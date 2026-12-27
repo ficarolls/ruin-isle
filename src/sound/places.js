@@ -32,6 +32,27 @@ export const PLACES = {
 // The lab's yard plays with the isle's sounds.
 PLACES.yard = PLACES.isle;
 
+/**
+ * Inside the isle, the sounds of one part: they live while the hero is in that part or near it (where.js says which
+ * parts are near) and leave memory a while after he has gone. A name in none of these lists is the whole isle's: the
+ * hero's blows, steps and voices, the guardians, fire, the ambience. `court` is the meadow's court, where the only
+ * fight scene plays its parts; `none` is never heard on the isle (the King's score). Which part plays what is found
+ * by letting every part's bots play (test/sound-parts.test.js); a cue played in a part whose list lacks it fails there.
+ */
+export const ISLE_PARTS = {
+  meadow: ['bushCut', 'swingCut', 'seeker', 'birds', 'mirror', 'fed', 'fedEye', 'solved', 'tellBlob', 'tellRaider', 'tellTusker',
+    'strikeBlob', 'strikeRaider', 'strikeTusker', 'hitBlob', 'hitRaider', 'bees', 'hive', 'goatBleat', 'goatButt', 'goatBell',
+    'nibWave', 'nibGone', 'waveWind', 'toyPot*', 'theme'],
+  court: ['drone', 'drum', 'pulse'],
+  hearth: ['toyPot*'],
+  forest: ['toyHiss', 'toyLaunch', 'toyCatch', 'toyKnock*', 'toyGrass*', 'toyClang', 'toyLeaves*', 'theme'],
+  cave: ['toyGlass*', 'toyGlow', 'toyChime', 'toyBoom', 'toyRope*', 'toyClack'],
+  shore: ['toyCannon'],
+  none: ['shadow']
+};
+/** The levels whose sounds are kept by part: the parts' names are those of `ISLE_PARTS`. */
+export const BY_PART = new Set(['isle']);
+
 const rules = Object.entries(PLACES).flatMap(([place, names]) => names.map(name => name.endsWith('*')
   ? { place, test: sound => sound.startsWith(name.slice(0, -1)) }
   : { place, test: sound => sound === name }));
@@ -51,8 +72,25 @@ export function placesOf(name) {
   return cache.get(name);
 }
 
-/** Whether a sound may live in memory while the game is in `place` (undefined: no place yet). */
-export function belongs(name, place) {
+const partRules = Object.entries(ISLE_PARTS).flatMap(([part, names]) => names.map(name => name.endsWith('*')
+  ? { part, test: sound => sound.startsWith(name.slice(0, -1)) }
+  : { part, test: sound => sound === name }));
+const partCache = new Map();
+
+/** The parts of the isle a sound belongs to; empty for one the whole isle keeps. */
+export function partsOf(name) {
+  if (!partCache.has(name)) partCache.set(name, [...new Set(partRules.filter(rule => rule.test(name)).map(rule => rule.part))]);
+  return partCache.get(name);
+}
+
+/**
+ * Whether a sound may live in memory while the game is in `place` (undefined: no place yet). `parts`: on a level kept
+ * by part, the set of parts the hero is in or near; left out, every part counts (a tool, a test, the yard).
+ */
+export function belongs(name, place, parts) {
   const places = placesOf(name);
-  return !places.length || places.includes(place);
+  if (places.length && !places.includes(place)) return false;
+  if (!parts || !BY_PART.has(place)) return true;
+  const own = partsOf(name);
+  return !own.length || own.some(part => parts.has(part));
 }
