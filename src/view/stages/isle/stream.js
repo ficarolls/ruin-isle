@@ -9,11 +9,13 @@
 // A part asked for less than `settle` ms is not loaded: turning round on the border does not start a load each time.
 // A load that fails waits `retry` ms and tries again while its part is still wanted; one no longer wanted is dropped
 // the moment it arrives. The old full picture goes when the new one is ready, so the peak is one full and one loading.
+// A failed build is told once per part (`fail(part, error)`, by default the console), so a broken picture is not silent;
+// meanwhile the plain picture stands and play goes on.
 
-export function createStream({ load, drop, show, settle = 600, retry = 4000, keep = 1500 }) {
+export function createStream({ load, drop, show, settle = 600, retry = 4000, keep = 1500, fail = (part, error) => console.error(`The full picture of ${part} could not be built:`, error) }) {
   let wanted = null, since = 0, loading = null, full = null, picture = null, leftAt = null;
   // Each part's last failure, timed from the first update after it, not from when its load began.
-  const failedAt = new Map(), fresh = new Set();
+  const failedAt = new Map(), fresh = new Set(), told = new Set();
   let ticket = 0;
   const stream = {
     get full() { return full; },
@@ -77,10 +79,11 @@ export function createStream({ load, drop, show, settle = 600, retry = 4000, kee
       failedAt.delete(part);
       leftAt = null;
       show(part, next);
-    }, () => {
+    }, error => {
       if (mine !== ticket) return;
       loading = null;
       fresh.add(part);
+      if (!told.has(part)) { told.add(part); fail(part, error); }
     });
   }
 

@@ -4,7 +4,7 @@ import { createStream } from '../src/view/stages/isle/stream.js';
 
 /** A stream whose loads are settled by hand: each call gives a promise the test resolves or rejects. */
 function harness() {
-  const calls = [], shown = [], dropped = [], live = new Set();
+  const calls = [], shown = [], dropped = [], live = new Set(), failed = [];
   let peak = 0;
   const stream = createStream({
     load(part) {
@@ -17,9 +17,10 @@ function harness() {
       return promise.then(() => id, error => { live.delete(id); throw error; });
     },
     drop(picture) { dropped.push(picture); live.delete(picture); },
-    show(part) { shown.push(part); }
+    show(part) { shown.push(part); },
+    fail(part, error) { failed.push([part, error.message]); }
   });
-  return { stream, calls, shown, dropped, live, get peak() { return peak; } };
+  return { stream, calls, shown, dropped, live, failed, get peak() { return peak; } };
 }
 const flush = () => new Promise(resolve => setImmediate(resolve));
 
@@ -82,4 +83,20 @@ test('turning round on the border ten times starts no load; flying across swaps 
   assert.equal(h.stream.full, 'hearth');
   assert.equal(h.dropped.length, 1, 'the yard went when the hearth came');
   assert.ok(h.peak <= 2, `at most one full and one loading: ${h.peak}`);
+});
+
+test('a build that throws is told once, the plain picture stays, and it is tried again while wanted', async () => {
+  const h = harness();
+  h.stream.want('forest', 0);
+  h.stream.update(700);
+  h.calls[0].reject(new Error('merge failed'));
+  await flush();
+  h.stream.update(800);
+  assert.equal(h.stream.full, null, 'the plain picture stands');
+  h.stream.update(4900);
+  assert.equal(h.calls.length, 2, 'tried again');
+  h.calls[1].reject(new Error('merge failed'));
+  await flush();
+  h.stream.update(5000);
+  assert.deepEqual(h.failed, [['forest', 'merge failed']], 'told once');
 });

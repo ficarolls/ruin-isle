@@ -388,6 +388,10 @@ def open_page(browser, url, size=(1440, 900), touch=False, pad=False, second=Fal
     page.on('pageerror', lambda e: page.problems.append(str(e)))
     if os.environ.get('RUIN_FORCE_PAGE_ERROR'):
         page.add_init_script(FORCED_ERROR)
+    # RUIN_FORCE_LOAD_ERROR=1 throws as the page opens, before the game's own script: proves a load error ends the check
+    # at once with its message.
+    if os.environ.get('RUIN_FORCE_LOAD_ERROR'):
+        page.add_init_script("window.addEventListener('DOMContentLoaded', () => { throw new Error('forced load error (RUIN_FORCE_LOAD_ERROR)'); });")
     if pad:
         page.add_init_script(PAD)
     if init:
