@@ -886,14 +886,14 @@ export async function createView(canvas, rig, { quality = null, picture = 'auto'
       };
     },
     setMood(value, seconds = 0) { mood.set(value, seconds); },
-    /** The run's own day back after a scene's light (the shore's, the menu's): the hour the stage wants for it, or its
-     *  base light. Unlike setMood it also says which mood stands, so the hour is asked again in the next frames (laid
-     *  under the stage's base light, the hour never came back: a violet haze over the whole first flight). */
     /** For checks: the sun the air now holds and the one the run's hour wants (null where the stage has no hours). */
     day(run) {
       const want = stage?.moodOf?.(run) ?? null;
       return { sun: air.uSun.value.toArray(), want: want?.sun ?? null };
     },
+    /** The run's own day back after a scene's light (the shore's, the menu's): the hour the stage wants for it, or its
+     *  base light. Unlike setMood it also says which mood stands, so the hour is asked again in the next frames (laid
+     *  under the stage's base light, the hour never came back: a violet haze over the whole first flight). */
     dayBack(run, seconds = 0) {
       const own = stage?.moodOf?.(run) ?? null;
       moodNow = own;
