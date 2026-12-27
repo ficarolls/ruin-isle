@@ -83,20 +83,23 @@ export const BED = { x0: -204.2, x1: -187.8, z0: -236.7, z1: -227.3, floor: FLOO
 /** The great tree. Its trunk is rock to the rules; one climbs it by the shelf mushrooms on its east side. */
 // `r` scales the drawn Elder; `feet` is how far its roots stand at body height (0.45-2.2 m over its moss) at 0, 10, ...
 // 350 degrees of atan2(z, x) round its middle, in metres (isle-wood's sculpt, measured after its roots past 14 m were
-// flattened under 0.4 m); `foot` the widest of them; `footTop` how high that foot wall stands: over a mushroom's hop
-// (toys.js HOP, 4 m) with his body, so a hop from the Elder's ground mushroom never comes down inside his roots and is
-// pushed out of them in a tick (isle-wood saw him carried off at (-156.8, -268.4)).
-export const ELDER = { x: -170, z: -272, r: 12, foot: 13.7, footTop: 6,
+// flattened under 0.4 m); `foot` the widest of them (elderRise makes them a slope to the rules).
+export const ELDER = { x: -170, z: -272, r: 12, foot: 13.7,
   feet: [13.0, 13.3, 13.3, 13.5, 13.5, 13.4, 13.3, 13.7, 13.7, 13.6, 13.2, 13.2, 13.3, 12.9, 13.1, 13.3, 13.1, 12.4, 12.2, 12.3, 12.2, 12.1, 12.2, 12.8, 13.3, 13.4, 13.4, 13.6, 13.4, 13.4, 13.1, 12.8, 13.2, 13.5, 13.4, 13.5] };
 /** How far the Elder's foot stands from its middle at angle `a` (radians, atan2(z, x)): the widest of its ten degrees. */
 export const elderFoot = a => ELDER.feet[Math.round(((a * 180 / Math.PI) % 360 + 360) % 360 / 10) % 36];
-/** The foot as a ring of discs, each touching the trunk inside it: its outline as drawn, every half metre (smooth enough to slide round). */
-const FOOT_DISC = 1.4;
-const FOOT_N = Math.ceil(2 * Math.PI * ELDER.foot / .5);
-const ELDER_FOOT = Array.from({ length: FOOT_N }, (_, i) => {
-  const a = i / FOOT_N * 2 * Math.PI, at = elderFoot(a) - FOOT_DISC;
-  return { x: ELDER.x + Math.cos(a) * at, z: ELDER.z + Math.sin(a) * at, r: FOOT_DISC, high: FLOOR + ELDER.footTop, name: 'elder-foot' };
-});
+/** The Elder's roots to the rules: a rise of the land under them (as the ramp, a drawn root of its own, not the land's
+ *  grid): from nothing at his foot's outline to 6 m, 2.6 m up for every metre in. Walked into, it stops like a wall;
+ *  fallen onto (off a shelf, a mushroom's hop), it is too steep to stand on and he slides off it outward, as in the
+ *  wings: never shoved out of a wall in one tick. The rise from the land's own height there, or null outside it. */
+export const ELDER_RISE = 2.6;
+export function elderRise(x, z) {
+  const dx = x - ELDER.x, dz = z - ELDER.z, r = Math.hypot(dx, dz);
+  if (r > ELDER.foot) return null;
+  const t = elderFoot(Math.atan2(dz, dx)) - r;
+  return t > 0 ? Math.min(6, t * ELDER_RISE) : null;
+}
+
 /** The mushroom well: a pit of 8.6 m (a fall without harm) with a big mushroom on its floor. */
 export const WELL = { x: -130, z: -264, r: 5, floor: FLOOR - 8.6 };
 export const UPPER = FLOOR + 16;
@@ -180,8 +183,10 @@ function gridLand(x, z) {
 }
 export function land(x, z) {
   if (!inBox(x, z)) return null;
-  const y = gridLand(x, z), ramp = rampAt(x, z);
-  // The great tree's walk-up root is a drawn root of its own (isle-wood's mesh on RAMP), not the land's grid.
+  const y = gridLand(x, z), ramp = rampAt(x, z), rise = elderRise(x, z);
+  // The great tree's walk-up root is a drawn root of its own (isle-wood's mesh on RAMP), not the land's grid; so are
+  // the Elder's roots (elderRise).
+  if (rise !== null && y !== null) return y + rise;
   return ramp !== null && (y === null || ramp > y) ? ramp : y;
 }
 
@@ -449,7 +454,6 @@ export const EDGES = [
   ...ROOT_MASS_ROOTS.flatMap(offRamp).map(rootWall).filter(w => outside(w.x, w.z) < 1),
   ...GLADE_RIM.map(r => ({ ...rootWall(r), low: FLOOR - 3, name: 'rim' })),
   { x: ELDER.x, z: ELDER.z, r: ELDER.r, high: ELDER.top ?? 55.5, name: 'elder' },
-  ...ELDER_FOOT,
   // Pip's stump stands as a low wall.
   { x: PIP.x, z: PIP.z, r: 1.6, high: FLOOR + 1.4, name: 'stump' }
 ];
@@ -466,9 +470,10 @@ export const FIXED = [
   deck(2902, -140, -124, -211, -209, UPPER, .3),          // the bridge west, over the way below
   deck(2903, -146, -140, -214, -206, UPPER),             // T2 over the brook
   deck(2904, -158, -152, -214, -206, UPPER),             // T3: 6 m west across the gap, its lip as high
-  deck(2930, -158, -150, -278, -270, SHELVES.s1),        // the Elder's first shelf
+  // The shelves reach into his bark: no slot between a shelf and the trunk to fall into and be squeezed out of.
+  deck(2930, -160, -150, -278, -270, SHELVES.s1),        // the Elder's first shelf
   deck(2931, -160, -153, -270, -262, SHELVES.s2),        // the shelf of the hollow (its door in the trunk)
-  deck(2932, -158, -151, -262, -254, SHELVES.s3),        // the high shelf
+  deck(2932, -160, -151, -262, -254, SHELVES.s3),        // the high shelf
   deck(2933, -184, -156, -286, -258, SHELVES.crown, 1)   // the crown: one flies to the Hearth from here
 ];
 
