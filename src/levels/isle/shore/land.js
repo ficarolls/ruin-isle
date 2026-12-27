@@ -25,7 +25,7 @@ export const FLOATER = { long: 26, beam: 3.2 };
 /** The floater lies on the bar (before), and across the gut (after): middle, turn and the height of its walk. */
 export const FLOATER_AT = {
   bar: { x: 46, z: -392, yaw: -Math.PI / 2, top: 3.6 },
-  gut: { x: 44, z: -409, yaw: -Math.PI / 2, top: 3.5 }
+  gut: { x: 41, z: -409, yaw: -Math.PI / 2, top: 3.5 }
 };
 
 const smooth = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
@@ -36,7 +36,8 @@ const swell = (x, z) => Math.sin(x * .11) * Math.cos(z * .13) * .3 + Math.sin(x 
 /** The sand bars of the wreck field: walkable at the middle level (-.5), 4 m wide, from the shallows to the gut's lip. */
 export const BARS = [
   [[-10, -378], [10, -386], [22, -386]],                      // to the Kettle's stair
-  [[14, -386], [24, -394], [40, -398]],                       // past the Kettle's bow to the gut's lip (the floater's foot)
+  [[14, -386], [24, -394], [40, -398]],                       // past the Kettle's bow to the gut's lip
+  [[41, -398], [41, -384]],                                   // under the floater's stern: its ramp stands on it
   [[-40, -378], [-62, -392], [-82, -398]],                    // to the Gull
   [[60, -378], [80, -376], [96, -376]],                       // to the Barrow
   [[96, -374], [104, -386], [114, -386]]                      // on to the stair up Mirel's hull
@@ -135,7 +136,10 @@ export function rawLand(x, z) {
   const ramp = ramps(x, z);
   if (ramp !== null) return ramp;
   if (inBox(TRENCH, x, z)) return TRENCH.y;
-  if (Math.hypot(x - TOWER.x, z - TOWER.z) <= TOWER.r) return TOWER.rock;
+  // The tower's rock: flat on top, its flanks a slope one walks up from the beach all round.
+  const fromTower = Math.hypot(x - TOWER.x, z - TOWER.z);
+  if (fromTower <= 3) return TOWER.rock;
+  if (fromTower <= TOWER.r) return TOWER.rock - (fromTower - 3) * (TOWER.rock - .2) / (TOWER.r - 3);
   if (Math.abs(x - MAST.x) <= MAST.half && Math.abs(z - MAST.z) <= MAST.half) return MAST.nest;
   const rope = rigging(x, z);
   if (rope !== null) return rope;
@@ -152,7 +156,10 @@ export function rawLand(x, z) {
     // The beach: from the body's own height at the seam down to the water's edge.
     const top = BEACH.top + (BEACH.low - BEACH.top) * smooth(-340, BEACH.z0, z);
     // At the seam it meets the Hearth's own ground where there is any (else the beach goes on under the sea's edge).
-    if (z > -340 && Math.abs(x) <= 72) return top + ((hearthLand(x, BOUNDS.z1 + .01) ?? top) - top) * smooth(-340, BOUNDS.z1, z);
+    // At the seam it meets the Hearth's own ground where the Hearth has land at its edge (its rim, x 14..62 and west
+    // of -54), falling to the beach over 12 m; where the Hearth's edge is sea the beach goes on to the water.
+    const rim = Math.abs(x) <= 72 ? hearthLand(x, BOUNDS.z1 + .05) : null;
+    if (rim !== null && z > -346) return top + (rim - top) * smooth(-346, BOUNDS.z1, z);
     return top;
   }
   if (z > -378) return -.5 + swell(x, z);

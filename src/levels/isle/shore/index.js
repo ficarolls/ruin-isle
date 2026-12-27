@@ -18,7 +18,7 @@ const stair = (id, x0, z0, z1, from, to, steps, dx = .85) => Array.from({ length
 /** A wreck lying on the sand: its deck, and a stair of wreckage up to it from the west. */
 const wreck = (id, name, x, z, top, half = [6, 2.5]) => [
   { id, name, x0: x - half[0], x1: x + half[0], z0: z - half[1], z1: z + half[1], top, low: -14 },
-  ...stair(id + 1, x - half[0] - 6 * .85, z - 1, z + 1, -.5, top - .5, 6)
+  ...stair(id + 1, x - half[0] - 8 * .85, z - 1, z + 1, -.5, top, 8)
 ];
 
 export const WRECKS = {
@@ -30,13 +30,13 @@ export const WRECKS = {
 export const FIXED = [
   // The bell tower: its deck over the rock, and a stair up its south side.
   { id: 4001, name: 'tower-deck', x0: TOWER.x - 4.5, x1: TOWER.x + 4.5, z0: TOWER.z - 5, z1: TOWER.z - 1, top: TOWER.deck, low: TOWER.rock },
-  ...stair(4002, TOWER.x - 3, TOWER.z - 1, TOWER.z + .6, TOWER.rock, TOWER.deck - .5, 6),
+  ...stair(4060, TOWER.x - 2.4, TOWER.z - 1, TOWER.z + .6, TOWER.rock, TOWER.deck, 9, .6),
   ...wreck(4010, 'kettle', WRECKS.kettle.x, WRECKS.kettle.z, WRECKS.kettle.top),
   ...wreck(4020, 'gull', WRECKS.gull.x, WRECKS.gull.z, WRECKS.gull.top),
   ...wreck(4030, 'barrow', WRECKS.barrow.x, WRECKS.barrow.z, WRECKS.barrow.top),
   MIREL_HULL,
   // Up Mirel's hull from the bar: a stair of its own broken planks.
-  ...stair(4041, MIREL_HULL.x0 - 9 * .85, -387, -385, -.5, MIREL_HULL.top - .5, 9)
+  ...stair(4070, MIREL_HULL.x0 - 18 * .85, -387, -385, -.5, MIREL_HULL.top, 18)
 ];
 
 /** The three bells on the tower's beam, over its deck's sea side, struck from the deck. */
@@ -81,7 +81,8 @@ function floaterBoards(run) {
   const boards = [{ id: FLOATER_ID, hl: FLOATER.long / 2, hw: FLOATER.beam / 2, pose, prev, fixed: notes.floater.floated }];
   // A slope of wreckage from the sand up to its walk at its stern: on the shallows' edge where it lies, on the bar
   // across the gut. Lying, it rises and falls with it (a ride on the flood); across the gut it stands for good.
-  const end = pose.z + FLOATER.long / 2, low = -.5, rise = pose.y - low, run_ = 7;
+  // Its foot on the ground where it ends, whatever lies there (the bar, the field's sand).
+  const end = pose.z + FLOATER.long / 2, run_ = 7, low = land(pose.x, end + run_) ?? -.5, rise = pose.y - low;
   const ramp = { x: pose.x, y: (pose.y + low) / 2, z: end + run_ / 2, yaw: pose.yaw, pitch: Math.atan(rise / run_), roll: 0 };
   const rampPrev = { ...ramp, x: prev.x, y: (prev.y + low) / 2, z: prev.z + FLOATER.long / 2 + run_ / 2, pitch: Math.atan((prev.y - low) / run_) };
   boards.push({ id: RAMP_ID, hl: run_ / 2, hw: FLOATER.beam / 2, pose: ramp, prev: notes.floater.floated ? ramp : rampPrev, fixed: notes.floater.floated });
@@ -93,7 +94,9 @@ function floaterSolids(run) {
   const notes = notesOf(run);
   if (!notes?.floater) return [];
   const p = notes.floater.pose ?? floaterPose(notes);
-  return [{ box: true, x: p.x, z: p.z, hx: FLOATER.beam / 2, hz: FLOATER.long / 2, low: -14, high: p.y - .5, name: 'floater-hull' }];
+  // Its bow rests on the ledge's lip: the hull stands as a wall only south of the ledge, never in its way.
+  const north = Math.max(p.z - FLOATER.long / 2, LEDGE.z1 + .2), south = p.z + FLOATER.long / 2;
+  return [{ box: true, x: p.x, z: (north + south) / 2, hx: FLOATER.beam / 2, hz: (south - north) / 2, low: -14, high: p.y - .5, name: 'floater-hull' }];
 }
 
 // ---------------------------------------------------------------- the water and the hero

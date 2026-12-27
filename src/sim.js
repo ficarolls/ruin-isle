@@ -1274,8 +1274,9 @@ function isleVertical(run, at) {
     // level unharmed.
     const thrown = hero.thrownFrom !== undefined && under.y <= hero.thrownFrom + .5;
     hero.thrownFrom = undefined;
-    if (!softSupport(run, under.id) && !thrown) fallHarm(run, height, at.events);
+    // Into deep water (a part's tide) he goes under: the water takes the fall, no harm of its height.
     drown(run, level, at.events);
+    if (hero.state !== 'fallen' && !softSupport(run, under.id) && !thrown) fallHarm(run, height, at.events);
     return true;
   }
   hero.y = y;
