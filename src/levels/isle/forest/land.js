@@ -4,7 +4,7 @@
 // from the Hearth through a passage of fog 50 m long. Plane x/z, y up, 1 unit is about 1 m; north is -z.
 // The picture is made from these very numbers: nothing drawn decides a rule.
 
-import { RIM_TRUNKS, ROAD_LINES, WINGS, inWay, outside, wallAt } from './rooms.js';
+import { RIM_TRUNKS, ROAD_LINES, WINGS, depth, inWay, outside, wallAt } from './rooms.js';
 import { clamp, fbm, mix, smoothstep } from '../../../geometry.js';
 import { body } from '../body.js';
 import { wall } from '../make.js';
@@ -250,8 +250,10 @@ export function rampAt(x, z) {
   let a = Math.atan2(dz, dx);
   while (a < RAMP.a0) a += 2 * Math.PI;
   if (a > RAMP.a1) return null;
-  // It is level at the top for its last stretch, where it passes beside the bridge (never a height under it).
-  return mix(FLOOR, UPPER, Math.min(1, (a - RAMP.a0) / (RAMP.top - RAMP.a0)));
+  // It is level at the top for its last stretch, where it passes beside the bridge (never a height under it). Its sides
+  // round down as the drawn root's do (a fifth of a metre in its outer half metre: ground measured them .16 m lower).
+  const edge = Math.min(r - RAMP.r0, RAMP.r1 - r);
+  return mix(FLOOR, UPPER, Math.min(1, (a - RAMP.a0) / (RAMP.top - RAMP.a0))) - .2 * (1 - smoothstep(0, .5, edge));
 }
 
 /** Whether (x, z) lies in Old Antler's bed: his board's outline asleep, its corners rounded as the board's. */
@@ -336,9 +338,20 @@ function rows() {
   return out;
 }
 /** Trunks of the giants: x, z, r. */
+/**
+ * A giant's drawn trunk, one shape for the picture and the rules (tools/forest.py trunk): its radius as a share of its
+ * r at height `h` over its foot in the model's 40 m (1 at the foot to .68 at the top, its sculpted foot swelling it to
+ * 1.6 at the moss). The rules' wall is its width at body height (TRUNK_BODY m over its foot, the model's 1.15 tall).
+ */
+export const trunkRadius = h => h < 0 || h > 44 ? 0 : (1 - .32 * Math.min(1, h / 40) ** .7) + Math.max(0, .6 * (1 - h / 4));
+export const TRUNK_BODY = 1.2;
+export const trunkWall = r => r * trunkRadius(TRUNK_BODY / 1.15);
 // No giant stands in a way between the rooms (rooms.js): the way is free at its whole width.
 // Nor in a room's wings (the empty floor 9 m behind its rim, rooms.js WINGS): those belong to the eye.
-export const GIANTS = rows().filter(([x, z, r]) => !inWay(x, z, r) && !(outside(x, z) - r > -.5 && outside(x, z) - r < WINGS));
+// A giant stands wholly inside a room (its trunk off the rim), or wholly behind the wings: none straddles a rim, where
+// it would close the room's edge to one sliding in from the wings.
+export const GIANTS = rows().filter(([x, z, r]) => !inWay(x, z, trunkWall(r)) &&
+  (depth(x, z) >= trunkWall(r) + .5 || outside(x, z) - trunkWall(r) >= WINGS));
 /** The rims' trunks the rules hold (not by the great tree's walk-up root). */
 export const RIM_WALLS = RIM_TRUNKS.filter(([x, z]) => rampAt(x, z) === null && !inRampBand(x, z)).map(([x, z, r]) => ({ x, z, r, name: 'rim-trunk' }));
 
@@ -371,7 +384,7 @@ function roots() {
 }
 export const ROOTS = roots();
 
-const trunk = ([x, z, r], high) => ({ x, z, r, high, name: 'trunk' });
+const trunk = ([x, z, r], high) => ({ x, z, r: trunkWall(r), high, name: 'trunk' });
 /** Its outer roots as isle-wood's sculpt lays them (3.4x), offsets from its middle: each a wall on the ground from
  *  (x0, z0) to (x1, z1), `w` wide, up to `top` over its ground. Its east side is drawn in: no root toward the water. The picture reads this list; the rules decide. */
 // Root 2 (to the bank's lip) is the ramp's foot: walked, no wall. Where a root crosses the ramp's band, the ramp is
@@ -405,7 +418,7 @@ function offRamp(root) {
 export const EDGES = [
   // Only the trunks that stand in a room or by a way are walls: in the closed wood the land itself is the wall, and a
   // body sliding down it must not hang on a trunk.
-  ...GIANTS.filter(([x, z, r]) => outside(x, z) < r + 1).map(g => trunk(g)),
+  ...GIANTS.filter(([x, z, r]) => outside(x, z) < trunkWall(r) + 1).map(g => trunk(g)),
   ...ROOTS.walls.filter(w => outside(w.x, w.z) < 1),
   { x: ROOT_MASS.x, z: ROOT_MASS.z, r: ROOT_MASS.r, name: 'trunk' },
   ...ROOT_MASS_ROOTS.flatMap(offRamp).map(rootWall).filter(w => outside(w.x, w.z) < 1),
