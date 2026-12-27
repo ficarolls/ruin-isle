@@ -184,6 +184,12 @@ export const caveView = {
     // She has no belly to stand under (it hangs low): the eye never goes in under her (camera.js UNDER, 2 m).
     return { x: e.x, z: e.z, gap: Math.max(2.2, Math.hypot(h.x - (e.x + e.fx * u), h.z - (e.z + e.fz * u)) - e.radius) };
   },
+  /** In her hall the eye stands farther back and higher in her duel: its rock round it is soft (`soft`). */
+  duelShell(run, portrait) {
+    const h = run.hero;
+    if (run.part !== 'cave' || Math.hypot(h.x - HALL.x, h.z - HALL.z) > HALL.r || Math.abs(h.y - HALL.y) > 3) return null;
+    return portrait ? { back: 4, up: 4 } : { back: 3.5, up: 5 };
+  },
   soft(x, y, z, run) {
     const h = run?.hero;
     if (!h || run.part !== 'cave' || Math.hypot(h.x - HALL.x, h.z - HALL.z) > HALL.r || Math.abs(h.y - HALL.y) > 3) return false;
@@ -283,7 +289,14 @@ export const caveView = {
       see: true, uniforms: { uEars: { value: .4 } },
       head: 'varying float vGlass; varying float vSick; uniform float uEars;\n',
       vertexHead: 'attribute float _glass; attribute float _sick;\n', vertex: 'vGlass = _glass; vSick = _sick;\n',
-      albedo: 'glow += vGlass * vec3(.5, .78, 1.5) * uEars; glow += vSick * vec3(.75, .25, 1.15) * .4 * (.6 + .4 * sin(uTime * 2.1));'
+      // Her glass ears thin out first where they stand on the line to his chest (the body keeps the half light.js gives).
+      albedo: `if (uSee.w > 0. && vGlass > .5) {
+  vec3 line = uSee.xyz - cameraPosition; float far = length(line); vec3 way = line / far;
+  float along = dot(vAt - cameraPosition, way), off = length(vAt - cameraPosition - way * along) * far / max(.5, along);
+  float keep = 1. - .8 * uSee.w * (1. - smoothstep(1.2, 1.8, off)) * step(.2, along) * (1. - smoothstep(far - 1.2, far - .4, along));
+  if (hash1(floor(gl_FragCoord.xy) + 7.) > keep) discard;
+}
+glow += vGlass * vec3(.5, .78, 1.5) * uEars; glow += vSick * vec3(.75, .25, 1.15) * .4 * (.6 + .4 * sin(uTime * 2.1));`
     });
     // Her hall: six slim columns of slate between her two gold rings, inlaid in the floor (she walks them blind); each
     // bell crystal grows round its column's foot, wider than it, so it shows.

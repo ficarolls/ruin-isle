@@ -92,6 +92,8 @@ export function eyeFor(level, views = []) {
       return frame;
     },
     room,
+    /** A duel room a part's picture gives (the cave's hall): `{ back, up }` metres and degrees more on the duel line. */
+    duelShell: (run, portrait) => { for (const view of views) { const s = view.duelShell?.(run, portrait); if (s) return s; } return null; },
     /** Whether a wall at his back turns the eye aside even under the hand (a part's picture asks: the forest's rooms). */
     swingTight: run => views.some(view => view.swingTight?.(run)),
     /** Whether the eye at a point would stand inside something (src/camera.js's last test each tick). */

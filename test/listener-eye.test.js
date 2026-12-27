@@ -1,0 +1,79 @@
+// The eye in a duel with a great foe (src/camera.js): a place's duel shell (`duelShell`, the cave's hall) stands it
+// farther back and higher; without one the path is as it was. In the Listener's hall a practised player's minute keeps
+// his chest seen: in the picture, not behind the hall's rock, and where her body stands on the line, seen through.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import * as THREE from 'three';
+import { createCamera } from '../src/camera.js';
+import { eyeFor } from '../src/view/stages/isle/camera.js';
+import { caveView } from '../src/view/stages/isle/cave/index.js';
+import { forestView } from '../src/view/stages/isle/forest/index.js';
+import { step } from '../src/sim.js';
+import { floor } from '../src/levels/ground.js';
+import { LEVELS } from '../src/levels/index.js';
+import { FIGHTS } from '../src/lab/fights.js';
+import { BOTS, newMemory } from '../src/lab/bots.js';
+import { HALL, land } from '../src/levels/isle/cave/land.js';
+
+const isle = LEVELS.isle;
+
+function fly(run, eye, bot, ticks, each) {
+  const rig = createCamera(), memory = newMemory(run.seed ?? 1);
+  rig.resize(1280, 720);
+  rig.place(eye, (x, z) => floor(run, x, z, run.hero.y + .6)?.y ?? null);
+  rig.reset(run.hero);
+  const path = [];
+  for (let t = 0; t < ticks && run.status === 'play'; t++) {
+    step(run, BOTS[bot](run, memory));
+    const h = run.hero;
+    rig.update(run, h.x, h.y, h.z, 1 / 60, false);
+    path.push(rig.camera.position.toArray().map(n => Math.round(n * 1e4) / 1e4));
+    each?.(rig, run);
+  }
+  return path;
+}
+
+test('without a duel shell the eye of a duel goes as before: Old Antler\'s path is the same with a hook that gives none', () => {
+  const plain = eyeFor(isle, [forestView]), hooked = eyeFor(isle, [forestView, { name: 'none', duelShell: () => null }]);
+  const a = fly(FIGHTS.antler.setup({ seed: 3 }), plain, 'careful', 60 * 25);
+  const b = fly(FIGHTS.antler.setup({ seed: 3 }), hooked, 'careful', 60 * 25);
+  assert.deepEqual(b, a);
+});
+
+test('in the Listener\'s hall the duel eye stands farther back than without her shell', () => {
+  const shell = eyeFor(isle, [caveView]), none = eyeFor(isle, [{ ...caveView, duelShell: undefined }]);
+  const far = (eye) => { let sum = 0, n = 0; fly(FIGHTS['listener-1'].setup({ seed: 2 }), eye, 'careful', 60 * 20, (rig, run) => {
+    if (rig.near > .9) { sum += rig.camera.position.distanceTo(new THREE.Vector3(run.hero.x, run.hero.y + 1, run.hero.z)); n++; } }); return sum / Math.max(1, n); };
+  assert.ok(far(shell) > far(none) + 1.5, 'farther back with the shell');
+});
+
+/** Whether the hero's chest is seen: in the picture, the line to it not through rock, and not through her body unless
+ *  the duel's see-through is on. */
+function seen(rig, run) {
+  const h = run.hero, chest = new THREE.Vector3(h.x, h.y + 1.1, h.z), cam = rig.camera;
+  cam.updateMatrixWorld();
+  const p = chest.clone().project(cam);
+  if (!(Math.abs(p.x) < 1 && Math.abs(p.y) < 1 && p.z < 1)) return false;
+  const e = run.enemies.find(f => f.guard === 'listener');
+  for (let s = .03; s < .97; s += .02) {
+    const q = cam.position.clone().lerp(chest, s), g = land(q.x, q.z);
+    if (Math.hypot(q.x - HALL.x, q.z - HALL.z) < HALL.r - .5 && g !== null && q.y < g - .05) return false;
+    if (e && rig.see < .5 && q.y < (e.y ?? HALL.y) + 4.5) {
+      const u = Math.max(-3.5, Math.min(3.5, (q.x - e.x) * e.fx + (q.z - e.z) * e.fz));
+      if (Math.hypot(q.x - (e.x + e.fx * u), q.z - (e.z + e.fz * u)) < e.radius + .8) return false;
+    }
+  }
+  return true;
+}
+
+test('a practised player\'s minute with the Listener: his chest seen in 90 % of the frames, never hidden 1 s', () => {
+  const run = FIGHTS['listener-1'].setup({ seed: 7 });
+  let frames = 0, shown = 0, gap = 0, worst = 0;
+  fly(run, eyeFor(isle, [caveView]), 'skilled', 60 * 60, (rig, r) => {
+    frames++;
+    if (seen(rig, r)) { shown++; gap = 0; } else worst = Math.max(worst, ++gap);
+  });
+  console.log(`listener eye: seen ${(100 * shown / frames).toFixed(1)} % of ${frames}, longest hidden ${worst} ticks`);
+  assert.ok(shown / frames >= .9, `seen in ${(100 * shown / frames).toFixed(1)} % of ${frames}`);
+  assert.ok(worst < 60, `hidden at most ${worst} ticks in a row`);
+});
