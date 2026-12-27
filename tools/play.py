@@ -10,7 +10,9 @@
   uv run tools/play.py look
   uv run tools/play.py do "forward 1.2, jump, left+strike 0.3" [--picture] [--live]
                              (forward/back/left/right mean the picture as it was when the command began, to its
-                             end; a turn in it takes the way afresh)
+                             end; a turn in it takes the way afresh. The eye may have swung since your last look:
+                             look first, then give the command. `turn` turns the boy, not the eye.
+                             look and do also say what was heard since the last look: "You hear: ...")
   uv run tools/play.py press KEY [times] | tap X,Y | tap "Button name"
   uv run tools/play.py hold KEY seconds | menu up|down|left|right|confirm|pause
   uv run tools/play.py state [path] | events [n] | sound | errors
@@ -294,6 +296,14 @@ def event_words(event):
     if kind in ('windup', 'swing') and event.get('move'):
         return f"{'Readied' if kind == 'windup' else 'Swung'} the {event['move']} ({event.get('weapon')})"
     return what.get(kind)
+
+
+# What a cue sounds like to a person, for `look` and `do` ("You hear: ..."); '' leaves out what is always there.
+HEARD = {
+    'shoreBellHigh': 'a small bright bell', 'shoreBellLow': 'a great deep bell', 'shoreBellDull': 'a dull knock of a bell',
+    'bell': 'a bell far off in the wind', 'surge': 'far off, a deep surge of the sea', 'stone': 'a hard clank',
+    'gulls': 'gulls', 'splash': 'a splash', 'step': '', 'steps': '', 'footstep': '',
+}
 
 
 class Hands:
@@ -637,6 +647,21 @@ class Session:
 
     LOOKS = ('firstLook', 'wayLook', 'scene', 'film')
 
+    def heard_since(self):
+        """The cues heard since the last call, in words (HEARD), the loudest first; unknown cues by their own name."""
+        now = self.page.evaluate('() => window.__sound?.heard ?? null') or {}
+        was, self.heard_was = getattr(self, 'heard_was', None), dict(now)
+        if was is None:
+            return []
+        fresh = {name: n - was.get(name, 0) for name, n in now.items() if n > was.get(name, 0)}
+        words = []
+        for name, n in sorted(fresh.items(), key=lambda kv: -kv[1]):
+            word = HEARD.get(name)
+            if word == '':
+                continue
+            words.append((word or name.replace('_', ' ')) + (f' (x{n})' if n > 1 else ''))
+        return words[:8]
+
     def watch_looks(self):
         """After a step of a command: a look or a film that began is pictured about a second in (its middle)."""
         seq = getattr(self, 'look_seq', None)
@@ -756,6 +781,10 @@ class Session:
             raise PlayError('Unknown command.')
         if command in ('look', 'do', 'run', 'press', 'hold', 'menu', 'tap', 'yard', 'court', 'forest'):
             reply['look'] = self.lab('look')
+            # The ears a person has: what was heard since the last look, in words, from the sound's own cue list.
+            heard = self.heard_since()
+            if heard:
+                reply['look'] += '\nYou hear: ' + '; '.join(heard) + '.'
         if command in ('do', 'run', 'press', 'hold', 'menu', 'tap'):
             reply['happened'] = self.notes(since)
         if self.look_due:
