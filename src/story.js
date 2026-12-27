@@ -276,7 +276,8 @@ export function talePhase(run, events) {
     else if (tale.clock >= tale.offer.until) answerHelp(run, false, events);
   }
   // Only a silence that began (M3 set its end): a null end would pass the clock's comparison.
-  if (silent(run) && tale.quietUntil !== null && allPowers(run) && tale.clock >= tale.quietUntil) {
+  // Never inside a film (the shore's Dawn may be the fourth power: the mend comes once, after its scene).
+  if (silent(run) && !run.film && tale.quietUntil !== null && allPowers(run) && tale.clock >= tale.quietUntil) {
     tale.mended = true;
     tale.quietUntil = null;
     events.push({ type: 'quiet', on: false }, { type: 'say', line: 'mend' }, { type: 'save', why: 'mend' });

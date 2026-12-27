@@ -190,3 +190,20 @@ test('one filter of lines, by reason: quiet after M3, then the hunt, then a film
   assert.ok(!events.some(e => e.type === 'say' && e.line === 'mend'));
   assert.equal(run.tale.mended, false);
 });
+
+test('the mend waits for a film to end (the Dawn as the fourth power) and comes once after it', async () => {
+  const { talePhase } = await import('../src/story.js');
+  const run = lit();
+  Object.assign(run.tale, { memory: null, hunt: 'done', quietUntil: 0, mended: false });
+  Object.assign(run.powers, { spear: true, flame: true, hammer: true, dawn: true });
+  run.film = 'dawn';
+  const during = [];
+  talePhase(run, during);
+  assert.ok(!during.some(e => e.type === 'say' && e.line === 'mend'), 'not in the film');
+  run.film = null;
+  const after = [], later = [];
+  talePhase(run, after);
+  talePhase(run, later);
+  assert.equal(after.filter(e => e.type === 'say' && e.line === 'mend').length, 1);
+  assert.ok(!later.some(e => e.type === 'say' && e.line === 'mend'), 'once');
+});
