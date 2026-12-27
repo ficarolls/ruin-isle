@@ -286,7 +286,7 @@ export function createCamera() {
       // hand holds it: a free line at his height beside him, never the eye pressed on a trunk or lifted over him.
       // Not while his hand turns the eye (.3 s after it lets go), nor while he walks: the way he holds must not curve.
       // The side it turns to is kept until he is free again, so nearly equal rooms do not rock it.
-      const tight = !still && back < Math.min(2.4, length * .35) && hand < 1.7 && !walking && !!place.swingTight?.(run);
+      const tight = !still && back < Math.min(2.4, length * .35) && hand < 1.7 && pace0 < .3 && !!place.swingTight?.(run);
       if (back > length * .6) tightSide = 0;
       if (tight || back < length * .75 && !hand && (wide || steady && walking) && !still) {
         // Still tight: swing to the side where there is more room (on a narrow way, toward its open side).

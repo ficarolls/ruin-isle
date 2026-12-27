@@ -753,9 +753,16 @@ export async function createView(canvas, rig, { quality = null, picture = 'auto'
       seeing.key ??= new THREE.MeshBasicMaterial({ color: 0xff0000 });
       seeing.depth ??= new THREE.MeshBasicMaterial({ colorWrite: false });
       seeing.pixels ??= new Uint8Array(W * H * 4);
-      const top = o => { while (o.parent && o.parent !== scene) o = o.parent; return o; }, mine = new Set([top(hero.group), hero.world && top(hero.world)]);
+      // Every body root is kept for the key pass (the one shown is the hero's, the rest hide themselves): not the stage,
+      // the foes, the effects or the sun.
+      const mine = new Set(scene.children.filter(o => o !== stage.group && o !== foes.group && o !== effects.group && !o.isLight && o !== sun.target));
       const kept = scene.children.map(o => [o, o.visible]), soft = [];
-      stage.group.traverse(o => { if (o.name === 'forest-rims' && o.visible) { soft.push(o); o.visible = false; } });
+      // Left out of the world's depth: the soft rims (cut round the eye), and what only half hides (leaf cards cut by
+      // their alpha, see-through things): drawn whole by one plain material they would hide him where the picture does not.
+      stage.group.traverse(o => {
+        const m = Array.isArray(o.material) ? o.material[0] : o.material;
+        if (o.visible && (o.name === 'forest-rims' || o.isMesh && (m?.alphaTest > 0 || m?.transparent || m?.depthWrite === false))) { soft.push(o); o.visible = false; }
+      });
       const was = { target: renderer.getRenderTarget(), override: scene.overrideMaterial, background: scene.background, auto: renderer.autoClear,
         shadows: renderer.shadowMap.autoUpdate, hero: hero.group.visible, world: hero.world?.visible, clear: renderer.getClearColor(new THREE.Color()), alpha: renderer.getClearAlpha() };
       const count = () => { renderer.readRenderTargetPixels(seeing.target, 0, 0, W, H, seeing.pixels); let n = 0; for (let i = 0; i < W * H; i++) if (seeing.pixels[i * 4] > 200) n++; return n; };
