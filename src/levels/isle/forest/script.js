@@ -327,6 +327,11 @@ function update(run, events) {
     if (foe) rollBack(run, foe, events);
   }
   forkFlight(run, events);
+  // The burning tree crackles until the forest is lit: heard from about 45 m, louder as one comes nearer (the sound's
+  // distance does that), at uneven beats.
+  if (!run.lit?.includes('forest') && Math.hypot(hero.x - EMBER.x, hero.z - EMBER.z) < 45 && run.tick % (37 + (Math.floor(run.tick / 37) % 3) * 11) === 0) {
+    events.push({ type: 'crackle', x: EMBER.x, z: EMBER.z, y: FLOOR + 3 });
+  }
   // The first flame borrowed for the blade (a brazier, the embers): Flick says what it is for, once.
   if (!s.kindleTold && events.some(e => e.type === 'kindle')) { s.kindleTold = true; events.push({ type: 'say', line: 'forestKindle' }); }
   roomHearts(run, events);
