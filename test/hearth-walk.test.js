@@ -422,3 +422,25 @@ test('by inputs alone: up the camp fire\'s warm air, a glide to the tall house\'
   assert.ok(events.some(e => e.type === 'offer'), 'the belfry chest offers its gifts');
   assert.ok(!events.some(e => e.type === 'down' || e.type === 'fell'));
 });
+
+test('walking north to the shore he goes down the bank and stands on land at the seam, no slot (x -8..14)', () => {
+  // The shore's beach meets the seam at 1.2 (isle-shore); the bank's foot is not lower, land up to and with z -334.
+  for (let x = -8; x <= 14; x += .25) {
+    const y = level.land(x, -334);
+    assert.ok(y !== null && y >= 1.2, `x ${x}: the seam stands at ${y}`);
+  }
+  for (const from of [{ x: 6, z: -300 }, { x: -4, z: -320 }]) {
+    const run = hearth(from);
+    let lowest = Infinity;
+    // Without the shore's part the seam is a wall: he stands against it, his body's half width short of it.
+    for (let t = 0; t < 900 && run.hero.z > -333.5; t++) {
+      step(run, { x: 0, z: -1 });
+      if (!run.hero.air) lowest = Math.min(lowest, run.hero.y);
+    }
+    assert.ok(run.hero.z <= -333.5, `from ${from.x},${from.z} he stopped at ${run.hero.x.toFixed(2)},${run.hero.z.toFixed(2)}`);
+    for (let t = 0; t < 60; t++) step(run, { x: 0, z: -1 });
+    assert.ok(!run.hero.air, `from ${from.x},${from.z} he is not on the ground at the seam`);
+    assert.ok(run.hero.y >= 1.2 && lowest >= 1.2, `from ${from.x},${from.z}: down to ${lowest}, stands at ${run.hero.y}`);
+    assert.ok(run.status !== 'down', `from ${from.x},${from.z} he fell`);
+  }
+});
