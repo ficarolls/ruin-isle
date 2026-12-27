@@ -526,3 +526,17 @@ test('the rims hold foes in: one thrown out into the wings walks back in, and a 
     }
   }
 });
+
+test("walked over the Elder's ground mushroom toward him, the hop never sets him down inside his roots (no shove out of them)", () => {
+  for (const [x, z, fx, fz] of [[-152, -268.4, -1, 0], [-150, -262, -.7, -.7]]) {
+    const run = forestRun();
+    put(run, x, z, undefined, fx, fz);
+    let last = { x, z };
+    for (let i = 0; i < 240; i++) {
+      step(run, { x: fx, z: fz });
+      const h = run.hero, d = Math.hypot(h.x - last.x, h.z - last.z);
+      assert.ok(d < .5, `from ${x}, ${z}: carried ${d.toFixed(2)} m in a tick to ${h.x.toFixed(1)}, ${h.z.toFixed(1)}, ${h.y.toFixed(1)}`);
+      last = { x: h.x, z: h.z };
+    }
+  }
+});

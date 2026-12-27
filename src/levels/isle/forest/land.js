@@ -83,8 +83,10 @@ export const BED = { x0: -204.2, x1: -187.8, z0: -236.7, z1: -227.3, floor: FLOO
 /** The great tree. Its trunk is rock to the rules; one climbs it by the shelf mushrooms on its east side. */
 // `r` scales the drawn Elder; `feet` is how far its roots stand at body height (0.45-2.2 m over its moss) at 0, 10, ...
 // 350 degrees of atan2(z, x) round its middle, in metres (isle-wood's sculpt, measured after its roots past 14 m were
-// flattened under 0.4 m); `foot` the widest of them; `footTop` how high that foot wall stands.
-export const ELDER = { x: -170, z: -272, r: 12, foot: 13.7, footTop: 2.5,
+// flattened under 0.4 m); `foot` the widest of them; `footTop` how high that foot wall stands: over a mushroom's hop
+// (toys.js HOP, 4 m) with his body, so a hop from the Elder's ground mushroom never comes down inside his roots and is
+// pushed out of them in a tick (isle-wood saw him carried off at (-156.8, -268.4)).
+export const ELDER = { x: -170, z: -272, r: 12, foot: 13.7, footTop: 6,
   feet: [13.0, 13.3, 13.3, 13.5, 13.5, 13.4, 13.3, 13.7, 13.7, 13.6, 13.2, 13.2, 13.3, 12.9, 13.1, 13.3, 13.1, 12.4, 12.2, 12.3, 12.2, 12.1, 12.2, 12.8, 13.3, 13.4, 13.4, 13.6, 13.4, 13.4, 13.1, 12.8, 13.2, 13.5, 13.4, 13.5] };
 /** How far the Elder's foot stands from its middle at angle `a` (radians, atan2(z, x)): the widest of its ten degrees. */
 export const elderFoot = a => ELDER.feet[Math.round(((a * 180 / Math.PI) % 360 + 360) % 360 / 10) % 36];
