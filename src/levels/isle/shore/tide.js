@@ -102,8 +102,16 @@ function begin(tide, bell, events) {
  * again. Waiting bells keep their order: low before middle before high. Returns whether it acted at once.
  */
 export function ring(tide, bell, events = []) {
+  // The bell says how the sea took it: `answer` 'now' (it acts), 'waits' (it acts when the sea is still) or 'none' (a
+  // dull short tone: nothing it can do now).
+  const ev = { type: 'bell', bell };
+  events.push(ev);
+  const queued = tide.queue.length, acted = strike(tide, bell, events);
+  ev.answer = acted ? 'now' : tide.queue.length > queued ? 'waits' : 'none';
+  return acted;
+}
+function strike(tide, bell, events) {
   tide.rung++;
-  events.push({ type: 'bell', bell });
   const wait = () => { if (!tide.queue.includes(bell)) { tide.queue.push(bell); tide.queue.sort((a, b) => ORDER[a] - ORDER[b]); } return false; };
   if (bell === 'middle') {
     if (tide.phase === 'middle') return false;

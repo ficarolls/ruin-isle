@@ -29,10 +29,14 @@ export const FIXED = [
 /** The three bells on the tower's beam, over its deck's sea side, struck from the deck. */
 export const BELLS = {
   // 1.5 m inside the deck's edges, so a blow's lunge ends on the deck (found by hand: at the edge it carried him off).
-  low: { x: TOWER.x - 3, z: TOWER.z - 3.5, low: TOWER.deck + .4, high: TOWER.deck + 1.7, r: .6 },
-  middle: { x: TOWER.x, z: TOWER.z - 3.5, low: TOWER.deck + .7, high: TOWER.deck + 1.7, r: .45 },
-  high: { x: TOWER.x + 3, z: TOWER.z - 3.5, low: TOWER.deck + .4, high: TOWER.deck + 1.7, r: .6 }
+  // The flood's small bell nearest the causeway's top (the one a person strikes first: the ship lifts before his eyes),
+  // the great bell of the ebb at the far side toward the sea; three plainly different sizes (the first blind player).
+  high: { x: TOWER.x - 3, z: TOWER.z - 3.5, low: TOWER.deck + .9, high: TOWER.deck + 1.8, r: .4 },
+  middle: { x: TOWER.x, z: TOWER.z - 3.5, low: TOWER.deck + .7, high: TOWER.deck + 1.8, r: .55 },
+  low: { x: TOWER.x + 3, z: TOWER.z - 3.5, low: TOWER.deck + .3, high: TOWER.deck + 1.8, r: .8 }
 };
+/** The bells are bodies one does not walk through (he walked through them), each with room to stand before it. */
+const bellEdges = Object.entries(BELLS).map(([name, b]) => ({ box: true, x: b.x, z: b.z, hx: b.r * .8, hz: b.r * .8, low: b.low - .2, high: b.high, name: `bell-${name}` }));
 
 /** The beach and the tower on its rock (reached from the road on foot, before any bell): always refuges. */
 const HOME_REFUGES = 3;
@@ -133,7 +137,7 @@ const shore = {
   land,
   fixed: FIXED,
   // The wrecks' ribs, masts' feet and anchors (wrecks.js): thin walls.
-  edges: wreckEdges(land),
+  edges: [...wreckEdges(land), ...bellEdges],
   boards: floaterBoards,
   toys: shoreToys,
   anchor: SPOTS.beach,

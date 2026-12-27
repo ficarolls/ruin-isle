@@ -11,7 +11,7 @@
   uv run tools/play.py do "forward 1.2, jump, left+strike 0.3" [--picture] [--live]
                              (forward/back/left/right mean the picture as it was when the command began, to its
                              end; a turn in it takes the way afresh. The eye may have swung since your last look:
-                             look first, then give the command)
+                             look first, then give the command. `turn` turns the boy, not the eye)
   uv run tools/play.py press KEY [times] | tap X,Y | tap "Button name"
   uv run tools/play.py hold KEY seconds | menu up|down|left|right|confirm|pause
   uv run tools/play.py state [path] | events [n] | sound | errors

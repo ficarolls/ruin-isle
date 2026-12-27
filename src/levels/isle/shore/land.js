@@ -123,7 +123,10 @@ function nearBar(x, z) {
 }
 
 /** The headlands west and east: cliffs from the sea floor to their tops. */
-const headland = (x, z) => x < -150 ? 5 : x > 150 ? 6 : x > TRENCH.x1 && z < GUT.z0 ? 6 : null;
+// The bay's sides are plainly walls: cliffs 16 m high, no ledge on them that looks like a way (the first blind player
+// walked a 6 m shelf at the east end to nothing).
+const CLIFF = 16;
+const headland = (x, z) => x < -150 || x > 150 || x > TRENCH.x1 && z < GUT.z0 ? CLIFF : null;
 
 /** The Dawn's hole: the pit and its spiral ramp, one turn from the rim down to its floor. */
 function hole(x, z) {

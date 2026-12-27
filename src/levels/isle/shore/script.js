@@ -235,6 +235,14 @@ export function update(run, events, pose, refuges = []) {
   visit(run, refuges);
   step(s.tide, events);
   tideWords(run, from, events);
+  // The sea out and the floater still on its bar: at the gut's lip, or by the stranded ship, the second thought he
+  // lacked (the first blind player): Flick says it wants to swim.
+  const h = run.hero, f = s.floater;
+  if (!s.hinted && !f.floated && s.tide.phase === 'low' && !h.air && f.pose &&
+      (h.z < -395.5 && h.z > -400.5 && Math.abs(h.x) < 150 && h.y > -3.5 || Math.hypot(h.x - f.pose.x, h.z - f.pose.z) < 16)) {
+    s.hinted = true;
+    events.push({ type: 'say', line: 'floaterHint', always: true });
+  }
   // The first time he comes down onto the shore with the tower before him, Flick draws the eye to its bells.
   if (!s.bellsSaid && !run.hero.air && Math.hypot(run.hero.x - TOWER.x, run.hero.z - TOWER.z) < 24 && run.hero.y < TOWER.deck - 1) {
     s.bellsSaid = true;
@@ -271,7 +279,11 @@ export function contact(run, shape, events, bells, deck) {
   // One blow rings a bell once: the blade touches it on several ticks of its swing (found by hand: seven rings).
   const hit = run.story.bellHit ??= {};
   for (const [bell, at] of Object.entries(bells)) if (reaches(shape, at, at.r)) {
-    if (run.tick - (hit[bell] ?? -99) > 12) ring(run.story.tide, bell, events);
+    if (run.tick - (hit[bell] ?? -99) > 12) {
+      ring(run.story.tide, bell, events);
+      // The hand stops a moment on the bronze.
+      run.freeze = Math.max(run.freeze ?? 0, 4);
+    }
     hit[bell] = run.tick;
   }
 }

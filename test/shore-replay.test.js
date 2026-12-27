@@ -15,8 +15,8 @@ function* orders() {
   for (let k = 0; k < 20; k++) yield {};
   yield { strike: true };
   for (let k = 0; k < 46 * SECOND; k++) yield {};
-  // Two steps west along the deck to the great bell.
-  for (let k = 0; k < 77; k++) yield { x: -1, z: 0 };
+  // Along the deck east to the great bell, at the far side toward the sea.
+  for (let k = 0; k < 77; k++) yield { x: 1, z: 0 };
   for (let k = 0; k < 2; k++) yield { x: 0, z: -1 };
   for (let k = 0; k < 6; k++) yield {};
   yield { strike: true };
@@ -65,7 +65,8 @@ test('saved and loaded in the middle of the flood, the drift, the ebb and the wa
     step(run, order);
     k++;
     const now = stage(notesOf(run).tide);
-    if (now in marks && marks[now] === null && k > 2) {
+    // Not inside a bell's hit-stop (a few ticks the world holds still; a save there loses only those ticks).
+    if (now in marks && marks[now] === null && k > 2 && !(run.freeze > 0)) {
       marks[now] = k;
       // A reload now: the hero stands at the part's anchor, the tide and the floater go on from this very tick.
       const loaded = createRun({ checkpoint: JSON.parse(JSON.stringify(keepIsle(run))), gifts: run.gifts });

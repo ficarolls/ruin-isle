@@ -260,6 +260,9 @@ export function createLab(game) {
       if (!at) throw new Error('Places: road, rim, deck, bar, ledge, hole');
       lab.court('hearth'); lab.lit(['meadow']); lab.hour(1); lab.advance(60);
       lab.stand({ at: { x: at[0], z: at[1] }, face: { fx: at[2], fz: at[3] } });
+      // The spear in hand, as the shore's walks are measured (the court's start leaves the sword in hand).
+      game.run.powers.spear = true;
+      game.run.hero.weapon = 'spear';
       return { x: game.run.hero.x, z: game.run.hero.z, part: game.run.part };
     },
     // The bodies alone, for a look at the blows without their sparks and trails: __lab.effects(false).
