@@ -71,12 +71,15 @@ export function bodyCorner(i, j) {
 /**
  * The Hearth's bank down to the shore's beach (top 1.2 at the seam z -334): north of the plateau the body fell to the
  * sea between its corners at z -332 and -336, a slot at the seam one walked into and could not leave. Over `x0..x1`
- * the row at `z` stands so low under the beach that the drawn ground halfway, at the seam, is `foot` at least.
+ * the row at `z` stands so low under the beach that the drawn ground halfway, at the seam, is `foot` at least, and
+ * the row before it comes down to `mid`: a slope from the plateau's 5 m over its last 6 m, that one sees as a way.
  */
-export const BANK = { z: -336, x0: -8, x1: 12, foot: 1.45 };
+export const BANK = { z: -336, x0: -8, x1: 12, foot: 1.45, mid: 3.2 };
 function bank(i, j) {
   const G = BODY_GRID, x = G.x0 + i * G.step, z = G.z0 + j * G.step;
-  if (z !== BANK.z || x < BANK.x0 || x > BANK.x1) return null;
+  if (x < BANK.x0 || x > BANK.x1) return null;
+  if (z === BANK.z + G.step) { const own = body(x, z); return own === null ? null : Math.min(own, BANK.mid); }
+  if (z !== BANK.z) return null;
   const own = body(x, z) ?? G.sea, top = bodyCorner(i, j + 1);
   return Math.max(own, 2 * BANK.foot - top);
 }
