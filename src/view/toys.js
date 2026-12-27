@@ -666,6 +666,23 @@ void main() {
  * The world's things of a level, for a stage to add: `group` to its scene, `update(run, frame)` each frame,
  * `event(e, run)` for each event, `reset(run)` when a run starts. `kit` is the view's kit; `ground(x, z)` the stage's.
  */
+/**
+ * Which parts' things are drawn, in `shown` (kept from frame to frame): the part the hero is in, and every part whose
+ * box lies within NEAR m of him; one shown stays until he is SLACK m farther (nothing blinks on a border). A part with a
+ * thing in motion within NEAR m of him (a thrown barrel, a rolling log) is shown whatever. No hero: all of them.
+ */
+export const NEAR_PARTS = { near: 60, slack: 10 };
+export function nearParts(hero, here, boxes, shown, moving = []) {
+  for (const [name, box] of boxes) {
+    if (!hero || !box || name === here) { shown.add(name); continue; }
+    const d = Math.hypot(Math.max(box.x0 - hero.x, 0, hero.x - box.x1), Math.max(box.z0 - hero.z, 0, hero.z - box.z1));
+    const busy = moving.some(m => m.part === name && Math.hypot(m.x - hero.x, m.z - hero.z) < NEAR_PARTS.near);
+    if (busy || d <= NEAR_PARTS.near) shown.add(name);
+    else if (d > NEAR_PARTS.near + NEAR_PARTS.slack) shown.delete(name);
+  }
+  return shown;
+}
+
 export function makeToys(kit, level, ground) {
   const index = indexOf(level);
   const group = new THREE.Group();
@@ -683,25 +700,28 @@ export function makeToys(kit, level, ground) {
   const set = (slot, row, a, b, c, d) => state.set([a, b, c, d], (row * SLOTS + slot) * 4);
   set(STATIC, 0, 0, 0, 0, 1); set(STATIC, 2, 0, 1, 0, 0);
 
-  // One geometry for every thing: its pieces carry their slot and the height they turn about.
-  const pieces = [];
-  for (const thing of things) {
+  // One geometry for every thing (one draw), its pieces in the order of the level's parts: its pieces carry their slot
+  // and the height they turn about. Only the parts the hero is in or near are drawn, and cast shadows (the draw's
+  // range covers them; isle-wood measured the forest's toys costing the meadow 17,000 triangles twice over on the
+  // phone). See `nearParts`.
+  const partOf = new Map(), parts = Object.entries(level.toys ?? {});
+  for (const [name, part] of parts) for (const t of part.things) partOf.set(t.id, name);
+  const order = parts.map(([name]) => name), pieces = [], partPieces = new Map(order.map(name => [name, []]));
+  for (const thing of [...things].sort((p, q) => order.indexOf(partOf.get(p.id)) - order.indexOf(partOf.get(q.id)))) {
     const slot = slots.get(thing.id), pivot = thing.kind === 'barrel' ? .46 : thing.kind === 'seesaw' ? .5 : 0;
-    for (const g of shapeOf(thing)) {
-      const n = g.attributes.position.count;
-      g.setAttribute('aSlot', new THREE.Float32BufferAttribute(new Array(n).fill(slot), 1));
-      g.setAttribute('aPivot', new THREE.Float32BufferAttribute(new Array(n).fill(pivot), 1));
-      g.setAttribute('aCentre', new THREE.Float32BufferAttribute(new Array(n).fill(g.userData.centre ?? 0), 1));
-      pieces.push(g);
-    }
-    for (const g of fixedOf(thing, byId)) {
-      const n = g.attributes.position.count;
-      g.setAttribute('aSlot', new THREE.Float32BufferAttribute(new Array(n).fill(STATIC), 1));
-      g.setAttribute('aPivot', new THREE.Float32BufferAttribute(new Array(n).fill(0), 1));
-      g.setAttribute('aCentre', new THREE.Float32BufferAttribute(new Array(n).fill(0), 1));
-      pieces.push(g);
+    const mine = partPieces.get(partOf.get(thing.id)) ?? [];
+    for (const g of [...shapeOf(thing).map(g => [g, slot, pivot, g.userData.centre ?? 0]), ...fixedOf(thing, byId).map(g => [g, STATIC, 0, 0])]) {
+      const [geo, at, turn, centre] = g, n = geo.attributes.position.count;
+      geo.setAttribute('aSlot', new THREE.Float32BufferAttribute(new Array(n).fill(at), 1));
+      geo.setAttribute('aPivot', new THREE.Float32BufferAttribute(new Array(n).fill(turn), 1));
+      geo.setAttribute('aCentre', new THREE.Float32BufferAttribute(new Array(n).fill(centre), 1));
+      pieces.push(geo);
+      mine.push(geo);
     }
   }
+  // Each part's span of the merged draw (in indices if the pieces have them, else in vertices), in the parts' order.
+  const indexed = pieces.length > 0 && !!pieces[0].index, spans = [];
+  { let start = 0; for (const name of order) { const count = partPieces.get(name).reduce((n, g) => n + (indexed ? g.index.count : g.attributes.position.count), 0); spans.push({ name, start, count }); start += count; } }
   // A level without things still gets an empty mesh, so its picture is built the same way.
   const geometry = pieces.length ? mergeGeometries(pieces) : new THREE.BufferGeometry();
   for (const g of pieces) g.dispose();
@@ -717,6 +737,19 @@ export function makeToys(kit, level, ground) {
   // simplifier would weld and drop whole toys. Its shadow stays its own.
   mesh.userData.noShadowTwin = true;
   group.add(mesh);
+  const boxes = new Map(parts.map(([name, part]) => [name, part.bounds ?? null]));
+  const shownParts = new Set(order);
+  /** Draws only the span from the first to the last part shown (one draw; a part between two shown ones comes along). */
+  const showParts = run => {
+    const moving = [];
+    for (const thing of things) { const a = before.get(thing.id), b = after.get(thing.id); if (a && b && (a.x !== b.x || a.z !== b.z || a.y !== b.y)) moving.push({ x: b.x, z: b.z, part: partOf.get(thing.id) }); }
+    nearParts(run?.hero ?? null, run?.part ?? null, boxes, shownParts, moving);
+    const on = spans.filter(sp => shownParts.has(sp.name) && sp.count);
+    if (!on.length) { geometry.setDrawRange(0, 0); mesh.visible = false; return; }
+    mesh.visible = true;
+    const first = on[0].start, last = on.at(-1).start + on.at(-1).count;
+    geometry.setDrawRange(first, last - first);
+  };
 
   const flames = makeFlames(128);
   const fields = Object.values(level.toys).flatMap(part => part.fields ?? []);
@@ -999,6 +1032,7 @@ export function makeToys(kit, level, ground) {
 
   function update(run, frame) {
     lastRun = run;
+    showParts(run);
     const dt = Math.min(.05, frame.dt || 0), mix = frame.mix ?? 1;
     if (run.tick !== seenTick || run.world !== wasWorld) {
       // A new tick of the rules: what was after is now before.
