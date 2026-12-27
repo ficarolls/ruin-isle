@@ -17,6 +17,9 @@ export const FIELD = { west: TRENCH.x0, east: TRENCH.x1, z0: TRENCH.z0, z1: TREN
  * move's start), she is out of the wall `lunge` ticks before her hit; a reach of `far` metres or more puts her head in
  * the other wall. Her shadow keeps up with him at `pace` metres a tick, and goes back into the wall at `back`. */
 export const LEAD = { stalk: 36, lunge: 12, far: 25, past: 4, pace: 8 / 60, back: .5 };
+/** The first try teaches: her first moves in this order, each after a long stalk; after a hit on him a pause. Every
+ * blow of part 1 costs one heart (parts 2 and 3 may hurt more). */
+export const LESSON = { moves: ['burst', 'snap', 'tail'], stalk: 110, afterHit: 150 };
 
 const faceX = side => side < 0 ? FIELD.west : FIELD.east;
 const bodyX = side => faceX(side) + side * FIELD.deep;
@@ -50,10 +53,10 @@ export function tideGuardian() {
   parts: [{ below: 1, moves: ['burst', 'snap', 'tail'] }],
   moves: {
     // The burst's warning crosses the whole trench (she may reach the far wall); where she stops is the reach.
-    burst: { near: 8, far: 60, glint: 'violet', open: 90, paced: false, hits: [{ at: 40, shape: { kind: 'line', length: FIELD.east - FIELD.west, width: 1.5, on: 'burst' } }] },
+    burst: { near: 8, far: 60, glint: 'violet', amount: 1, open: 90, paced: false, hits: [{ at: 48, shape: { kind: 'line', length: FIELD.east - FIELD.west, width: 1.5, on: 'burst' } }] },
     // The snap opens her only when answered (a counter's stun); unanswered she is back in the wall.
     snap: { near: 0, far: 8, glint: 'white', hits: [{ at: 46, shape: { kind: 'sector', r: 5, arc: 70, on: 'snap' } }] },
-    tail: { near: 0, far: 60, glint: 'violet', weight: .5, hits: [{ at: 56, shape: { kind: 'line', length: FIELD.east - FIELD.west, width: 1.25, low: true, on: 'tail' } }] }
+    tail: { near: 0, far: 60, glint: 'violet', amount: 1, weight: .5, hits: [{ at: 56, shape: { kind: 'line', length: FIELD.east - FIELD.west, width: 1.25, low: true, on: 'tail' } }] }
   },
   /** No move fits: she swims along her wall after him. */
   walk(run, e) { follow(run, e); return true; },
@@ -97,6 +100,8 @@ export function tideGuardian() {
     if (shape.on === 'tail') return { x: faceX(-t.side), z: clampZ(run.hero.z), y: FIELD.y, fx: -dir, fz: 0 };
     return { x: faceX(t.side), z: e.z, y: FIELD.y, fx: dir, fz: 0 };
   },
+  /** Her first try's lesson: her first three moves in the order that teaches them (`e.lesson`, set by the fight). */
+  pick(run, e) { return e.lesson && e.moves < LESSON.moves.length ? LESSON.moves[e.moves] : null; },
   /** In the wall she is the water: nothing reaches her. */
   immune(run, e) { return !tideOf(e).out; },
   });
@@ -108,6 +113,9 @@ export function tideAfter(run, e) {
   // Where a careful player stands to lead her (the lab's bots read it): the trench's middle, at his own height.
   e.stand = { x: (FIELD.west + FIELD.east) / 2, z: clampZ(run.hero.z) };
   // Between moves her shadow stalks him a while first: no move begins until it has (guardian.js `calm`).
-  if (e.state === 'move' && t.stalked !== e.moves) { t.stalked = e.moves; e.calm = run.tick + LEAD.stalk; }
+  if (e.state === 'move' && t.stalked !== e.moves) {
+    t.stalked = e.moves;
+    e.calm = Math.max(e.calm ?? 0, run.tick + (e.lesson && e.moves < LESSON.moves.length ? LESSON.stalk : LEAD.stalk));
+  }
   if (e.state === 'open' && !t.out) Object.assign(e, { state: 'recover', stateTick: 0, stateTicks: 24 });
 }

@@ -212,11 +212,13 @@ const shore = {
 };
 
 export { shore };
-export const keepShore = notes => ({ tide: keepTide(notes.tide), floater: { share: notes.floater.share, floated: notes.floater.floated } });
+export const keepShore = notes => ({ tide: keepTide(notes.tide), floater: { share: notes.floater.share, floated: notes.floater.floated }, tries: notes.fight?.tries ?? 0 });
 export function readShore(value) {
   const tide = readTide(value?.tide);
   if (!tide) return null;
   const share = Number(value.floater?.share);
-  return { ...newStory(), tide, floater: { share: Number.isFinite(share) ? Math.min(1, Math.max(0, share)) : 0, floated: !!value.floater?.floated, pose: null, prev: null } };
+  const tries = Number.isInteger(value.tries) && value.tries > 0 ? Math.min(value.tries, 99) : 0;
+  return { ...newStory(), tide, floater: { share: Number.isFinite(share) ? Math.min(1, Math.max(0, share)) : 0, floated: !!value.floater?.floated, pose: null, prev: null },
+    ...tries ? { fight: { state: 'idle', id: null, splashAt: -1e9, tries } } : {} };
 }
 export { CROWN, MAST };

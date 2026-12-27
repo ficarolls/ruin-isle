@@ -3,7 +3,7 @@
 // The walls are the sea standing either side: the trench's own sides hold him in the rules (the reef 4 m over it to the
 // west, the rock to the east), so running into one pushes him back with a splash and costs nothing; the danger is she.
 import { addGuardian, woken } from '../../../guardian.js';
-import { FIELD, tideAfter, tideGuardian, tideOf } from './tide-guardian.js';
+import { FIELD, LESSON, tideAfter, tideGuardian, tideOf } from './tide-guardian.js';
 
 const inTrench = h => h.x >= FIELD.west && h.x <= FIELD.east && h.z >= FIELD.z0 && h.z <= FIELD.z1 && h.y < FIELD.y + 1.5;
 /** How near a wall's face a step into it splashes, and how often. */
@@ -13,7 +13,7 @@ const SPLASH = { near: .45, every: 30 };
 export function fightStep(run, events) {
   const s = run.story, { hero } = run;
   tideGuardian();
-  s.fight ??= { state: 'idle', id: null, splashAt: -1e9 };
+  s.fight ??= { state: 'idle', id: null, splashAt: -1e9, tries: 0 };
   const f = s.fight, her = run.enemies.find(e => e.id === f.id);
   if (f.state === 'idle') {
     if (!inTrench(hero) || hero.air) return;
@@ -22,8 +22,12 @@ export function fightStep(run, events) {
     // Her shadow comes along the wall first: the first move a second and a half after the fight begins.
     tideOf(e).stalked = 0;
     e.calm = run.tick + 90;
+    // The first try teaches (LESSON); after a defeat she comes at her full pace: he knows her by then.
+    f.tries = (f.tries ?? 0) + 1;
+    e.lesson = f.tries === 1;
     Object.assign(f, { state: 'on', id: e.id });
-    events.push({ type: 'tideFight', state: 'on', id: e.id });
+    // Saved as it begins: a defeat comes back knowing it was tried (no lesson the second time).
+    events.push({ type: 'tideFight', state: 'on', id: e.id }, { type: 'save', why: 'tideFight' });
     return;
   }
   if (f.state !== 'on') return;
@@ -41,6 +45,8 @@ export function fightStep(run, events) {
     events.push({ type: 'tideFight', state: 'gone' });
     return;
   }
+  // On the first try, after a hit on him she gives him a breath before her next move is fixed.
+  if (her.lesson && events.some(ev => ev.type === 'hurt' && ev.by === 'guardian')) her.calm = Math.max(her.calm ?? 0, run.tick + LESSON.afterHit);
   tideAfter(run, her);
   // A step into a wall of water: it throws him back with a splash, no harm.
   const near = Math.min(hero.x - FIELD.west, FIELD.east - hero.x);

@@ -12,6 +12,7 @@
 // instead of the hero, or null for none (then no move fits and it goes its own way). A move takes its aim when it
 // begins (`e.aim`), and all of it goes by that. `opening(run, e, move, cast, events)` may give ticks it stands open
 // after a move (a miss, a smashed bell); `e.landed` is the cast of the last of its blows that met the hero.
+// `pick(run, e)` may name the move to begin now (null: the engine's own choice).
 // It picks a move that fits the distance, never the same twice running when another fits; every `tire` moves it stands
 // open. Hurt stops at the border of each part; the next part begins with its `enter` (the place's scene). At zero
 // it does not die: it wakes. A falling thing is one heavy hit that brings it to its knee. Rules only, plain data in
@@ -148,7 +149,8 @@ export function moveGuardians(run, events) {
     const now = aimOf(run, e), gapNow = gapTo(e, now);
     if (now) Object.assign(e, facingToward(e, now));
     // Just risen (`calm`, a tick set by the place that wakes him): he comes on but begins no blow yet.
-    const fit = e.calm > run.tick ? [] : movesFor(run, e, gapNow);
+    // A place may choose the move itself (`pick`: Mother Tide's first three, in the order that teaches them).
+    const own = e.calm > run.tick ? null : spec.pick?.(run, e), fit = e.calm > run.tick ? [] : own ? [own] : movesFor(run, e, gapNow);
     if (fit.length) {
       const weights = fit.map(name => spec.moves[name].weight ?? 1);
       let left = random(run, e) * weights.reduce((a, b) => a + b, 0);
