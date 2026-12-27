@@ -102,3 +102,47 @@ test('groups by fires: sizes, a soldier with three fires before, at most eight a
     assert.ok(run.enemies.filter(e => e.hp > 0).length <= 8);
   }
 });
+
+test('the water forgives his own will only: hooked or struck into the deep it costs; a step into the sea saves no group', async () => {
+  const { shore, REFUGES } = await import('../src/levels/isle/shore/index.js');
+  const run = createRun({ level: 'isle', seed: 4 });
+  run.lit = ['meadow'];
+  put(run.hero, run, 10, -380);
+  play(run, {}, 2);
+  // In the wreck field's water, two metres deep at the middle level.
+  put(run.hero, run, 30, -391);
+  assert.equal(shore.drowns(run, run.hero), 'wade', 'walked in: forgiven');
+  run.hero.cause = { way: 'drowned', source: 'drowned', tick: run.tick };
+  assert.equal(shore.drowns(run, run.hero), 'deep', 'pulled in by the chain: it costs');
+  run.hero.cause = { way: 'blast', source: 'cannon', tick: run.tick };
+  assert.equal(shore.drowns(run, run.hero), 'deep', 'thrown by a blast: it costs');
+  delete run.hero.cause;
+  // No ferry: from anywhere, going under sets him only on a refuge he has stood on, or the beach and the tower.
+  const visited = notesOf(run).visited = [];
+  for (const [bell, secs] of [[null, 0], ['low', 8], ['high', 10]]) {
+    if (bell) ring(notesOf(run).tide, bell);
+    play(run, {}, secs * SECOND);
+    for (let x = -140; x <= 140; x += 6) for (let z = -456; z <= -340; z += 6) {
+      Object.assign(run.hero, { x, z });
+      const back = shore.backAt(run, run.hero);
+      if (!back) continue;
+      const k = REFUGES.findIndex(r => r.x === back.x && r.z === back.z);
+      assert.ok(k < 3 || visited.includes(k), `from ${x},${z} (${bell ?? 'middle'}) set on refuge ${k}, never visited`);
+    }
+  }
+  // A group's fight: he steps into the sea and comes back; the group is as it was, the ebb runs on.
+  const fight = createRun({ level: 'isle', seed: 4 });
+  fight.lit = ['meadow'];
+  put(fight.hero, fight, 16, -384);
+  play(fight, {}, 3);
+  const g = notesOf(fight).groups.bar, ids = [...g.ids], crab = fight.enemies.find(e => e.type === 'crab');
+  crab.hp = 20;
+  ring(notesOf(fight).tide, 'low');
+  const t0 = notesOf(fight).tide.t;
+  put(fight.hero, fight, 30, -391);
+  play(fight, {}, 3 * SECOND);
+  assert.equal(g.state, 'awake');
+  assert.deepEqual(g.ids, ids, 'no new foes');
+  assert.ok(crab.hp <= 20, 'nobody healed');
+  assert.ok(notesOf(fight).tide.t > t0, 'the ebb runs on');
+});

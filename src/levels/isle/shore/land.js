@@ -22,6 +22,33 @@ export const HALL = { x0: -150, x1: -130, z0: -440, z1: -424, floor: -8, wall: -
 /** The shell that remembers a voice, on the reef. */
 export const SHELL = { x: -70, z: -428, r: .7 };
 export const FLOATER = { long: 26, beam: 3.2 };
+/** The wrecks lying on the sand with their decks (fixed platforms, index.js), and Mirel's ship on its side. */
+export const WRECKS = {
+  kettle: { x: 34, z: -386, top: 3, half: [6, 2.5] },
+  gull: { x: -82, z: -398, top: 3, half: [6, 2.5] },
+  barrow: { x: 96, z: -376, top: 3, half: [6, 2.5] }
+};
+export const HULL = { x0: 122, x1: 134, z0: -390, z1: -382, top: 7 };
+/**
+ * The ways up of wreckage: slopes of the land itself (a stair of platforms caught foes' bodies on its steps): from the
+ * sand west of each wreck up to its deck, up Mirel's hull from the bar, up the tower's rock to its deck.
+ */
+export const RAMPS = [
+  // The Kettle's and the Barrow's from the shallows on their south (their west is where the bars run); the Gull's on
+  // its west, away from its bar. Along z a ramp rises toward the north (-z).
+  { x0: WRECKS.kettle.x - 3.2, x1: WRECKS.kettle.x - .8, z0: WRECKS.kettle.z + WRECKS.kettle.half[1], z1: WRECKS.kettle.z + WRECKS.kettle.half[1] + 7.5, from: -.5, to: WRECKS.kettle.top, along: 'z' },
+  { x0: WRECKS.barrow.x - 1.2, x1: WRECKS.barrow.x + 1.2, z0: WRECKS.barrow.z + WRECKS.barrow.half[1], z1: WRECKS.barrow.z + WRECKS.barrow.half[1] + 7.5, from: -.5, to: WRECKS.barrow.top, along: 'z' },
+  { x0: WRECKS.gull.x - WRECKS.gull.half[0] - 7.5, x1: WRECKS.gull.x - WRECKS.gull.half[0], z0: WRECKS.gull.z - 1.2, z1: WRECKS.gull.z + 1.2, from: -.5, to: WRECKS.gull.top },
+  { x0: HULL.x0 - 15, x1: HULL.x0, z0: -387.2, z1: -384.8, from: -.5, to: HULL.top },
+  { x0: TOWER.x - 2.6, x1: TOWER.x + 3, z0: TOWER.z - .9, z1: TOWER.z + .7, from: TOWER.rock, to: TOWER.deck }
+];
+/** The height of a way up at (x, z), or null off it: it rises along x from `from` to `to`. */
+export function rampAt(x, z) {
+  const r = RAMPS.find(q => x >= q.x0 && x <= q.x1 && z >= q.z0 && z <= q.z1);
+  if (!r) return null;
+  const share = r.along === 'z' ? (r.z1 - z) / (r.z1 - r.z0) : (x - r.x0) / (r.x1 - r.x0);
+  return r.from + (r.to - r.from) * share;
+}
 /** The floater lies on the bar (before), and across the gut (after): middle, turn and the height of its walk. */
 export const FLOATER_AT = {
   bar: { x: 46, z: -392, yaw: -Math.PI / 2, top: 3.6 },
@@ -95,7 +122,9 @@ export const GRID = { step: 2, fine: [
   { x0: 26, x1: 64, z0: -436, z1: -414, step: .5 },        // the ledge, its stair and ramp, the Crown's foot
   { x0: -44, x1: -24, z0: -450, z1: -430, step: .5 },      // the Dawn's hole and its spiral
   { x0: -100, x1: -92, z0: -454, z1: -430, step: .5 },     // the mast's nest and rigging
-  { x0: -152, x1: -128, z0: -442, z1: -422, step: .5 }     // the sunken hall's walls and door
+  { x0: -152, x1: -128, z0: -442, z1: -422, step: .5 },    // the sunken hall's walls and door
+  // The ways up of wreckage, so their sides stay sharp.
+  ...[[29, 35, -384.5, -375], [-96.5, -86.5, -400, -396], [93.5, 98.5, -374.5, -365], [106, 123, -388, -384]].map(([x0, x1, z0, z1]) => ({ x0, x1, z0, z1, step: .5 }))
 ] };
 const corners = new Map();
 const corner = (x, z) => {
@@ -131,6 +160,8 @@ export function rawLand(x, z) {
   if (!inBox(BOUNDS, x, z)) return null;
   const head = headland(x, z);
   if (head !== null) return head;
+  const up = rampAt(x, z);
+  if (up !== null) return up;
   if (inBox(CROWN, x, z)) return CROWN.y;
   if (inBox(LEDGE, x, z)) return LEDGE.y;
   const ramp = ramps(x, z);
@@ -177,7 +208,7 @@ export function rawLand(x, z) {
 export const SPOTS = {
   seam: { x: -4, z: -340, y: land(-4, -340), fx: 0, fz: -1 },
   beach: { x: 20, z: -344, y: land(20, -344), fx: 0, fz: -1 },
-  tower: { x: TOWER.x, z: TOWER.z, y: TOWER.rock, fx: 0, fz: -1 },
+  tower: { x: TOWER.x, z: TOWER.z + 2.5, y: TOWER.rock, fx: 0, fz: -1 },
   ledge: { x: 46, z: -421, y: LEDGE.y, fx: 0, fz: -1 },
   nest: { x: MAST.x, z: MAST.z, y: MAST.nest, fx: 1, fz: 1 },
   bowl: { x: (CROWN.x0 + CROWN.x1) / 2, z: (CROWN.z0 + CROWN.z1) / 2, y: CROWN.y, fx: 0, fz: 1 },

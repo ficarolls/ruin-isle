@@ -1,6 +1,6 @@
 // The shore's things: four loaded cannons, each aimed at one place with a hero inside (task 7.2), a brazier by each
 // to light a blade, crates on the decks. Data only; the rules are in src/toys.js. Ids are kept for good.
-import { BOUNDS, CROWN, LEDGE, MAST, TOWER, land } from './land.js';
+import { BOUNDS, CROWN, HULL, LEDGE, MAST, TOWER, land } from './land.js';
 
 /** The rules' fall, per second squared (sim.js gravity: 8 x 1.25 m over 40 ticks squared). */
 const G = 8 * 1.25 / (40 / 60) ** 2;
@@ -19,7 +19,7 @@ export function aim(from, to, ahead) {
 }
 
 /** Mirel's ship on its side against the east cliff: its hull's flank, high and flat, where cannon C3 lands. */
-export const MIREL_HULL = { id: 4040, name: 'mirel-hull', x0: 122, x1: 134, z0: -390, z1: -382, top: 7, low: -14 };
+export const MIREL_HULL = { id: 4040, name: 'mirel-hull', ...HULL, low: -14 };
 
 export const DECKS = {
   gull: { x: -82, z: -398, y: 3 },

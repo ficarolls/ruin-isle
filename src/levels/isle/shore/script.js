@@ -31,7 +31,7 @@ export const NIB = { x: 60, z: -345, r: .45, low: -2, high: 9, wave: 4.5 };
 
 export const newStory = () => ({ tide: newTide(), floater: { share: 0, floated: false, pose: null, prev: null },
   dawn: 'lying', dawnTick: 0, skipHeld: 0, mist: 'none', shades: [], hallMist: 'standing', shell: false, nib: { waved: false },
-  found: [], chests: {},
+  found: [], chests: {}, visited: [],
   groups: Object.fromEntries(Object.keys(GROUPS).map(name => [name, { state: 'idle', ids: [] }])) });
 
 /**
@@ -48,7 +48,7 @@ export const GROUPS = {
     spots: [[-2, -428], [8, -432], [-4, -446], [14, -438], [18, -448], [4, -452]],
     roster: [['drowned', 'drowned', 'crab'], ['drowned', 'drowned', 'crab', 'crab'], ['drowned', 'drowned', 'crab', 'crab', 'soldier']] }
 };
-const AWAKE = 8, AWAY = 10 * SECOND;
+const AWAKE = 8, SANK = 5 * SECOND;
 /** Fires lit before this shore: 1 to 3. */
 const firesBefore = run => Math.max(1, Math.min(3, (run.lit?.length ?? 1) - (run.lit?.includes('shore') ? 1 : 0)));
 
@@ -58,27 +58,37 @@ function groups(run, events) {
   const awake = () => run.enemies.filter(e => !e.guardian && e.hp > 0).length;
   for (const [name, g] of Object.entries(GROUPS)) {
     const st = s.groups[name] ??= { state: 'idle', ids: [] };
-    if (st.state === 'idle' && inside(g.box) && g.when(s.tide)) {
-      const roster = g.roster[n - 1];
-      if (awake() + roster.length > AWAKE) continue;
+    const rise = list => {
       // They rise out of the sand away from him: no foe comes up within 6 m of where he stands.
       const far = g.spots.filter(([x, z]) => Math.hypot(x - hero.x, z - hero.z) >= 6);
       const spots = far.length ? far : [...g.spots].sort((a, b) => Math.hypot(b[0] - hero.x, b[1] - hero.z) - Math.hypot(a[0] - hero.x, a[1] - hero.z));
-      st.ids = roster.map((type, i) => {
+      return list.map(({ type, hp }, i) => {
         const [x, z] = spots[i % spots.length];
-        const y = run.level && doors.floorAt ? doors.floorAt(run, x, z) : undefined;
-        return doors.addEnemy(run, type, { x, z, ...(y !== undefined ? { y } : {}) }, 'spawn', events).id;
+        const e = doors.addEnemy(run, type, { x, z }, 'spawn', events);
+        if (hp !== undefined) e.hp = Math.min(e.hp, hp);
+        return e.id;
       });
+    };
+    if (st.state === 'idle' && inside(g.box) && g.when(s.tide)) {
+      const roster = g.roster[n - 1];
+      if (awake() + roster.length > AWAKE) continue;
+      st.ids = rise(roster.map(type => ({ type })));
       Object.assign(st, { state: 'awake', seen: run.tick });
     } else if (st.state === 'awake') {
       if (inside(g.box)) st.seen = run.tick;
       const alive = run.enemies.filter(e => st.ids.includes(e.id) && e.hp > 0);
-      if (!alive.length) st.state = 'cleared';
-      else if (!inside(g.box) && run.tick - st.seen > AWAY) {
+      if (!alive.length) { st.state = 'cleared'; continue; }
+      // Out of their reach a while (gone up the tower, into the sea and back on a refuge far off), they go down into the
+      // sand as they are: no one healed, none new. They rise again, so hurt, when he comes back.
+      if (!inside(g.box) && run.tick - st.seen > SANK) {
+        st.sunk = alive.map(e => ({ type: e.type, hp: e.hp }));
         run.enemies = run.enemies.filter(e => !st.ids.includes(e.id));
         run.marks = run.marks.filter(m => !st.ids.includes(m.enemyId));
-        Object.assign(st, { state: 'idle', ids: [] });
+        Object.assign(st, { state: 'sunk', ids: [] });
       }
+    } else if (st.state === 'sunk' && inside(g.box) && g.when(s.tide) && awake() + st.sunk.length <= AWAKE) {
+      st.ids = rise(st.sunk);
+      Object.assign(st, { state: 'awake', seen: run.tick, sunk: null });
     }
   }
 }
@@ -209,8 +219,19 @@ function tideWords(run, from, events) {
   }
 }
 
-export function update(run, events, pose) {
+/** The refuges he has stood on himself, on foot: only those take him back from the water (index.js backAt). */
+function visit(run, refuges) {
+  const s = run.story, { hero } = run;
+  if (hero.air || hero.state === 'fallen') return;
+  s.visited ??= [];
+  refuges.forEach((r, k) => {
+    if (!s.visited.includes(k) && Math.hypot(hero.x - r.x, hero.z - r.z) < 3 && Math.abs(hero.y - r.y) < .6) s.visited.push(k);
+  });
+}
+
+export function update(run, events, pose, refuges = []) {
   const s = run.story, from = events.length;
+  visit(run, refuges);
   step(s.tide, events);
   tideWords(run, from, events);
   s.tide.seen = run.tick;
@@ -263,5 +284,5 @@ export function leave(run) {
   if (!s) return;
   if (s.dawn === 'scene') s.dawn = run.powers?.dawn ? 'taken' : 'lying';
   s.shades = [];
-  for (const g of Object.values(s.groups ?? {})) if (g.state === 'awake') Object.assign(g, { state: 'idle', ids: [] });
+  for (const g of Object.values(s.groups ?? {})) if (g.state === 'awake' || g.state === 'sunk') Object.assign(g, { state: 'idle', ids: [], sunk: null });
 }

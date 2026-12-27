@@ -1,7 +1,7 @@
 // The wreck coast as a part of the isle (see make.js for what a part gives): its land, the tower of bells, the decks of
 // the wrecks, the floater, the tide that covers and uncovers its floor, where one comes back to from the water.
 // The guardian, the foes, the cannons, the Dawn and the folk come in their own commits (plan.md, step B).
-import { BOUNDS, CROWN, FLOATER, FLOATER_AT, LEDGE, MAST, SPOTS, TOWER, land } from './land.js';
+import { BOUNDS, CROWN, FLOATER, FLOATER_AT, LEDGE, MAST, SPOTS, TOWER, WRECKS, land } from './land.js';
 import { LEVEL, front, readTide, keepTide, stage, surface } from './tide.js';
 import { CHESTS, contact, enter, leave, mistSolids, newStory, onChoose, setup, update } from './script.js';
 import { MIREL_HULL, shoreToys } from './toys.js';
@@ -12,31 +12,17 @@ export const WADE = .9;
 
 // ---------------------------------------------------------------- fixed things: the tower's deck and stair, the wrecks' decks
 
-const stair = (id, x0, z0, z1, from, to, steps, dx = .85) => Array.from({ length: steps }, (_, k) => ({
-  id: id + k, x0: x0 + k * dx, x1: x0 + (k + 1) * dx, z0, z1, top: from + (to - from) * (k + 1) / steps, low: -14 }));
-
-/** A wreck lying on the sand: its deck, and a stair of wreckage up to it from the west. */
-const wreck = (id, name, x, z, top, half = [6, 2.5]) => [
-  { id, name, x0: x - half[0], x1: x + half[0], z0: z - half[1], z1: z + half[1], top, low: -14 },
-  ...stair(id + 1, x - half[0] - 8 * .85, z - 1, z + 1, -.5, top, 8)
-];
-
-export const WRECKS = {
-  kettle: { x: 34, z: -386, top: 3 },
-  gull: { x: -82, z: -398, top: 3 },
-  barrow: { x: 96, z: -376, top: 3 }
-};
+/** A wreck lying on the sand: its deck (its way up is a slope of the land, land.js RAMPS). */
+const wreck = (id, name, w) => ({ id, name, x0: w.x - w.half[0], x1: w.x + w.half[0], z0: w.z - w.half[1], z1: w.z + w.half[1], top: w.top, low: -14 });
+export { WRECKS };
 
 export const FIXED = [
-  // The bell tower: its deck over the rock, and a stair up its south side.
+  // The bell tower: its deck over the rock (its way up is the rock's own slope on its south side).
   { id: 4001, name: 'tower-deck', x0: TOWER.x - 4.5, x1: TOWER.x + 4.5, z0: TOWER.z - 5, z1: TOWER.z - 1, top: TOWER.deck, low: TOWER.rock },
-  ...stair(4060, TOWER.x - 2.4, TOWER.z - 1, TOWER.z + .6, TOWER.rock, TOWER.deck, 9, .6),
-  ...wreck(4010, 'kettle', WRECKS.kettle.x, WRECKS.kettle.z, WRECKS.kettle.top),
-  ...wreck(4020, 'gull', WRECKS.gull.x, WRECKS.gull.z, WRECKS.gull.top),
-  ...wreck(4030, 'barrow', WRECKS.barrow.x, WRECKS.barrow.z, WRECKS.barrow.top),
-  MIREL_HULL,
-  // Up Mirel's hull from the bar: a stair of its own broken planks.
-  ...stair(4070, MIREL_HULL.x0 - 18 * .85, -387, -385, -.5, MIREL_HULL.top, 18)
+  wreck(4010, 'kettle', WRECKS.kettle),
+  wreck(4020, 'gull', WRECKS.gull),
+  wreck(4030, 'barrow', WRECKS.barrow),
+  MIREL_HULL
 ];
 
 /** The three bells on the tower's beam, over its deck's sea side, struck from the deck. */
@@ -46,8 +32,12 @@ export const BELLS = {
   high: { x: TOWER.x + 3.5, z: TOWER.z - 4.5, low: TOWER.deck + .4, high: TOWER.deck + 1.7, r: .6 }
 };
 
+/** The beach and the tower on its rock (reached from the road on foot, before any bell): always refuges. */
+const HOME_REFUGES = 3;
 /** Places to come back to from the water: fixed ground, dry at high water, each with a way to an anchor. */
 export const REFUGES = [
+  // The beach at the foot of the road: always a refuge, if the water does not stand over it (the flood does).
+  { x: SPOTS.beach.x, z: SPOTS.beach.z, y: SPOTS.beach.y },
   { x: TOWER.x, z: TOWER.z - 3, y: TOWER.deck },
   { x: TOWER.x + 1.5, z: TOWER.z + 2.5, y: TOWER.rock },
   ...Object.values(WRECKS).map(w => ({ x: w.x, z: w.z, y: w.top })),
@@ -140,7 +130,8 @@ const shore = {
     // Walked or jumped in of his own will, the shore throws him back on a refuge without a heart (the sea is all round
     // and the beach is where one first plays: nothing there may kill a stroller, the driver). Thrown in by a blow, it
     // costs as the sea does anywhere.
-    return hero.cause?.way === 'blow' || hero.cause?.way === 'shove' ? 'deep' : 'wade';
+    // His own will is no living cause at all: whatever put a cause on him (a blow, a shove, a chain, a blast) costs.
+    return hero.cause ? 'deep' : 'wade';
   },
 
   /** Ground the water will cover before it is still: no safe place there. */
@@ -154,7 +145,10 @@ const shore = {
     const notes = notesOf(run);
     if (!notes?.tide || run.part !== 'shore') return null;
     const t = notes.tide, wave = front(t) !== null;
-    const dry = REFUGES.filter(r => highest(t, r.x, r.z) - r.y <= WADE);
+    // Only refuges he has stood on himself (the beach and the tower always): the water is no ferry ahead past the bells
+    // and the floater.
+    const known = new Set(notes.visited ?? []);
+    const dry = REFUGES.filter((r, k) => (k < HOME_REFUGES || known.has(k)) && highest(t, r.x, r.z) - r.y <= WADE);
     const ahead = wave ? dry.filter(r => r.z >= hero.z - 2) : [];
     const pool = ahead.length ? ahead : dry;
     let best = null, gap = Infinity;
@@ -172,7 +166,7 @@ const shore = {
     enter,
     setup,
     leave,
-    update: (run, events) => update(run, events, floaterPose),
+    update: (run, events) => update(run, events, floaterPose, REFUGES),
     contact: (run, shape, events) => contact(run, shape, events, BELLS, TOWER.deck),
     onChoose,
     chests: CHESTS,
