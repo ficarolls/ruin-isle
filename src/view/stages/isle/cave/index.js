@@ -6,7 +6,7 @@
 // the rings, the beam and the seal stay.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { BOUNDS, CEILINGS, CRATER, DEEP, FORD_1, FORD_2, HALL, HAMMER, LAKE, LEDGE, ceilingAt, inMountain, land, roomAt } from '../../../../levels/isle/cave/land.js';
+import { BOUNDS, CEILINGS, CRATER, inRoom, rock, DEEP, FORD_1, FORD_2, HALL, HAMMER, LAKE, LEDGE, ceilingAt, inMountain, land, roomAt } from '../../../../levels/isle/cave/land.js';
 import { BEAM, THINGS } from '../../../../levels/isle/cave/toys.js';
 
 /** The height field of the blocks: 1 m cells over what the cave owns of the drawing (the mountain, the trail). */
@@ -99,6 +99,7 @@ const ceilingsOnce = () => (ceilings ??= ceilingGeometry());
 /** The noise rings: each grows to its reach in .5 s and fades in 1 s; at most this many at once. */
 const RINGS = 24, RING_TICKS = 30;
 /** The cave's notes wherever the hero is (as its script keeps them; not imported, the script imports the rules). */
+const inRoomOrRim = (x, z) => inRoom(x, z) || land(x, z) !== null && land(x, z) < rock(x, z) - .5;
 const notes = run => run.part === 'cave' ? run.story : run.parts?.cave?.story;
 /** Inside: in one of the cave's rooms (the trail and the mountain's outside are the isle's day). */
 const inside = run => run.part === 'cave' && roomAt(run.hero.x, run.hero.z, run.hero.y + .2) !== null;
@@ -129,7 +130,9 @@ export const caveView = {
   eyeBlock(x, y, z) {
     if (x < BOUNDS.x0 || x > BOUNDS.x1 || z < BOUNDS.z0 || z > BOUNDS.z1 || !inMountain(x, z)) return false;
     const top = ceilingAt(x, z);
-    return top !== null && y > top - .6;
+    if (top !== null) return y > top - .6;
+    // Out of the rooms (their rim too) the rock stands as high as the mountain: the eye stays out of it.
+    return !inRoomOrRim(x, z) && y < rock(x, z);
   },
   /** Inside the mountain the hour is bent: no sun and no day's fog, ink blue, the warm lights at their night strength. */
   bend(run, hour) {
@@ -147,7 +150,7 @@ export const caveView = {
     const out = [];
     if (run.part !== 'cave') return out;
     const { hero } = run, quiet = run.tale?.quietUntil != null && !run.tale?.mended;
-    if (inside(run)) out.push({ x: hero.x, y: hero.y + 1.3, z: hero.z, r: quiet ? 5 : 7, strength: quiet ? .9 : 1.5, color: LANTERN });
+    if (inside(run)) out.push({ x: hero.x, y: hero.y + 1.3, z: hero.z, r: quiet ? 5 : 7, strength: quiet ? .7 : 1.05, color: LANTERN });
     const toys = run.world?.toys ?? {};
     const lit = CRYSTALS.map(t => ({ t, k: Math.max(0, ((toys[t.id]?.chime ?? 0) - run.tick) / 240) })).filter(c => c.k > 0)
       .sort((a, b) => Math.hypot(a.t.x - hero.x, a.t.z - hero.z) - Math.hypot(b.t.x - hero.x, b.t.z - hero.z)).slice(0, 3);
@@ -175,6 +178,14 @@ export const caveView = {
     hammer.position.set(HAMMER.x, CRATER.floor + .3, HAMMER.z);
     hammer.rotation.set(0, .6, .35);
     group.add(hammer);
+    // A digger's heap of earth where it runs under the floor (its body is under the ground then): two at most.
+    const earth = toon({ key: 'cave-heap', ash: false, albedo: 'diffuseColor.rgb = vec3(.3, .25, .27) * (.8 + .4 * vnoise(vAt.xz * 4.));' });
+    const heaps = [0, 1].map(() => {
+      const m = new THREE.Mesh(new THREE.SphereGeometry(.9, 12, 6, 0, Math.PI * 2, 0, Math.PI / 2).scale(1, .45, 1), earth);
+      m.visible = false;
+      group.add(m);
+      return m;
+    });
     // The seal: a disc of crystal in the door, its charge filling it from below; open, it is gone.
     const sealMat = toon({ key: 'cave-seal', ash: false, albedo: 'diffuseColor.rgb = vec3(.34, .3, .5); glow = vec3(.32, .26, .7);' });
     const seal = new THREE.Mesh(new THREE.BoxGeometry(8, 4, .4), sealMat);
@@ -249,6 +260,16 @@ export const caveView = {
           leg.lookAt(b.x, b.y, b.z);
         });
         hammer.visible = s?.hammer !== 'taken' && !run.powers?.hammer;
+        const under = run.part === 'cave' ? run.enemies.filter(e => e.type === 'digger' && (e.lift ?? 0) < -1 && e.hp > 0) : [];
+        heaps.forEach((m, i) => {
+          const e = under[i];
+          m.visible = !!e;
+          if (!e) return;
+          // It swells before it bursts up (its rise's warning).
+          const swell = e.move === 'rise' && e.state === 'tell' ? 1 + .9 * Math.min(1, e.stateTick / 40) : 1;
+          m.position.set(e.x, e.y, e.z);
+          m.scale.set(swell, swell * (1 + .15 * Math.sin(run.tick * .4)), swell);
+        });
         const open = !!s?.seal?.open;
         seal.visible = !open;
         charge.visible = !open && (s?.seal?.charge ?? 0) > 0;

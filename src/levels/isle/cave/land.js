@@ -173,6 +173,8 @@ export const waterAt = (x, z) => inDeep(x, z) ? LAKE.water : null;
 /** On the mountain's open slopes (after the fire one may land on them): over 45° the hero slides down. */
 export function steep(x, z) {
   if (!inMountain(x, z) || inRoom(x, z)) return null;
+  // The rim of floor round a room is floor, not the mountain's slope (hands-2: the hero slid off it out of the gallery).
+  if (land(x, z) < rock(x, z) - .5) return null;
   const e = .5, gx = (rock(x + e, z) - rock(x - e, z)) / (2 * e), gz = (rock(x, z + e) - rock(x, z - e)) / (2 * e);
   const slope = Math.hypot(gx, gz);
   return slope > 1 ? { gx: -gx / slope, gz: -gz / slope, slope } : null;
