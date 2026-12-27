@@ -63,8 +63,11 @@ export function outside(x, z) {
 /** The closed wood's rise over its own ground at depth `d` outside the rooms (from 2.2 m out): 3.2 m in its first metre, then
  *  a roof's slope of 1.25 (51°, over the 45° one slides down), up to TOP. */
 export const WALL = { first: 3.2, slope: 1.25, top: 45 };
-// The slope begins RIM.back m out, behind the rim's first row of trunks (RIM_TRUNKS), which are the walls one meets.
-export const wallAt = d => { d -= 2.2; return d <= 0 ? 0 : Math.min(WALL.top, d < 1 ? WALL.first * d : WALL.first + (d - 1) * WALL.slope); };
+// A room has no fourth wall (the driver, 27 Dec): behind its rim's row of trunks the wood is empty for WINGS m, a flat
+// dark floor at the room's height where the eye may stand; only then the painted wall and the slope. The hero stops at
+// the rim (its trunks stand close); one who comes down on the wings from the air slides into the room.
+export const WINGS = 9;
+export const wallAt = d => { d -= WINGS; return d <= 0 ? 0 : Math.min(WALL.top, d < 1 ? WALL.first * d : WALL.first + (d - 1) * WALL.slope); };
 
 /** The way down off the closed wood at (x, z): toward the nearest room or way (numerically), or null inside. */
 export function downhill(x, z) {
@@ -75,11 +78,12 @@ export function downhill(x, z) {
 }
 
 /**
- * The first row of trunks at every room's rim (the driver: at eye height one sees trunks and roots, not earth; the
- * slope begins behind them): a trunk every RIM.step m, RIM.out m outside the room, none where a way leaves it or
- * another room touches. They are walls in the rules and isle-wood draws them; the hero never reaches the slope itself.
+ * The first row of trunks at every room's rim: a trunk every RIM.step m, RIM.out m outside the room, so close that no
+ * one walks between them (gaps of .7 m), none where a way leaves it or another room touches. isle-wood draws them with
+ * roots between. In the rules they are walls only to one inside the rooms (script.js solids): one who came down on the
+ * wings behind them slides through into the room.
  */
-export const RIM = { out: 1.1, step: 3.6, r: .75, back: 2.2 };
+export const RIM = { out: 1.1, step: 2.2, r: .75, back: WINGS };
 const placed = [];
 export const RIM_TRUNKS = Object.entries(ROOMS).flatMap(([name, room]) => {
   const n = Math.max(6, Math.round(2 * Math.PI * (room.r + RIM.out) / RIM.step)), out = [];
@@ -88,10 +92,14 @@ export const RIM_TRUNKS = Object.entries(ROOMS).flatMap(([name, room]) => {
     // Not in a way's mouth, nor inside another room.
     if (WAYS.some(w => w.line.some((p, k) => k > 0 && segment(x, z, w.line[k - 1], p) < w.half + RIM.r + .4))) continue;
     if (Object.entries(ROOMS).some(([other, r]) => other !== name && Math.hypot(x - r.x, z - r.z) < r.r + RIM.r)) continue;
-    // Two rooms' rims meet: no trunk so near another that a body could not pass between them.
-    if (placed.some(([u, w]) => { const g = Math.hypot(u - x, w - z) - 2 * RIM.r; return g < 1.4; })) continue;
+    // Two rooms' rims meet: not two trunks in one place.
+    if (placed.some(([u, w]) => Math.hypot(u - x, w - z) < RIM.step * .7)) continue;
     placed.push([x, z]);
     out.push([x, z, RIM.r]);
   }
   return out;
 });
+
+/** Pairs of rooms whose rims stand less than 2 × WINGS apart: they share their wings (isle-wood draws one empty floor). */
+export const SHARED_WINGS = Object.entries(ROOMS).flatMap(([a, ra], i, all) => all.slice(i + 1)
+  .filter(([, rb]) => Math.hypot(ra.x - rb.x, ra.z - rb.z) - ra.r - rb.r < 2 * WINGS).map(([b]) => [a, b]));

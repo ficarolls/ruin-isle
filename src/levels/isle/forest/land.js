@@ -4,7 +4,7 @@
 // from the Hearth through a passage of fog 50 m long. Plane x/z, y up, 1 unit is about 1 m; north is -z.
 // The picture is made from these very numbers: nothing drawn decides a rule.
 
-import { RIM_TRUNKS, ROAD_LINES, inWay, outside, wallAt } from './rooms.js';
+import { RIM_TRUNKS, ROAD_LINES, WINGS, inWay, outside, wallAt } from './rooms.js';
 import { clamp, fbm, mix, smoothstep } from '../../../geometry.js';
 import { body } from '../body.js';
 import { wall } from '../make.js';
@@ -290,7 +290,10 @@ function rows() {
 }
 /** Trunks of the giants: x, z, r. */
 // No giant stands in a way between the rooms (rooms.js): the way is free at its whole width.
-export const GIANTS = rows().filter(([x, z, r]) => !inWay(x, z, r));
+// Nor in a room's wings (the empty floor 9 m behind its rim, rooms.js WINGS): those belong to the eye.
+export const GIANTS = rows().filter(([x, z, r]) => !inWay(x, z, r) && !(outside(x, z) - r > -.5 && outside(x, z) - r < WINGS));
+/** The rims' trunks the rules hold (not by the great tree's walk-up root). */
+export const RIM_WALLS = RIM_TRUNKS.filter(([x, z]) => rampAt(x, z) === null && !inRampBand(x, z)).map(([x, z, r]) => ({ x, z, r, name: 'rim-trunk' }));
 
 /**
  * Walls of root along the edges of rooms (low: a jump of 1.25 m goes over), between two giants 6-13 m apart where no
@@ -356,8 +359,6 @@ export const EDGES = [
   // Only the trunks that stand in a room or by a way are walls: in the closed wood the land itself is the wall, and a
   // body sliding down it must not hang on a trunk.
   ...GIANTS.filter(([x, z, r]) => outside(x, z) < r + 1).map(g => trunk(g)),
-  // The rooms' first row of trunks at their rims (rooms.js RIM_TRUNKS).
-  ...RIM_TRUNKS.filter(([x, z]) => rampAt(x, z) === null && !inRampBand(x, z)).map(([x, z, r]) => ({ x, z, r, name: 'rim-trunk' })),
   ...ROOTS.walls.filter(w => outside(w.x, w.z) < 1),
   { x: ROOT_MASS.x, z: ROOT_MASS.z, r: ROOT_MASS.r, name: 'trunk' },
   ...ROOT_MASS_ROOTS.flatMap(offRamp).map(rootWall).filter(w => outside(w.x, w.z) < 1),

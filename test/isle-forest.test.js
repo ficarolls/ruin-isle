@@ -349,16 +349,18 @@ test('whoever comes down on the closed wood slides into a room: 200 landings, no
   const rand = (() => { let s = 7; return () => (s = (s * 16807) % 2147483647) / 2147483647; })();
   let landings = 0, stranded = [];
   while (landings < 200) {
-    const x = BOUNDS.x0 + rand() * (BOUNDS.x1 - BOUNDS.x0), z = BOUNDS.z0 + rand() * (BOUNDS.z1 - BOUNDS.z0), g = land(x, z);
+    // (Not on the box's very edge, where the next part's wall stands.)
+    const x = BOUNDS.x0 + 2 + rand() * (BOUNDS.x1 - BOUNDS.x0 - 4), z = BOUNDS.z0 + 2 + rand() * (BOUNDS.z1 - BOUNDS.z0 - 4), g = land(x, z);
     if (g === null || outside(x, z) <= 0 || x > -140 && z > -158) continue;
     landings++;
     const run = forestRun(3);
     put(run, x, z, g + 6);
     Object.assign(run.hero, { air: 1, vy: 0, on: null, top: g + 6 });
-    // Down off the slope: in a room, or on the flat strip behind its rim's trunks, whose gaps one walks through.
-    const off = () => outside(run.hero.x, run.hero.z) <= RIM.back + .3;
+    // Down off the slope and the wings: in a room.
+    const off = () => outside(run.hero.x, run.hero.z) <= .3;
     for (let t = 0; t < 60 * 60 && !off() && run.status === 'play'; t++) step(run, {});
-    if (run.status === 'play' && !off()) stranded.push([x, z, run.hero.x, run.hero.z].map(n => Math.round(n)));
+    // (Over the sea's edge he falls in and is put back on land: not stranded either.)
+    if (run.status === 'play' && run.part === 'forest' && !off()) stranded.push([x, z, run.hero.x, run.hero.z].map(n => Math.round(n)));
   }
   assert.deepEqual(stranded, []);
 });
@@ -373,15 +375,14 @@ test('jumped onto, the hall\'s fork mushroom carries him onto the first deck tho
   assert.equal(run.hero.hearts, run.hero.maxHearts);
 });
 
-test('a room\'s rim of trunks leaves gaps a body walks through', async () => {
+test('a room\'s rim of trunks stands too close to walk between; one comes in from the wings behind it', async () => {
   const { RIM_TRUNKS } = await import('../src/levels/isle/forest/rooms.js');
-  let narrow = 0;
-  for (const [x, z, r] of RIM_TRUNKS) for (const [u, w, q] of RIM_TRUNKS) {
-    if (u === x && w === z) continue;
-    const gap = Math.hypot(u - x, w - z) - r - q;
-    if (gap > 0 && gap < 1.4) narrow++;
+  let wide = 0;
+  for (const [x, z, r] of RIM_TRUNKS) {
+    const next = RIM_TRUNKS.filter(([u, w]) => u !== x || w !== z).map(([u, w, q]) => Math.hypot(u - x, w - z) - r - q).filter(g => g > -1).sort((a, b) => a - b)[0];
+    if (next > .9 && next < 3) wide++;
   }
-  assert.equal(narrow, 0);
+  assert.ok(wide < RIM_TRUNKS.length * .05, `${wide} of ${RIM_TRUNKS.length} trunks with a gap a body passes`);
 });
 
 test('a person walks straight toward what he sees: from each room the next bright thing, seen, leads to the room\'s arch', async () => {
@@ -395,7 +396,8 @@ test('a person walks straight toward what he sees: from each room the next brigh
     ['ember', { x: -172, y: FLOOR + 1, z: -180 }, [-165, -192]],
     ['thicket', { x: -196, y: FLOOR + 6, z: -232 }, [-168, -198]]
   ];
-  const trunks = [...EDGES.filter(c => c.r), ...(forestRun(5).solids ?? []).filter(c => c.r)];
+  const { RIM_WALLS } = await import('../src/levels/isle/forest/land.js');
+  const trunks = [...EDGES.filter(c => c.r), ...RIM_WALLS, ...(forestRun(5).solids ?? []).filter(c => c.r)];
   const seen = (from, to) => {
     const d = Math.hypot(to.x - from.x, to.z - from.z);
     for (let s = 1; s < d - 2; s += .5) {
