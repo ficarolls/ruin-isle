@@ -663,7 +663,7 @@ function startRun(effect) {
     if (lessons) teacher.newGame();
     view.stage.shore?.release();
     (captions.reset(), sound.hush());
-    if (view.stage.mood) view.setMood(view.stage.mood, 3);      // the sun climbs as the player sets out
+    if (view.stage.mood) view.dayBack(run, 3);                  // the sun climbs as the player sets out (to his hour)
     sound.event({ type: 'start' });
     syncSoundScene(true);
     return;
@@ -701,7 +701,7 @@ function startRun(effect) {
   // A run that is not the shore's own, taken from the menu after the shore: the day is back, the temple alive.
   if (loadedStage === effect.level && effect.level === HOME && flow.state !== 'shore') {
     view.stage.shore?.release();
-    view.setMood(view.stage.mood);
+    view.dayBack(run);
   }
   if (loadedStage === effect.level) {
     view.reset(run, true);
@@ -982,7 +982,7 @@ Object.defineProperty(window, '__game', {
     return structuredClone({
       state, step: stepName, status, tick, seed, hero, hearts: hero.hearts, marks, mirrors, beam, gates, chests, cards, offer, stats, solved, wave, crumble, lastHit, focus, canPick: canPick(), device: input.device, scene: scene?.kind ?? null, sceneT: scene?.t ?? null, waiting: still, sound: sound.state, locked: input.locked,
       enemies: enemies.map(({ id, type, x, z, hp, state: s, stateTick, stateTicks, move, radius, fx, fz }) => ({ id, type, x, z, hp, state: s, stateTick, stateTicks, move, radius, fx, fz })),
-      taught, learned: teacher.done, camera: { yaw: rig.yaw, pitch: rig.pitch, x: rig.camera.position.x, y: rig.camera.position.y, z: rig.camera.position.z }, frame: view?.frame
+      taught, learned: teacher.done, day: view?.day?.(run) ?? null, camera: { yaw: rig.yaw, pitch: rig.pitch, x: rig.camera.position.x, y: rig.camera.position.y, z: rig.camera.position.z }, frame: view?.frame
     });
   }
 });

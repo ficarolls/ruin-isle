@@ -53,3 +53,27 @@ test('the first flight\'s caught cloak stays open through a held jump and folds 
   for (let t = 0; t < 5; t++) step(run, {});
   assert.equal(run.hero.cloak, 0, 'a short press folds it');
 });
+
+test('the first flight, holding only forward from the crag, lands him on the square by the fire place; his own steering wins', () => {
+  const fly = turn => {
+    const level = LEVELS.isle, run = createRun({ level: 'isle' });
+    const bowl = level.parts.find(p => p.name === 'meadow').anchors.find(p => p.y === 46);
+    for (const c of level.colliders) if (c.gate && !c.gate.startsWith('door-')) run.gates[c.gate] = 'open';
+    Object.assign(run.tale, { phase: 'isle', memory: null });
+    run.lit = ['meadow'];
+    run.powers.spear = true;
+    Object.assign(run.story, { bowl: 'lit', jumpTold: true, flown: false });
+    run.stepName = 'free';
+    const d = Math.hypot(bowl.x, 180 + bowl.z), a = Math.atan2(-bowl.x / d, (-180 - bowl.z) / d) + turn;
+    Object.assign(run.hero, { x: bowl.x, z: bowl.z, y: bowl.y, px: bowl.x, pz: bowl.z, py: bowl.y, fx: Math.sin(a), fz: Math.cos(a), safe: { x: bowl.x, z: bowl.z, y: bowl.y, support: 0 } });
+    for (let t = 0; t < 40; t++) step(run, { x: run.hero.fx, z: run.hero.fz });
+    step(run, { x: run.hero.fx, z: run.hero.fz, jump: true, jumpHeld: true });
+    for (let t = 0; t < 4000 && (run.hero.air || t < 60); t++) step(run, { x: run.hero.fx, z: run.hero.fz });
+    return run;
+  };
+  for (const turn of [0, -.17, -.35]) {
+    const run = fly(turn), h = run.hero;
+    assert.equal(run.part, 'hearth', `turn ${turn}`);
+    assert.ok(Math.hypot(h.x, h.z + 180) < 6, `turn ${turn}: landed at ${h.x.toFixed(1)}, ${h.z.toFixed(1)}`);
+  }
+});

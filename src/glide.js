@@ -14,7 +14,9 @@ export const GLIDE = {
   reset: 12,                    // ticks of open cloak that start the height of a fall again
   wind: 4.5,                    // m from a closed part where its wind starts to turn the flier
   hover: 3.5,                   // m/s forward in warm air: the cloak rides the column instead of crossing it
-  pull: 1.6                     // m/s that warm air draws a flier towards its middle
+  pull: 1.6,                    // m/s that warm air draws a flier towards its middle
+  home: 14 * Math.PI / 180,     // a second: how the first flight's caught cloak bends toward its landing place
+  sink: 40                      // m before its landing place where the caught cloak starts to sink to it
 };
 
 /** The column of warm air the hero is in, if any. */
@@ -94,7 +96,14 @@ export function glide(run, level, input, events) {
   hero.cloak++;
   if (hero.cloak >= GLIDE.reset) hero.top = hero.y;
   const size = Math.min(1, Math.hypot(input.x ?? 0, input.z ?? 0));
-  if (size > .15) turnToward(hero, input.x, input.z, GLIDE.turn * DT * size);
+  // The first flight's caught cloak bends gently to where it lands him (the Hearth's fire place) while he only holds
+  // forward or nothing; his own steering always wins (holding forward he flew over the whole village).
+  const goal = hero.cloakAuto ? level.firstLanding : null;
+  const steering = size > .15 && (input.x * hero.fx + input.z * hero.fz) / size < .94;
+  if (goal && !steering) {
+    const gx = goal.x - hero.x, gz = goal.z - hero.z, d = Math.hypot(gx, gz);
+    if (d > 1) turnToward(hero, gx / d, gz / d, GLIDE.home * DT);
+  } else if (size > .15) turnToward(hero, input.x, input.z, GLIDE.turn * DT * size);
   // Near a closed part its wind turns him back, at every height.
   const gap = level.closedGap?.(hero.x, hero.z) ?? Infinity;
   if (gap < GLIDE.wind) {
@@ -118,6 +127,15 @@ export function glide(run, level, input, events) {
 export function glideFall(run, level, gravity) {
   const { hero } = run;
   const column = columnAt(run, level);
+  // Over the last 40 m of the first flight the caught cloak sinks so that it sets him down at its landing place.
+  const goal = hero.cloakAuto && !column ? level.firstLanding : null;
+  if (goal) {
+    const d = Math.hypot(goal.x - hero.x, goal.z - hero.z), above = hero.y - goal.y;
+    if (d < GLIDE.sink && above > 0) {
+      const want = -Math.min(GLIDE.fall * 3, above / Math.max(.4, d / Math.max(1, hero.glideSpeed ?? GLIDE.speed)));
+      if (want < -GLIDE.fall) return Math.max(want, hero.vy - gravity * DT);
+    }
+  }
   if (column && hero.y < column.top) {
     // The rise fades over the last 4 m, so the cloak floats at the top instead of bouncing.
     const rise = column.rise * Math.min(1, (column.top - hero.y) / 4);

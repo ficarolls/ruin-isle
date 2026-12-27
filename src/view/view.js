@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { defaultWorld, shared, stone, toon, viewState } from './light.js';
-import { makeMood } from './mood.js';
+import { makeMood, air } from './mood.js';
 import { STAGES } from './stages/index.js';
 import { makeHero } from './hero.js';
 import { lightGlow } from './shard.js';
@@ -886,6 +886,19 @@ export async function createView(canvas, rig, { quality = null, picture = 'auto'
       };
     },
     setMood(value, seconds = 0) { mood.set(value, seconds); },
+    /** The run's own day back after a scene's light (the shore's, the menu's): the hour the stage wants for it, or its
+     *  base light. Unlike setMood it also says which mood stands, so the hour is asked again in the next frames (laid
+     *  under the stage's base light, the hour never came back: a violet haze over the whole first flight). */
+    /** For checks: the sun the air now holds and the one the run's hour wants (null where the stage has no hours). */
+    day(run) {
+      const want = stage?.moodOf?.(run) ?? null;
+      return { sun: air.uSun.value.toArray(), want: want?.sun ?? null };
+    },
+    dayBack(run, seconds = 0) {
+      const own = stage?.moodOf?.(run) ?? null;
+      moodNow = own;
+      mood.set(own ?? stage.mood, seconds);
+    },
     setHourOverride(value, run) {
       if (!stage?.setHourOverride || run?.level !== stage.name) throw new Error('Hours are available on the isle only (?level=isle&lab).');
       stage.setHourOverride(value);

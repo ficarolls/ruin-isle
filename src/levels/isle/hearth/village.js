@@ -77,7 +77,8 @@ export const SEATS = [.42, .5, .58, .92].map(turn => ({ ...at(turn, 3.5), r: .38
 export const ROADS = [
   { to: 'forest', points: [[X - 12, Z - 1], [X - 26, Z + 1.6], [X - 40, Z - 14], [X - 68, Z - 26]] },
   { to: 'cave', points: [[X + 12, Z - 1], [X + 26, Z + 1.6], [X + 40, Z - 16], [X + 68, Z - 30]] },
-  { to: 'shore', points: [[X + 1, Z - 13], [X + 1, Z - 28], [X - 8, Z - 70], [X - 4, Z - 150]] }
+  // The shore's road ends on the rim where the shore's beach meets it (isle-shore: at -4 the rim's foot is sea).
+  { to: 'shore', points: [[X + 1, Z - 13], [X + 1, Z - 28], [X - 8, Z - 70], [X + 6, Z - 120], [X + 18, Z - 152]] }
 ];
 
 /**

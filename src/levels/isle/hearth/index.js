@@ -237,7 +237,11 @@ export const hearth = {
   name: 'hearth',
   bounds: { x0: -70, x1: 70, z0: -334, z1: -158 },
   reach: BOX,
-  land, warm: WARM, anchor: SPOT,
+  // The camp fire's warm air rises only once it burns: over the cold pit the first flight came down on the square (it
+  // lifted him over the whole village).
+  land, warm: [], warmOf: run => (run.part === 'hearth' ? run.story : run.parts?.hearth?.story)?.kindled ? WARM : [], anchor: SPOT,
+  // The first flight lands him here, by the fire place, facing it (glide.js: the caught cloak bends to it).
+  firstLanding: { x: FIRE_PLACE.x, z: FIRE_PLACE.z + FIRE_PLACE.r + 2.4, y: GROUND },
   edges: villageColliders(),
   boards: BOARDS,
   toys: hearthToys,

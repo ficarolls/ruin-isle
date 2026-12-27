@@ -202,6 +202,8 @@ export const hearthView = {
   lights: run => hearthStory(run)?.kindled ? lights[lookOf(run)] : dark,
   // the trees' crowns are no place for the eye (in one it saw only leaves)
   // nor a house under its roof; inside a room, though, the eye may stand in the room (its walls still stop it)
+  /** Its full picture is asked for from the first leap on, while he glides toward it from the meadow. */
+  ahead: run => run.part === 'meadow' && run.hero && run.hero.cloak > 0 && (run.lit?.length ?? 0) > 0,
   /** Its plinths, stairs and walls are drawn as the rules have them (check.py ground): no margin round them for the eye. */
   exactLand: (x, z) => x > BOX.x0 && x < BOX.x1 && z > BOX.z0 && z < BOX.z1,
   /** In a room: the eye's way in (`aim`, the camera's yaw) and a wider lens. */

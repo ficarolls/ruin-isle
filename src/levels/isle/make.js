@@ -283,8 +283,8 @@ export function makeIsle({ name, parts, first, lab = false, kept, extra = {} }) 
       return { x: back.x, z: back.z, y: back.y, fx: back.fx, fz: back.fz };
     }
     const anchor = run?.parts?.[part]?.anchor ?? ANCHORS[part];
-    // A kept anchor is a safe place, which faces nowhere: the part's own anchor gives the way.
-    const way = ANCHORS[part];
+    // A kept anchor is a safe place, which faces nowhere: the part's own way there (`faceAt`), else its anchor's.
+    const way = (run && BY[part]?.faceAt?.(run, anchor.x, anchor.z)) ?? ANCHORS[part];
     return { x: anchor.x, z: anchor.z, y: anchor.y, fx: way.fx ?? 0, fz: way.fz ?? -1 };
   }
 
@@ -361,6 +361,8 @@ export function makeIsle({ name, parts, first, lab = false, kept, extra = {} }) 
     // Warm air: the parts' own, and what a part's story adds (the meadow's lit bowl).
     warm: run => { const more = run ? ready.flatMap(p => p.warmOf?.(run) ?? []) : []; return more.length ? [...WARM, ...more] : WARM; },
     closedGap, goTo,
+    /** Where the first flight's caught cloak brings him (a part's `firstLanding`: the Hearth's fire place), or null. */
+    firstLanding: ready.find(p => p.firstLanding)?.firstLanding ?? null,
     // Slopes too steep to stand on (over 45°): the part under (x, z) gives the way down, or null.
     steep: (x, z) => BY[partAt(x, z)]?.steep?.(x, z) ?? null,
     anchor: part => ANCHORS[part],
