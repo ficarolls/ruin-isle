@@ -97,10 +97,16 @@ function floaterSolids(run) {
   const hull = { box: true, x: p.x, z: (north + south) / 2, hx: FLOATER.beam / 2, hz: (south - north) / 2, low: -14, high: p.y - .5, name: 'floater-hull' };
   // Across the gut its rope rails are real: one does not walk off a bridge through its rope (the picture draws them).
   if (!notes.floater.floated) return [hull];
-  // They end where its bow rests on the ledge, as its hull does.
-  const r0 = north + .1, r1 = south - .3;
-  const rail = side => ({ box: true, x: p.x + side * (FLOATER.beam / 2 - .12), z: (r0 + r1) / 2, hx: .08, hz: (r1 - r0) / 2, low: p.y - .5, high: p.y + 1, name: 'floater-rail' });
-  return [hull, rail(-1), rail(1)];
+  // They end where its bow rests on the ledge, as its hull does, and go on down its ramp to a metre over the sand (found
+  // by hand: off the ramp's side at its top, into the gut, again and again).
+  const r0 = north + .1, r1 = south, x = side => p.x + side * (FLOATER.beam / 2 - .12);
+  const rails = [-1, 1].map(side => ({ box: true, x: x(side), z: (r0 + r1) / 2, hx: .08, hz: (r1 - r0) / 2, low: p.y - .5, high: p.y + .8, name: 'floater-rail' }));
+  const ramp = rampPose(p), foot = ramp.z + RAMP_RUN / 2 - 1.2, n = 3, rise = Math.tan(ramp.pitch);
+  for (let k = 0; k < n; k++) {
+    const z0 = south + (foot - south) * k / n, z1 = south + (foot - south) * (k + 1) / n, top = ramp.y + (ramp.z - z0) * rise;
+    for (const side of [-1, 1]) rails.push({ box: true, x: x(side), z: (z0 + z1) / 2, hx: .08, hz: Math.abs(z1 - z0) / 2, low: -14, high: top + .8, name: 'floater-rail' });
+  }
+  return [hull, ...rails];
 }
 
 // ---------------------------------------------------------------- the water and the hero

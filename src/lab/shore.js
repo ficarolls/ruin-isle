@@ -21,7 +21,7 @@ export const LEGS = [
   { name: 'wait', points: [], then: 'floated' },
   { name: 'great bell', points: [p(BELLS.low.x, BELLS.low.z + 1.3)], then: 'ebb' },
   { name: 'bars', points: [p(TOWER.x - 2.75, TOWER.z - 2), p(TOWER.x - 2.75, -336.6), p(21, -336.6), p(20, -341), p(19, -350),
-    p(20, -360), p(4, -372), p(-8, -378), p(10, -386), p(16, -387), p(24, -394), p(39, -397), p(FLOATER_AT.gut.x, -393), p(FLOATER_AT.gut.x, -386)], then: 'none' },
+    p(20, -360), p(4, -372), p(-8, -378), p(10, -386), p(16, -387), p(24, -394), p(36, -389), p(FLOATER_AT.gut.x, -386)], then: 'none' },
   { name: 'floater', points: [p(FLOATER_AT.gut.x, -396), p(FLOATER_AT.gut.x, LEDGE.z1 - 1), p(LEDGE.x0 + 1.5, -421)], then: 'none' },
   { name: 'reef', points: [p(30, -421), p(14, -426), p(HOLE.x + 9, HOLE.z), ...spiral, p(HOLE.x + 1, HOLE.z)], then: 'dawn' },
   // Up the spiral to just below the mist (it lies across the ramp near its top), and the Dawn's light at it.

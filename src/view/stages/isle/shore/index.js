@@ -346,6 +346,12 @@ function rampGeometry() {
     const z0 = -.5 + i / n + .008, shade = .9 + .14 * ((i * 53) % 7) / 6;
     parts.push(block(-W + .12, W - .12, -.22, 0, z0, z0 + 1 / n - .016, TINT.floater.map(c => c * shade)));
   }
+  // Posts and a rope each side, as the rules' rails (index.js floaterSolids); thin along z, for the frame is stretched.
+  for (const side of [-1, 1]) {
+    const x = side * (W - .12);
+    for (const z of [-.48, -.16, .16]) parts.push(block(x - .06, x + .06, 0, .8, z - .008, z + .008, TINT.deck));
+    parts.push(block(x - .025, x + .025, .72, .77, -.5, .3, TINT.rope));
+  }
   return mergeGeometries(parts);
 }
 
