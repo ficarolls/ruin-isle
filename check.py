@@ -1522,6 +1522,22 @@ def check_isle(browser, url, out):
     done(page, 'isle', card=name, back_s=back, book=count)
 
 
+def blind_strip(folder, limit=.02):
+    """isle-wood's picture judge (tools/blindeye.py, pictures only) over a strip: the frames where the hero is not seen
+    (HIDDEN, INSIDE), their share, and the longest run of them; the driver's bar: at most `limit` of the frames, never two
+    in a row."""
+    got = subprocess.run(['uv', 'run', '--quiet', str(HERE / 'tools' / 'blindeye.py'), str(folder)], cwd=HERE, capture_output=True, text=True, timeout=600)
+    verdicts = [line.split()[-1] for line in got.stdout.splitlines() if line.strip().endswith(('ok', 'HIDDEN', 'INSIDE'))]
+    bad = [v != 'ok' for v in verdicts]
+    run = longest = 0
+    for b in bad:
+        run = run + 1 if b else 0
+        longest = max(longest, run)
+    total = len(verdicts)
+    facts = {'frames': total, 'blind': sum(bad), 'share': round(sum(bad) / max(1, total), 3), 'in_a_row': longest}
+    return facts, total > 0 and sum(bad) <= limit * total and longest < 2
+
+
 # Counted in the page every frame while the walker drives: the eye inside the forest's own eye rule, the hero hidden
 # from it by a trunk or the drawn land (__lab.sight), the longest such stretch, and where each first happened.
 SIGHT_WATCH = """(() => {
@@ -1575,7 +1591,7 @@ def check_forest(browser, url, out):
         # A strip of the live walk, always: a picture every FOREST_EVERY seconds of game time (default 10) in FOREST_FRAMES,
         # else in --out's forest-walk, else in .local/check/forest-walk; with a page that lays them out in a row (index.html).
         frames_dir = os.environ.get('FOREST_FRAMES') or str((out or HERE / '.local' / 'check') / 'forest-walk')
-        every, shot_at, shots = float(os.environ.get('FOREST_EVERY', '10')), -1, []
+        every, shot_at, shots = float(os.environ.get('FOREST_EVERY', '2')), -1, []
         pathlib.Path(frames_dir).mkdir(parents=True, exist_ok=True)
         for old in pathlib.Path(frames_dir).glob('walk-*.png'):
             old.unlink()
@@ -1621,6 +1637,10 @@ def check_forest(browser, url, out):
         print(f'forest eye: inside {w["inside"]} of {w["ticks"]} ticks; hero hidden {w["hidden"]} ticks, longest {w["longest"] / 60:.2f} s at {w["longestAt"]}', flush=True)
         assert lit, f'the forest fire not lit after {played} s: {story}; trail {[(t, p, h) for _, t, p, h in trail]}; facts {facts}'
         facts['end'] = story
+        eye, fine = blind_strip(frames_dir)
+        facts['blindeye'] = eye
+        print(f'forest blindeye: {eye}', flush=True)
+        assert fine, f'the picture judge found the hero unseen too often: {eye}'
         done(page, 'forest', **facts)
 
 
@@ -1686,8 +1706,8 @@ def check_antler(browser, url, out):
         while time.monotonic() - began < 420:
             now = page.evaluate("() => { const s = __lab.state('story'); return { won: !!s.fight?.won, mode: s.antler?.mode, tick: __lab.state('tick') }; }")
             assert not page.problems, f'errors at tick {now["tick"]}: {page.problems[:5]}'
-            if now['tick'] // 480 > shot_at:
-                shot_at = now['tick'] // 480
+            if now['tick'] // 120 > shot_at:
+                shot_at = now['tick'] // 120
                 page.screenshot(path=str(frames_dir / f"fight-{now['tick']:06d}.png"))
             if now['won']:
                 won = True
@@ -1708,6 +1728,10 @@ def check_antler(browser, url, out):
         assert w['dither'] <= w['ticks'] * .1 and w['ditherWide'] <= w['ticks'] * .05, f'too much of him seen through: {facts}'
         # The limit is 6 % (the driver accepted the measured 5.1 % on 27 Dec); the wish is 2 % (docs/testing.md).
         assert w['between'] <= w['ticks'] * .06, f'his body stood between the eye and the hero too often: {facts}'
+        eye, fine = blind_strip(frames_dir)
+        facts['blindeye'] = eye
+        print(f'antler blindeye: {eye}', flush=True)
+        assert fine, f'the picture judge found the hero unseen too often: {eye}'
         done(page, 'antler', **facts)
 
 
@@ -1760,8 +1784,8 @@ def check_wander(browser, url, out):
     """The forest's WANDERER (the driver's order after the third blind player): not the walker on the road but a bot that
     roams every room and the way above for 6 minutes while the eye turns round now and then, as a person's hand does.
     Judged: no page error, the hero never hidden behind the forest, and no BLIND stretch longer than .2 s (more than 60 %
-    of the picture without an edge, or something drawn nearer than 1.2 m before the eye). Its strip: a picture every 10 s
-    in --out's forest-wander, else .local/check/forest-wander."""
+    of the picture without an edge, or something drawn nearer than 1.2 m before the eye). Its strip: a picture every 2 s
+    in --out's forest-wander, judged by tools/blindeye.py, else .local/check/forest-wander."""
     built = subprocess.run(['node', 'build.mjs', '--lab'], cwd=HERE, capture_output=True, text=True, timeout=180)
     assert built.returncode == 0, f'lab build failed: {(built.stderr or built.stdout)[-400:]}'
     sys.path.insert(0, str(HERE / 'tools'))
@@ -1792,8 +1816,8 @@ def check_wander(browser, url, out):
             if now - turn_at > 2.5:
                 turn_at, k = now, k + 1
                 page.evaluate(f'() => __lab.turnView({[.9, -1.3, .5, -.6, 1.6, -.4][k % 6]}, {[.05, -.08, .1, 0, -.05, .06][k % 6]})')
-            if tick // 600 > shot_at:
-                shot_at = tick // 600
+            if tick // 120 > shot_at:
+                shot_at = tick // 120
                 page.screenshot(path=str(frames_dir / f'wander-{tick:06d}.png'))
             page.wait_for_timeout(250)
         page.evaluate("() => __lab.drive(null)")
@@ -1802,7 +1826,11 @@ def check_wander(browser, url, out):
         facts['first'] = w['at']
         print(f'forest wander: {w["ticks"]} ticks; hero hidden {w["hidden"]}; blind {w["blind"]} (flat {w["flat"]}, near {w["near"]}); '
               f'stretches over .2 s {w["over"]}, longest {w["longest"] / 60:.2f} s', flush=True)
+        eye, fine = blind_strip(frames_dir)
+        facts['blindeye'] = eye
+        print(f'wander blindeye: {eye}', flush=True)
         assert w['ticks'] > 60 * 200, f'too little wandered: {facts}'
+        assert fine, f'the picture judge found the hero unseen too often: {eye}'
         assert w['hidden'] == 0 and w['over'] == 0, f'the eye went blind or lost the hero: {facts}'
         done(page, 'wander', **facts)
 

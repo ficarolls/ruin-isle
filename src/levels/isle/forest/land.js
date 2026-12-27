@@ -146,7 +146,10 @@ export function land(x, z) {
   const basin = basinAt(x, z), onRamp = rampAt(x, z);
   // The great tree's root crosses the basin's edge as a ridge over the water.
   // Its south-east shore is a gentle beach back up to the bank (whoever falls in walks out, not only north to the ford).
-  const shore = basin !== null && z < -203 && x > POOL.x1 - 6 ? Math.max(basin, mix(basin, FLOOR, smoothstep(POOL.x1 - 6, POOL.x1 + 1, x))) : basin;
+  let shore = basin !== null && z < -203 && x > POOL.x1 - 6 ? Math.max(basin, mix(basin, FLOOR, smoothstep(POOL.x1 - 6, POOL.x1 + 1, x))) : basin;
+  // Its far (west) side too walks out up to the burning tree's ground: one walks straight toward what one sees (the
+  // driver's rule); the ring of thorns, not the water, is what keeps one from the tree until the fire has crossed.
+  if (shore !== null && x < POOL.x0 + 7 && z <= POOL.z1 && z >= POOL.z0) shore = Math.max(shore, mix(shore, FLOOR, (POOL.x0 + 7 - x) / 8));
   if (basin !== null) return onRamp !== null ? Math.max(shore, onRamp) : shore;
   // The spit stands at the floor up to the pool.
   // The brook: a bed 4 m down, banks of 5 m one walks up and down.
