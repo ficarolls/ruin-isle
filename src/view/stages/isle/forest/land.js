@@ -751,9 +751,11 @@ const inRampRoot = (x, y, z) => { const top = rampAt(x, z); return top !== null 
 const inBox = (x, z) => x >= BOUNDS.x0 && x <= BOUNDS.x1 && z >= BOUNDS.z0 && z <= -160;
 /** The drawn solid things of the wood as the eye's grid (src/view/eyegrid.js), laid when the wood is built. */
 let grid = null;
+/** The eye's grid laid from outside (the node tests lay the wood's near meshes themselves). */
+export const setEyeGrid = g => { grid = g; };
 /** Whether the eye at (x, y, z) would touch anything the wood draws: with the grid, a sphere of .45 m against the very
  *  meshes drawn; before it is laid, the trunks' radii. The land always by its drawn grid. */
-export const eyeInTrunk = (x, y, z) => (grid ? grid.touches(x, y, z, .45) : EYE_TRUNKS.some(t => {
+export const eyeInTrunk = (x, y, z, r = .45) => (grid ? (r < .1 ? grid.at(x, y, z) : grid.touches(x, y, z, r)) : EYE_TRUNKS.some(t => {
   const h = (y - t.y) / t.tall, r = t.r * trunkRadius(h) + .3;
   return h >= 0 && (x - t.x) ** 2 + (z - t.z) ** 2 < r * r;
 }) || inRampRoot(x, y, z)) || inBox(x, z) && y < (drawnLand(x, z) ?? -Infinity) + .4;
@@ -892,6 +894,18 @@ export function pressFoot(g) {
   return g;
 }
 
+/** The Elder's foot (the sculpt's roots spread to 28 m) flattened where one walks round him (see buildLand). */
+export const elderFoot = g => {
+  const p = g.attributes.position;
+  for (let i = 0; i < p.count; i++) {
+    const r = Math.hypot(p.getX(i), p.getZ(i)), y = p.getY(i);
+    // (past 14 m never over .4 m, however high the root was)
+    if (y < 9 && r > 13 / ELDER.r) p.setY(i, Math.min(y * Math.max(.16, 1 - (r - 13 / ELDER.r) / (2 / ELDER.r)), r > 14 / ELDER.r ? .4 : Infinity));
+  }
+  g.computeVertexNormals();
+  return g;
+};
+
 /** The land and its big forms into `group`. */
 export async function buildLand(group, toon, files, phone = false) {
   const wood = toon({ key: 'forest-wood', vertexColors: true, albedo: WOOD });
@@ -1022,16 +1036,6 @@ export async function buildLand(group, toon, files, phone = false) {
   // The Elder's foot (the sculpt spreads its roots to 28 m, over the floor of his room): past 13 m from his middle the
   // roots sink to low ridges in the moss (a sixth of their height), so the floor one walks round him is the rules' (ELDER
   // r 12) and no root stands at body height where one walks.
-  const elderFoot = g => {
-    const p = g.attributes.position;
-    for (let i = 0; i < p.count; i++) {
-      const r = Math.hypot(p.getX(i), p.getZ(i)), y = p.getY(i);
-      // (past 14 m never over .4 m, however high the root was)
-      if (y < 9 && r > 13 / ELDER.r) p.setY(i, Math.min(y * Math.max(.16, 1 - (r - 13 / ELDER.r) / (2 / ELDER.r)), r > 14 / ELDER.r ? .4 : Infinity));
-    }
-    g.computeVertexNormals();
-    return g;
-  };
   // The great things, one each: the root mass, the Elder with its shelves and crown, the burning tree.
   // The Elder, and the gold limbs' wood in the same bark as the trunks they leave (one draw).
   const hide = (g, k) => { g.setAttribute('aHide', new THREE.BufferAttribute(new Float32Array(g.attributes.position.count).fill(k), 1)); return g; };

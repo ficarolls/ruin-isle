@@ -14,6 +14,10 @@ import { floor } from '../src/levels/ground.js';
 import { LEVELS } from '../src/levels/index.js';
 import { GIANTS, trunkWall } from '../src/levels/isle/forest/land.js';
 import { outside } from '../src/levels/isle/forest/rooms.js';
+import { layForestGrid } from './forest-grid.mjs';
+
+// The wood's bark in the eye's grid, as live (else the eye here walks a wood the player never sees).
+layForestGrid();
 
 const isle = LEVELS.isle, eye = eyeFor(isle, [forestView]);
 
@@ -168,5 +172,29 @@ for (const [x, z, y] of [[-169.95, -176.9], [-156.3, -198.8], [-155.2, -190.9], 
     assert.ok(most(dirs) < 4 * Math.PI / 180, `the picture turned ${(most(dirs) * 180 / Math.PI).toFixed(1)}° in one tick`);
     assert.equal(r.seen.saves - settled, 0, `the frame rule had to turn the picture past its limit (${r.seen.saves} saves, ${settled} by settles)`);
     assert.equal(lost, 0, `he left the middle of the picture in ${lost} ticks`);
+  });
+}
+
+// The wanderer's way at the Elder's foot (isle-forest, seeds 7 and 11: up to 92° a tick): pressed toward his middle,
+// a few steps, the hand turning the eye now and then. Outside the hand's own ticks the picture turns under 4°.
+for (const [x, z] of [[-161.22, -281.88], [-156.84, -268.4], [-161.76, -282.23]]) {
+  test(`pressed to the Elder's foot at (${x}, ${z}) with the hand turning, the picture never swings`, () => {
+    const run = forestRun(), r = rig(run), at = floor(run, x, z, 100.5).y;
+    const dx = -170 - x, dz = -272 - z, d = Math.hypot(dx, dz), ux = dx / d, uz = dz / d;
+    Object.assign(run.hero, { x, z, y: at, px: x, pz: z, py: at, fx: ux, fz: uz, vx: 0, vz: 0, vy: 0, air: 0, top: at, state: 'move', stateTick: 0 });
+    r.reset(run.hero);
+    for (let i = 0; i < 30; i++) tick(run, r);
+    const turns = [.9, -1.3, .5, -.6, 1.6, -.4];
+    let worst = 0, prev = dir(r), lastTurns = r.turns;
+    for (let i = 0; i < 720; i++) {
+      if (i % 75 === 0) r.turn(turns[(i / 75) % turns.length], 0);
+      const step = Math.floor(i / 40) % 3;
+      tick(run, r, step === 0 ? { x: ux, z: uz } : step === 1 ? { x: -uz * .7, z: ux * .7 } : {});
+      const now = dir(r);
+      if (r.turns === lastTurns && !(r.seen.hand > 1.95)) worst = Math.max(worst, now.angleTo(prev));
+      lastTurns = r.turns;
+      prev = now;
+    }
+    assert.ok(worst < 4 * Math.PI / 180, `the picture turned ${(worst * 180 / Math.PI).toFixed(1)}° in one tick by itself`);
   });
 }

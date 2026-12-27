@@ -21,7 +21,7 @@ const DRIFT = 40, FAST = 120, HAND = 1.2;
 export function createCamera() {
   const camera = new THREE.PerspectiveCamera(48, 1, .1, 1400);
   const aheadAt = new THREE.Vector3(), lastTurn = { saves: 0, has: false, pos: new THREE.Vector3(), went: new THREE.Vector3(), q: new THREE.Quaternion(), full: new THREE.Quaternion(), limited: new THREE.Quaternion(), chest: new THREE.Vector3(), ok: false }, pivot = new THREE.Vector3(), look = new THREE.Vector3(), offset = new THREE.Vector3(), shake = new THREE.Vector3(), freeAt = new THREE.Vector3(), seen = {};
-  let tightSide = 0, aside = 0, asideOn = false, asideFor = 0, yaw = 0, pitch = 20 * RAD, hand = 0, length = 7.5, free = 7.5, spread = 0, trauma = 0, clock = 0, push = 0, foe = 0, squeeze = 0, vista = 0, fast = 0;
+  let steepCap = 80 * RAD, tightSide = 0, aside = 0, asideOn = false, asideFor = 0, yaw = 0, pitch = 20 * RAD, hand = 0, length = 7.5, free = 7.5, spread = 0, trauma = 0, clock = 0, push = 0, foe = 0, squeeze = 0, vista = 0, fast = 0;
   // glide: an open cloak, the eye comes in close and a little above; aloft: the hero far over his floor, the eye goes
   // with him; rise: a wall behind a flier lifts the eye over him; roll: the eye leans with his turn; turnAt: his last way.
   let glide = 0, aloft = 0, rise = 0, risen = false, roll = 0, turnAt = null, rush = 0, lift = 0;
@@ -318,10 +318,12 @@ export function createCamera() {
       // turns a picture that looks straight down; it goes aside and stays low instead)
       lift = ease(lift, above > limit + 1.2 && !place.swingTight?.(run) ? 1 : 0, 4, dt);
       // ...and there it never stands steeper than keeps 1 m between it and the upright through him
-      if (place.swingTight?.(run) && !still && high > 30 * RAD) {
+      // (the cap itself eases, at most 1.2 rad/s, so lowering the eye never jumps the picture)
+      if (place.swingTight?.(run) && !still) {
         const steepest = limit > 1.2 ? Math.max(30 * RAD, Math.acos(Math.min(1, 1 / limit))) : 30 * RAD;
-        if (high > steepest) {
-          high = steepest;
+        steepCap += clamp(Math.max(steepest, Math.min(high, 80 * RAD)) - steepCap, -1.2 * dt, 1.2 * dt);
+        if (high > steepCap) {
+          high = steepCap;
           cp = Math.cos(high); dx = -Math.sin(yaw) * cp; dy = Math.sin(high); dz = -Math.cos(yaw) * cp;
           offset.set(dx, dy, dz);
           limit = place.clip(pivot, offset, length, run);
