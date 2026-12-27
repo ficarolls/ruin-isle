@@ -591,7 +591,7 @@ export function createLab(game) {
     /** Turns the eye as the player's hand does (radians): the wanderer's look round (check.py wander). */
     turnView(dx = 0, dy = 0) { game.rig.turn(dx, dy); return game.rig.yaw; },
     /** The picture's way along the ground (from the camera itself) and the count of the hand's turns: the wander's jump gate. */
-    viewWay() { const d = game.rig.camera.getWorldDirection(game.rig.camera.position.clone()); return { way: Math.atan2(d.x, d.z), turns: game.rig.turns, settle: !!game.run?.settle }; },
+    viewWay() { const d = game.rig.camera.getWorldDirection(game.rig.camera.position.clone()); return { way: Math.atan2(d.x, d.z), d: [d.x, d.y, d.z], turns: game.rig.turns, settle: !!game.run?.settle, yaw: game.rig.yaw, shot: game.rig.shot?.on ?? 0, seen: { ...game.rig.seen } }; },
     /** The hero's hearts full again (the wanderer's walk is not a fight). */
     fillHearts() { const h = game.run?.hero; if (h) h.hearts = h.maxHearts; return h?.hearts ?? null; },
     /**
