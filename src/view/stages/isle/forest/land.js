@@ -6,7 +6,7 @@
 // its goal. Before its fire the stage's ash pales it all; its fire's wave brings the colours.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { BANK, BED, BOUNDS, BROOK, ELDER, EMBER, FIXED, FLOOR, GIANTS, GLADE, GLADE_RIM, GRID, HALL, POOL, RAMP, ROOTS as ROOTWORK, ROOT_MASS, SPIT, WATER, brookX, fineAt, land as ruleLand, rampAt, rampTop, rawLand }
+import { BANK, BED, BOUNDS, BROOK, ELDER, EMBER, FIXED, FLOOR, GIANTS, GLADE, GLADE_RIM, GRID, HALL, POOL, RAMP, ROOTS as ROOTWORK, ROOT_MASS, SPIT, WATER, brookX, fineAt, land as ruleLand, rampAt, rampTop, rawLand, trunkRadius }
   from '../../../../levels/isle/forest/land.js';
 import { FIELDS, MUSHROOMS, ROAD } from '../../../../levels/isle/forest/toys.js';
 import { RIM_TRUNKS, WINGS, outside, wallAt } from '../../../../levels/isle/forest/rooms.js';
@@ -635,9 +635,6 @@ function placements() {
 
 /** The drawn land: the rules' land itself (one grid, land.js GRID), the great tree's root on it; null over the sea. */
 export const drawnLand = (x, z) => ruleLand(x, z);
-/** A drawn giant's solid radius at a height over its foot (tools/forest.py trunk: 1 at the foot to .68 at 40 m); its
- *  sculpted foot swells it to about 1.6 at the moss: the roots beyond are arches with room between them. */
-const trunkRadius = h => h < 0 || h > 44 ? 0 : (1 - .32 * Math.min(1, h / 40) ** .7) + Math.max(0, .6 * (1 - h / 4));
 const EYE_TRUNKS = [...GIANTS.map(([x, z, r]) => ({ x, z, r, y: (land(x, z) ?? FLOOR) - .3, tall: knee(x, z) ? .09 : 1.15 })),
   { x: ROOT_MASS.x, z: ROOT_MASS.z, r: MASS_SCALE, y: (land(ROOT_MASS.x, ROOT_MASS.z) ?? FLOOR) - .4, tall: 1.75 },
   { x: ELDER.x, z: ELDER.z, r: ELDER.r, y: (land(ELDER.x + ELDER.r + 2, ELDER.z) ?? FLOOR) - .3, tall: 1.5 }];
