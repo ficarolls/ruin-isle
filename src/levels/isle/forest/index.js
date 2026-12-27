@@ -1,6 +1,6 @@
 // The forest as a part of the isle (see make.js for what a part gives): its land, trunks, decks, anchors, things,
 // story and guardian. Old Antler's back is a board (src/board.js) the part keeps in its story.
-import { BOUNDS, EDGES, ELDER, FIXED, SPOTS, elderFoot, land } from './land.js';
+import { BOUNDS, EDGES, ELDER, ELDER_RISE, FIXED, SPOTS, elderFoot, elderRise, land } from './land.js';
 import { forestToys } from './toys.js';
 import { downhill, WALL } from './rooms.js';
 import { SPEC, script, boards, warmOf } from './script.js';
@@ -23,7 +23,8 @@ export const forest = {
   reach: { x0: BOUNDS.x0, x1: BOUNDS.x1, z0: BOUNDS.z0, z1: BOUNDS.z1 },
   land, edges: EDGES, fixed: FIXED,
   // The closed wood between the rooms (rooms.js): whoever stands on it slides down into the nearest room.
-  steep: (x, z) => { const s = x > -140 && z > -158 ? null : downhill(x, z); return s ? { ...roundElder(x, z, s), slope: s.d < 1 ? WALL.first : WALL.slope } : null; },
+  steep: (x, z) => { if (elderRise(x, z) !== null) { const dx = x - ELDER.x, dz = z - ELDER.z, d = Math.hypot(dx, dz) || 1; return { gx: dx / d, gz: dz / d, slope: ELDER_RISE }; }
+    const s = x > -140 && z > -158 ? null : downhill(x, z); return s ? { ...roundElder(x, z, s), slope: s.d < 1 ? WALL.first : WALL.slope } : null; },
   boards,
   warm: [], warmOf,
   anchor: SPOTS.entry,
