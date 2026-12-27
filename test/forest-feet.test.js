@@ -37,6 +37,15 @@ for (const name of ['Trunk0', 'Trunk1', 'Trunk2', 'TrunkMid', 'TrunkLite']) {
       if (y >= .3 + .45 && y <= .3 + 2.2) worst = Math.max(worst, (r - WALL) * R);
     }
     assert.equal(out, 0, `${name}: ${out} vertices moved outward`);
+    // vertices at one place (split by the file at seams) stay at one place: else the bark tears open
+    const at = new Map();
+    let torn = 0;
+    for (let i = 0; i < p.count; i++) {
+      const k = `${Math.round(before.getX(i) * 1e4)},${Math.round(before.getY(i) * 1e4)},${Math.round(before.getZ(i) * 1e4)}`, now = [p.getX(i), p.getY(i), p.getZ(i)];
+      const was = at.get(k);
+      if (!was) at.set(k, now); else if (Math.hypot(was[0] - now[0], was[1] - now[1], was[2] - now[2]) > 1e-4) torn++;
+    }
+    assert.equal(torn, 0, `${name}: ${torn} seam vertices pressed apart`);
     assert.ok(worst <= .1, `${name}'s outermost line stands ${worst.toFixed(2)} m beyond the wall`);
   });
 }

@@ -320,7 +320,9 @@ export function createCamera() {
       // ...and there it never stands steeper than keeps 1 m between it and the upright through him
       // (the cap itself eases, at most 1.2 rad/s, so lowering the eye never jumps the picture)
       if (place.swingTight?.(run) && !still) {
-        const steepest = limit > 1.2 ? Math.max(30 * RAD, Math.acos(Math.min(1, 1 / limit))) : 30 * RAD;
+        // (by where the eye truly stands: its eased distance, not only the room behind; a short `free` easing back out
+        //  stood it over his head with all the room in the world)
+        const reach = Math.min(limit, free), steepest = reach > 1.2 ? Math.max(30 * RAD, Math.acos(Math.min(1, 1 / reach))) : 30 * RAD;
         steepCap += clamp(Math.max(steepest, Math.min(high, 80 * RAD)) - steepCap, -1.2 * dt, 1.2 * dt);
         if (high > steepCap) {
           high = steepCap;
