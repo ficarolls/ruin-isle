@@ -29,7 +29,7 @@ export function createCamera() {
   // feet, the hero and the ground before him are in the picture; what of the foe stands between is drawn faded.
   let near = 0, close = false, under = 0, see = 0;
   // shell: a place's duel room (place.duelShell): metres farther back and degrees higher on the duel line, eased in.
-  let shellBack = 0, shellUp = 0;
+  let shellBack = 0, shellUp = 0, shellDrift = 1, shellCap = 0, shellLead = 0, duelRate = 0;
   const shot = { on: 0, at: new THREE.Vector3(), to: new THREE.Vector3(), lens: 48, free: false };
   // A glance: the eye turns and widens to show a place for a moment (the isle's first look at its mountain), through
   // the shot, so the walk keeps its own yaw: the player's keys mean what they meant. It eases in, holds, eases out.
@@ -109,7 +109,8 @@ export function createCamera() {
       hand = 0;
       foot = hero.y;
       pivot.set(hero.x, hero.y + EYE * tall, hero.z);
-      spread = foe = squeeze = vista = glide = aloft = rise = roll = rush = fast = lift = near = under = see = shellBack = shellUp = 0;
+      spread = foe = squeeze = vista = glide = aloft = rise = roll = rush = fast = lift = near = under = see = shellBack = shellUp = shellCap = shellLead = duelRate = 0;
+      shellDrift = 1;
       close = false;
       risen = false;
       turnAt = null;
@@ -219,7 +220,12 @@ export function createCamera() {
       }
       // The duel with a great foe: the eye goes round behind the hero, onto the line from the foe through him.
       if (boss && near > .01 && !aimOnly && !still && hand <= HAND) {
-        const side = wrap(Math.atan2(boss.x - x, boss.z - z) - yaw), rate = (Math.abs(side) > 1 ? FAST : DRIFT) * RAD * near;
+        // A place's duel shell may lead it (where he will be in `lead` s, as he circles her) and give it its own pace:
+        // `drift` times as fast, never over `cap` degrees a second, eased in and out (duelRate).
+        const px = x + (h.vx ?? 0) * shellLead, pz = z + (h.vz ?? 0) * shellLead;
+        const side = wrap(Math.atan2(boss.x - px, boss.z - pz) - yaw);
+        let rate = (Math.abs(side) > 1 ? FAST : DRIFT) * RAD * near;
+        if (shellCap) rate = duelRate = ease(duelRate, Math.min(shellCap, (Math.abs(side) > 1 ? FAST : DRIFT) * shellDrift) * RAD * near, 3, dt);
         yaw = wrap(yaw + Math.sign(side) * Math.min(Math.abs(side), rate * dt));
       }
       spread = ease(spread, wide ? 1 : 0, 1.6, dt);
@@ -238,6 +244,10 @@ export function createCamera() {
       const shell = close ? place.duelShell?.(run, portrait) : null;
       shellBack = ease(shellBack, shell?.back ?? 0, 1.6, dt);
       shellUp = ease(shellUp, shell?.up ?? 0, 1.6, dt);
+      // ... and how much faster the eye goes round onto the duel line (a foe one circles at arm's length).
+      shellDrift = shell?.drift ?? 1;
+      shellCap = shell?.cap ?? 0;
+      shellLead = shell?.lead ?? 0;
       pivot.x = ease(pivot.x, x + h.vx * .10, 11, dt);
       pivot.z = ease(pivot.z, z + h.vz * .10, 11, dt);
       // The land leads the eye: of a jump it takes a small part, down a hole it goes with him, but not under the stage's water.

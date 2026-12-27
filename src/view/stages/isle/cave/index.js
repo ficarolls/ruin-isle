@@ -172,7 +172,7 @@ export const caveView = {
     ...[FORD_1, FORD_2].map(f => ({ role: 'stair', x0: f.x0, x1: f.x1, y0: f.y - .4, y1: f.y + .03, z0: f.z0, z1: f.z1 }))
   ],
   /**
-   * The Listener's hall has no fourth wall: while the hero is in it, the eye may stand in the rock round it (8 m deep,
+   * The Listener's hall has no fourth wall: while the hero is in it, the eye may stand in the rock round it (12 m deep,
    * up to under its vault) and look in. Its rock is drawn from the inside only (the field's faces look up and in, the
    * ceilings' slabs out), so from there the hall is seen whole; a column on the line is cut out (cave-column).
    */
@@ -184,17 +184,21 @@ export const caveView = {
     // She has no belly to stand under (it hangs low): the eye never goes in under her (camera.js UNDER, 2 m).
     return { x: e.x, z: e.z, gap: Math.max(2.2, Math.hypot(h.x - (e.x + e.fx * u), h.z - (e.z + e.fz * u)) - e.radius) };
   },
-  /** In her hall the eye stands farther back and higher in her duel: its rock round it is soft (`soft`). */
+  /** In her hall the eye stands farther back and higher in her duel (its rock round it is soft, `soft`), and goes round
+   *  faster. */
   duelShell(run, portrait) {
     const h = run.hero;
     if (run.part !== 'cave' || Math.hypot(h.x - HALL.x, h.z - HALL.z) > HALL.r || Math.abs(h.y - HALL.y) > 3) return null;
-    return portrait ? { back: 4, up: 4 } : { back: 3.5, up: 5 };
+    // One fights her by circling her flank: the eye goes round onto the duel line twice as fast, at most 80° a second,
+    // toward where he will be in .6 s.
+    const round = { drift: 2, cap: 80, lead: .6 };
+    return portrait ? { back: 4, up: 4, ...round } : { back: 3.5, up: 5, ...round };
   },
   soft(x, y, z, run) {
     const h = run?.hero;
     if (!h || run.part !== 'cave' || Math.hypot(h.x - HALL.x, h.z - HALL.z) > HALL.r || Math.abs(h.y - HALL.y) > 3) return false;
     const d = Math.hypot(x - HALL.x, z - HALL.z);
-    return d > HALL.r - 1 && d < HALL.r + 8 && y > HALL.y + .5 && y < HALL.vault - 4;
+    return d > HALL.r - 1 && d < HALL.r + 12 && y > HALL.y + .5 && y < HALL.vault - 4;
   },
   /** The eye keeps under the rooms' ceilings and out of their rock. */
   eyeBlock(x, y, z) {
