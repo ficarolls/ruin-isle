@@ -7,8 +7,8 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { BOUNDS, CROWN, FLOATER, FLOATER_AT, GRID, GUT, HALL, HOLE, LEDGE, MAST, RAMPS, RING, TOWER, fineAt, land, pondAt, rampAt, ringCorner } from '../../../../levels/isle/shore/land.js';
 import { BELLS, FIXED, RAMP_RUN, notesOf, rampPose } from '../../../../levels/isle/shore/index.js';
-import { LEVEL, TIMES, levels, stage } from '../../../../levels/isle/shore/tide.js';
-const LEVEL_LOW = LEVEL.low, LEVEL_HIGH = LEVEL.high, TIMES_WARN = TIMES.warn;
+import { TIMES, levels, stage } from '../../../../levels/isle/shore/tide.js';
+const TIMES_WARN = TIMES.warn;
 import { CHAINS, MASTS, RAILS, RIBS, STUMPS } from '../../../../levels/isle/shore/wrecks.js';
 import { makeCrest, makeDepthTexture, seaGrid, tide, tideSea, TIDE } from './water.js';
 
@@ -144,7 +144,13 @@ function wreckParts() {
     parts.push(beam([st.x, y0, st.z], [st.x + .05, y1, st.z + .03], .32, TINT.deck));
   }
   // One plank of the old bridge still hangs from its south stump into the chasm.
-  parts.push(beam([-10.1, (land(-10.1, -399.3) ?? -2) + 2.2, -399.3], [-10.6, -8.5, -401.2], .5, TINT.floater));
+  parts.push(beam([-15.6, (land(-15.6, -399.3) ?? -2) + 1.6, -399.3], [-16.4, -8.5, -401.2], .5, TINT.floater));
+  // A low broken edge of stones along the gut's south lip near the old bridge (the kerb is out): it reads as an edge.
+  for (let x = -40; x <= 16; x += 1.7) {
+    if (Math.abs(x + 12) < 4.2) continue;
+    const k = Math.abs(Math.sin(x * 12.9898) * 43758.5) % 1, y = land(x, -399.6) ?? -2;
+    parts.push(block(x - .35 - k * .2, x + .35 + k * .2, y - .2, y + .12 + k * .18, -399.95, -399.3 - k * .3, TINT.rock));
+  }
   for (const ch of CHAINS) {
     const { from, anchor } = ch, foot = land(anchor.x, anchor.z) ?? -2, n = 16;
     const pt = k => [from.x + (anchor.x - from.x) * k, from.y + (foot + 1.5 - from.y) * k - Math.sin(Math.PI * k) * .8, from.z + (anchor.z - from.z) * k];
@@ -162,7 +168,7 @@ function thingsGeometry() {
   const parts = FIXED.flatMap(p => p.name && WRECK_NAMES.has(p.name) ? hullParts(p) : [block(p.x0, p.x1, Math.max(p.low, -6), p.top, p.z0, p.z1, TINT.deck)]);
   parts.push(...wreckParts());
   // The tower's posts and beam over its deck, the three bells hanging under it.
-  const bz = BELLS.middle.z;
+  const bz = BELLS.low.z;
   parts.push(block(TOWER.x - 4.2, TOWER.x - 3.6, TOWER.deck, TOWER.deck + 4, bz - .3, bz + .3, TINT.deck));
   parts.push(block(TOWER.x + 3.6, TOWER.x + 4.2, TOWER.deck, TOWER.deck + 4, bz - .3, bz + .3, TINT.deck));
   parts.push(block(TOWER.x - 4.2, TOWER.x + 4.2, TOWER.deck + 3.6, TOWER.deck + 4, bz - .3, bz + .3, TINT.deck));
@@ -408,10 +414,9 @@ void main() {
 }
 
 /**
- * The three bells, bronze under the ash, a bell's own profile (lip, waist, shoulder, crown and its loop) turned round,
- * each its size; each hangs from its pivot under the beam and swings when struck (a dull short nod when nothing can be
- * done now). Behind each, on the deck's rail, its plate: three waves carved high, middle and low, its own inlaid in
- * gold, and a pointer that stands where the water stands now. A ring runs out over the water from the tower.
+ * The two bells, bronze under the ash, a bell's own profile (lip, waist, shoulder, crown and its loop) turned round,
+ * each its size; each hangs from the beam on its yoke and swings when struck (a dull short nod when nothing can be
+ * done now). A ring runs out over the water from the tower. (No plates: unreadable signs were worse than none.)
  */
 /** The beam the bells hang from, and their bronze: it keeps its warmth in the ash (the deck is about them). */
 const BEAM_Y = TOWER.deck + 3.6, BRONZE = [.46, .31, .13];
@@ -441,28 +446,6 @@ function makeBells(tinted) {
   }
   return out;
 }
-/** The plates behind the bells (wave lines, its own in gold) and their pointers (one mesh, they all stand alike). */
-function plateParts() {
-  const parts = [], z = TOWER.z - 4.95, y0 = TOWER.deck + .15, y1 = TOWER.deck + 1.15;
-  const order = ['high', 'middle', 'low'];
-  for (const [name, b] of Object.entries(BELLS)) {
-    parts.push(block(b.x - .45, b.x + .45, y0, y1, z - .06, z + .02, TINT.deck));
-    // Its post, from the deck up to it.
-    parts.push(block(b.x - .06, b.x + .06, TOWER.deck, y0, z - .05, z + .01, TINT.deck));
-    order.forEach((line, k) => {
-      const y = y1 - .18 - k * .3, own = line === name;
-      // A wave: three short arcs as little blocks, deep and gold for the bell's own.
-      for (let i = 0; i < 3; i++) parts.push(block(b.x - .33 + i * .24, b.x - .15 + i * .24, y - (own ? .035 : .02), y + (own ? .035 : .02), z + .02, z + .06, own ? [.9, .62, .22] : TINT.iron));
-    });
-  }
-  return mergeGeometries(parts);
-}
-const POINTER_SPAN = { y0: TOWER.deck + .27, y1: TOWER.deck + .97 };
-function pointerParts() {
-  const z = TOWER.z - 4.95;
-  return mergeGeometries(Object.values(BELLS).map(b => block(b.x + .36, b.x + .44, -.03, .03, z + .02, z + .09, [.95, .9, .8])));
-}
-
 /** A ring over the water from the tower, struck: white, widening and fading (one mesh, the last bell's). */
 function makeRing() {
   const mesh = new THREE.Mesh(new THREE.RingGeometry(.92, 1, 64).rotateX(-Math.PI / 2), new THREE.ShaderMaterial({
@@ -527,8 +510,6 @@ function makeMooring(tinted) {
 }
 
 const WRECK_NAMES = new Set(['kettle', 'gull', 'barrow']);
-/** Per run: whether he was last on the floater's bow, and until which tick the eye turns west off it. */
-const arrivals = new WeakMap();
 let built = null;
 const once = () => built ??= { land: landGeometry(), things: thingsGeometry() };
 
@@ -580,15 +561,11 @@ export const shoreView = {
     group.add(shaft.mesh);
     const bells = makeBells(tinted), ring = makeRing(), horizon = makeHorizon(shared);
     for (const b of Object.values(bells)) group.add(b.pivot);
-    const plates = new THREE.Mesh(plateParts(), tinted('shore-plates'));
-    plates.name = 'shore-bell-plates';
-    const pointers = new THREE.Mesh(pointerParts(), tinted('shore-plates'));
-    pointers.name = 'shore-bell-pointers';
     // The wall's white crest as it runs in (water.js; under the floor while there is no wall).
     const crest = makeCrest();
     crest.name = 'shore-crest';
     crest.frustumCulled = false;
-    group.add(plates, pointers, ring.mesh, horizon, crest);
+    group.add(ring.mesh, horizon, crest);
     const floater = new THREE.Mesh(bridgeGeometry(), tinted('shore-floater'));
     floater.name = 'shore-floater';
     floater.castShadow = floater.receiveShadow = true;
@@ -602,7 +579,11 @@ export const shoreView = {
     const ramp = new THREE.Mesh(rampGeometry(), tinted('shore-floater'));
     ramp.name = 'shore-ramp';
     ramp.castShadow = ramp.receiveShadow = true;
-    group.add(ramp);
+    // Its bow ramp onto the old bridge's north landing (the same drawing turned round: its high end at the walk).
+    const bowRamp = new THREE.Mesh(rampGeometry(), tinted('shore-floater'));
+    bowRamp.name = 'shore-bow-ramp';
+    bowRamp.castShadow = bowRamp.receiveShadow = true;
+    group.add(ramp, bowRamp);
     return {
       group,
       /** A bell struck: it swings by how the sea took it; a ring runs over the water if it acts or waits. */
@@ -635,8 +616,6 @@ export const shoreView = {
           ring.mesh.position.y = l.ahead + .05;
           ring.mesh.material.uniforms.uFade.value = (1 - k) * (1 - k);
         }
-        const share = (l.ahead - LEVEL_LOW) / (LEVEL_HIGH - LEVEL_LOW);
-        pointers.position.y = POINTER_SPAN.y0 + (POINTER_SPAN.y1 - POINTER_SPAN.y0) * Math.min(1, Math.max(0, share));
         // The white line far out from the moment the sea lies out, thin, growing to the warning.
         const lying = stage(s.tide), out = s.tide.phase === 'low' && (lying === 'out' || lying === 'warn');
         horizon.visible = out;
@@ -675,10 +654,15 @@ export const shoreView = {
           mooring.visible = !s.floater.floated && s.floater.share === 0;
           if (mooring.visible) mooring.lay(floater.position);
           // The ramp where the rules lay it: its slope's length, raised at its floater end.
-          const r = rampPose(pose);
-          ramp.position.set(r.x, r.y, r.z);
-          ramp.rotation.set(r.pitch, -pose.yaw - Math.PI / 2, 0, 'YXZ');
-          ramp.scale.set(1, 1, RAMP_RUN / Math.cos(r.pitch));
+          for (const [mesh, end] of [[ramp, 'stern'], [bowRamp, 'bow']]) {
+            const r = rampPose(pose, end);
+            mesh.position.set(r.x, r.y, r.z);
+            mesh.rotation.set(r.pitch, -pose.yaw - Math.PI / 2, 0, 'YXZ');
+            mesh.scale.set(1, 1, RAMP_RUN / Math.cos(r.pitch));
+          }
+          // It bumps against the stump as it comes in, and settles.
+          const sh = s.floater.share;
+          if (!s.floater.floated && sh > .9) floater.rotation.z += Math.sin((sh - .9) * 60) * .04 * (1 - sh) * 10;
         }
       }
     };
@@ -702,21 +686,6 @@ export const shoreView = {
     if (run.part !== 'shore' || !f || f.floated || !(f.share > 0) || !f.pose || h.air) return null;
     if (Math.abs(h.y - TOWER.deck) > .5 || Math.hypot(h.x - TOWER.x, h.z - TOWER.z) > 7) return null;
     return { aim: Math.atan2(f.pose.x - h.x, f.pose.z - h.z) };
-  },
-  /**
-   * Off the floater's bow onto the ledge, the eye turns west once, eased, to where the way goes on (the slope down to
-   * the reef and the hole's light), for 2.5 s; only while he walks and never against his hand (src/camera.js `steady`).
-   */
-  way(run) {
-    if (run.part !== 'shore') return null;
-    const h = run.hero, seen = arrivals.get(run) ?? { was: false, until: -1 };
-    arrivals.set(run, seen);
-    const onBridge = Math.abs(h.x - FLOATER_AT.gut.x) < FLOATER.beam / 2 + .3 && h.z > LEDGE.z1 && h.z < LEDGE.z1 + 10 && h.y > LEDGE.y - .5;
-    const onLedge = h.x >= LEDGE.x0 - .5 && h.x <= LEDGE.x1 && h.z < LEDGE.z1 - .4 && h.z >= LEDGE.z0 && h.y > LEDGE.y - .5;
-    if (seen.was && onLedge && h.vz < 0) seen.until = run.tick + 150;
-    if (!onLedge && !onBridge) seen.until = -1;
-    seen.was = onBridge;
-    return run.tick < seen.until ? { aim: Math.atan2(-1, -.2) } : null;
   },
   /** The eye keeps out of the decks and the Crown Rock (the eye grid comes with the full picture). */
   eyeBlock(x, y, z) {

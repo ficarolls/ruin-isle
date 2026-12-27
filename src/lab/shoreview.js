@@ -29,6 +29,11 @@ const VIEWS = {
   'kettle-side': { at: { x: 40.4, z: -387.1 }, face: { fx: 0, fz: -1 }, level: 'low', floated: true },
   'rock-foot': { at: { x: 34.6, z: -358.2 }, face: { fx: 0, fz: -1 }, level: 'low', floated: true },
   'causeway-foot': { at: { x: 22.8, z: -336.9 }, face: { fx: 0, fz: -1 }, level: 'low', floated: true },
+  // The new ground (the driver, after two blind players): from the deck at low water the ship lies on the gold line;
+  // the great bell rung first, the ship on the sand before the gut, the stumps' gap beside it; the crossing itself.
+  'deck-ship': { at: { x: TOWER.x - 3, z: TOWER.z - 2.2 }, face: { fx: -.57, fz: -.82 }, level: 'low', floated: true },
+  'berth-low': { at: { x: -6, z: -370 }, face: { fx: -.3, fz: -1 }, level: 'low', floated: false },
+  'on-ship': { at: { x: -12, z: -398 }, face: { fx: 0, fz: -1 }, level: 'low', floated: true },
   // On the gut's lip where the straight line from the tower meets it, by the old bridge's stumps, at low water.
   lip: { at: { x: -10, z: -396.5 }, face: { fx: .55, fz: -1 }, level: 'low', floated: true },
   // From the bells at high water, the floater still lying afloat on its bar.

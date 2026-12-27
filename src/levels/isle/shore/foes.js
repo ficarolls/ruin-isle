@@ -32,6 +32,10 @@ ownWay('crab', {
   step(run, e, events) {
     // Burning, its wooden shield burns away for good; on its back after a wall of water, it lies still.
     if (e.burn > run.tick && !e.shieldGone) e.shieldGone = true;
+    if (e.blockedAt !== undefined && e.blockedAt !== e.blockTold) {
+      e.blockTold = e.blockedAt;
+      events.push({ type: 'shieldBlock', id: e.id, x: e.x + e.fx * e.radius, z: e.z + e.fz * e.radius });
+    }
     if (e.flipped > run.tick) return true;
     if (e.state === 'move' && shunLight(run, e)) return true;
     // Hugged against its shield (too near for a blow anyone could step out of), it heaves the hero off with it.
@@ -49,12 +53,15 @@ ownWay('crab', {
   },
   hurt(run, e, amount) {
     if (e.flipped > run.tick) return amount * run.tuning.crab.open;
-    // Countered (its shove knocked aside: dizzy) it stands open, shield or not.
-    if (e.state === 'dizzy') return amount;
+    // Countered (its shove knocked aside: dizzy) it stands open, shield or not; and a moment after its own blow, the
+    // shield still swung out (the second blind player hit it and never saw why nothing landed).
+    if (e.state === 'dizzy' || e.state === 'recover') return amount;
     const hero = run.hero;
     // A blow from above (the plunge, a fall on it) or from behind lands whole; in front the shield takes it.
     if (e.shieldGone || hero.air || !inFront(e, hero)) return amount;
     e.shrugs = (e.shrugs ?? 0) + 1;
+    // Seen and heard: a clank and sparks off the crate (the step tells it, it has the events).
+    e.blockedAt = run.tick;
     // The shield took it: the crab does not flinch from it either (enemies.js flinch waits for flinchAt).
     e.flinchAt = Math.max(e.flinchAt ?? 0, run.tick + 1);
     return 0;

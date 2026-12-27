@@ -20,16 +20,20 @@ export const LEGS = [
   { name: 'tower', points: [p(18, -332), p(TOWER.x - 2.75, -336.5), p(TOWER.x - 2.75, TOWER.z - 2), p(BELLS.high.x, TOWER.z - 2), p(BELLS.high.x, BELLS.high.z + 1.3)], then: 'flood' },
   { name: 'wait', points: [], then: 'floated' },
   { name: 'great bell', points: [p(BELLS.low.x, BELLS.low.z + 1.3)], then: 'ebb' },
+  // From the deck down the causeway, round the tower's rock and over the floor straight to the floater's stern ramp,
+  // which lies between the old stumps on the line to the hole (the driver, after two blind players).
   { name: 'bars', points: [p(TOWER.x - 2.75, TOWER.z - 2), p(TOWER.x - 2.75, -336.6), p(21, -336.6), p(20, -341), p(19, -350),
-    p(20, -360), p(4, -372), p(-8, -378), p(10, -386), p(16, -387), p(24, -394), p(36, -389), p(FLOATER_AT.gut.x, -386)], then: 'none' },
-  { name: 'floater', points: [p(FLOATER_AT.gut.x, -396), p(FLOATER_AT.gut.x, LEDGE.z1 - 1), p(LEDGE.x0 + 1.5, -421)], then: 'none' },
-  { name: 'reef', points: [p(30, -421), p(14, -426), p(HOLE.x + 9, HOLE.z), ...spiral, p(HOLE.x + 1, HOLE.z)], then: 'dawn' },
+    p(10, -365), p(-4, -378), p(FLOATER_AT.gut.x, -385), p(FLOATER_AT.gut.x, -388)], then: 'none' },
+  { name: 'floater', points: [p(FLOATER_AT.gut.x, -396), p(FLOATER_AT.gut.x, -422), p(FLOATER_AT.gut.x, -430)], then: 'none' },
+  { name: 'reef', points: [p(-18, -434), p(HOLE.x + 9, HOLE.z), ...spiral, p(HOLE.x + 1, HOLE.z)], then: 'dawn' },
   // Up the spiral to just below the mist (it lies across the ramp near its top), and the Dawn's light at it.
   { name: 'up', points: spiral.slice().reverse().slice(0, -1), then: 'light' },
-  { name: 'out', points: [...spiral.slice(0, 1).reverse(), p(HOLE.x + 9, HOLE.z), p(14, -426), p(30, -421), p(LEDGE.x0 + 2, -421)], then: 'none' },
-  // If the sea comes back before the ledge is reached, back to the tower by the bars, up the stair, and the great bell
+  // Back over the floater to the field: the ship is a refuge halfway, the field dry before the wall.
+  { name: 'out', points: [...spiral.slice(0, 1).reverse(), p(HOLE.x + 9, HOLE.z), p(-18, -434), p(FLOATER_AT.gut.x, -430),
+    p(FLOATER_AT.gut.x, -420), p(FLOATER_AT.gut.x, -396), p(FLOATER_AT.gut.x, -386)], then: 'none' },
+  // If the sea comes back before he is across, back to the tower over the floor, up the causeway, and the great bell
   // again (the walker never waits in the water).
-  { name: 'retreat', points: [p(10, -386), p(-8, -378), p(4, -372), p(20, -360), p(19, -350), p(20, -341), p(21, -336.6), p(TOWER.x - 2.75, -336.6), p(TOWER.x - 2.75, TOWER.z - 2),
+  { name: 'retreat', points: [p(FLOATER_AT.gut.x, -385), p(-4, -378), p(10, -365), p(19, -350), p(20, -341), p(21, -336.6), p(TOWER.x - 2.75, -336.6), p(TOWER.x - 2.75, TOWER.z - 2),
     p(BELLS.low.x, TOWER.z - 2), p(BELLS.low.x, BELLS.low.z + 1.3)], then: 'ebb', back: true }
 ];
 
@@ -45,11 +49,13 @@ export function shoreWalker(run, memory) {
   const { hero } = run, s = notesOf(run);
   if (run.status === 'choosing') return { choose: 0 };
   // Foes first, as a careful player.
-  if (run.enemies.some(e => e.hp > 0 && e.state !== 'dead' && Math.hypot(e.x - hero.x, e.z - hero.z) < 14)) return BOTS.careful(run, memory);
+  // (Not on the floater or its ramps: there he walks on and meets them on the ground; a fight on a ramp stalls.)
+  const aboard = typeof hero.on === 'number' && hero.on >= 4100 && hero.on <= 4102;
+  if (!aboard && run.enemies.some(e => e.hp > 0 && e.state !== 'dead' && Math.hypot(e.x - hero.x, e.z - hero.z) < 14)) return BOTS.careful(run, memory);
   let leg = LEGS[memory.leg];
   if (!leg || !s) return {};
   // The sea is coming or back before he is on the ledge: retreat to the tower and ring again.
-  const out = ['ebb', 'out'].includes(stage(s.tide)), onLedge = Math.abs(hero.y - LEDGE.y) < .6 && hero.z < LEDGE.z1 + .5;
+  const out = ['ebb', 'out'].includes(stage(s.tide)), onLedge = hero.z < -418;
   const since = run.tick - (memory.legTick ?? run.tick);
   if (['bars', 'floater'].includes(leg.name) && !out && since > 120 && !onLedge && !hero.air) {
     memory.leg = LEGS.findIndex(l => l.name === 'retreat');

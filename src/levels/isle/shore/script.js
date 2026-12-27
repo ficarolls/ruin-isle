@@ -70,7 +70,9 @@ function groups(run, events) {
         return e.id;
       });
     };
-    if (st.state === 'idle' && inside(g.box) && g.when(s.tide)) {
+    // The bar's group lets the first crossing be learnt alone: it wakes once the Dawn is taken, or from the second fire.
+    const ready = name !== 'bar' || n >= 2 || s.dawn === 'taken' || run.powers?.dawn;
+    if (st.state === 'idle' && ready && inside(g.box) && g.when(s.tide)) {
       const roster = g.roster[n - 1];
       if (awake() + roster.length > AWAKE) continue;
       st.ids = rise(roster.map(type => ({ type })));

@@ -152,11 +152,14 @@ test('the floater: the flood lifts it as it comes and carries it into the gut, i
   assert.notEqual(stage(notes.tide), 'drain');
   play(run, {}, 14 * SECOND);
   assert.ok(saved.floater.share > 0 && !saved.floater.floated);
-  // Across the gut: from the bar up its stern's slope, along its walk to the Crown ledge, at the middle level.
-  put(run, FLOATER_AT.gut.x, FLOATER_AT.gut.z + 18);
-  const walk = play(run, { x: 0, z: -1 }, 9 * SECOND);
+  // Across the gut at low water (the floor round it is under the middle sea): from the field up its stern ramp, along
+  // its walk, down its bow ramp onto the old bridge's landing.
+  ring(notes.tide, 'low');
+  play(run, {}, 7 * SECOND);
+  put(run, FLOATER_AT.gut.x, FLOATER_AT.gut.z + 19);
+  const walk = play(run, { x: 0, z: -1 }, 7 * SECOND);
   assert.ok(!walk.some(e => e.type === 'fell'), 'no fall on the way');
-  assert.ok(run.hero.z < LEDGE.z1 && Math.abs(run.hero.y - LEDGE.y) < .6, `on the ledge (${run.hero.x.toFixed(1)}, ${run.hero.y.toFixed(1)}, ${run.hero.z.toFixed(1)})`);
+  assert.ok(run.hero.z < -426.5 && run.hero.y > -4, `over on the landing (${run.hero.x.toFixed(1)}, ${run.hero.y.toFixed(1)}, ${run.hero.z.toFixed(1)})`);
   // Struck again, the flood moves it no more.
   ring(notes.tide, 'high');
   play(run, {}, 45 * SECOND);
@@ -229,7 +232,7 @@ test('the Dawn: its scene under 6 s holds the sea a minute; skip gives it at onc
   run.tale.phase = 'isle';
   const t = tideOf(run);
   ring(t, 'low');
-  play(run, {}, 70 * SECOND);
+  play(run, {}, 45 * SECOND);
   assert.equal(stage(t), 'out');
   put(run, DAWN.x + 1, DAWN.z);
   const scene = play(run, {}, 2);
