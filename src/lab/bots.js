@@ -5,7 +5,7 @@ import { body, clearRay, distance, facing, facingToward, hittable, lowBlow, touc
 import { groundOf } from '../levels/ground.js';
 import { PLACES, SECRET_CHESTS, STONES, TOWER, TOWER_WAY, ground } from '../levels/meadow/land.js';
 import { goalOf } from './places.js';
-import { aside, forestOrder } from './forest.js';
+import { aside, forestOrder, wanderer } from './forest.js';
 import { edgeAt } from '../blows.js';
 import { levelOf } from '../levels/index.js';
 import { directions, REACTION } from './dodge.js';
@@ -522,6 +522,8 @@ export const BOTS = Object.fromEntries(BOT_NAMES.map(name => [name, player(name,
  * holds the cloak open, steers in the world for the Hearth's square and lets go over it, as the first flight is flown.
  */
 export const LAB_BOTS = {
+  /** Every room and deck of the forest, the view turning (check.py forest's eye test): src/lab/forest.js. */
+  wanderer,
   /**
    * The chapter's end as a player goes it, for live measures (the bench's `?lab` and `__lab.drive`): in the memory it
    * faces Orrin and answers each white blow a few ticks before it lands (the counter); back on the crag it flies as the

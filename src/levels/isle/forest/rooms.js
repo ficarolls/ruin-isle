@@ -23,7 +23,7 @@ export const ROOMS = {
   pip: { x: -119, z: -249, r: 7 },
   well: { x: -128, z: -262, r: 9 },
   elder: { x: -162, z: -270, r: 18 },
-  beach: { x: -216, z: -172, r: 10 }
+  beach: { x: -212, z: -175, r: 9 }
 };
 
 /**
@@ -35,18 +35,21 @@ export const ROOMS = {
 export const WAYS = [
   ...ROAD_LINES.map(line => ({ kind: 'road', half: 4, line })),
   { kind: 'above', half: 2.2, line: [[-158, -214], [-158, -240], [-167, -238]] },                // T3's root ridge down into the glade
-  { kind: 'secret', half: 1.6, line: [[-118, -234], [-127, -229]] },                             // hall > felling
+  { kind: 'secret', half: 1.6, line: [[-118, -235], [-124, -237], [-129, -237.5]] },                             // hall > felling
   { kind: 'secret', half: 1.6, line: [[-131, -240], [-124, -245]] },                             // felling > Pip's stump
-  { kind: 'secret', half: 1.6, line: [[-122, -255], [-125, -256]] },                             // Pip > well
+  { kind: 'secret', half: 1.6, line: [[-124, -253], [-127, -255]] },                             // Pip > well
   { kind: 'secret', half: 1.8, line: [[-136, -265], [-145, -268]] },                             // well > the Elder's brook
-  { kind: 'secret', half: 1.8, line: [[-182, -258], [-172, -262]] },                             // glade > the Elder's brook
-  { kind: 'secret', half: 1.8, line: [[-183, -177], [-207, -173]] }                              // thicket > the beach
+  { kind: 'secret', half: 1.8, line: [[-184, -256], [-176, -256], [-166, -256]] },                             // glade > the Elder's brook
+  { kind: 'secret', half: 1.8, line: [[-183, -182], [-195, -181], [-207, -177]] }                              // thicket > the beach
 ];
 
 const segment = (x, z, [ax, az], [bx, bz]) => {
   const dx = bx - ax, dz = bz - az, t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz || 1)));
   return Math.hypot(x - ax - dx * t, z - az - dz * t);
 };
+
+/** Whether a trunk of radius r at (x, z) would stand in a way (its walls are then left out: the way is the way). */
+export const inWay = (x, z, r) => WAYS.some(w => w.line.some((p, i) => i > 0 && segment(x, z, w.line[i - 1], p) < w.half + r));
 
 /** How far (x, z) is outside every room and way, in metres: 0 inside. */
 export function outside(x, z) {

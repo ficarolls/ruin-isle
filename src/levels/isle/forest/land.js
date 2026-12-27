@@ -4,7 +4,7 @@
 // from the Hearth through a passage of fog 50 m long. Plane x/z, y up, 1 unit is about 1 m; north is -z.
 // The picture is made from these very numbers: nothing drawn decides a rule.
 
-import { ROAD_LINES, outside, wallAt } from './rooms.js';
+import { ROAD_LINES, inWay, outside, wallAt } from './rooms.js';
 import { clamp, fbm, mix, smoothstep } from '../../../geometry.js';
 import { body } from '../body.js';
 import { wall } from '../make.js';
@@ -145,7 +145,9 @@ export function land(x, z) {
   // The pool: dark water over a bed one wades on (a fall in costs nothing, the blade goes out); never a hole.
   const basin = basinAt(x, z), onRamp = rampAt(x, z);
   // The great tree's root crosses the basin's edge as a ridge over the water.
-  if (basin !== null) return onRamp !== null ? Math.max(basin, onRamp) : basin;
+  // Its south-east shore is a gentle beach back up to the bank (whoever falls in walks out, not only north to the ford).
+  const shore = basin !== null && z < -203 && x > POOL.x1 - 6 ? Math.max(basin, mix(basin, FLOOR, smoothstep(POOL.x1 - 6, POOL.x1 + 1, x))) : basin;
+  if (basin !== null) return onRamp !== null ? Math.max(shore, onRamp) : shore;
   // The spit stands at the floor up to the pool.
   // The brook: a bed 4 m down, banks of 5 m one walks up and down.
   // (Where the riddle's water lies, its basin is the brook: no second channel beside it.)
@@ -282,7 +284,8 @@ function rows() {
   return out;
 }
 /** Trunks of the giants: x, z, r. */
-export const GIANTS = rows();
+// No giant stands in a way between the rooms (rooms.js): the way is free at its whole width.
+export const GIANTS = rows().filter(([x, z, r]) => !inWay(x, z, r));
 
 /**
  * Walls of root along the edges of rooms (low: a jump of 1.25 m goes over), between two giants 6-13 m apart where no
