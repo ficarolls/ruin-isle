@@ -5,26 +5,32 @@
 // the blocks; the water, the bells and the floater stay.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { BOUNDS, CROWN, FLOATER, GRID, HALL, HOLE, LEDGE, MAST, TOWER, fineAt, land } from '../../../../levels/isle/shore/land.js';
-import { BELLS, FIXED, notesOf } from '../../../../levels/isle/shore/index.js';
+import { BOUNDS, CROWN, FLOATER, GRID, HALL, HOLE, LEDGE, MAST, RING, TOWER, fineAt, land, pondAt, ringCorner } from '../../../../levels/isle/shore/land.js';
+import { BELLS, FIXED, RAMP_RUN, notesOf, rampPose } from '../../../../levels/isle/shore/index.js';
 import { levels } from '../../../../levels/isle/shore/tide.js';
+import { CHAINS, MASTS, RIBS } from '../../../../levels/isle/shore/wrecks.js';
 import { makeDepthTexture, seaGrid, tide, tideSea, TIDE } from './water.js';
 
 /** The colours of the blocks, in the plain pictures' range (the ash takes most of their colour; the colour wave of the
  * shore's fire, when it comes, wakes them). The sea floor's own ground (dark, wet, rippled) is the shader's (FLOOR). */
 const TINT = { sand: [.44, .41, .35], floor: [.3, .29, .3], reef: [.33, .31, .32], coral: [.4, .38, .39], rock: [.31, .3, .31],
-  gut: [.12, .14, .16], deck: [.3, .26, .22], bell: [.42, .33, .2], floater: [.34, .3, .26], crown: [.29, .28, .31] };
+  gut: [.12, .14, .16], deck: [.3, .26, .22], bell: [.42, .33, .2], floater: [.34, .3, .26], crown: [.29, .28, .31],
+  hull: [.19, .17, .16], rope: [.42, .39, .32], iron: [.14, .13, .13] };
+
+/** Which tint a corner of the land takes, by its height and place. */
+const roleAt = (x, y, z) => y > 4.5 ? 'rock' : y > -.2 ? 'sand' : y > -3 ? 'floor' : y < -10 ? 'gut'
+  : Math.abs(x - HOLE.x) < 9 && Math.abs(z - HOLE.z) < 9 ? 'coral' : 'reef';
 
 /** The land as the rules walk it: GRID's own corners and triangles, 2 m and half a metre where the rules are fine. */
 function landGeometry() {
   const parts = [];
   const cells = (x0, x1, z0, z1, step, skip) => {
-    const nx = Math.round((x1 - x0) / step), nz = Math.round((z1 - z0) / step), pos = [], tint = [], index = [];
+    const nx = Math.round((x1 - x0) / step), nz = Math.round((z1 - z0) / step), pos = [], tint = [], pond = [], index = [];
     for (let j = 0; j <= nz; j++) for (let i = 0; i <= nx; i++) {
       const x = x0 + i * step, z = z0 + j * step, y = land(x, z) ?? -20;
       pos.push(x, y, z);
-      const role = y > 4.5 ? 'rock' : y > -.2 ? 'sand' : y > -3 ? 'floor' : y < -10 ? 'gut' : Math.abs(x - HOLE.x) < 9 && Math.abs(z - HOLE.z) < 9 ? 'coral' : 'reef';
-      tint.push(...TINT[role]);
+      pond.push(pondAt(x, z) ?? -99);
+      tint.push(...TINT[roleAt(x, y, z)]);
     }
     for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) {
       const cx = x0 + (i + .5) * step, cz = z0 + (j + .5) * step;
@@ -36,14 +42,35 @@ function landGeometry() {
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
     g.setAttribute('_tint', new THREE.Float32BufferAttribute(tint, 3));
+    g.setAttribute('_pond', new THREE.Float32BufferAttribute(pond, 1));
     g.setIndex(index);
     g.computeVertexNormals();
     parts.push(g.toNonIndexed());
   };
   // The coarse grid, leaving out the fine boxes, and each fine box on its own.
-  const S = GRID.step;
-  cells(BOUNDS.x0, BOUNDS.x1, BOUNDS.z0, BOUNDS.z1, S, (x, z) => !!fineAt(x, z));
-  for (const F of GRID.fine) cells(F.x0, F.x1, F.z0, F.z1, F.step);
+  const S = GRID.step, ringed = (x, z) => Math.hypot(x - RING.x, z - RING.z) < RING.skip;
+  cells(BOUNDS.x0, BOUNDS.x1, BOUNDS.z0, BOUNDS.z1, S, (x, z) => !!fineAt(x, z) || ringed(x, z));
+  for (const F of GRID.fine) cells(F.x0, F.x1, F.z0, F.z1, F.step, ringed);
+  // The ring round the hole (land.js RING): its corners on circles, its two triangles per cell as the rules walk them.
+  // Its outer rings sit 2 cm under the squares that overlap them, so the two never fight.
+  {
+    const pos = [], tint = [], pond = [], n = RING.r / RING.dr;
+    const put = c => {
+      const y = c.y - (Math.hypot(c.x - RING.x, c.z - RING.z) > RING.skip - .4 ? .02 : 0);
+      pos.push(c.x, y, c.z); tint.push(...TINT[roleAt(c.x, c.y, c.z)]); pond.push(pondAt(c.x, c.z) ?? -99);
+    };
+    for (let ri = 0; ri < n; ri++) for (let si = 0; si < RING.seg; si++) {
+      const p00 = ringCorner(ri, si), p10 = ringCorner(ri + 1, si), p01 = ringCorner(ri, si + 1), p11 = ringCorner(ri + 1, si + 1);
+      // Wound to face up: the angle runs clockwise seen from above on x/z.
+      for (const c of [p00, p01, p10, p11, p10, p01]) put(c);
+    }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    g.setAttribute('_tint', new THREE.Float32BufferAttribute(tint, 3));
+    g.setAttribute('_pond', new THREE.Float32BufferAttribute(pond, 1));
+    g.computeVertexNormals();
+    parts.push(g);
+  }
   return mergeGeometries(parts);
 }
 
@@ -57,8 +84,54 @@ function block(x0, x1, y0, y1, z0, z1, colour) {
   return g;
 }
 
+/** A wreck's body under its deck: planks on top, a dark hull below, drawn in toward the keel. */
+function hullParts(p) {
+  return [block(p.x0, p.x1, p.top - .3, p.top, p.z0, p.z1, TINT.deck),
+    block(p.x0 + .2, p.x1 - .2, p.top - 2.2, p.top - .3, p.z0 + .1, p.z1 - .1, TINT.hull),
+    block(p.x0 + 1.2, p.x1 - 1.6, -6, p.top - 2.2, p.z0 + .7, p.z1 - .7, TINT.hull)];
+}
+
+/** The wrecks' ribs, masts and chains (wrecks.js), as the rules have their feet. */
+function wreckParts() {
+  const parts = [];
+  for (const r of RIBS) {
+    const foot = z => land(r.x, z) ?? -2, mid = (r.z0 + r.z1) / 2;
+    for (const [z, out] of [[r.z0, -1], [r.z1, 1]]) {
+      const y0 = foot(z) - .3, y1 = foot(z) + r.tall;
+      // Each side bows out a little and draws in at its top.
+      const bow = [r.x, (y0 + y1) / 2, z + out * .45];
+      parts.push(beam([r.x, y0, z], bow, .3, TINT.hull), beam(bow, [r.x, y1, z - out * .25], .26, TINT.hull));
+    }
+    if (r.whole) {
+      const y = Math.min(foot(r.z0), foot(r.z1)) + r.tall;
+      parts.push(beam([r.x, y, r.z0 + .25], [r.x, y + .7, mid], .24, TINT.hull), beam([r.x, y + .7, mid], [r.x, y, r.z1 - .25], .24, TINT.hull));
+    }
+  }
+  for (const m of MASTS) {
+    const d = Math.hypot(m.dx, m.dz), ax = m.dx / d, az = m.dz / d, s = Math.sin(m.lean), c = Math.cos(m.lean);
+    const at = k => [m.x + ax * s * m.long * k, m.y + c * m.long * k, m.z + az * s * m.long * k];
+    parts.push(beam([m.x, m.y - .2, m.z], at(1), .34, TINT.deck));
+    // Its yard across at two thirds, and a rope hanging from its tip to the deck.
+    const y = at(.7), half = m.long * .24;
+    parts.push(beam([y[0] - az * half, y[1], y[2] + ax * half], [y[0] + az * half, y[1] - .3, y[2] - ax * half], .2, TINT.deck));
+    parts.push(beam(at(1), [m.x - ax * 1.6, m.y + .1, m.z - az * 1.6], .05, TINT.rope));
+  }
+  for (const ch of CHAINS) {
+    const { from, anchor } = ch, foot = land(anchor.x, anchor.z) ?? -2, n = 16;
+    const pt = k => [from.x + (anchor.x - from.x) * k, from.y + (foot + 1.5 - from.y) * k - Math.sin(Math.PI * k) * .8, from.z + (anchor.z - from.z) * k];
+    for (let k = 0; k < n; k++) parts.push(beam(pt(k / n), pt((k + .85) / n), k % 2 ? .1 : .16, TINT.iron));
+    // The anchor: its shank leaning, its two arms in the sand, a stock across its top.
+    const top = [anchor.x + .2, foot + 1.6, anchor.z], base = [anchor.x - .1, foot + .1, anchor.z];
+    parts.push(beam(base, top, .2, TINT.iron));
+    parts.push(beam(base, [anchor.x - .9, foot + .7, anchor.z + .3], .18, TINT.iron), beam(base, [anchor.x + .7, foot + .75, anchor.z - .4], .18, TINT.iron));
+    parts.push(beam([top[0], top[1] - .15, top[2] - .7], [top[0], top[1] - .15, top[2] + .7], .14, TINT.iron));
+  }
+  return parts;
+}
+
 function thingsGeometry() {
-  const parts = FIXED.map(p => block(p.x0, p.x1, Math.max(p.low, -6), p.top, p.z0, p.z1, TINT.deck));
+  const parts = FIXED.flatMap(p => p.name && WRECK_NAMES.has(p.name) ? hullParts(p) : [block(p.x0, p.x1, Math.max(p.low, -6), p.top, p.z0, p.z1, TINT.deck)]);
+  parts.push(...wreckParts());
   // The tower's posts and beam over its deck, the three bells hanging under it.
   parts.push(block(TOWER.x - 4.2, TOWER.x - 3.6, TOWER.deck, TOWER.deck + 4, TOWER.z - 4.9, TOWER.z - 4.3, TINT.deck));
   parts.push(block(TOWER.x + 3.6, TOWER.x + 4.2, TOWER.deck, TOWER.deck + 4, TOWER.z - 4.9, TOWER.z - 4.3, TINT.deck));
@@ -77,13 +150,10 @@ function thingsGeometry() {
   return mergeGeometries(parts);
 }
 
-/** The road the low sun lays on the wet floor: the straight line from the tower to the Dawn's hole. */
-const ROAD = { a: [TOWER.x - 3, TOWER.z - 6], b: [HOLE.x + 5, HOLE.z + 4] };
-
 /**
  * The ground's light. Above the sea's own line, the beach: pale, dry. At that line, a band of weed and shells: how high
- * the water comes before any bell. Below it, the sea floor: another ground, dark, wet, rippled, its thin streams and
- * pools holding the sky and the low sun, and a wet runnel on the straight line from the tower to the hole. Under the
+ * the water comes before any bell. Below it, the sea floor: another ground, dark, wet, rippled, the water standing in
+ * its long hollows and in the runnel along the way (land.js: their edges are the ground's), holding the sky. Under the
  * water now, dark; on sand the water left lately, dark and drying.
  */
 const FLOOR = /* glsl */`
@@ -99,7 +169,7 @@ float seaFloor = (1. - smoothstep(strand - .25, strand - .05, vAt.y)) * tideMask
 float level0 = smoothstep(.8, .96, vN.y);
 // Ripples of sand on the floor, bent by the currents.
 float rip = sin(dot(pXZ, vec2(.82, .57)) * 2.3 + n1 * 10. + n2 * 2.) * .5 + .5;
-vec3 wetGround = vec3(.11, .11, .145) * mix(.8, 1.12, rip * level0) * mix(.9, 1.08, n2);
+vec3 wetGround = vec3(.095, .092, .132) * mix(.8, 1.12, rip * level0) * mix(.9, 1.08, n2);
 diffuseColor.rgb = mix(diffuseColor.rgb, wetGround, seaFloor);
 // Weed and shells at the line.
 float band = 1. - smoothstep(.05, .16, abs(vAt.y - strand - .12) - .12);
@@ -107,14 +177,8 @@ float weed = band * smoothstep(.25, .55, n2) * tideMask(pXZ);
 diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.07, .075, .055), weed * .9);
 float shell = band * step(.9, hash1(floor(pXZ * 2.7))) * top;
 diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.55, .53, .5), shell * .8);
-// Streams and pools left by the sea, and the runnel on the road; only on the floor's flat, out of the water.
-float pool = smoothstep(.7, .73, vnoise(pXZ * .07 + 3.));
-float stream = 1. - smoothstep(.012, .03, abs(vnoise(pXZ * .028 + 11.) - .5));
-vec2 rA = vec2(${ROAD.a[0].toFixed(1)}, ${ROAD.a[1].toFixed(1)}), rAB = vec2(${(ROAD.b[0] - ROAD.a[0]).toFixed(1)}, ${(ROAD.b[1] - ROAD.a[1]).toFixed(1)});
-float rH = clamp(dot(pXZ - rA, rAB) / dot(rAB, rAB), 0., 1.);
-float rOff = length(pXZ - rA - rAB * rH) + (vnoise(pXZ * .06) - .5) * 4.;
-float road = (1. - smoothstep(.7, 1.5, rOff)) * smoothstep(0., .04, rH);
-float shoreWater = max(max(pool, stream), road) * level0 * seaFloor * (1. - under);
+// The water the sea left standing in its floor's hollows and its runnel (land.js pondAt): its edge is the ground's.
+float shoreWater = smoothstep(0., .03, vPond - vAt.y) * seaFloor * (1. - under);
 diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.05, .055, .07), shoreWater);
 // Under the water now: dark. Sand the water left lately: dark, drying.
 float drying = (1. - smoothstep(level, max(level + .05, uWetMax * tideMask(pXZ) + .1), vAt.y)) * (1. - under) * (1. - seaFloor);
@@ -127,7 +191,9 @@ const FLOOR_LIGHT = /* glsl */`
   float fres = .03 + .97 * pow(1. - max(v.y, 0.), 5.);
   vec3 skyR = skyColor(normalize(vec3(rS.x, max(rS.y, .03), rS.z)));
   float sunR = max(dot(rS, uSun), 0.), sh = getShadowMask();
-  vec3 glint = uSunlight * (pow(sunR, 900.) * 14. + pow(sunR, 120.) * .3) * sh;
+  // The sun's mirror broken by the ripples into streaks, never a white lamp lying on the sand.
+  float streak = smoothstep(.45, .95, sin(dot(pXZ, vec2(.82, .57)) * 7. + n1 * 10. + n2 * 6.) * .5 + .5);
+  vec3 glint = min(uSunlight * (pow(sunR, 500.) * 2.4 + pow(sunR, 90.) * .35) * streak * sh, vec3(.75, .72, .66));
   float wetFilm = seaFloor * level0 * (1. - under);
   // The wet floor shines a little, the water in it mirrors.
   outgoingLight = mix(outgoingLight, skyR * .62 + glint, shoreWater * mix(.5, .9, fres));
@@ -138,7 +204,7 @@ const FLOOR_LIGHT = /* glsl */`
     float wrapD = clamp((dot(n, toD / max(dD, .001)) + .25) / 1.25, 0., 1.);
     float angD = atan(vAt.z - uDawn.z, vAt.x - uDawn.x);
     float raysD = .45 + .55 * pow(.5 + .5 * sin(angD * 9. + vnoise(vec2(angD * 2.5, 1.)) * 5.), 3.);
-    outgoingLight += vec3(1., .7, .32) * fallD * wrapD * raysD * 2.4 * uDawn.w * (1. - under);
+    outgoingLight += vec3(1., .7, .32) * fallD * wrapD * raysD * 1.3 * uDawn.w * (1. - under);
   }
 }`;
 
@@ -156,7 +222,7 @@ void main() {
   vec3 foot = (modelMatrix * vec4(0., 0., 0., 1.)).xyz;
   vec2 toward = cameraPosition.xz - foot.xz;
   float away = length(toward);
-  vNear = mix(.35, 1., smoothstep(8., 40., away));
+  vNear = smoothstep(14., 30., away);
   vec2 across = away > .01 ? vec2(toward.y, -toward.x) / away : vec2(1., 0.);
   float width = mix(3.6, 5.5, position.y);
   vec3 p = foot + vec3(across.x * position.x * width, position.y * 46., across.y * position.x * width);
@@ -180,6 +246,129 @@ void main() {
   return { mesh, on: material.uniforms.uOn };
 }
 
+/** A thin beam of one tint from a to b (a rope, a stringer), `w` thick. */
+function beam(a, b, w, colour) {
+  const d = new THREE.Vector3(b[0] - a[0], b[1] - a[1], b[2] - a[2]), len = d.length();
+  const g = new THREE.BoxGeometry(w, w, len).toNonIndexed();
+  g.applyMatrix4(new THREE.Matrix4().lookAt(new THREE.Vector3(), d, Math.abs(d.y) > .999 * len ? new THREE.Vector3(1, 0, 0) : new THREE.Vector3(0, 1, 0)).setPosition((a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2));
+  const n = g.attributes.position.count, t = new Float32Array(n * 3);
+  for (let i = 0; i < n; i++) t.set(colour, i * 3);
+  g.deleteAttribute('uv');
+  g.setAttribute('_tint', new THREE.BufferAttribute(t, 3));
+  return g;
+}
+
+/**
+ * The floater as a bridge, in its own frame (its walk's top at 0, its length along z, its bow north at -z): a dark
+ * hull, planks along the way with their seams, a rope on posts along each side sagging between them, and at its bow a
+ * tall post with a lantern that shows its far end from the bar.
+ */
+function bridgeGeometry() {
+  const L = FLOATER.long / 2, W = FLOATER.beam / 2, parts = [];
+  parts.push(block(-W + .05, W - .05, -2.6, -.42, -L + .4, L - .4, TINT.hull));
+  parts.push(block(-W + .3, W - .3, -3.4, -2.6, -L + 1.2, L - 1.2, TINT.hull));
+  // Bow and stern: the hull's ends drawn in, so it reads as a boat and not a box.
+  parts.push(block(-W + .5, W - .5, -2.2, -.42, -L, -L + .4, TINT.hull), block(-W + .5, W - .5, -2.2, -.42, L - .4, L, TINT.hull));
+  const planks = 7, pw = (2 * W) / planks;
+  for (let i = 0; i < planks; i++) {
+    const x0 = -W + i * pw + .025, shade = .92 + .12 * ((i * 37) % 5) / 4;
+    parts.push(block(x0, x0 + pw - .05, -.42, 0, -L + (i % 2) * .3, L - ((i + 1) % 2) * .3, TINT.floater.map(c => c * shade)));
+  }
+  // Cross battens under the edge every two metres: the rhythm of a deck seen from the side.
+  for (let z = -L + 1; z <= L - 1; z += 2) parts.push(block(-W - .06, W + .06, -.62, -.42, z - .12, z + .12, TINT.deck));
+  // Posts and sagging ropes.
+  const posts = 9, step = (2 * L - 1) / (posts - 1);
+  for (const side of [-1, 1]) {
+    const x = side * (W - .12);
+    for (let i = 0; i < posts; i++) {
+      const z = -L + .5 + i * step;
+      parts.push(block(x - .08, x + .08, -.1, 1.05, z - .08, z + .08, TINT.deck));
+      if (i < posts - 1) {
+        const z1 = z + step, mid = (z + z1) / 2;
+        parts.push(beam([x, .98, z], [x, .8, mid], .05, TINT.rope), beam([x, .8, mid], [x, .98, z1], .05, TINT.rope));
+      }
+    }
+  }
+  // The bow's tall post, its arm and the lantern's frame (its flame is its own: LANTERN).
+  parts.push(block(.9, 1.12, -.1, 3.1, -L + .3, -L + .52, TINT.deck), block(.05, 1.12, 2.92, 3.08, -L + .33, -L + .49, TINT.deck));
+  parts.push(block(.12, .48, 2.22, 2.3, -L + .23, -L + .59, TINT.iron), block(.12, .48, 2.72, 2.82, -L + .23, -L + .59, TINT.iron));
+  for (const [dx, dz] of [[.12, .23], [.44, .23], [.12, .55], [.44, .55]]) parts.push(block(dx, dx + .04, 2.3, 2.72, -L + dz, -L + dz + .04, TINT.iron));
+  return mergeGeometries(parts);
+}
+/** Where the lantern's flame hangs in the floater's frame. */
+const LANTERN = [.3, 2.5, -FLOATER.long / 2 + .41];
+
+/** The ramp in its own frame: 1 m long along z (scaled to its slope's length), its top at 0; its high end at -z. */
+function rampGeometry() {
+  const W = FLOATER.beam / 2, parts = [], n = 12;
+  parts.push(block(-W, -W + .2, -.45, 0, -.5, .5, TINT.hull), block(W - .2, W, -.45, 0, -.5, .5, TINT.hull));
+  for (let i = 0; i < n; i++) {
+    const z0 = -.5 + i / n + .008, shade = .9 + .14 * ((i * 53) % 7) / 6;
+    parts.push(block(-W + .12, W - .12, -.22, 0, z0, z0 + 1 / n - .016, TINT.floater.map(c => c * shade)));
+  }
+  return mergeGeometries(parts);
+}
+
+/**
+ * The Dawn on its stone at the bottom of its hole: a small sun with a body, the same sign as on his chest (a disc and
+ * eight rays, kit.js), slowly turning and breathing over a carved slab, a white-gold heart in it and a soft halo
+ * round it that turns to the eye. Gold over its own light; it may be warm in the ash, for it is the goal.
+ */
+function makeDawn(shared) {
+  const group = new THREE.Group();
+  group.name = 'shore-dawn';
+  const gold = new THREE.MeshBasicMaterial({ color: new THREE.Color(2.1, 1.35, .48) });
+  const parts = [new THREE.CylinderGeometry(.32, .32, .07, 28).rotateX(Math.PI / 2)];
+  for (let i = 0; i < 8; i++) {
+    const a = i / 8 * Math.PI * 2, long = i % 2 ? .2 : .3;
+    parts.push(new THREE.BoxGeometry(.07, long, .05).translate(0, .38 + long / 2, 0).rotateZ(-a));
+  }
+  for (const g of parts) g.deleteAttribute('uv');
+  const body = new THREE.Mesh(mergeGeometries(parts.map(g => g.toNonIndexed())), gold);
+  const heart = new THREE.Mesh(new THREE.SphereGeometry(.16, 16, 10), new THREE.MeshBasicMaterial({ color: new THREE.Color(4, 3.3, 2) }));
+  const halo = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.ShaderMaterial({
+    uniforms: { uTime: shared?.uTime ?? { value: 0 } }, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
+    vertexShader: /* glsl */`
+varying vec2 vUv;
+void main() {
+  vUv = uv * 2. - 1.;
+  vec4 mv = modelViewMatrix * vec4(0., 0., 0., 1.);
+  mv.xy += position.xy * 1.9;
+  gl_Position = projectionMatrix * mv;
+}`,
+    fragmentShader: /* glsl */`
+uniform float uTime; varying vec2 vUv;
+void main() {
+  float r = length(vUv), a = atan(vUv.y, vUv.x);
+  float glow = exp(-r * r * 9.) * .55 + exp(-r * 3.2) * .12;
+  float rays = pow(.5 + .5 * sin(a * 8. + uTime * .2), 6.) * exp(-r * 2.4) * .25;
+  gl_FragColor = vec4(vec3(1., .74, .36) * (glow + rays) * (1. - smoothstep(.8, 1., r)), 1.);
+}`
+  }));
+  halo.frustumCulled = false;
+  halo.renderOrder = 7;
+  const turning = new THREE.Group();
+  turning.add(body, heart, halo);
+  turning.position.y = 1.1;
+  group.add(turning);
+  // Its stone: a low carved slab on the hole's floor, two rings of it.
+  const slab = new THREE.Mesh(new THREE.CylinderGeometry(1.25, 1.35, .08, 32).translate(0, .04, 0), new THREE.MeshBasicMaterial({ color: new THREE.Color(.16, .13, .1) }));
+  const ring = new THREE.Mesh(new THREE.RingGeometry(.75, .86, 32).rotateX(-Math.PI / 2).translate(0, .085, 0), new THREE.MeshBasicMaterial({ color: new THREE.Color(.9, .6, .25) }));
+  group.add(slab, ring);
+  group.position.set(HOLE.x, HOLE.y, HOLE.z);
+  return {
+    group,
+    update(tick) {
+      const t = tick / 60;
+      body.rotation.y = t * .5;
+      turning.position.y = 1.1 + Math.sin(t * 1.3) * .08;
+      const beat = 1 + Math.sin(t * 2.1) * .06;
+      heart.scale.setScalar(beat);
+    }
+  };
+}
+
+const WRECK_NAMES = new Set(['kettle', 'gull', 'barrow']);
 let built = null;
 const once = () => built ??= { land: landGeometry(), things: thingsGeometry() };
 
@@ -199,7 +388,8 @@ export const shoreView = {
     group.name = 'shore-own';
     // The land, with its own light on it: dark and shining under the water and where the water has just been, drying.
     const wetMax = { value: 0 }, dawnOn = { value: new THREE.Vector4(HOLE.x, HOLE.y + 1.1, HOLE.z, 1) };
-    const ground = new THREE.Mesh(once().land, tinted('shore-land', { head: `varying vec3 vTint; varying vec3 vN;\n${TIDE}uniform float uWetMax; uniform vec4 uDawn;\n`,
+    const ground = new THREE.Mesh(once().land, tinted('shore-land', { head: `varying vec3 vTint; varying vec3 vN; varying float vPond;\n${TIDE}uniform float uWetMax; uniform vec4 uDawn;\n`,
+      vertexHead: 'attribute vec3 _tint;\nattribute float _pond;\n', vertex: 'vTint = _tint; vN = normalize(mat3(modelMatrix) * objectNormal); vPond = _pond;',
       uniforms: { ...tide, uWetMax: wetMax, uDawn: dawnOn }, albedo: FLOOR, after: FLOOR_LIGHT }));
     ground.name = 'shore-land';
     ground.castShadow = ground.receiveShadow = true;
@@ -224,16 +414,22 @@ export const shoreView = {
       o.userData.shoreCut = true;
     });
     // The Dawn on its stone at the bottom of its hole: a small sun, warm gold, until it is taken.
-    const dawn = new THREE.Mesh(new THREE.SphereGeometry(.55, 20, 12), new THREE.MeshBasicMaterial({ color: 0xffd27a }));
-    dawn.position.set(HOLE.x, HOLE.y + 1.1, HOLE.z);
-    dawn.name = 'shore-dawn';
+    const dawnBody = makeDawn(shared), dawn = dawnBody.group;
     group.add(dawn);
     const shaft = makeShaft(shared);
     group.add(shaft.mesh);
-    const floater = new THREE.Mesh(block(-FLOATER.beam / 2, FLOATER.beam / 2, -5, 0, -FLOATER.long / 2, FLOATER.long / 2, TINT.floater), tinted('shore-floater'));
+    const floater = new THREE.Mesh(bridgeGeometry(), tinted('shore-floater'));
     floater.name = 'shore-floater';
     floater.castShadow = floater.receiveShadow = true;
     group.add(floater);
+    const lantern = new THREE.Mesh(new THREE.SphereGeometry(.13, 10, 6), new THREE.MeshBasicMaterial({ color: new THREE.Color(1.6, 1.15, .55) }));
+    lantern.position.set(...LANTERN);
+    lantern.name = 'shore-lantern';
+    floater.add(lantern);
+    const ramp = new THREE.Mesh(rampGeometry(), tinted('shore-floater'));
+    ramp.name = 'shore-ramp';
+    ramp.castShadow = ramp.receiveShadow = true;
+    group.add(ramp);
     return {
       group,
       update(run) {
@@ -245,6 +441,7 @@ export const shoreView = {
         // The highest the water stood lately, falling slowly: what lies between it and the water now is wet sand drying.
         wetMax.value = Math.max(l.behind, l.ahead, wetMax.value - 1 / (60 * 25));
         dawn.visible = s.dawn !== 'taken';
+        if (dawn.visible) dawnBody.update(run.tick ?? 0);
         // The Dawn's light while it lies there; its shaft full while the hole stands out of the water.
         dawnOn.value.w = dawn.visible ? 1 : 0;
         const over = levels(s.tide).ahead;
@@ -254,6 +451,11 @@ export const shoreView = {
         if (pose) {
           floater.position.set(pose.x, pose.y, pose.z);
           floater.rotation.set(0, -pose.yaw - Math.PI / 2, 0);
+          // The ramp where the rules lay it: its slope's length, raised at its floater end.
+          const r = rampPose(pose);
+          ramp.position.set(r.x, r.y, r.z);
+          ramp.rotation.set(r.pitch, -pose.yaw - Math.PI / 2, 0, 'YXZ');
+          ramp.scale.set(1, 1, RAMP_RUN / Math.cos(r.pitch));
         }
       }
     };
@@ -261,7 +463,10 @@ export const shoreView = {
   /** The gold light in the Dawn's hole (where to go, seen at low water from the bars); the Crown's bowl when lit. */
   lights(run) {
     const s = notesOf(run), out = [];
-    if (s && s.dawn !== 'taken') out.push({ x: HOLE.x, y: HOLE.y + 2, z: HOLE.z, r: 16, strength: 2.6, color: [1, .8, .42], steady: true });
+    if (s && s.dawn !== 'taken') out.push({ x: HOLE.x, y: HOLE.y + 1.4, z: HOLE.z, r: 12, strength: 2, color: [1, .78, .4], steady: true });
+    // The lantern at the floater's bow: its far end, seen from the bar.
+    const pose = s?.floater?.pose;
+    if (pose) out.push({ x: pose.x + LANTERN[0], y: pose.y + LANTERN[1], z: pose.z + LANTERN[2], r: 6, strength: 1.2, color: [1, .78, .45] });
     return out;
   },
   /** The eye keeps out of the decks and the Crown Rock (the eye grid comes with the full picture). */

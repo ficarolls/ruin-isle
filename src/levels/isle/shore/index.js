@@ -5,6 +5,7 @@ import { BOUNDS, CROWN, FLOATER, FLOATER_AT, LEDGE, MAST, SPOTS, TOWER, WRECKS, 
 import { LEVEL, front, readTide, keepTide, stage, surface } from './tide.js';
 import { CHESTS, contact, enter, leave, mistSolids, newStory, onChoose, setup, update } from './script.js';
 import { MIREL_HULL, shoreToys } from './toys.js';
+import { wreckEdges } from './wrecks.js';
 import './foes.js';
 
 /** Water deeper than this over the ground (m) and one goes under; less, one wades. */
@@ -72,11 +73,17 @@ function floaterBoards(run) {
   // A slope of wreckage from the sand up to its walk at its stern: on the shallows' edge where it lies, on the bar
   // across the gut. Lying, it rises and falls with it (a ride on the flood); across the gut it stands for good.
   // Its foot on the ground where it ends, whatever lies there (the bar, the field's sand).
-  const end = pose.z + FLOATER.long / 2, run_ = 7, low = land(pose.x, end + run_) ?? -.5, rise = pose.y - low;
-  const ramp = { x: pose.x, y: (pose.y + low) / 2, z: end + run_ / 2, yaw: pose.yaw, pitch: Math.atan(rise / run_), roll: 0 };
-  const rampPrev = { ...ramp, x: prev.x, y: (prev.y + low) / 2, z: prev.z + FLOATER.long / 2 + run_ / 2, pitch: Math.atan((prev.y - low) / run_) };
-  boards.push({ id: RAMP_ID, hl: run_ / 2, hw: FLOATER.beam / 2, pose: ramp, prev: notes.floater.floated ? ramp : rampPrev, fixed: notes.floater.floated });
+  const ramp = rampPose(pose), rampPrev = rampPose(prev, land(pose.x, pose.z + FLOATER.long / 2 + RAMP_RUN) ?? -.5);
+  boards.push({ id: RAMP_ID, hl: RAMP_RUN / 2, hw: FLOATER.beam / 2, pose: ramp, prev: notes.floater.floated ? ramp : rampPrev, fixed: notes.floater.floated });
   return boards;
+}
+
+/** The floater's ramp for its pose (the rules' board, and the picture draws the same): its foot on the ground at its
+ * stern, whatever lies there; `low` keeps a given foot. */
+export const RAMP_RUN = 7;
+export function rampPose(pose, low = land(pose.x, pose.z + FLOATER.long / 2 + RAMP_RUN) ?? -.5) {
+  const end = pose.z + FLOATER.long / 2;
+  return { x: pose.x, y: (pose.y + low) / 2, z: end + RAMP_RUN / 2, yaw: pose.yaw, pitch: Math.atan((pose.y - low) / RAMP_RUN), roll: 0 };
 }
 
 /** The floater's hull as a wall from the sand to under its walk, so nobody walks through it. */
@@ -105,6 +112,8 @@ const shore = {
   reach: BOUNDS,
   land,
   fixed: FIXED,
+  // The wrecks' ribs, masts' feet and anchors (wrecks.js): thin walls.
+  edges: wreckEdges(land),
   boards: floaterBoards,
   toys: shoreToys,
   anchor: SPOTS.beach,

@@ -60,6 +60,35 @@ const inBox = (b, x, z) => x >= b.x0 && x <= b.x1 && z >= b.z0 && z <= b.z1;
 // A gentle swell of the sea floor: the same everywhere a test or the picture reads it.
 const swell = (x, z) => Math.sin(x * .11) * Math.cos(z * .13) * .3 + Math.sin(x * .031 + z * .027) * .2;
 
+/** The runnel along the way, two legs: the tower's foot to the floater's ramp; the ledge's west foot to the hole. */
+export const RUNNEL = [
+  [[33, -356], [37, -366], [39.5, -377], [41, -389]],
+  [[29, -421], [2, -427], [-23, -437.5]]
+];
+const nearLine = (lines, x, z) => {
+  let best = Infinity;
+  for (const line of lines) for (let k = 0; k < line.length - 1; k++) {
+    const [ax, az] = line[k], [bx, bz] = line[k + 1], dx = bx - ax, dz = bz - az;
+    const t = Math.min(1, Math.max(0, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz)));
+    best = Math.min(best, Math.hypot(x - ax - dx * t, z - az - dz * t));
+  }
+  return best;
+};
+/**
+ * What the sea carved out of its floor: the runnel (28 cm deep, its banks soft), and the long thin hollows between
+ * the ripples, joined and broken, many small and a few large, where water stands at low tide (the picture's pools).
+ * `bar`: how much of a sand bar lies here (its walk stays shallow).
+ */
+function carve(x, z, bar = 0) {
+  const dip = .28 * (1 - smooth(.8, 2, nearLine(RUNNEL, x, z)));
+  const a = x * .82 + z * .57, b = -x * .57 + z * .82;
+  const trough = Math.max(0, Math.sin(a * .6 + Math.sin(b * .05) * 2.5 + Math.sin(b * .13 + x * .02)));
+  const broken = smooth(.3, .62, .5 + .5 * Math.sin(b * .045 + a * .02) * Math.cos(b * .017 - a * .031));
+  const size = .5 + .5 * Math.sin(x * .013 + z * .021);
+  const hollow = (.08 + .16 * size * size) * trough ** 6 * broken * (1 - .8 * bar);
+  return Math.max(dip, hollow);
+}
+
 /** The sand bars of the wreck field: walkable at the middle level (-.5), 4 m wide, from the shallows to the gut's lip. */
 export const BARS = [
   [[-10, -378], [10, -386], [22, -386]],                      // to the Kettle's stair
@@ -124,7 +153,10 @@ export const GRID = { step: 2, fine: [
   { x0: -100, x1: -92, z0: -454, z1: -430, step: .5 },     // the mast's nest and rigging
   { x0: -152, x1: -128, z0: -442, z1: -422, step: .5 },    // the sunken hall's walls and door
   // The ways up of wreckage, so their sides stay sharp.
-  ...[[29, 35, -384.5, -375], [-96.5, -86.5, -400, -396], [93.5, 98.5, -374.5, -365], [106, 123, -388, -384]].map(([x0, x1, z0, z1]) => ({ x0, x1, z0, z1, step: .5 }))
+  ...[[29, 35, -384.5, -375], [-96.5, -86.5, -400, -396], [93.5, 98.5, -374.5, -365], [106, 123, -388, -384]].map(([x0, x1, z0, z1]) => ({ x0, x1, z0, z1, step: .5 })),
+  // The runnel the sea leaves along the way (RUNNEL): from the tower's foot to the floater's ramp, and from the
+  // ledge's west foot over the reef to the hole; fine, so its banks are drawn by the ground.
+  ...[[33, 44, -375, -362], [35, 44, -390, -375], [2, 26, -430, -418], [-24, 2, -442, -424]].map(([x0, x1, z0, z1]) => ({ x0, x1, z0, z1, step: .5 }))
 ] };
 const corners = new Map();
 const corner = (x, z) => {
@@ -140,12 +172,55 @@ function coarseLand(x, z) {
   const at = (a, b) => corner(BOUNDS.x0 + a * S, BOUNDS.z0 + b * S);
   return triangle(at(i, j), at(i + 1, j), at(i, j + 1), at(i + 1, j + 1), u - i, v - j);
 }
+/**
+ * Round the Dawn's hole the grid is a ring, not squares: its vertices stand on circles (rings every `dr` metres,
+ * `seg` to a turn), so its rim is a circle and not a saw. Walked and drawn alike: each ring cell is two triangles,
+ * (r, a), (r + dr, a), (r, a + da) and (r + dr, a + da), (r, a + da), (r + dr, a), and the height inside one is
+ * the plane through its three corners. The square cells whose middle lies within `skip` are not drawn: the ring
+ * covers them.
+ */
+export const RING = { x: HOLE.x, z: HOLE.z, r: 10, dr: .5, seg: 96, skip: 9.25 };
+const ringCorners = new Map();
+export function ringCorner(ri, si) {
+  const seg = RING.seg, k = ri * 1024 + ((si % seg) + seg) % seg;
+  let c = ringCorners.get(k);
+  if (!c) {
+    // A ring on the hole's edge or its floor's edge takes the side outside it, whatever the rounding says.
+    const on = ri * RING.dr, r = on === HOLE.r || on === HOLE.inner ? on + 1e-4 : on;
+    const a = (si / seg) * 2 * Math.PI, x = RING.x + r * Math.cos(a), z = RING.z + r * Math.sin(a);
+    // The spiral's seam (angle 0) belongs to its top: the corner just short of a full turn takes its bottom.
+    c = { x, z, y: si === seg ? hole(RING.x + r * Math.cos(a - 1e-6), RING.z + r * Math.sin(a - 1e-6)) ?? rawLand(x, z) : rawLand(x, z) };
+    if (si !== seg) ringCorners.set(k, c);
+  }
+  return c;
+}
+function ringLand(x, z) {
+  const dx = x - RING.x, dz = z - RING.z, r = Math.hypot(dx, dz);
+  if (r >= RING.r) return undefined;
+  let a = Math.atan2(dz, dx);
+  if (a < 0) a += 2 * Math.PI;
+  const ri = Math.min(Math.floor(r / RING.dr), RING.r / RING.dr - 1), si = Math.min(Math.floor(a / (2 * Math.PI) * RING.seg), RING.seg - 1);
+  const p00 = ringCorner(ri, si), p10 = ringCorner(ri + 1, si), p01 = ringCorner(ri, si + 1), p11 = ringCorner(ri + 1, si + 1);
+  const plane = (A, B, C) => {
+    const d = (B.x - A.x) * (C.z - A.z) - (C.x - A.x) * (B.z - A.z);
+    if (Math.abs(d) < 1e-9) return null;
+    const u = ((x - A.x) * (C.z - A.z) - (C.x - A.x) * (z - A.z)) / d, v = ((B.x - A.x) * (z - A.z) - (x - A.x) * (B.z - A.z)) / d;
+    return { u, v, y: A.y + (B.y - A.y) * u + (C.y - A.y) * v };
+  };
+  const t1 = plane(p00, p10, p01), t2 = plane(p11, p01, p10);
+  // The point is in the first triangle when its own share of the far corner is not negative, else in the second.
+  if (t1 && t1.u >= -1e-7 && t1.v >= -1e-7 && t1.u + t1.v <= 1 + 1e-7) return t1.y;
+  return t2 ? t2.y : t1.y;
+}
+
 /** The fine box (GRID.fine) a point lies in, or null. */
 export const fineAt = (x, z) => GRID.fine.find(F => x >= F.x0 && x <= F.x1 && z >= F.z0 && z <= F.z1) ?? null;
 
 /** The height of the shore's land at (x, z), as drawn: every point of its box has one (the sea floor under the sea). */
 export function land(x, z) {
   if (!inBox(BOUNDS, x, z)) return null;
+  const R = ringLand(x, z);
+  if (R !== undefined) return R;
   const F = fineAt(x, z);
   if (!F) return coarseLand(x, z);
   // A fine box's edge takes the coarse surface, so the two meet without a crack (as the mesh does).
@@ -157,6 +232,31 @@ export function land(x, z) {
 
 /** The land's own height at a point: what the grid's corners take. */
 export function rawLand(x, z) {
+  const f = floorAt(x, z);
+  return f ? f.y - f.carve : landAbove(x, z);
+}
+/** Where standing water lies at low tide (the picture's pools and runnel): the floor's level before the sea carved
+ * it, a little under; null off the sea floor. */
+export function pondAt(x, z) {
+  const f = floorAt(x, z);
+  return f ? f.y - .045 : null;
+}
+/** The sea floor's own height and what was carved out of it there, or null where something else stands. */
+function floorAt(x, z) {
+  if (!inBox(BOUNDS, x, z) || landAbove(x, z) !== undefined) return null;
+  if (z > -378) return { y: -.5 + swell(x, z), carve: carve(x, z, 1) };
+  if (z > GUT.z1) {
+    // The wreck field: two metres down, its sand bars rising out of it in slopes one walks, the shallows' edge too.
+    const field = -2.2 + swell(x, z) * 2, bar = 1 - smooth(BAR.half, BAR.half + 5, nearBar(x, z)), edge = smooth(-386, -378, z);
+    const share = Math.max(bar, edge);
+    return { y: field + (BAR.y - field) * share, carve: carve(x, z, share) };
+  }
+  if (z >= GUT.z0 && x >= GUT.x0 && x <= GUT.x1) return null;
+  if (z >= REEF.z0) return { y: REEF.y + swell(x, z), carve: carve(x, z) };
+  return null;
+}
+/** Everything that is not the carved sea floor; undefined where the sea floor lies. */
+function landAbove(x, z) {
   if (!inBox(BOUNDS, x, z)) return null;
   const head = headland(x, z);
   if (head !== null) return head;
@@ -193,14 +293,9 @@ export function rawLand(x, z) {
     if (rim !== null && z > -346) return top + (rim - top) * smooth(-346, BOUNDS.z1, z);
     return top;
   }
-  if (z > -378) return -.5 + swell(x, z);
-  if (z > GUT.z1) {
-    // The wreck field: two metres down, its sand bars rising out of it in slopes one walks, the shallows' edge too.
-    const field = -2.2 + swell(x, z) * 2, bar = 1 - smooth(BAR.half, BAR.half + 5, nearBar(x, z)), edge = smooth(-386, -378, z);
-    return field + (BAR.y - field) * Math.max(bar, edge);
-  }
+  if (z > GUT.z1) return undefined;
   if (z >= GUT.z0 && x >= GUT.x0 && x <= GUT.x1) return GUT.y;
-  if (z >= REEF.z0) return REEF.y + swell(x, z);
+  if (z >= REEF.z0) return undefined;
   return REEF.y - (REEF.z0 - z) * .2;
 }
 
