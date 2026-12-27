@@ -106,7 +106,8 @@ function landColour(x, z) {
 /** The land's mesh is built on the rules' own grid (land.js GRID: 2 m, and half a metre in its fine boxes), its
  *  corners the rules' heights (rawLand, without the great tree's root, which is a mesh of its own), so the drawn floor
  *  and the walked one are one surface. A fine box's edge takes the coarse surface, so the two meet without a crack. */
-const corner = (x, z) => rawLand(x, z, false);
+const corners = new Map();
+const corner = (x, z) => { const k = Math.round(x * 4) * 65536 + Math.round(z * 4); let h = corners.get(k); if (h === undefined) corners.set(k, h = rawLand(x, z, false)); return h; };
 /** The 2 m grid's surface: the triangle the point lies in (split as the mesh is); null over the sea. */
 function coarse(x, z) {
   const S = GRID.step, u = (x - BOUNDS.x0) / S, v = (z - BOUNDS.z0) / S, i = Math.floor(u), j = Math.floor(v), fu = u - i, fv = v - j;
@@ -758,7 +759,7 @@ export const setEyeGrid = g => { grid = g; };
 export const eyeInTrunk = (x, y, z, r = .45) => (grid ? (r < .1 ? grid.at(x, y, z) : grid.touches(x, y, z, r)) : EYE_TRUNKS.some(t => {
   const h = (y - t.y) / t.tall, r = t.r * trunkRadius(h) + .3;
   return h >= 0 && (x - t.x) ** 2 + (z - t.z) ** 2 < r * r;
-}) || inRampRoot(x, y, z)) || inBox(x, z) && y < (drawnLand(x, z) ?? -Infinity) + .4;
+}) || inRampRoot(x, y, z)) || inBox(x, z) && y < (drawnLand(x, z) ?? -Infinity) + (r < .1 ? 0 : .4);
 
 /** The burning tree's branch tips, where its flames grow as leaves (beings.js): tools/forest.py ember_trunk prints them
  *  (EMBER_TIPS, about the tree's foot), placed as the tree is (EMBER, FLOOR - .2). */
