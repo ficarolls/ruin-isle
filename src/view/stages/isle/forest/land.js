@@ -859,9 +859,21 @@ export async function buildLand(group, toon, files, phone = false) {
   small.receiveShadow = true;
   small.name = 'forest-small';
   group.add(small);
+  // The Elder's foot (the sculpt spreads its roots to 28 m, over the floor of his room): past 13 m from his middle the
+  // roots sink to low ridges in the moss (a sixth of their height), so the floor one walks round him is the rules' (ELDER
+  // r 12) and no root stands at body height where one walks.
+  const elderFoot = g => {
+    const p = g.attributes.position;
+    for (let i = 0; i < p.count; i++) {
+      const r = Math.hypot(p.getX(i), p.getZ(i)), y = p.getY(i);
+      if (y < 4 && r > 13 / ELDER.r) p.setY(i, y * Math.max(.16, 1 - (r - 13 / ELDER.r) / (2 / ELDER.r)));
+    }
+    g.computeVertexNormals();
+    return g;
+  };
   // The great things, one each: the root mass, the Elder with its shelves and crown, the burning tree.
   // The Elder, and the gold limbs' wood in the same bark as the trunks they leave (one draw).
-  const elder = new THREE.Mesh(mergeGeometries([geo('Elder', true).applyMatrix4(m4(ELDER.x, (land(ELDER.x + ELDER.r + 2, ELDER.z) ?? FLOOR) - .3, ELDER.z, ELDER.r, 1, ELDER.r)),
+  const elder = new THREE.Mesh(mergeGeometries([elderFoot(geo('Elder', true)).applyMatrix4(m4(ELDER.x, (land(ELDER.x + ELDER.r + 2, ELDER.z) ?? FLOOR) - .3, ELDER.z, ELDER.r, 1, ELDER.r)),
     ...at.low.map(m => geo('LowCrown', true).applyMatrix4(m))]), bark);
   elder.castShadow = elder.receiveShadow = true;
   elder.name = 'forest-elder';
