@@ -17,6 +17,10 @@ export const TRENCH = { x0: 34, x1: 62, z0: -458, z1: -432, y: -9 };            
 export const HOLE = { x: -34, z: -440, r: 8, inner: 6, rim: -6, y: -11 };           // the Dawn's hole
 export const MAST = { x: -96, z: -450, nest: 8, half: 2.5 };                          // the isle on one mast
 export const REEF = { z0: -458, z1: -418, y: -5 };
+/** The sunken hall at the reef's west end: a ruined stone room 3 m below the reef, its walls to -1, a door on its east. */
+export const HALL = { x0: -150, x1: -130, z0: -440, z1: -424, floor: -8, wall: -1, thick: 1.5, door: { z0: -434, z1: -430 } };
+/** The shell that remembers a voice, on the reef. */
+export const SHELL = { x: -70, z: -428, r: .7 };
 export const FLOATER = { long: 26, beam: 3.2 };
 /** The floater lies on the bar (before), and across the gut (after): middle, turn and the height of its walk. */
 export const FLOATER_AT = {
@@ -89,7 +93,8 @@ export const GRID = { step: 2, fine: [
   { x0: 16, x1: 40, z0: -362, z1: -338, step: .5 },        // the tower's rock
   { x0: 26, x1: 64, z0: -436, z1: -414, step: .5 },        // the ledge, its stair and ramp, the Crown's foot
   { x0: -44, x1: -24, z0: -450, z1: -430, step: .5 },      // the Dawn's hole and its spiral
-  { x0: -100, x1: -92, z0: -454, z1: -430, step: .5 }      // the mast's nest and rigging
+  { x0: -100, x1: -92, z0: -454, z1: -430, step: .5 },     // the mast's nest and rigging
+  { x0: -152, x1: -128, z0: -442, z1: -422, step: .5 }     // the sunken hall's walls and door
 ] };
 const corners = new Map();
 const corner = (x, z) => {
@@ -134,6 +139,13 @@ export function rawLand(x, z) {
   if (Math.abs(x - MAST.x) <= MAST.half && Math.abs(z - MAST.z) <= MAST.half) return MAST.nest;
   const rope = rigging(x, z);
   if (rope !== null) return rope;
+  if (inBox(HALL, x, z)) {
+    // Inside its walls the floor; the walls round it, open on the east at the door (a ramp down from the reef).
+    const inner = x > HALL.x0 + HALL.thick && x < HALL.x1 - HALL.thick && z > HALL.z0 + HALL.thick && z < HALL.z1 - HALL.thick;
+    if (inner) return HALL.floor;
+    if (x >= HALL.x1 - HALL.thick && z > HALL.door.z0 && z < HALL.door.z1) return REEF.y + (HALL.floor - REEF.y) * (HALL.x1 - x) / HALL.thick;
+    return HALL.wall;
+  }
   const pit = hole(x, z);
   if (pit !== null && z <= REEF.z1) return pit;
   if (z > BEACH.z0) {

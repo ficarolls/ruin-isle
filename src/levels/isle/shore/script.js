@@ -1,8 +1,10 @@
 // The shore's own story, tick by tick: the tide and its bells, the floater, the Dawn at the bottom of its hole and the
 // black mist that is its first trial. The foes, the guardian, the chests and the folk join in their own commits.
-import { touches } from '../../../enemies.js';
 import { doors } from '../make.js';
-import { HOLE } from './land.js';
+import { HALL, HOLE, SHELL } from './land.js';
+import { distance, position, touches as reaches } from '../../../enemies.js';
+import { heal, offer } from '../../../script.js';
+import { MARKS, MIREL_HULL } from './toys.js';
 import { chains, wave } from './foes.js';
 import { SECOND, TIMES, newTide, ring, stage, step } from './tide.js';
 
@@ -15,8 +17,21 @@ export const BREATH = 60 * SECOND;
 /** The black mist on the ramp near its top: a wall the Dawn's light burns away, three small shades in it. */
 export const MIST = { x: HOLE.x + 6.45, z: HOLE.z + 2.7, hx: 1.6, hz: 1.6, low: HOLE.rim - 3, high: HOLE.rim + 4, shades: 3 };
 
+/** The three chests (plan.md section 7): the mast's nest, the sunken hall behind its mist, Mirel's cabin on her hull. */
+export const CHESTS = [
+  { name: 'shore.nest', x: MARKS.c1.x + 1.2, z: MARKS.c1.z - 1.2, y: MARKS.c1.y },
+  { name: 'shore.hall', x: HALL.x0 + 3, z: (HALL.z0 + HALL.z1) / 2, y: HALL.floor },
+  { name: 'shore.cabin', x: MIREL_HULL.x1 - 2, z: (MIREL_HULL.z0 + MIREL_HULL.z1) / 2, y: MIREL_HULL.top }
+];
+const CHEST_REACH = 1.6;
+/** The hall's own black mist across its room, before its chest: only the Dawn's light burns it. */
+export const HALL_MIST = { x: HALL.x0 + 7, z: (HALL.z0 + HALL.z1) / 2, hx: .8, hz: (HALL.z1 - HALL.z0) / 2 - HALL.thick, low: HALL.floor - 1, high: HALL.wall + 2 };
+/** Nib on the beach, under an upturned boat, his hands over his head. */
+export const NIB = { x: 60, z: -345, r: .45, low: -2, high: 9, wave: 4.5 };
+
 export const newStory = () => ({ tide: newTide(), floater: { share: 0, floated: false, pose: null, prev: null },
-  dawn: 'lying', dawnTick: 0, skipHeld: 0, mist: 'none', shades: [],
+  dawn: 'lying', dawnTick: 0, skipHeld: 0, mist: 'none', shades: [], hallMist: 'standing', shell: false, nib: { waved: false },
+  found: [], chests: {},
   groups: Object.fromEntries(Object.keys(GROUPS).map(name => [name, { state: 'idle', ids: [] }])) });
 
 /**
@@ -122,42 +137,110 @@ function dawnStep(run, events) {
 
 /** The Dawn's light burns the mist away for good (and the shades in it, as it burns every shade: blows.js). */
 function mistStep(run, events) {
-  const s = run.story;
-  if (s.mist !== 'standing') return;
+  const s = run.story, { hero } = run;
   for (const ev of events) {
     if (ev.type !== 'swing' || ev.weapon !== 'dawn') continue;
-    const { hero } = run;
-    if (Math.hypot(hero.x - MIST.x, hero.z - MIST.z) <= 12) {
+    if (s.mist === 'standing' && Math.hypot(hero.x - MIST.x, hero.z - MIST.z) <= 12) {
       s.mist = 'gone';
       events.push({ type: 'mist', state: 'gone', x: MIST.x, z: MIST.z }, { type: 'save', why: 'mist' });
+    }
+    if (s.hallMist === 'standing' && Math.hypot(hero.x - HALL_MIST.x, hero.z - HALL_MIST.z) <= 12) {
+      s.hallMist = 'gone';
+      events.push({ type: 'mist', state: 'gone', x: HALL_MIST.x, z: HALL_MIST.z }, { type: 'save', why: 'mist' });
     }
   }
 }
 
+/** The chests: one opens to a hero who stands by it on its own floor; an empty one heals. */
+function chests(run, events) {
+  const s = run.story, { hero } = run;
+  for (const c of CHESTS) {
+    if (s.found.includes(c.name) || s.chests[c.name] === 'opening' || hero.air || Math.abs(hero.y - c.y) > .6 || distance(hero, c) > CHEST_REACH) continue;
+    s.chests[c.name] = 'opening';
+    events.push({ type: 'chest', which: c.name, ...position(c) });
+    const pool = run.gifts.filter(id => !run.cards.includes(id));
+    if (pool.length) offer(run, events, c.name, run.gifts);
+    else {
+      heal(run, hero.maxHearts, events);
+      s.found.push(c.name);
+    }
+  }
+}
+
+/** Nib waves to a hero who comes near and does not strike him. */
+function nibStep(run, events) {
+  const s = run.story;
+  if (!run.friends || run.friends.nib === 'gone' || s.nib.waved) return;
+  if (distance(run.hero, NIB) < NIB.wave && !run.hero.air) {
+    s.nib.waved = true;
+    if (run.friends.nib === 'asleep') run.friends.nib = 'awake';
+    events.push({ type: 'nib', state: 'wave', ...position(NIB) });
+  }
+}
+
+export function onChoose(run, id, events, chest) {
+  const s = run.story;
+  if (CHESTS.some(c => c.name === chest) && !s.found.includes(chest)) s.found.push(chest);
+}
+
 /** The mist stands as a wall on the ramp until the Dawn burns it. */
 export function mistSolids(run) {
-  const s = run.story;
-  return s?.mist === 'standing' ? [{ box: true, x: MIST.x, z: MIST.z, hx: MIST.hx, hz: MIST.hz, low: MIST.low, high: MIST.high, name: 'dawn-mist' }] : [];
+  const s = run.story, out = [];
+  if (s?.mist === 'standing') out.push({ box: true, x: MIST.x, z: MIST.z, hx: MIST.hx, hz: MIST.hz, low: MIST.low, high: MIST.high, name: 'dawn-mist' });
+  if (s?.hallMist === 'standing') out.push({ box: true, x: HALL_MIST.x, z: HALL_MIST.z, hx: HALL_MIST.hx, hz: HALL_MIST.hz, low: HALL_MIST.low, high: HALL_MIST.high, name: 'hall-mist' });
+  return out;
 }
 
 /** One tick of the shore. `pose`: the floater's pose from the notes (index.js). */
-export function update(run, events, pose) {
+/** The tide's words: the white line the first two times; after the first wall, if the floater still lies, its hint. */
+function tideWords(run, from, events) {
   const s = run.story;
+  for (let k = from; k < events.length; k++) {
+    const ev = events[k];
+    if (ev.type !== 'tide') continue;
+    if (ev.stage === 'warn' && (s.warned ?? 0) < 2) {
+      s.warned = (s.warned ?? 0) + 1;
+      events.push({ type: 'say', line: 'waveLine', always: true });
+    }
+    if (ev.stage === 'still' && s.warned && !s.hinted && !s.floater.floated) {
+      s.hinted = true;
+      events.push({ type: 'say', line: 'floaterHint', always: true });
+    }
+  }
+}
+
+export function update(run, events, pose) {
+  const s = run.story, from = events.length;
   step(s.tide, events);
+  tideWords(run, from, events);
   s.tide.seen = run.tick;
   floaterStep(run, events, pose);
   if (run.status !== 'play' && run.status !== undefined) return;
   dawnStep(run, events);
   mistStep(run, events);
   groups(run, events);
+  chests(run, events);
+  nibStep(run, events);
   chains(run, events);
   wave(run, s.tide, events);
 }
 
 /** The bells, struck from the tower's deck. */
 export function contact(run, shape, events, bells, deck) {
+  const s = run.story, dawn = run.hero.move?.name === 'dawn';
+  // Nib does not fight: struck, he is gone for good, and Flick says one thing. The Dawn's light only makes him hide.
+  if (!dawn && run.friends && run.friends.nib !== 'gone' && reaches(shape, NIB, NIB.r)) {
+    run.friends.nib = 'gone';
+    events.push({ type: 'nib', state: 'gone', ...position(NIB) }, { type: 'say', line: 'nibGone', always: true }, { type: 'save', why: 'nib' });
+    return;
+  }
+  // The shell on the reef remembers a voice: struck, it says its line once (a hint before the turn, story.md).
+  if (!s.shell && reaches(shape, { ...SHELL, low: SHELL.y ?? -6, high: (SHELL.y ?? -6) + 2 }, SHELL.r)) {
+    s.shell = true;
+    events.push({ type: 'shell', ...position(SHELL) }, { type: 'say', line: 'shellVoice', always: true }, { type: 'save', why: 'shell' });
+  }
   if (Math.abs(run.hero.y - deck) > .6) return;
-  for (const [bell, at] of Object.entries(bells)) if (touches(shape, at, at.r)) ring(run.story.tide, bell, events);
+  for (const [bell, at] of Object.entries(bells)) if (reaches(shape, at, at.r)) ring(run.story.tide, bell, events);
 }
 
 /** A start or a retry: no scene left half played. */

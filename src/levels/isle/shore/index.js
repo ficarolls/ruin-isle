@@ -3,7 +3,7 @@
 // The guardian, the foes, the cannons, the Dawn and the folk come in their own commits (plan.md, step B).
 import { BOUNDS, CROWN, FLOATER, FLOATER_AT, LEDGE, MAST, SPOTS, TOWER, land } from './land.js';
 import { LEVEL, front, readTide, keepTide, stage, surface } from './tide.js';
-import { contact, enter, leave, mistSolids, newStory, setup, update } from './script.js';
+import { CHESTS, contact, enter, leave, mistSolids, newStory, onChoose, setup, update } from './script.js';
 import { MIREL_HULL, shoreToys } from './toys.js';
 import './foes.js';
 
@@ -166,7 +166,10 @@ const shore = {
     setup,
     leave,
     update: (run, events) => update(run, events, floaterPose),
-    contact: (run, shape, events) => contact(run, shape, events, BELLS, TOWER.deck)
+    contact: (run, shape, events) => contact(run, shape, events, BELLS, TOWER.deck),
+    onChoose,
+    chests: CHESTS,
+    secretChests: CHESTS.map(c => c.name)
   }
 };
 

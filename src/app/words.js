@@ -150,6 +150,18 @@ export const LINES = {
   mirelPort: story('MIREL', 'Hard to port! Oh. We\'re on land. We\'ve been on land.'),
   // Nib, struck: the one quiet line.
   nibGone: story('FLICK', 'He wasn\'t fighting, Tavi.'),
+  // The wreck coast (isle-shore, plan.md section 9): story lines, always said.
+  dawnTaken: story('FLICK', 'That\'s not a light. That\'s a morning.'),
+  waveLine: story('FLICK', 'That white line. Run. Run now.'),
+  floaterHint: story('FLICK', 'That ship wants to swim.'),
+  tideHolds: story('FLICK', 'She\'s holding the sea. For us?'),
+  tideMouth: story('FLICK', 'It\'s dark in there. Light it.'),
+  tideHealed: story('TAVI', 'Thanks for the lift.'),
+  mirelWheel: story('MIREL', 'My wheel! Out there! Before the sea minds!'),
+  mirelHelped: story('MIREL', 'A ship needs a wheel. Thank you, sailor.'),
+  // The shell on the reef remembers a voice: the old one's own words (a hint before the turn), and Flick's answer.
+  shellVoice: story('ORRIN', 'Again. But prettier.', ['shellWho']),
+  shellWho: story('FLICK', '...Who taught a shell that?'),
   // Clues on the main road (story.md): the scenes of the places say them, at least three before M3, never banter.
   clueWe: story('FLICK', 'We kept these lit. I mean, someone did.'),
   // New line for the author to read (isle-meadow): on the Hearth's square, the end of what can be played for now.
@@ -321,7 +333,7 @@ export const MOOD_OF = {
   spearWakes: 'scared', bowlOut: 'scared', bowlWhile: 'sad', jump: 'shout', jumpCloak: 'laugh', m1Handsome: 'proud',
   m3Hello: 'scared', m3Tavi: 'sad', m3Know: 'sad', m3Quiet: 'sad', mendThrew: 'sad', mendKnife: 'laugh', huntRun: 'scared',
   huntNoIdea: 'scared', notWhileLooking: 'scared', bridgeAlone: 'sad', bridgeMe: 'sad', bridgeAsk: 'sad', lanternOpen: 'sad',
-  lanternBye: 'proud', dawnAgain: 'idle', dawnPrettier: 'laugh', nibGone: 'sad', closed: 'scared', m3Warm: 'idle',
+  lanternBye: 'proud', dawnAgain: 'idle', dawnPrettier: 'laugh', nibGone: 'sad', dawnTaken: 'proud', waveLine: 'scared', floaterHint: 'idle', tideHolds: 'scared', tideMouth: 'idle', shellWho: 'sad', closed: 'scared', m3Warm: 'idle',
   burn: 'scared', pots: 'laugh', timber: 'laugh', goat: 'laugh', idle: 'idle', high: 'proud', secret: 'proud', edge: 'laugh',
   low: 'scared', death: 'idle', sea: 'sad', counter: 'proud', kindle: 'laugh', glide: 'laugh', clear: 'idle', hearth: 'idle',
   temple: 'idle', guardAngry: 'scared', heapUp: 'proud', firstLook: 'proud', goatHead: 'scared', help: 'proud', spark: 'idle', clueWe: 'sad', clueRoad: 'scared', clueFlame: 'sad', hearthEnd: 'proud',

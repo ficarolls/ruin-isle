@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createRun, step } from '../src/sim.js';
+import { choose, createRun, step } from '../src/sim.js';
 import { floor } from '../src/levels/ground.js';
 import { LEVELS } from '../src/levels/index.js';
 import { BELLS, REFUGES, WADE, keepShore, notesOf, readShore } from '../src/levels/isle/shore/index.js';
@@ -269,4 +269,63 @@ test('the four cannons: lit by any flame; with the hero inside each lands on its
       `cannon ${k + 1} landed at ${landing.x.toFixed(1)},${landing.y.toFixed(1)},${landing.z.toFixed(1)}, not on its mark (seed ${seed})`);
     assert.ok(m.y - 2.4 > -WADE, 'its mark is dry at high water');
   }
+});
+
+test('three chests open in any order, an empty one heals; the shell says its line once; Nib spared waves, struck is gone, the Dawn never harms him', async () => {
+  const { CHESTS, NIB, HALL_MIST } = await import('../src/levels/isle/shore/script.js');
+  const { SHELL } = await import('../src/levels/isle/shore/land.js');
+  const { MIREL_HULL } = await import('../src/levels/isle/shore/toys.js');
+  // Each chest stands where one can stand: on its own floor.
+  const run = onShore();
+  for (const c of CHESTS) {
+    const f = floor(run, c.x, c.z, c.y + .2);
+    assert.ok(f && Math.abs(f.y - c.y) < .05, `${c.name} on its floor (${f?.y})`);
+  }
+  assert.ok(MIREL_HULL.top > 2.4 + WADE);
+  // In all six orders each opens once; with no gift left, a chest heals.
+  const orders = [[0, 1, 2], [0, 2, 1], [1, 0, 2], [1, 2, 0], [2, 0, 1], [2, 1, 0]];
+  for (const order of orders) {
+    const r = onShore(SPOTS.ledge.x, SPOTS.ledge.z);
+    notesOf(r).hallMist = 'gone';
+    // At low water every chest's floor is dry (the hall's lies under the sea at the middle level).
+    ring(tideOf(r), 'low');
+    play(r, {}, 7 * SECOND);
+    let opened = 0;
+    for (const k of order) {
+      const c = CHESTS[k];
+      put(r, c.x + .8, c.z, c.y);
+      const ev = play(r, {}, 2);
+      if (ev.some(e => e.type === 'chest' && e.which === c.name)) opened++;
+      if (r.status === 'choosing') choose(r, 0);
+      assert.ok(r.story.found.includes(c.name), `${c.name} kept as found`);
+      assert.equal(play(r, {}, 2).filter(e => e.type === 'chest').length, 0, 'once');
+    }
+    assert.equal(opened, 3, `order ${order}`);
+  }
+  const empty = onShore();
+  empty.gifts = [];
+  empty.hero.hearts = 1;
+  put(empty, CHESTS[2].x + .8, CHESTS[2].z, CHESTS[2].y);
+  play(empty, {}, 3);
+  assert.equal(empty.hero.hearts, empty.hero.maxHearts, 'an empty chest heals');
+  assert.ok(HALL_MIST.hx > 0);
+  // The shell on the reef, at low water: struck, its voice once.
+  const s = onShore(SPOTS.ledge.x, SPOTS.ledge.z);
+  ring(tideOf(s), 'low');
+  play(s, {}, 8 * SECOND);
+  put(s, SHELL.x + 1.2, SHELL.z, floor(s, SHELL.x + 1.2, SHELL.z, 0).y, [-1, 0]);
+  const voice = play(s, { strike: true }, 1).concat(play(s, {}, 40), play(s, { strike: true }, 1), play(s, {}, 40));
+  assert.equal(voice.filter(e => e.type === 'say' && e.line === 'shellVoice').length, 1);
+  // Nib: near, he waves; the Dawn's light leaves him; a blade makes him gone for good.
+  const n = onShore(NIB.x + 3, NIB.z);
+  play(n, {}, 3);
+  assert.equal(notesOf(n).nib.waved, true, 'he waved');
+  put(n, NIB.x + 1.2, NIB.z, undefined, [-1, 0]);
+  n.powers.dawn = true;
+  play(n, { power: true }, 1);
+  play(n, {}, 60);
+  assert.notEqual(n.friends.nib, 'gone', 'the Dawn does not harm him');
+  const struck = play(n, { strike: true }, 1).concat(play(n, {}, 30));
+  assert.equal(n.friends.nib, 'gone');
+  assert.ok(struck.some(e => e.type === 'say' && e.line === 'nibGone'));
 });
