@@ -41,15 +41,15 @@ export function groundPoints(part) {
     // `forest-blocked`: the places in them the rules close (a trunk, a root, a rim): the picture must draw something there.
     const blockedOut = new Map();
     for (let x = BOUNDS.x0; x <= BOUNDS.x1; x += 1.5) for (let z = BOUNDS.z0; z <= BOUNDS.z1; z += 1.5) {
-      // (Nor on a slope one cannot stand on, the Elder's roots: one slides off them.)
-      if (outside(x, z) > 0 || x > -140 && z > -158 || elderRise(x, z) !== null) continue;
+      if (outside(x, z) > 0 || x > -140 && z > -158) continue;
       const g = forestLand(x, z);
       if (g === null) continue;
       const f = floor(run, x, z, g + .3);
       if (!f || TOYS.has(f.id)) continue;
       const shut = blocked(x, z, f.y) || RIM_WALLS.some(c => Math.hypot(x - c.x, z - c.z) < c.r + .2);
       const key = `${x.toFixed(2)},${z.toFixed(2)}`, at = [+x.toFixed(2), +z.toFixed(2), +f.y.toFixed(3)];
-      if (shut) blockedOut.set(key, at); else out.set(key, at);
+      // (A walked place is never on the Elder's roots, a slope one slides off; his trunk inside them stays closed.)
+      if (shut) blockedOut.set(key, at); else if (elderRise(x, z) === null) out.set(key, at);
     }
     return part === 'forest' ? [...out.values()] : [...blockedOut.values()];
   }
