@@ -51,12 +51,16 @@ const segment = (x, z, [ax, az], [bx, bz]) => {
 /** Whether a trunk of radius r at (x, z) would stand in a way (its walls are then left out: the way is the way). */
 export const inWay = (x, z, r) => WAYS.some(w => w.line.some((p, i) => i > 0 && segment(x, z, w.line[i - 1], p) < w.half + r));
 
-/** How far (x, z) is outside every room and way, in metres: 0 inside. */
-export function outside(x, z) {
+/** How far (x, z) is outside every room and way, in metres: 0 inside. `ground`: only the ways on the floor (the way
+ *  above's ridge is no place to slide to from beside it). */
+export function outside(x, z, ground = false) {
   let d = Infinity;
   for (const r of Object.values(ROOMS)) d = Math.min(d, Math.hypot(x - r.x, z - r.z) - r.r);
   if (d <= 0) return 0;
-  for (const w of WAYS) for (let i = 1; i < w.line.length; i++) d = Math.min(d, segment(x, z, w.line[i - 1], w.line[i]) - w.half);
+  for (const w of WAYS) {
+    if (ground && w.kind === 'above') continue;
+    for (let i = 1; i < w.line.length; i++) d = Math.min(d, segment(x, z, w.line[i - 1], w.line[i]) - w.half);
+  }
   return Math.max(0, d);
 }
 
@@ -71,9 +75,9 @@ export const wallAt = d => { d -= WINGS; return d <= 0 ? 0 : Math.min(WALL.top, 
 
 /** The way down off the closed wood at (x, z): toward the nearest room or way (numerically), or null inside. */
 export function downhill(x, z) {
-  const d = outside(x, z);
-  if (d <= 0) return null;
-  const e = .25, gx = outside(x + e, z) - outside(x - e, z), gz = outside(x, z + e) - outside(x, z - e), n = Math.hypot(gx, gz) || 1;
+  if (outside(x, z) <= 0) return null;
+  const d = outside(x, z, true), e = .25;
+  const gx = outside(x + e, z, true) - outside(x - e, z, true), gz = outside(x, z + e, true) - outside(x, z - e, true), n = Math.hypot(gx, gz) || 1;
   return { gx: -gx / n, gz: -gz / n, d };
 }
 
