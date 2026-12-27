@@ -435,3 +435,18 @@ test('a person walks straight toward what he sees: from each room the next brigh
   }
   assert.deepEqual(lost, []);
 });
+
+test('every hand-placed point of the forest stands in a room or a way (or on a deck)', async () => {
+  const { outside } = await import('../src/levels/isle/forest/rooms.js');
+  const { ROOM_HEARTS, GROUPS, CHESTS } = await import('../src/levels/isle/forest/script.js');
+  const points = [
+    ...Object.entries(SPOTS).filter(([n]) => n !== 'crown').map(([n, p]) => [`spot ${n}`, p]),
+    ...ROOM_HEARTS.map((p, i) => [`heart ${i}`, p]),
+    ...Object.entries(GROUPS).filter(([n]) => n !== 'upper').flatMap(([n, g]) => g.spots.map(([x, z], i) => [`group ${n} ${i}`, { x, z }])),
+    ...CHESTS.filter(c => c.y === undefined || c.y < FLOOR + 2).map(c => [`chest ${c.id ?? c.name}`, c])
+  ];
+  for (const [n, p] of points) assert.ok(Number.isFinite(p.x) && Number.isFinite(p.z), `${n} has a place`);
+  assert.ok(points.length > 25, `${points.length} points`);
+  const off = points.filter(([, p]) => outside(p.x, p.z) > 0).map(([n, p]) => `${n} ${p.x},${p.z}: ${outside(p.x, p.z).toFixed(1)} m out`);
+  assert.deepEqual(off, []);
+});
