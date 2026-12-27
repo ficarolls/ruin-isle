@@ -31,6 +31,14 @@ export function winterHour(memory, toward) {
 
 // The three cloaks: moss, slate and ochre, all muted (red is the hero's cloak only).
 const CLOAKS = { moss: [.20, .25, .15], slate: [.20, .23, .29], ochre: [.40, .29, .13] };
+// Under the cloak each is a person, not a statue: a tunic in a second, lighter tone of the cloak, dark breeches, worn
+// boots, warm skin on face and hands, hair (and the men's beards) of their own.
+const FOLK = {
+  moss: { tunic: [.20, .19, .09], legs: [.11, .09, .07], skin: [.52, .34, .24], hair: [.12, .08, .05], beard: true },
+  slate: { tunic: [.17, .15, .18], legs: [.10, .09, .09], skin: [.44, .29, .21], hair: [.20, .19, .18], beard: true },
+  ochre: { tunic: [.30, .21, .11], legs: [.17, .12, .09], skin: [.54, .40, .32], hair: [.55, .53, .51], beard: false }
+};
+const BOOTS = [.15, .10, .07];
 const SACK = [.33, .27, .19];
 // How each one walks. H: height in metres; T: one stride (two steps) in seconds; duty: the share of a stride each foot
 // stands (left, right); lean and bow: the back and the head forward; side: the feet apart; lift: a foot's swing height.
@@ -252,6 +260,11 @@ function makeFolk(gltf, name, gait, toon) {
   let at = 0;
   const headBone = bones.indexOf(B('Head')), neckBone = bones.indexOf(B('Neck')), chestBone = bones.indexOf(B('Spine2'));
   const isHead = new Set(['Head', 'Neck', 'HeadTop_End'].map(n => bones.indexOf(B(n))));
+  // What each bone carries: 1 hands, 2 boots, 3 breeches, else the tunic.
+  const part = bones.map(b => /Hand/.test(b.name) ? 1 : /Foot|Toe/.test(b.name) ? 2 : /UpLeg|Leg/.test(b.name) ? 3 : 0);
+  const look = FOLK[name], headTall = rest.top.y - rest.head.y, toWorld = cbody.matrixWorld;
+  const nWorld = new THREE.Matrix3().getNormalMatrix(toWorld), nBack = new THREE.Matrix3().getNormalMatrix(toBody);
+  const spineX = rest.chest.x, spineZ = rest.chest.z;
   for (const [g, m, kind] of pieces) {
     const p = g.attributes.position, n = g.attributes.normal, t = g.attributes.uv, si = g.attributes.skinIndex, sw = g.attributes.skinWeight;
     const nm = new THREE.Matrix3().getNormalMatrix(m);
@@ -267,9 +280,32 @@ function makeFolk(gltf, name, gait, toon) {
       // The body keeps its own light and dark in a plain dusk wool; the face is skin (paint's alpha 2), its shapes from
       // the model's own light and dark; the cloak dyed.
       headVertex[at] = kind === 0 && head > .5 ? 1 : 0;
-      if (kind === 1) paint.set([...cloak, 0], at * 4);
-      else if (head > .5) paint.set([.50, .37, .30, 2], at * 4);
-      else paint.set([.30, .28, .27, .85], at * 4);
+      v2.set(position[at * 3], position[at * 3 + 1], position[at * 3 + 2]).applyMatrix4(toWorld);
+      if (kind === 1) {
+        // The cloak hangs in folds: pushed in and out round the body, deeper toward the hem, the normals turned with
+        // the folds so they shade, and their hollows a little darker.
+        const a = Math.atan2(v2.z - spineZ, v2.x - spineX), fall = Math.min(1, Math.max(0, (rest.chest.y - v2.y) / (rest.chest.y * .9)));
+        const wave = Math.sin(a * 7 + v2.y * 3), amp = headTall * (.08 + .4 * fall);
+        v3.fromBufferAttribute(n, i).applyMatrix3(nm).applyMatrix3(nWorld).normalize();
+        v2.addScaledVector(v3, wave * amp);
+        v4.set(-Math.sin(a), 0, Math.cos(a)).multiplyScalar(Math.cos(a * 7 + v2.y * 3) * (.5 + .6 * fall));
+        v3.add(v4).normalize().applyMatrix3(nBack).normalize();
+        v2.applyMatrix4(toBody);
+        position.set([v2.x, v2.y, v2.z], at * 3); normal.set([v3.x, v3.y, v3.z], at * 3);
+        const shade = .74 + .26 * (.5 + .5 * wave);
+        paint.set([cloak[0] * shade, cloak[1] * shade, cloak[2] * shade, 0], at * 4);
+      } else if (head > .5) {
+        // The head: hair over the crown and the back, the men's beard on the jaw, the face skin with its own shapes.
+        const up = (v2.y - rest.head.y) / headTall, front = (v2.x - rest.head.x) / headTall;
+        if (up > .42 || front < -.08 && up > -.1) paint.set([...look.hair, 0], at * 4);
+        else if (look.beard && up > -.12 && up < .12 && front > .2) paint.set([look.hair[0] * .9, look.hair[1] * .9, look.hair[2] * .9, 0], at * 4);
+        else paint.set([...look.skin, 2], at * 4);
+      } else {
+        const w = [0, 0, 0, 0];
+        for (let c = 0; c < 4; c++) w[part[si.getComponent(i, c)]] += sw.getComponent(i, c);
+        const most = w.indexOf(Math.max(...w));
+        paint.set(most === 1 ? [...look.skin, 2] : most === 2 ? [...BOOTS, 0] : most === 3 ? [...look.legs, 0] : [...look.tunic, 0], at * 4);
+      }
     }
     const ix = g.index;
     const base = at - p.count;
@@ -309,10 +345,10 @@ function makeFolk(gltf, name, gait, toon) {
   hoodNormals.computeVertexNormals();
   normal.set(hoodNormals.attributes.normal.array, base * 3);
   hoodNormals.dispose();
-  const fade = { value: 1 }, face = { value: new THREE.Vector4() };
+  const fade = { value: 1 }, face = { value: new THREE.Vector4() }, gate = { value: new THREE.Vector4() };
   const material = toon({ key: 'winter-folk', map: body.material.map ?? null, fade: true, side: THREE.DoubleSide, ash: false,
-    uniforms: { uFade: fade, uFace: face },
-    vertexHead: 'attribute vec4 aPaint;\n', vertex: 'vPaint = aPaint;\n', head: 'varying vec4 vPaint; uniform vec4 uFace;\n',
+    uniforms: { uFade: fade, uFace: face, uGate: gate },
+    vertexHead: 'attribute vec4 aPaint;\n', vertex: 'vPaint = aPaint;\n', head: 'varying vec4 vPaint; uniform vec4 uFace, uGate;\n',
     albedo: `float l = dot(diffuseColor.rgb, vec3(.3, .55, .15));
 vec3 wool = vPaint.rgb * (.82 + .3 * vnoise(vAt.xz * 9. + vAt.y * 7.));
 // The model's own light and dark kept soft: its armour's lines must not show through a traveller's wool.
@@ -327,6 +363,13 @@ if (!gl_FrontFacing) diffuseColor.rgb *= .35;`,
   float d = length(toFace), falloff = max(0., 1. - d / 1.5);
   float wrap = clamp((dot(n, toFace / max(d, .001)) + .4) / 1.4, 0., 1.);
   outgoingLight += (diffuseColor.rgb + .02) * vec3(1.7, 1.05, .55) * falloff * falloff * wrap * uFace.w;
+}
+// The open gate's gold on the side toward it, strongest at the edges seen from the eye: it lifts them from the dusk.
+if (uGate.w > 0.) {
+  vec3 toGate = uGate.xyz - vAt;
+  float d = length(toGate), lit = max(0., dot(n, toGate / max(d, .001)));
+  float rim = pow(1. - max(0., dot(n, v)), 2.), falloff = max(0., 1. - d / 16.);
+  outgoingLight += (diffuseColor.rgb + .05) * vec3(1.6, 1.0, .45) * lit * (.3 + 1.1 * rim) * falloff * uGate.w;
 }` });
   const mesh = new THREE.SkinnedMesh(geometry, material);
   mesh.name = `winter-${name}`;
@@ -357,10 +400,12 @@ if (!gl_FrontFacing) diffuseColor.rgb *= .35;`,
   const arms = ['Left', 'Right'].map(s => ({ arm: B(`${s}Arm`), fore: B(`${s}ForeArm`), hand: B(`${s}Hand`) }));
   const spine = [B('Spine'), B('Spine1'), B('Spine2')], neck = B('Neck'), headB = B('Head');
   const capeRoots = ['CapeB1', 'CapeL1', 'CapeR1', 'CapeB2', 'CapeL2', 'CapeR2'].map(n => byName[n]).filter(Boolean);
+  // The cloak's five chains of bones (back, sides, fronts), rows 1..4 from the shoulders down.
+  const capeChains = ['B', 'L', 'R', 'FL', 'FR'].map((c, j) => ({ j, rows: [1, 2, 3, 4].map(r => byName[`Cape${c}${r}`]).filter(Boolean) }));
   // The Keeper's cloak was made to spread over his great shoulders: on these thinner folk its sides fall in.
   const capeFold = [['CapeFL0', -.18], ['CapeFR0', .18], ['CapeL0', 0], ['CapeR0', 0]].map(([n, a]) => [byName[n], a]).filter(([b]) => b);
   const hips = B('Hips');
-  return { group, mesh, material, fade, face, bones, restQ, restP, legs, arms, spine, neck, head: headB, capeRoots, capeFold, hips, ankle, hipH, scale: gait.H / tallest };
+  return { group, mesh, material, fade, face, gate, capeChains, bones, restQ, restP, legs, arms, spine, neck, head: headB, capeRoots, capeFold, hips, ankle, hipH, scale: gait.H / tallest };
 }
 
 /** Where foot `i` (0 left, 1 right) of a walker `d` metres along stands, and whether it is down. */
@@ -483,9 +528,9 @@ function makeOrrinPose(scene, y0) {
     o3.copy(o1).addScaledVector(fwd, thigh * .98).addScaledVector(left, .07).setY(g + ankle);
     reach(by.LeftUpLeg, by.LeftLeg, by.LeftFoot, o3, o4.copy(fwd).addScaledVector(UP, .7));
     aim(by.LeftFoot, by.LeftToeBase, o4.copy(fwd).addScaledVector(DOWN, .3));
-    // He bows his head under the shield (it would not go over it), bowing deeper as a fall lands.
-    turn(by.Neck, left, .22 + give * .10);
-    turn(by.Head, left, .30 + give * .14);
+    // He looks up at the shield, toward the boy who falls on it; a fall tucks his chin hard down to his chest.
+    turn(by.Neck, left, -.10 + give * .45);
+    turn(by.Head, left, -.28 + give * .75);
     // The shield arm: the shoulder lifted, the arm up over the bowed head, the hand under the shield's near half.
     aim(by.LeftShoulder, by.LeftArm, o1.copy(left).addScaledVector(UP, .45));
     const top = wpos(by.HeadTop_End, o1);
@@ -1047,6 +1092,11 @@ void main() {
     }
     // The cloak trails a little as they walk.
     for (const b of k.capeRoots) turn(b, left, (.16 + .04 * Math.sin(phase * 2 + 1)) * m * (b.name.endsWith('2') ? .5 : 1));
+    // Bent across in a few places, not one board, and swaying with the step: each row a little the other way.
+    for (const { j, rows } of k.capeChains) rows.forEach((b, r) => {
+      turn(b, left, (r % 2 ? -.06 : .09) + .07 * m * Math.sin(phase * 2 + r * .9 + j * .7) + .02 * Math.sin(time * 1.3 + r + j));
+      turn(b, fwd, .04 * m * Math.sin(phase + r * .6 + j));
+    });
     // Arms: hanging, swinging against the legs; the right hand holds the sack's strap at the chest.
     const post = touch > 0 ? postFor(here) : null;
     // The hand on the jamb's side lays itself on it.
@@ -1140,6 +1190,7 @@ void main() {
         }
         if (!k.group.visible) return;
         const facing = pose(i, k, w, run, dt);
+        k.gate.value.set(goldLight.x, goldLight.y, goldLight.z, .9 * (1 - smooth(.15, .95, shut)));
         // The old woman in the gate: a little warm light before her face and her hand on the frame, the gate's gold
         // thrown back off the snow, so a face is seen under the hood (only while the gold lasts).
         if (GAITS[i].touch) {

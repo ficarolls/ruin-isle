@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import { TERRACE, TOWARD } from '../../../../levels/isle/terrace/index.js';
 import { HOURS } from '../mood.js';
 import { buildWinters, winterHour } from './winters.js';
+import { wintersFrame } from '../../../../levels/isle/terrace/winters.js';
 
 const morning = HOURS[1];
 
@@ -27,7 +28,7 @@ export const MEMORY = {
 /** Memory 2's winter dusk (winters.js). */
 const WINTER = winterHour(MEMORY, TOWARD);
 
-const eyeAt = new THREE.Vector3(), lookAt = new THREE.Vector3();
+const eyeAt = new THREE.Vector3(), lookAt = new THREE.Vector3(), v = new THREE.Vector3();
 let winterLights = null;
 
 export const terraceView = {
@@ -66,6 +67,19 @@ export const terraceView = {
     eyeAt.set(at.x - fx * back - fz * side, at.y + up, at.z - fz * back + fx * side);
     const ahead = upright ? 1.5 : .9;
     lookAt.set(orrin.x - fx * ahead, at.y + (upright ? .95 : 1.3), orrin.z - fz * ahead);
+    // Memory 2, while the old woman waits in the gate: the eye goes over whichever shoulder keeps Orrin out of the
+    // line to the gate, and looks a third of the way toward it, so she stands free in the picture.
+    const s2 = run.story?.n === 2 ? run.story : null;
+    if (s2 && (s2.phase === 'talk' || s2.phase === 'gone') && s2.gate === 'open') {
+      const g = wintersFrame().gate;
+      const apart = sign => {
+        const ex = at.x - fx * back - fz * side * sign, ez = at.z - fz * back + fx * side * sign;
+        const a = Math.atan2(orrin.x - ex, orrin.z - ez) - Math.atan2(g.x - ex, g.z - ez);
+        return Math.abs(Math.atan2(Math.sin(a), Math.cos(a)));
+      };
+      if (apart(-1) > apart(1)) eyeAt.set(at.x - fx * back + fz * side, at.y + up, at.z - fz * back - fx * side);
+      lookAt.lerp(v.set(g.x, at.y + 1.2, g.z), .35);
+    }
     const k = shot.memory && !calm ? Math.min(1, (real || 0) * 5) : 1;
     shot.at.lerp(eyeAt, k);
     shot.to.lerp(lookAt, k);
