@@ -112,7 +112,11 @@ function floaterSolids(run) {
 // ---------------------------------------------------------------- the water and the hero
 
 /** Mother Tide holds the sea out of the trench in two walls until she is healed: there no water stands (plan 6). */
-export const held = (run, x, z) => x >= TRENCH.x0 && x <= TRENCH.x1 && z >= TRENCH.z0 && z <= TRENCH.z1 && notesOf(run)?.fight?.state !== 'won';
+// With a margin of 1.5 m: the trench's sides are steep slopes of the grid there, and a step onto one is the wall's face,
+// not the sea (found by the bots: a jump at the west face ferried him to the tower and ended the fight).
+const HELD = 1.5;
+export const held = (run, x, z) => x >= TRENCH.x0 - HELD && x <= TRENCH.x1 + HELD && z >= TRENCH.z0 - HELD && z <= TRENCH.z1 + HELD
+  && notesOf(run)?.fight?.state !== 'won';
 
 /** The highest the water will stand at (x, z) before the sea is still again, the bells that wait included. */
 function highest(tide, x, z) {

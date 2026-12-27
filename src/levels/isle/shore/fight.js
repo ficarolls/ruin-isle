@@ -42,7 +42,8 @@ export function fightStep(run, events) {
     run.enemies = run.enemies.filter(e => e !== her);
     run.marks = run.marks.filter(m => m.enemyId !== her.id);
     Object.assign(f, { state: 'idle', id: null });
-    events.push({ type: 'tideFight', state: 'gone' });
+    // Her blows still on their way go with her (the inspector: `withdraw` takes back a foe and its blows).
+    events.push({ type: 'tideFight', state: 'gone' }, { type: 'withdraw', id: her.id });
     return;
   }
   // On the first try, after a hit on him she gives him a breath before her next move is fixed.

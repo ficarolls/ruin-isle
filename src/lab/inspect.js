@@ -525,7 +525,8 @@ export function createInspector(run) {
     if (run.marks.length || casts.size || stones.size || events.length || run.enemies.length > 2) {
       // A counter ends the whole attack; a guardian's change of part or waking takes back what was still to land;
       // the vigil's downed, catch, caught, stagger, still, finish, doom and spare do the same for the King and the colossus.
-      const ends = ['kill', 'flinch', 'roar', 'kneel', 'counter', 'guardianPart', 'awake', 'foeFall',
+      // `withdraw`: a place takes a foe back whole (Mother Tide sinks when he leaves her trench).
+      const ends = ['kill', 'flinch', 'roar', 'kneel', 'counter', 'guardianPart', 'awake', 'foeFall', 'withdraw',
         ...(run.level === 'vigil' ? ['downed', 'catch', 'caught', 'stagger', 'still', 'finish', 'doom', 'spare'] : [])];
       const cancelled = new Set(events.filter(e => ends.includes(e.type)).map(e => e.id));
       blockFlight(events);

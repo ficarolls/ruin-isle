@@ -19,6 +19,11 @@ const VIEWS = {
   // Where one decides to go on it: the bar before its ramp, and the Kettle's deck beside it.
   'floater-bar': { at: { x: 42.5, z: -380 }, face: { fx: -.08, fz: -1 }, level: 'middle', floated: true },
   'floater-kettle': { at: { x: 38, z: -386 }, face: { fx: .25, fz: -1 }, level: 'middle', floated: true },
+  // Where the eye looked straight down by hand (piece 4): beside the floater's ramp against the Kettle's hull, by the
+  // tower's rock below the causeway, at the causeway's foot.
+  'kettle-side': { at: { x: 40.4, z: -387.1 }, face: { fx: 0, fz: -1 }, level: 'low', floated: true },
+  'rock-foot': { at: { x: 34.6, z: -358.2 }, face: { fx: 0, fz: -1 }, level: 'low', floated: true },
+  'causeway-foot': { at: { x: 22.8, z: -336.9 }, face: { fx: 0, fz: -1 }, level: 'low', floated: true },
   // On the gut's lip where the straight line from the tower meets it, by the old bridge's stumps, at low water.
   lip: { at: { x: -10, z: -396.5 }, face: { fx: .55, fz: -1 }, level: 'low', floated: true },
   // From the bells at high water, the floater still lying afloat on its bar.
