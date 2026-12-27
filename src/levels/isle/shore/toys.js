@@ -58,7 +58,7 @@ export const BRAZIERS = [
 
 const crate = (id, deck, dx, dz) => ({ id, kind: 'crate', x: deck.x + dx, z: deck.z + dz, y: deck.y });
 export const THINGS = [...CANNONS, ...BRAZIERS,
-  crate(4221, DECKS.kettle, 3, 1.2), crate(4222, DECKS.kettle, 4.1, 1.2), crate(4223, DECKS.gull, 2, -1.5), crate(4224, DECKS.barrow, -1, 1)];
+  crate(4221, DECKS.kettle, -3.5, -1.6), crate(4222, DECKS.kettle, -2.4, -1.6), crate(4223, DECKS.gull, 2, -1.5), crate(4224, DECKS.barrow, -1, 1)];
 
 // The road of the story: the seam, the beach and the tower, the bars, the floater to the ledge, the reef stair to the
 // Dawn's hole, the ramp into the trench. What falls on it crumbles into rubble.

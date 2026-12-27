@@ -19,6 +19,10 @@ const VIEWS = {
   // Where one decides to go on it: the bar before its ramp, and the Kettle's deck beside it.
   'floater-bar': { at: { x: 42.5, z: -380 }, face: { fx: -.08, fz: -1 }, level: 'middle', floated: true },
   'floater-kettle': { at: { x: 38, z: -386 }, face: { fx: .25, fz: -1 }, level: 'middle', floated: true },
+  // On the gut's lip where the straight line from the tower meets it, by the old bridge's stumps, at low water.
+  lip: { at: { x: -10, z: -396.5 }, face: { fx: .55, fz: -1 }, level: 'low', floated: true },
+  // From the bells at high water, the floater still lying afloat on its bar.
+  'bells-high': { at: { x: TOWER.x - 1, z: TOWER.z - 3 }, face: { fx: .45, fz: -1 }, level: 'high', floated: false },
   // Off the floater's bow on the ledge, turned to where the way goes on: west down to the reef and the hole's light.
   'ledge-west': { at: { x: 42, z: -421 }, face: { fx: -1, fz: -.2 }, level: 'low', floated: true },
   ledge: { at: { x: 56, z: -420 }, face: { fx: .7, fz: -1 }, level: 'middle', floated: true },
@@ -40,6 +44,7 @@ export function shoreAt(lab, game, { view = 'road' } = {}) {
   Object.assign(s.tide, v.level === 'low' ? { phase: 'low', t: TIMES.fall + 60 } : v.level === 'high' ? { phase: 'high', t: TIMES.rise + 60 } : { phase: 'middle', t: 0 });
   s.tide.queue = [];
   if (v.floated) Object.assign(s.floater, { floated: true, share: 1, pose: null, prev: null });
+  if (v.floated === false) Object.assign(s.floater, { floated: false, share: 0, pose: null, prev: null });
   if (view === 'ledge' || view === 'ledge-west') Object.assign(run.hero, { y: LEDGE.y });
   lab.advance(90);
   return { view, level: v.level, levelY: LEVEL[v.level], hero: { x: run.hero.x, y: run.hero.y, z: run.hero.z }, part: run.part };

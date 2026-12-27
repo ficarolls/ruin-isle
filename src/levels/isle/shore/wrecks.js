@@ -14,6 +14,12 @@ export const RIBS = [
   ...[0, 1, 2].map(i => ({ x: barrow.x + barrow.half[0] + 1 + i * 1.3, z0: barrow.z - barrow.half[1] + .3, z1: barrow.z + barrow.half[1] - .3,
     tall: [3.4, 2.5, 1.6][i], whole: i === 0 }))
 ];
+/** The stumps of an old bridge across the gut where the straight line from the tower meets it: posts on both lips,
+ * nothing between. Here one crossed once; find another. */
+export const STUMPS = [
+  { x: -11.6, z: -399.3, tall: 1.8 }, { x: -10.1, z: -399.3, tall: 2.7 }, { x: -8.5, z: -399.3, tall: 1.1 },
+  { x: -11.4, z: -418.8, tall: 2.3 }, { x: -9.9, z: -418.8, tall: 1.4 }, { x: -8.4, z: -418.8, tall: 2.9 }
+];
 /** Masts: a foot on a deck, leaning `lean` radians toward (dx, dz), `long` metres. */
 export const MASTS = [
   { x: kettle.x + 1.5, z: kettle.z, y: kettle.top, dx: 0, dz: 1, lean: .32, long: 9 },
@@ -33,6 +39,7 @@ export function wreckEdges(floor) {
   const edges = [];
   for (const r of RIBS) for (const z of [r.z0, r.z1]) edges.push(post(r.x, z, (floor(r.x, z) ?? -2) + r.tall, 'wreck-rib'));
   for (const m of MASTS) edges.push(post(m.x, m.z, m.y + 2, 'wreck-mast'));
+  for (const st of STUMPS) edges.push(post(st.x, st.z, (floor(st.x, st.z) ?? -2) + st.tall, 'bridge-stump'));
   for (const c of CHAINS) edges.push(post(c.anchor.x, c.anchor.z, (floor(c.anchor.x, c.anchor.z) ?? -2) + 1.6, 'wreck-anchor'));
   return edges;
 }

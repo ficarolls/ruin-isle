@@ -5,10 +5,10 @@
 // the blocks; the water, the bells and the floater stay.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { BOUNDS, CROWN, FLOATER, GRID, HALL, HOLE, LEDGE, MAST, RING, TOWER, fineAt, land, pondAt, ringCorner } from '../../../../levels/isle/shore/land.js';
+import { BOUNDS, CROWN, FLOATER, FLOATER_AT, GRID, GUT, HALL, HOLE, LEDGE, MAST, RING, TOWER, fineAt, land, pondAt, ringCorner } from '../../../../levels/isle/shore/land.js';
 import { BELLS, FIXED, RAMP_RUN, notesOf, rampPose } from '../../../../levels/isle/shore/index.js';
-import { levels } from '../../../../levels/isle/shore/tide.js';
-import { CHAINS, MASTS, RIBS } from '../../../../levels/isle/shore/wrecks.js';
+import { levels, stage } from '../../../../levels/isle/shore/tide.js';
+import { CHAINS, MASTS, RIBS, STUMPS } from '../../../../levels/isle/shore/wrecks.js';
 import { makeDepthTexture, seaGrid, tide, tideSea, TIDE } from './water.js';
 
 /** The colours of the blocks, in the plain pictures' range (the ash takes most of their colour; the colour wave of the
@@ -116,6 +116,12 @@ function wreckParts() {
     parts.push(beam([y[0] - az * half, y[1], y[2] + ax * half], [y[0] + az * half, y[1] - .3, y[2] - ax * half], .2, TINT.deck));
     parts.push(beam(at(1), [m.x - ax * 1.6, m.y + .1, m.z - az * 1.6], .05, TINT.rope));
   }
+  for (const st of STUMPS) {
+    const y0 = (land(st.x, st.z) ?? -2) - .4, y1 = y0 + .4 + st.tall;
+    parts.push(beam([st.x, y0, st.z], [st.x + .05, y1, st.z + .03], .32, TINT.deck));
+  }
+  // One plank of the old bridge still hangs from its south stump into the chasm.
+  parts.push(beam([-10.1, (land(-10.1, -399.3) ?? -2) + 2.2, -399.3], [-10.6, -8.5, -401.2], .5, TINT.floater));
   for (const ch of CHAINS) {
     const { from, anchor } = ch, foot = land(anchor.x, anchor.z) ?? -2, n = 16;
     const pt = k => [from.x + (anchor.x - from.x) * k, from.y + (foot + 1.5 - from.y) * k - Math.sin(Math.PI * k) * .8, from.z + (anchor.z - from.z) * k];
@@ -171,6 +177,17 @@ float level0 = smoothstep(.8, .96, vN.y);
 float rip = sin(dot(pXZ, vec2(.82, .57)) * 2.3 + n1 * 10. + n2 * 2.) * .5 + .5;
 vec3 wetGround = vec3(.095, .092, .132) * mix(.8, 1.12, rip * level0) * mix(.9, 1.08, n2);
 diffuseColor.rgb = mix(diffuseColor.rgb, wetGround, seaFloor);
+// The gut, a chasm: its lips pale and broken, its walls dark rock in layers, and while the sea runs out of the bay,
+// water falling over both lips into it.
+float inGut = step(${(GUT.x0).toFixed(1)}, pXZ.x) * step(pXZ.x, ${(GUT.x1).toFixed(1)}) * step(${(GUT.z0 - 6).toFixed(1)}, pXZ.y) * step(pXZ.y, ${(GUT.z1 + 4).toFixed(1)});
+float lipD = min(abs(pXZ.y - ${GUT.z1.toFixed(1)}), abs(pXZ.y - ${GUT.z0.toFixed(1)}));
+float lip = inGut * (1. - smoothstep(.6, 2.2, lipD + (vnoise(pXZ * .7) - .5) * 1.6)) * top * step(-7., vAt.y);
+diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.4, .385, .36) * (.82 + .3 * vnoise(pXZ * 1.4 + 5.)), lip * .9);
+float cliff = inGut * (1. - smoothstep(.35, .6, vN.y)) * step(vAt.y, -1.);
+diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.17, .165, .18) * (.82 + .28 * sin(vAt.y * 2.6 + n1 * 3.)), cliff);
+float fallCol = smoothstep(.5, .7, vnoise(vec2(pXZ.x * .32, 3.)));
+float falling = cliff * fallCol * uFall * smoothstep(.45, .8, vnoise(vec2(pXZ.x * 1.7, vAt.y * .35 + uTime * 2.2))) * (1. - under);
+diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.78, .8, .84), falling);
 // Weed and shells at the line.
 float band = 1. - smoothstep(.05, .16, abs(vAt.y - strand - .12) - .12);
 float weed = band * smoothstep(.25, .55, n2) * tideMask(pXZ);
@@ -369,6 +386,8 @@ void main() {
 }
 
 const WRECK_NAMES = new Set(['kettle', 'gull', 'barrow']);
+/** Per run: whether he was last on the floater's bow, and until which tick the eye turns west off it. */
+const arrivals = new WeakMap();
 let built = null;
 const once = () => built ??= { land: landGeometry(), things: thingsGeometry() };
 
@@ -387,10 +406,10 @@ export const shoreView = {
     const group = new THREE.Group();
     group.name = 'shore-own';
     // The land, with its own light on it: dark and shining under the water and where the water has just been, drying.
-    const wetMax = { value: 0 }, dawnOn = { value: new THREE.Vector4(HOLE.x, HOLE.y + 1.1, HOLE.z, 1) };
-    const ground = new THREE.Mesh(once().land, tinted('shore-land', { head: `varying vec3 vTint; varying vec3 vN; varying float vPond;\n${TIDE}uniform float uWetMax; uniform vec4 uDawn;\n`,
+    const wetMax = { value: 0 }, fall = { value: 0 }, dawnOn = { value: new THREE.Vector4(HOLE.x, HOLE.y + 1.1, HOLE.z, 1) };
+    const ground = new THREE.Mesh(once().land, tinted('shore-land', { head: `varying vec3 vTint; varying vec3 vN; varying float vPond;\n${TIDE}uniform float uWetMax, uFall; uniform vec4 uDawn;\n`,
       vertexHead: 'attribute vec3 _tint;\nattribute float _pond;\n', vertex: 'vTint = _tint; vN = normalize(mat3(modelMatrix) * objectNormal); vPond = _pond;',
-      uniforms: { ...tide, uWetMax: wetMax, uDawn: dawnOn }, albedo: FLOOR, after: FLOOR_LIGHT }));
+      uniforms: { ...tide, uWetMax: wetMax, uDawn: dawnOn, uFall: fall }, albedo: FLOOR, after: FLOOR_LIGHT }));
     ground.name = 'shore-land';
     ground.castShadow = ground.receiveShadow = true;
     group.add(ground);
@@ -440,6 +459,9 @@ export const shoreView = {
         tide.uTide.value.set(l.ahead, l.behind, l.front, l.crest);
         // The highest the water stood lately, falling slowly: what lies between it and the water now is wet sand drying.
         wetMax.value = Math.max(l.behind, l.ahead, wetMax.value - 1 / (60 * 25));
+        // Water falling over the gut's lips while the bay runs out; a trickle once it lies out.
+        const now = stage(s.tide), wantFall = now === 'ebb' ? 1 : now === 'out' ? .3 : 0;
+        fall.value += (wantFall - fall.value) * .02;
         dawn.visible = s.dawn !== 'taken';
         if (dawn.visible) dawnBody.update(run.tick ?? 0);
         // The Dawn's light while it lies there; its shaft full while the hole stands out of the water.
@@ -451,6 +473,9 @@ export const shoreView = {
         if (pose) {
           floater.position.set(pose.x, pose.y, pose.z);
           floater.rotation.set(0, -pose.yaw - Math.PI / 2, 0);
+          // Afloat on the bar it rocks a little (the picture's alone): it can float.
+          const afloat = !s.floater.floated && pose.y > FLOATER_AT.bar.top + .05;
+          if (afloat) { const t = (run.tick ?? 0) / 60; floater.rotation.z = Math.sin(t * .9) * .035; floater.rotation.x = Math.sin(t * .6 + 1) * .012; }
           // The ramp where the rules lay it: its slope's length, raised at its floater end.
           const r = rampPose(pose);
           ramp.position.set(r.x, r.y, r.z);
@@ -468,6 +493,21 @@ export const shoreView = {
     const pose = s?.floater?.pose;
     if (pose) out.push({ x: pose.x + LANTERN[0], y: pose.y + LANTERN[1], z: pose.z + LANTERN[2], r: 6, strength: 1.2, color: [1, .78, .45] });
     return out;
+  },
+  /**
+   * Off the floater's bow onto the ledge, the eye turns west once, eased, to where the way goes on (the slope down to
+   * the reef and the hole's light), for 2.5 s; only while he walks and never against his hand (src/camera.js `steady`).
+   */
+  way(run) {
+    if (run.part !== 'shore') return null;
+    const h = run.hero, seen = arrivals.get(run) ?? { was: false, until: -1 };
+    arrivals.set(run, seen);
+    const onBridge = Math.abs(h.x - FLOATER_AT.gut.x) < FLOATER.beam / 2 + .3 && h.z > LEDGE.z1 && h.z < LEDGE.z1 + 10 && h.y > LEDGE.y - .5;
+    const onLedge = h.x >= LEDGE.x0 - .5 && h.x <= LEDGE.x1 && h.z < LEDGE.z1 - .4 && h.z >= LEDGE.z0 && h.y > LEDGE.y - .5;
+    if (seen.was && onLedge && h.vz < 0) seen.until = run.tick + 150;
+    if (!onLedge && !onBridge) seen.until = -1;
+    seen.was = onBridge;
+    return run.tick < seen.until ? { aim: Math.atan2(-1, -.2) } : null;
   },
   /** The eye keeps out of the decks and the Crown Rock (the eye grid comes with the full picture). */
   eyeBlock(x, y, z) {

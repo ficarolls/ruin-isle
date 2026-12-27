@@ -245,6 +245,13 @@ export function createLab(game) {
     walls: async spec => (await import('./walls.js')).showWalls(game, spec),
     // The shore's views for its frames (src/lab/shoreview.js): __lab.shoreAt({ view: 'road' }).
     shoreAt: async spec => (await import('./shoreview.js')).shoreAt(window.__lab, game, spec),
+    // The wreck coast's first walk by hand: the village's north road, the meadow lit, the first hour (tools/play.py shore).
+    shoreRoad: () => {
+      const lab = window.__lab;
+      lab.court('hearth'); lab.lit(['meadow']); lab.hour(1); lab.advance(60);
+      lab.stand({ at: { x: 6, z: -300 }, face: { fx: 0, fz: -1 } });
+      return { x: game.run.hero.x, z: game.run.hero.z, part: game.run.part };
+    },
     // The bodies alone, for a look at the blows without their sparks and trails: __lab.effects(false).
     effects: on => { game.view.showEffects(on); game.advance(0); return Boolean(on); },
     // The faces (src/view/face.js): a feeling as morph weights, and where the eyes look (-1..1 across and up).

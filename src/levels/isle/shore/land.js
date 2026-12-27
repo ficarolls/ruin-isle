@@ -62,7 +62,8 @@ const swell = (x, z) => Math.sin(x * .11) * Math.cos(z * .13) * .3 + Math.sin(x 
 
 /** The runnel along the way, two legs: the tower's foot to the floater's ramp; the ledge's west foot to the hole. */
 export const RUNNEL = [
-  [[33, -356], [37, -366], [39.5, -377], [41, -389]],
+  // Out from the tower's foot on the straight line to the hole, then turning along the gut's lip to the floater's ramp.
+  [[25, -358], [15, -379], [13, -393], [30, -397.2], [39.5, -391]],
   [[29, -421], [2, -427], [-23, -437.5]]
 ];
 const nearLine = (lines, x, z) => {
@@ -87,6 +88,13 @@ function carve(x, z, bar = 0) {
   const size = .5 + .5 * Math.sin(x * .013 + z * .021);
   const hollow = (.08 + .16 * size * size) * trough ** 6 * broken * (1 - .8 * bar);
   return Math.max(dip, hollow);
+}
+
+/** The gut's far lip west of the ledge: a broken ridge of rock 2 m over the reef, so its wall shows from the tower. */
+function gutLip(x, z) {
+  const along = smooth(-64, -56, x) * (1 - smooth(18, 25, x)), across = smooth(-423, -419.6, z);
+  const broken = .7 + .3 * Math.sin(x * .9) * Math.sin(x * .37 + 1) + .2 * Math.sin(x * 2.3);
+  return 2.2 * along * across * broken;
 }
 
 /** The sand bars of the wreck field: walkable at the middle level (-.5), 4 m wide, from the shallows to the gut's lip. */
@@ -156,7 +164,9 @@ export const GRID = { step: 2, fine: [
   ...[[29, 35, -384.5, -375], [-96.5, -86.5, -400, -396], [93.5, 98.5, -374.5, -365], [106, 123, -388, -384]].map(([x0, x1, z0, z1]) => ({ x0, x1, z0, z1, step: .5 })),
   // The runnel the sea leaves along the way (RUNNEL): from the tower's foot to the floater's ramp, and from the
   // ledge's west foot over the reef to the hole; fine, so its banks are drawn by the ground.
-  ...[[33, 44, -375, -362], [35, 44, -390, -375], [2, 26, -430, -418], [-24, 2, -442, -424]].map(([x0, x1, z0, z1]) => ({ x0, x1, z0, z1, step: .5 }))
+  ...[[10, 29, -403, -362], [29, 44, -403, -384.5], [2, 26, -430, -415], [-24, 2, -442, -424]].map(([x0, x1, z0, z1]) => ({ x0, x1, z0, z1, step: .5 })),
+  // The gut's lips where they are seen from the tower: sharp, so it reads as a chasm and not a step.
+  ...[[-40, 10, -403, -397], [44, 60, -403, -397], [-40, 2, -424, -415]].map(([x0, x1, z0, z1]) => ({ x0, x1, z0, z1, step: .5 }))
 ] };
 const corners = new Map();
 const corner = (x, z) => {
@@ -252,7 +262,7 @@ function floorAt(x, z) {
     return { y: field + (BAR.y - field) * share, carve: carve(x, z, share) };
   }
   if (z >= GUT.z0 && x >= GUT.x0 && x <= GUT.x1) return null;
-  if (z >= REEF.z0) return { y: REEF.y + swell(x, z), carve: carve(x, z) };
+  if (z >= REEF.z0) return { y: REEF.y + swell(x, z) + gutLip(x, z), carve: carve(x, z) };
   return null;
 }
 /** Everything that is not the carved sea floor; undefined where the sea floor lies. */
