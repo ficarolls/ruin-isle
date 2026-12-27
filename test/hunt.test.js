@@ -252,3 +252,22 @@ test('a quiet mercy: whoever only runs along the road reaches the circle with at
     }
   }
 });
+
+test('struck down over the forest\'s closed wood, he is led back to his safe place, not onto the wood', async () => {
+  const { outside } = await import('../src/levels/isle/forest/rooms.js');
+  const run = pending(1, { past: true });
+  // Find a point of closed wood near him, and put him high over it, gliding.
+  let wood = null;
+  for (let r = 6; r < 40 && !wood; r += 2) for (let a = 0; a < 6.28 && !wood; a += .3) {
+    const x = run.hero.x + Math.cos(a) * r, z = run.hero.z + Math.sin(a) * r;
+    if (outside(x, z) > 2) wood = { x, z };
+  }
+  assert.ok(wood, 'closed wood nearby');
+  // Past the dark (the beat waits for the hand to be down from the eye).
+  for (let t = 0; t < 30 * 60 && run.hunt?.phase !== 'stalk'; t++) step(run, {});
+  Object.assign(run.hero, { x: wood.x, z: wood.z, px: wood.x, pz: wood.z, y: run.hero.y + 20, py: run.hero.y + 20, air: 60, vy: 0, cloak: 1 });
+  const seen = [];
+  for (let t = 0; t < 120 && !seen.some(e => e.type === 'land'); t++) seen.push(...step(run, { jumpHeld: true }));
+  assert.ok(seen.some(e => e.type === 'hunt' && e.state === 'beat'));
+  assert.ok(outside(run.hero.x, run.hero.z) <= 0, `stands at ${run.hero.x.toFixed(1)}, ${run.hero.z.toFixed(1)}`);
+});

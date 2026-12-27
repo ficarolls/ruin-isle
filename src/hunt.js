@@ -12,6 +12,7 @@ import { HUNT } from './levels/isle/hearth/village.js';
 import { beginHunt, endHunt } from './story.js';
 import { harm } from './harm.js';
 import { floor } from './levels/ground.js';
+import { outside } from './levels/isle/forest/rooms.js';
 
 const at = (x, z, fx, fz) => ({ x, z, fx, fz });
 /** The places of a second fire. `line`: crossed along (fx, fz) the hunt begins; `points`: start, the place's edge. */
@@ -175,8 +176,11 @@ function land(run, events) {
 function beat(run, events) {
   const h = run.hunt, t = run.tuning.hunt, hero = run.hero;
   if (!h.led) {
+    // Down to the ground under him, if it is a place to stand: not the sea, not the forest's closed wood between its
+    // rooms (outside() > 0 there); else back to his safe place.
     const below = groundY(run, hero.x, hero.z, hero.y);
-    const to = below !== null ? { x: hero.x, z: hero.z, y: below } : { x: hero.safe.x, z: hero.safe.z, y: hero.safe.y };
+    const closed = levelOf(run).partAt?.(hero.x, hero.z) === 'forest' && outside(hero.x, hero.z) > 0;
+    const to = below !== null && !closed ? { x: hero.x, z: hero.z, y: below } : { x: hero.safe.x, z: hero.safe.z, y: hero.safe.y };
     h.led = { from: { x: hero.x, z: hero.z, y: hero.y }, to, t: 0 };
     events.push({ type: 'hunt', state: 'beat', x: hero.x, z: hero.z });
   }
