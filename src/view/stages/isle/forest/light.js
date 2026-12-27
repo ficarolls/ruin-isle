@@ -5,6 +5,7 @@ import { EMBER, FLOOR, GLADE, land } from '../../../../levels/isle/forest/land.j
 import { RIDDLE } from '../../../../levels/isle/forest/toys.js';
 import { TORCHES, points } from '../../../../levels/isle/forest/antler.js';
 import { sample } from '../../../../levels/isle/forest/antlerPath.js';
+import { ROOMS, WAYS } from '../../../../levels/isle/forest/rooms.js';
 
 // The air under the roof (concept 06): what is near keeps its warm colour, the middle goes teal, the far pale teal;
 // darkness is a colour here, never black. Looking toward the sun the air turns gold, as if lit through the crowns.
@@ -53,6 +54,31 @@ export function bend(run, hour) {
 }
 
 /** The warm lights near the eye: the riddle's torch, the burning tree, the torches and bowl on his back. */
+/** Where each way leaves a room (rooms.js): the point on its line where it crosses a room's rim outward, its direction
+ *  (out of the room) and its kind and half width. The fork's way above and the decks need none. */
+function gates() {
+  const rim = (x, z) => Math.min(...Object.values(ROOMS).map(r => Math.hypot(x - r.x, z - r.z) - r.r));
+  const found = [];
+  for (const w of WAYS) {
+    const pts = [];
+    for (let i = 1; i < w.line.length; i++) {
+      const [ax, az] = w.line[i - 1], [bx, bz] = w.line[i], n = Math.max(1, Math.ceil(Math.hypot(bx - ax, bz - az) / .5));
+      for (let k = i === 1 ? 0 : 1; k <= n; k++) pts.push([ax + (bx - ax) * k / n, az + (bz - az) * k / n]);
+    }
+    for (let i = 1; i < pts.length; i++) {
+      const a = rim(...pts[i - 1]), b = rim(...pts[i]);
+      if (a <= 0 === b <= 0) continue;
+      const [ox, oz] = a <= 0 ? pts[i] : pts[i - 1], [ix, iz] = a <= 0 ? pts[i - 1] : pts[i], d = Math.hypot(ox - ix, oz - iz) || 1;
+      const g = { x: (ox + ix) / 2, z: (oz + iz) / 2, dx: (ox - ix) / d, dz: (oz - iz) / d, kind: w.kind, half: w.half };
+      // two rooms that touch through a way's middle make two gates within a few metres: keep the first
+      if (!found.some(f => Math.hypot(f.x - g.x, f.z - g.z) < 5)) found.push(g);
+    }
+  }
+  return found;
+}
+
+export const GATES = gates();
+
 export function lights(run) {
   if (run.part !== 'forest') return null;
   const s = run.story, out = [
@@ -61,6 +87,10 @@ export function lights(run) {
   ];
   // The way in's first lamps throw warm pools on the path while one is near them.
   if (run.hero.x > -112) for (const side of [-1, 1]) out.push({ x: -88, y: FLOOR + 1, z: -215.5 + side * 2.4, r: 6, strength: .9 });
+  // The road's gates throw a warm pool through their bow while one is near.
+  for (const g of GATES) if (g.kind === 'road' && Math.hypot(run.hero.x - g.x, run.hero.z - g.z) < 30) {
+    out.push({ x: g.x, y: (land(g.x, g.z) ?? FLOOR) + 2.5, z: g.z, r: 9, strength: 1.2 });
+  }
   if (s?.board) {
     const st = s.antler, sm = sample(st.clip, Math.max(0, (run.tick - st.since) / 60)), pts = points(st, sm);
     TORCHES.forEach((k, i) => { if (s.torches[i]) out.push({ x: pts.torches[k].x, y: pts.torches[k].y + .4, z: pts.torches[k].z, r: 10, strength: 1.4 }); });

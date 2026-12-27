@@ -9,8 +9,8 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { BANK, BED, BOUNDS, BROOK, ELDER, EMBER, FIXED, FLOOR, GIANTS, GLADE, HALL, POOL, RAMP, ROOTS as ROOTWORK, ROOT_MASS, SPIT, WATER, brookX, land as ruleLand, rampAt, rampTop }
   from '../../../../levels/isle/forest/land.js';
 import { FIELDS, ROAD } from '../../../../levels/isle/forest/toys.js';
-import { RIM_TRUNKS, ROOMS, WAYS, outside, wallAt } from '../../../../levels/isle/forest/rooms.js';
-import { makeShafts } from './light.js';
+import { RIM_TRUNKS, outside, wallAt } from '../../../../levels/isle/forest/rooms.js';
+import { GATES, makeShafts } from './light.js';
 import { makeEyeGrid } from '../../../eyegrid.js';
 
 const STEP = 2;
@@ -416,30 +416,8 @@ const GREAT_SCALE = 2.4;
 const GREAT = GIANTS.findIndex(([x, z]) => Math.hypot(x + 132, z + 214) < 1);
 // Its roots are walls in the rules (levels/isle/forest/land.js ROOT_MASS_ROOTS), measured from this sculpt at this scale.
 
-/** Where each way leaves a room (rooms.js): the point on its line where it crosses a room's rim outward, its direction
- *  (out of the room) and its kind and half width. The fork's way above and the decks need none. */
 /** The gates' bows (tools/forest.py root_arch): from the middle to a foot, and the top over the ground, in metres. */
 const GATE = { road: [5.1, 7.2], above: [3.4, 6.2], secret: [2.8, 4.4] };
-function gates() {
-  const rim = (x, z) => Math.min(...Object.values(ROOMS).map(r => Math.hypot(x - r.x, z - r.z) - r.r));
-  const found = [];
-  for (const w of WAYS) {
-    const pts = [];
-    for (let i = 1; i < w.line.length; i++) {
-      const [ax, az] = w.line[i - 1], [bx, bz] = w.line[i], n = Math.max(1, Math.ceil(Math.hypot(bx - ax, bz - az) / .5));
-      for (let k = i === 1 ? 0 : 1; k <= n; k++) pts.push([ax + (bx - ax) * k / n, az + (bz - az) * k / n]);
-    }
-    for (let i = 1; i < pts.length; i++) {
-      const a = rim(...pts[i - 1]), b = rim(...pts[i]);
-      if (a <= 0 === b <= 0) continue;
-      const [ox, oz] = a <= 0 ? pts[i] : pts[i - 1], [ix, iz] = a <= 0 ? pts[i - 1] : pts[i], d = Math.hypot(ox - ix, oz - iz) || 1;
-      const g = { x: (ox + ix) / 2, z: (oz + iz) / 2, dx: (ox - ix) / d, dz: (oz - iz) / d, kind: w.kind, half: w.half };
-      // two rooms that touch through a way's middle make two gates within a few metres: keep the first
-      if (!found.some(f => Math.hypot(f.x - g.x, f.z - g.z) < 5)) found.push(g);
-    }
-  }
-  return found;
-}
 
 function placements() {
   const trunks = [[], [], []], mid = [], far = [], edge = [], tufts = [], low = [], crowns = [[], [], []], lumps = [], walls = [], rims = [[], []], arches = { road: [], above: [], secret: [] }, lamps = [], coldLamps = [], reeds = [], leaves = [], vines = [], stones = [];
@@ -488,7 +466,7 @@ function placements() {
   });
   // A gate at every way out of a room (the chain of rooms, rooms.js): a bow of root over the way where it leaves the
   // room, its lamps telling the way: warm gold on the road, cold blue on the way above, a small dim pair on a secret.
-  for (const g of gates()) {
+  for (const g of GATES) {
     const cx = -g.dz, cz = g.dx, ground = land(g.x, g.z) ?? FLOOR, [span, high] = GATE[g.kind];
     arches[g.kind].push(m4(g.x, ground, g.z, 1, 1, 1, Math.atan2(-cz, cx)));
     const size = g.kind === 'road' ? 1 : g.kind === 'above' ? .8 : .42, list = g.kind === 'above' ? coldLamps : lamps;
@@ -496,7 +474,11 @@ function placements() {
       const lx = g.x + cx * (span - 1.1) * side - g.dx * 1.2, lz = g.z + cz * (span - 1.1) * side - g.dz * 1.2, ly = land(lx, lz);
       if (ly !== null) list.push(m4(lx, ly - .05, lz, size, size, size, hash(lx, lz) * 6.28));
     }
-    if (g.kind !== 'secret') list.push(m4(g.x, ground + high - .25, g.z, size * .6, size * .6, size * .6, hash(g.x, g.z) * 6.28));
+    // Shelf lamps up its shoulders, the road's the brightest thing of a room's edge: one reads the way from afar.
+    if (g.kind !== 'secret') for (const t of g.kind === 'road' ? [-.72, -.42, .42, .72] : [-.55, .55]) {
+      const r = .85 - .45 * (1 - Math.abs(t) ** 1.5), up = high * (1 - Math.abs(t) ** 2.4) - .5 + r * .8, k = size * .42;
+      list.push(m4(g.x + cx * t * span, ground + up, g.z + cz * t * span, k, k, k, hash(t, g.x) * 6.28));
+    }
   }
   // Vines down the giants beside the road, on the side that faces it.
   GIANTS.forEach(([x, z, r]) => {
@@ -824,8 +806,10 @@ export async function buildLand(group, toon, files, phone = false) {
   }
   group.add(gold);
   instanced(geo('RootWall', true), bark, at.walls, 'forest-roots');
+  // A rim trunk's bark grain from its foot up (no sculpted foot under it to blend into: its v past the blend).
+  const rimTrunk = k => { const g = geo(`TrunkRim${k}`, true), uv = g.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setY(i, uv.getY(i) + 2.6); return g; };
   // The rooms' first row and their gates in one still draw (their places never change).
-  const closed = new THREE.Mesh(mergeGeometries([...at.rims.flatMap((list, k) => list.map(m => geo(`TrunkRim${k}`, true).applyMatrix4(m))),
+  const closed = new THREE.Mesh(mergeGeometries([...at.rims.flatMap((list, k) => list.map(m => rimTrunk(k).applyMatrix4(m))),
     ...at.arches.road.map(m => geo('ArchRoad', true).applyMatrix4(m)), ...at.arches.above.map(m => geo('ArchAbove', true).applyMatrix4(m)),
     ...at.arches.secret.map(m => geo('ArchSecret', true).applyMatrix4(m))]), bark);
   closed.castShadow = closed.receiveShadow = true;
