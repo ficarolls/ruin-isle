@@ -1,0 +1,489 @@
+// The shore's water as the picture draws it: the isle's one sea, thicker over the bay, carries the tide (its level, the
+// returning wall's step and crest); the wave's curl is one ribbon on the front; Mother Tide's two walls are one opaque
+// body whose colour is worked out along the eye's ray inside the water, with her shadow in it; spray is one cloud of
+// points. Nothing here reads the scene's colour or depth, nothing draws the scene twice. The numbers come from the rules
+// (src/levels/isle/shore/tide.js) through the uniforms below, every frame.
+import * as THREE from 'three';
+import { AIR, NOISE, shared } from '../../../light.js';
+
+/** The bay's band of the sea: full tide inside, none at its rim (where it meets the open sea's grid at y 0). */
+export const BAND = { x0: -264, x1: 264, z0: -540, z1: -290 };
+/** Where the tide is whole: the bay and its fan to the north, which ends at the Summit's box (driver, 27.12). */
+export const TIDE_BOX = { x0: -240, x1: 240, z0: -500, z1: -334, fade: 24 };
+/** The shore's own depth texture covers its box: heights of the floor, one byte from -14 m to +10 m. */
+export const DEPTH = { x0: -240, z0: -500, w: 480, d: 166, low: -14, high: 10 };
+
+/** The tide's uniforms, shared by the sea, the crest, the floor and the walls. */
+export const tide = {
+  // ahead: the level where the wall has not come yet; behind: the level it brings; front: its z; crest: its height.
+  uTide: { value: new THREE.Vector4(0, 0, -1e4, 0) },
+  uTideBox: { value: new THREE.Vector4(TIDE_BOX.x0, TIDE_BOX.z0, TIDE_BOX.x1, TIDE_BOX.z1) },
+  uShoreDepth: { value: null },
+  uShoreArea: { value: new THREE.Vector4(DEPTH.x0, DEPTH.z0, DEPTH.w, DEPTH.d) },
+  uShoreRange: { value: new THREE.Vector2(DEPTH.low, DEPTH.high) },
+  // The corridor Mother Tide holds open (x0, z0, x1, z1): no sea over it while her walls stand; x0 > x1: none.
+  uTideCut: { value: new THREE.Vector4(1, 0, -1, 0) }
+};
+
+/** GLSL: the water's face at (x, z): the tide's level inside its box, the wall's step and crest at its front. */
+export const TIDE = /* glsl */`
+uniform vec4 uTide, uTideBox, uTideCut;
+float tideMask(vec2 p) {
+  float f = ${TIDE_BOX.fade.toFixed(1)};
+  return smoothstep(uTideBox.x - f, uTideBox.x + f, p.x) * (1. - smoothstep(uTideBox.z - f, uTideBox.z + f, p.x)) *
+    smoothstep(uTideBox.y - f, uTideBox.y + f, p.y) * (1. - smoothstep(uTideBox.w - 8., uTideBox.w, p.y));
+}
+// 0 ahead of the wall (south of it), 1 behind it: the wall runs south, toward +z.
+float tideBehind(vec2 p) { return 1. - smoothstep(uTide.z - 1.5, uTide.z + 1.5, p.y); }
+float tideLevel(vec2 p) {
+  float level = mix(uTide.x, uTide.y, tideBehind(p));
+  float crest = uTide.w * exp(-pow((p.y - uTide.z + 1.) / 2.2, 2.));
+  return (level + crest) * tideMask(p);
+}
+`;
+
+/** GLSL: the floor of the shore from its depth texture (metres), and whether a point is in its area. */
+export const SHORE_FLOOR = /* glsl */`
+uniform sampler2D uShoreDepth; uniform vec4 uShoreArea; uniform vec2 uShoreRange;
+vec2 shoreUv(vec2 p) { return (p - uShoreArea.xy) / uShoreArea.zw; }
+float shoreIn(vec2 p) { vec2 uv = shoreUv(p); vec2 e = min(uv, 1. - uv) * uShoreArea.zw; return smoothstep(0., 12., min(e.x, e.y)); }
+float shoreFloor(vec2 p) { return mix(uShoreRange.x, uShoreRange.y, texture2D(uShoreDepth, clamp(shoreUv(p), 0., 1.)).r); }
+`;
+
+/** The depth texture of the shore's floor, from `floorAt(x, z)`: one byte a texel, linear between. */
+export function makeDepthTexture(floorAt, w = 256, h = 96) {
+  const data = new Uint8Array(w * h);
+  for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) {
+    const x = DEPTH.x0 + (i + .5) / w * DEPTH.w, z = DEPTH.z0 + (j + .5) / h * DEPTH.d;
+    data[j * w + i] = Math.round(THREE.MathUtils.clamp((floorAt(x, z) - DEPTH.low) / (DEPTH.high - DEPTH.low), 0, 1) * 255);
+  }
+  const texture = new THREE.DataTexture(data, w, h, THREE.RedFormat, THREE.UnsignedByteType);
+  texture.magFilter = texture.minFilter = THREE.LinearFilter;
+  texture.needsUpdate = true;
+  return texture;
+}
+
+/**
+ * The isle's sea grid, thicker over the bay: 50 m cells as before, and about `cell` metres inside the band (BAND snapped
+ * to the 50 m lines). The coarse cells round the band take the band's own vertices on their shared edge (a fan), so
+ * no crack opens at its rim and every pixel is drawn once.
+ */
+export function seaGrid(cell = 4, size = 2400, coarse = 48, centre = { x: 0, z: -90 }) {
+  const half = size / 2, step = size / coarse;
+  const cx = Array.from({ length: coarse + 1 }, (_, k) => centre.x - half + k * step);
+  const cz = Array.from({ length: coarse + 1 }, (_, k) => centre.z - half + k * step);
+  const bx0 = cx.find(v => v >= BAND.x0), bx1 = cx.findLast(v => v <= BAND.x1);
+  const bz0 = cz.find(v => v >= BAND.z0), bz1 = cz.findLast(v => v <= BAND.z1);
+  const fine = (a, b) => { const n = Math.max(1, Math.round((b - a) / cell)); return Array.from({ length: n + 1 }, (_, k) => a + (b - a) * k / n); };
+  const fx = fine(bx0, bx1), fz = fine(bz0, bz1);
+  const positions = [], index = [], vertex = new Map();
+  const at = (x, z) => {
+    const key = `${x.toFixed(3)},${z.toFixed(3)}`;
+    let i = vertex.get(key);
+    if (i === undefined) { i = positions.length / 3; positions.push(x - centre.x, 0, z - centre.z); vertex.set(key, i); }
+    return i;
+  };
+  const inBand = (x, z) => x > bx0 && x < bx1 && z > bz0 && z < bz1;
+  // The points along one edge of a coarse cell, from (ax, az) up to (bx, bz) not included: the band's own where it borders.
+  const edge = (ax, az, bx, bz) => {
+    const pts = [[ax, az]];
+    if (az === bz && (az === bz0 || az === bz1) && Math.min(ax, bx) >= bx0 && Math.max(ax, bx) <= bx1) {
+      const inner = fx.filter(x => x > Math.min(ax, bx) && x < Math.max(ax, bx));
+      pts.push(...(bx > ax ? inner : inner.reverse()).map(x => [x, az]));
+    } else if (ax === bx && (ax === bx0 || ax === bx1) && Math.min(az, bz) >= bz0 && Math.max(az, bz) <= bz1) {
+      const inner = fz.filter(z => z > Math.min(az, bz) && z < Math.max(az, bz));
+      pts.push(...(bz > az ? inner : inner.reverse()).map(z => [ax, z]));
+    }
+    return pts;
+  };
+  for (let j = 0; j < coarse; j++) for (let i = 0; i < coarse; i++) {
+    const x0 = cx[i], x1 = cx[i + 1], z0 = cz[j], z1 = cz[j + 1];
+    if (inBand((x0 + x1) / 2, (z0 + z1) / 2)) continue;
+    const ring = [...edge(x0, z0, x1, z0), ...edge(x1, z0, x1, z1), ...edge(x1, z1, x0, z1), ...edge(x0, z1, x0, z0)];
+    if (ring.length === 4) {
+      const [a, b, c, d] = ring.map(([x, z]) => at(x, z));
+      index.push(a, d, b, b, d, c);
+      continue;
+    }
+    const mid = at((x0 + x1) / 2, (z0 + z1) / 2);
+    for (let k = 0; k < ring.length; k++) {
+      const p = ring[k], q = ring[(k + 1) % ring.length];
+      index.push(mid, at(q[0], q[1]), at(p[0], p[1]));
+    }
+  }
+  for (let j = 0; j < fz.length - 1; j++) for (let i = 0; i < fx.length - 1; i++) {
+    const a = at(fx[i], fz[j]), b = at(fx[i + 1], fz[j]), c = at(fx[i + 1], fz[j + 1]), d = at(fx[i], fz[j + 1]);
+    index.push(a, d, b, b, d, c);
+  }
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  geometry.setIndex(index);
+  geometry.computeBoundingSphere();
+  return geometry;
+}
+
+/**
+ * Turns the isle's sea (a ShaderMaterial of meadow/sky.js) into the tide's sea: its face follows the tide, its depth in
+ * the shore's box comes from the shore's floor. Returns nothing; the material keeps its name and its colours.
+ */
+export function tideSea(sea, depthTexture) {
+  const m = sea.material;
+  tide.uShoreDepth.value = depthTexture;
+  Object.assign(m.uniforms, tide);
+  m.vertexShader = `${TIDE}
+varying vec3 vAt; varying float vLevel;
+void main() {
+  vec3 p = (modelMatrix * vec4(position, 1.)).xyz;
+  vLevel = tideLevel(p.xz);
+  p.y += vLevel;
+  // Over the corridor of the walls the sea is gone (the walls' lip covers its edge).
+  if (p.x > uTideCut.x - 2. && p.x < uTideCut.z + 2. && p.z > uTideCut.y - 2. && p.z < uTideCut.w) p.y = -30.;
+  vAt = p;
+  gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.);
+}`;
+  let f = m.fragmentShader;
+  f = f.replace('varying vec3 vAt;', `varying vec3 vAt; varying float vLevel;\n${SHORE_FLOOR}`);
+  // In the shore's box the depth is the water's face over the shore's own floor, and its colours are whole there.
+  f = f.replace('float near = max(-texture2D(uWorld, uv).r, 0.), depth = mix(5., near, inside);',
+    `float inShore = shoreIn(p);
+  inside = max(inside, inShore);
+  float near = mix(max(-texture2D(uWorld, uv).r, 0.), max(vLevel - shoreFloor(p), 0.), inShore), depth = mix(5., near, inside);`);
+  if (!f.includes('shoreFloor(p)')) throw new Error('The sea shader changed: the tide cannot find its depth line');
+  m.fragmentShader = f;
+  m.needsUpdate = true;
+}
+
+// ---------------------------------------------------------------- the wave's curl
+
+/** The curl's profile across the front, from behind (on the water it brings) to ahead (down at the low level). */
+const CURL = [[-9, .97, 0], [-4, 1.02, 0], [-1.6, 1.1, .1], [-.3, 1.2, .4], [.6, 1.26, .9], [1.3, 1.18, 1], [1.6, .98, 1], [1.2, .66, .9], [2.2, .28, .7], [3.4, 0, .5]];
+
+/** One ribbon on the wall's front: `columns` along x over the band; its shape is the front's, set by the uniforms. */
+export function makeCrest({ columns = 64 } = {}) {
+  const positions = [], uv = [], index = [], rows = CURL.length;
+  for (let i = 0; i <= columns; i++) {
+    const x = BAND.x0 + (BAND.x1 - BAND.x0) * i / columns;
+    for (let r = 0; r < rows; r++) { positions.push(x, CURL[r][1], CURL[r][0]); uv.push(i / columns, CURL[r][2]); }
+  }
+  for (let i = 0; i < columns; i++) for (let r = 0; r < rows - 1; r++) {
+    const a = i * rows + r, b = (i + 1) * rows + r;
+    index.push(a, a + 1, b, b, a + 1, b + 1);
+  }
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  geometry.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  geometry.setIndex(index);
+  const material = new THREE.ShaderMaterial({
+    name: 'crest',
+    uniforms: { ...shared, ...tide },
+    side: THREE.DoubleSide,
+    vertexShader: /* glsl */`${TIDE}${NOISE}
+uniform float uTime;
+varying vec3 vAt; varying vec2 vUv;
+void main() {
+  vec3 p = position;
+  float drop = max(uTide.y - uTide.x, 0.);
+  // Its height breaks along the front, so the wall is never a ruler.
+  float rag = .85 + .3 * vnoise(vec2(p.x * .045 + uTime * .2, uTime * .13));
+  p.z += uTide.z + (vnoise(vec2(p.x * .02, uTime * .1)) - .5) * 3.;
+  p.y = uTide.x + p.y * drop * rag;
+  vec2 xz = p.xz; float mask = tideMask(xz);
+  p.y = mix(-20., p.y, step(.02, mask) * step(.2, drop));
+  vAt = p; vUv = uv;
+  gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.);
+}`,
+    fragmentShader: /* glsl */`${NOISE}${AIR}
+uniform float uTime; uniform vec3 uSeaDeep, uSeaShoal, uSeaClear, uSeaFoam;
+varying vec3 vAt; varying vec2 vUv;
+void main() {
+  float lip = vUv.y;
+  vec3 c = mix(uSeaDeep, uSeaShoal * 1.15 + uSeaClear * .2, smoothstep(.2, .9, lip));
+  float churn = vnoise(vAt.xz * vec2(.6, 1.4) + vec2(0., -uTime * 2.)) * .6 + vnoise(vAt.xz * 2.3 - uTime * 1.3) * .4;
+  float foam = smoothstep(.72, .9, lip + churn * .2) + smoothstep(.62, .45, lip) * smoothstep(.45, .65, churn) * step(.5, lip);
+  c = mix(c, uSeaFoam, clamp(foam, 0., 1.));
+  gl_FragColor = vec4(air(c, vAt), 1.);
+}`
+  });
+  const mesh = new THREE.Mesh(geometry, material);
+  mesh.name = 'tide-crest';
+  mesh.frustumCulled = false;
+  return mesh;
+}
+
+// ---------------------------------------------------------------- the walls
+
+/** How many capsules of her body the walls know: every second spine bone and the head. */
+export const CAPSULES = 13;
+
+/** The walls' uniforms: the corridor (inner box x0, z0, x1, z1), floor and top, how far it has fallen; her capsules. */
+export function wallUniforms() {
+  return {
+    uCorridor: { value: new THREE.Vector4(34, -458, 62, -430) },
+    uWallY: { value: new THREE.Vector3(-9, 1.2, 30) },          // floor, top, depth of the water behind the face
+    uFall: { value: 0 },
+    uSerpent: { value: Array.from({ length: CAPSULES }, () => new THREE.Vector4(0, -100, 0, 0)) },
+    uSerpentBox: { value: [new THREE.Vector3(1e4, 1e4, 1e4), new THREE.Vector3(-1e4, -1e4, -1e4)] },
+    uWallDetail: { value: new THREE.Vector2(1, 0) }             // x: her shadow on (1) or off; y: fish and caustics
+  };
+}
+
+/** GLSL: the water of the walls as a volume, and the distance from a segment to her body. */
+export const WALL_VOLUME = /* glsl */`
+uniform vec4 uCorridor; uniform vec3 uWallY; uniform float uFall;
+uniform vec4 uSerpent[${CAPSULES}]; uniform vec3 uSerpentBox[2];
+float wallTop() { return mix(uWallY.y, uWallY.x - .5, smoothstep(0., 1., uFall)); }
+// Inside the water of the walls: outside the corridor, inside its rim of uWallY.z, between floor and top. The south
+// side (+z) is the Crown Rock: no water there.
+bool inWalls(vec3 p) {
+  if (p.y > wallTop() || p.y < uWallY.x) return false;
+  bool corridor = p.x > uCorridor.x && p.x < uCorridor.z && p.z > uCorridor.y;
+  bool rim = p.x > uCorridor.x - uWallY.z && p.x < uCorridor.z + uWallY.z && p.z > uCorridor.y - uWallY.z && p.z < uCorridor.w;
+  return rim && !corridor;
+}
+// The distance along ray (o, d) to where it leaves the water: through the top, the floor, or the rim's far side.
+float wallExit(vec3 o, vec3 d) {
+  float t = 1e4;
+  if (d.y > 1e-4) t = min(t, (wallTop() - o.y) / d.y);
+  if (d.y < -1e-4) t = min(t, (uWallY.x - o.y) / d.y);
+  vec3 lo = vec3(uCorridor.x - uWallY.z, -1e4, uCorridor.y - uWallY.z), hi = vec3(uCorridor.z + uWallY.z, 1e4, uCorridor.w);
+  vec3 inv = 1. / (d + vec3(1e-6));
+  vec3 far = max((lo - o) * inv, (hi - o) * inv);
+  t = min(t, min(far.x, far.z));
+  // Back into the corridor (a ray across a corner): the water ends there.
+  vec3 clo = vec3(uCorridor.x, -1e4, uCorridor.y), chi = vec3(uCorridor.z, 1e4, 1e4);
+  vec3 a = (clo - o) * inv, b = (chi - o) * inv;
+  vec3 n = min(a, b), f = max(a, b);
+  float tin = max(max(n.x, n.z), 1e-3), tout = min(f.x, f.z);
+  if (tin < tout && tin > .05) t = min(t, tin);
+  return max(t, 0.);
+}
+// Closest distance between segment p0-p1 and segment q0-q1; s: where on p0-p1 (0..1).
+float segments(vec3 p0, vec3 p1, vec3 q0, vec3 q1, out float s) {
+  vec3 d1 = p1 - p0, d2 = q1 - q0, r = p0 - q0;
+  float a = dot(d1, d1), e = dot(d2, d2), f = dot(d2, r), c = dot(d1, r), b = dot(d1, d2);
+  float den = a * e - b * b;
+  s = den > 1e-6 ? clamp((b * f - c * e) / den, 0., 1.) : 0.;
+  float t = clamp((b * s + f) / max(e, 1e-6), 0., 1.);
+  s = clamp((b * t - c) / max(a, 1e-6), 0., 1.);
+  return length(p0 + d1 * s - q0 - d2 * t);
+}
+// Her body against the ray's piece in the water: how near (metres past her radius, negative inside) and how deep.
+vec2 serpentNear(vec3 o, vec3 e) {
+  vec3 lo = min(o, e), hi = max(o, e);
+  if (any(lessThan(hi, uSerpentBox[0] - 3.)) || any(greaterThan(lo, uSerpentBox[1] + 3.))) return vec2(1e3, 0.);
+  float best = 1e3, deep = 0.;
+  for (int i = 0; i < ${CAPSULES - 1}; i++) {
+    vec4 a = uSerpent[i], b = uSerpent[i + 1];
+    if (a.w <= 0. || b.w <= 0.) continue;
+    float s; float d = segments(o, e, a.xyz, b.xyz, s) - (a.w + b.w) * .5;
+    if (d < best) { best = d; deep = s * length(e - o); }
+  }
+  return vec2(best, deep);
+}
+`;
+
+/**
+ * The two walls (and the north end) as one closed opaque body: the face toward the corridor, a rounded top, ends into
+ * the rock. `rows` up the face, `along` metres between columns.
+ */
+export function makeWalls(uniforms, { rows = 14, along = .7, back = 6 } = {}) {
+  const c = uniforms.uCorridor.value;
+  // The face's outline, west wall north, the north end east, the east wall south: corners rounded by 4 m.
+  const r = 4, path = [];
+  const line = (ax, az, bx, bz) => {
+    const n = Math.max(1, Math.round(Math.hypot(bx - ax, bz - az) / along));
+    for (let k = 0; k < n; k++) path.push([ax + (bx - ax) * k / n, az + (bz - az) * k / n]);
+  };
+  const corner = (cx, cz, a0) => { for (let k = 0; k < 6; k++) { const a = a0 + k / 6 * Math.PI / 2; path.push([cx + Math.cos(a) * r, cz + Math.sin(a) * r]); } };
+  line(c.x, c.w + 1, c.x, c.y + r);
+  corner(c.x + r, c.y + r, Math.PI);
+  line(c.x + r, c.y, c.z - r, c.y);
+  corner(c.z - r, c.y + r, -Math.PI / 2);
+  line(c.z, c.y + r, c.z, c.w + 1);
+  path.push([c.z, c.w + 1]);
+  const positions = [], kind = [], index = [];
+  // Each column: up the face (kind 0), over the lip (kind 1) and back on the top a few metres (kind 2).
+  const lip = [[0, 0], [.45, .35], [1.1, .55], [2.5, .4], [back, -1.5]];
+  const per = rows + 1 + lip.length;
+  for (let i = 0; i < path.length; i++) {
+    const [x, z] = path[i], [nx, nz] = path[Math.min(i + 1, path.length - 1)], [px, pz] = path[Math.max(i - 1, 0)];
+    // Outward: away from the corridor's middle (into the water).
+    let ox = -(nz - pz), oz = nx - px; const l = Math.hypot(ox, oz) || 1; ox /= l; oz /= l;
+    if ((x + ox - (c.x + c.z) / 2) ** 2 + (z + oz - (c.y + c.w) / 2) ** 2 < (x - (c.x + c.z) / 2) ** 2 + (z - (c.y + c.w) / 2) ** 2) { ox = -ox; oz = -oz; }
+    for (let k = 0; k <= rows; k++) { positions.push(x, k / rows, z); kind.push(0, ox, oz); }
+    for (const [out, up] of lip) { positions.push(x + ox * out, 1 + up, z + oz * out); kind.push(1, ox, oz); }
+  }
+  for (let i = 0; i < path.length - 1; i++) for (let k = 0; k < per - 1; k++) {
+    const a = i * per + k, b = (i + 1) * per + k;
+    index.push(a, b, a + 1, a + 1, b, b + 1);
+  }
+  const geometry = new THREE.BufferGeometry();
+  // position.y is a share up the face (0..1) or 1 + the lip's rise; the shader puts it between floor and top.
+  geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  geometry.setAttribute('kind', new THREE.Float32BufferAttribute(kind, 3));
+  geometry.setIndex(index);
+  geometry.computeBoundingSphere();
+  geometry.boundingSphere.radius += 60;
+  const material = new THREE.ShaderMaterial({
+    name: 'tide-walls',
+    uniforms: { ...shared, ...uniforms },
+    side: THREE.DoubleSide,
+    vertexShader: /* glsl */`${NOISE}${WALL_VOLUME}
+uniform float uTime;
+attribute vec3 kind;
+varying vec3 vAt; varying float vFace;
+void main() {
+  float top = wallTop(), ground = uWallY.x - .5, share = kind.x < .5 ? position.y : 1.;
+  vec3 p = vec3(position.x, ground + (top - ground) * share, position.z);
+  vec2 out_ = kind.yz;
+  if (kind.x > .5) p.y = top + (position.y - 1.) * (1. - uFall);
+  // The face breathes: slow swells run along it.
+  float swell = vnoise(vec2(dot(p.xz, vec2(out_.y, -out_.x)) * .09 + uTime * .25, p.y * .12 - uTime * .1));
+  p.xz -= out_ * (swell - .5) * .35 * share;
+  // Her body near the face bulges it toward the corridor.
+  float bulge = 0.;
+  for (int i = 0; i < ${CAPSULES}; i++) {
+    vec4 s = uSerpent[i];
+    if (s.w <= 0.) continue;
+    float d = length(p - s.xyz) - s.w;
+    bulge = max(bulge, (1. - smoothstep(0., 3.5, d)) * min(s.w * .45, 1.6));
+  }
+  p.xz -= out_ * bulge * (kind.x < .5 ? 1. : .4);
+  // Falling: the face leans into the corridor as the top drops.
+  p.xz -= out_ * uFall * (p.y - ground) * .6;
+  vFace = kind.x;
+  vAt = p;
+  gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.);
+}`,
+    fragmentShader: /* glsl */`${NOISE}${AIR}${WALL_VOLUME}
+uniform float uTime; uniform vec2 uWallDetail;
+uniform vec3 uSeaDeep, uSeaShoal, uSeaClear, uSeaFoam, uSeaGlint;
+varying vec3 vAt; varying float vFace;
+float shoal(vec3 q) {
+  // A shoal of small fish: cells moving along the wall, an ellipse and a tail in some of them.
+  vec2 g = vec2(q.z * .8 + uTime * .9, q.y * 1.6 + q.x * .2);
+  vec2 cell = floor(g), f = fract(g) - .5;
+  float h = fract(sin(dot(cell, vec2(12.9898, 78.233))) * 43758.5453);
+  if (h < .72) return 0.;
+  f.y += sin(uTime * 3. + h * 20.) * .08;
+  float body = length(f * vec2(1.6, 4.)) - .32, tail = length((f - vec2(-.32, 0.)) * vec2(3., 3.5)) - .25;
+  return 1. - smoothstep(0., .06, min(body, tail));
+}
+void main() {
+  vec3 n = normalize(cross(dFdx(vAt), dFdy(vAt)));
+  vec3 v = normalize(vAt - cameraPosition);
+  if (dot(n, v) > 0.) n = -n;
+  // Into the water: the ray from this point on, as far as the water goes.
+  float t = wallExit(vAt + v * .02, v);
+  vec3 exitAt = vAt + v * t;
+  float top = wallTop(), up = clamp((vAt.y - uWallY.x) / max(top - uWallY.x, .1), 0., 1.);
+  // What lies at the far end: the sky through the top, sand through the floor, the deep sea elsewhere.
+  vec3 far = uSeaDeep * .55;
+  if (abs(exitAt.y - top) < .05) far = mix(skyColor(normalize(v + vec3(0., .4, 0.))), uSeaClear, .5) * 1.1;
+  else if (abs(exitAt.y - uWallY.x) < .05) far = mix(vec3(.62, .55, .42), uSeaShoal, .45);
+  float thick = 1. - exp(-t * .085);
+  vec3 lit = mix(uSeaShoal * 1.25 + uSeaClear * .25, uSeaClear, up * .5);
+  vec3 c = mix(far, mix(lit, uSeaDeep, .35 + .4 * (1. - up)), thick);
+  // Light falls into the wall from the top: brighter high, darker at its foot.
+  c *= .62 + .55 * up;
+  if (uWallDetail.y > 0.) {
+    float caustic = smoothstep(.55, .9, vnoise(vAt.xz * .5 + vec2(vAt.y * .3, uTime * .35)) * .6 + vnoise(vAt.xz * 1.4 - uTime * .5) * .4);
+    c += uSeaGlint * caustic * .12 * up;
+    float fish = max(shoal(vAt + v * 3.), shoal(vAt + v * 7.5 + vec3(0., 1.3, 4.)) * .6);
+    c = mix(c, uSeaDeep * .45, fish * .55 * (1. - up * .3));
+  }
+  // Her shadow in the water: dark where the ray passes her, softer and fainter the deeper she swims.
+  if (uWallDetail.x > 0. && vFace < .5) {
+    vec2 s = serpentNear(vAt, exitAt);
+    float soft = .6 + s.y * .35, fade = exp(-s.y * .09);
+    float shade = (1. - smoothstep(-soft * .5, soft, s.x)) * fade;
+    c = mix(c, uSeaDeep * .25, shade * .8);
+    // Where she breaks through the face: a ring of foam round her.
+    for (int i = 0; i < ${CAPSULES}; i++) {
+      vec4 q = uSerpent[i];
+      if (q.w <= 0.) continue;
+      float d = length(vAt - q.xyz) - q.w;
+      c = mix(c, uSeaFoam, (1. - smoothstep(0., 1.1, d)) * smoothstep(-.4, .1, d) * .9);
+    }
+  }
+  // The face reflects the sky a little, more at a glancing look.
+  float fres = .02 + .22 * pow(1. - abs(dot(n, v)), 5.);
+  c = mix(c, skyColor(reflect(v, n)), fres * (vFace < .5 ? 1. : .6));
+  // Foam: down the face from the lip in torn streaks, and white at its foot on the sand; the lip itself white.
+  float along = dot(vAt.xz, vec2(1., 1.)) * .9;
+  float streak = vnoise(vec2(along * 1.3, vAt.y * .35 + uTime * 1.6));
+  float fallFoam = smoothstep(.75, 1., up) * smoothstep(.45, .7, streak) + smoothstep(.93, .99, up) * .8;
+  float foot = (1. - smoothstep(0., .7, vAt.y - uWallY.x)) * smoothstep(.35, .6, vnoise(vAt.xz * 2.2 + uTime));
+  float foam = max(max(fallFoam, foot), vFace > .5 ? smoothstep(.3, .65, vnoise(vAt.xz * 1.5 + uTime * .4)) * .8 : 0.);
+  foam = max(foam, uFall * smoothstep(.4, .7, vnoise(vAt.xz * .9 + vAt.y * .5 - uTime * 2.)));
+  c = mix(c, uSeaFoam, clamp(foam, 0., 1.));
+  gl_FragColor = vec4(air(c, vAt), 1.);
+}`
+  });
+  const mesh = new THREE.Mesh(geometry, material);
+  mesh.name = 'tide-walls';
+  mesh.castShadow = false;
+  mesh.receiveShadow = false;
+  return mesh;
+}
+
+/** Her material keeps out of the walls' water: what of her is inside it is not drawn (the walls show her shadow). */
+export const SERPENT_CLIP = { head: WALL_VOLUME, albedo: 'if (inWalls(vAt)) discard;\n' };
+
+// ---------------------------------------------------------------- spray
+
+/** Spray: `count` points thrown up where the uniforms say: at the foot of the walls, on the curl, at a breach. */
+export function makeSpray(uniforms, count = 600) {
+  const seed = new Float32Array(count * 3);
+  for (let i = 0; i < count; i++) { seed[i * 3] = Math.random(); seed[i * 3 + 1] = Math.random(); seed[i * 3 + 2] = Math.random(); }
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute('position', new THREE.Float32BufferAttribute(seed, 3));
+  geometry.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 1e5);
+  const material = new THREE.ShaderMaterial({
+    name: 'tide-spray',
+    uniforms: { ...shared, ...uniforms, ...tide, uBreach: { value: new THREE.Vector4(0, -100, 0, 0) } },
+    transparent: true, depthWrite: false,
+    vertexShader: /* glsl */`${WALL_VOLUME}${TIDE}
+uniform float uTime; uniform vec4 uBreach;
+varying float vLife;
+void main() {
+  vec3 s = position;
+  float life = fract(s.z + uTime * (.5 + s.y * .4));
+  vec3 p;
+  if (s.x < .55) {
+    // Along the walls' foot and lip.
+    float k = s.x / .55, len = (uCorridor.z - uCorridor.x) * 2. + (uCorridor.w - uCorridor.y) * 2.;
+    float along = k * len, side = (uCorridor.w - uCorridor.y);
+    vec2 at = along < side ? vec2(uCorridor.x, uCorridor.w - along) : along < side + (uCorridor.z - uCorridor.x) ? vec2(uCorridor.x + along - side, uCorridor.y) : vec2(uCorridor.z, uCorridor.y + along - side - (uCorridor.z - uCorridor.x));
+    float high = step(.5, s.y);
+    p = vec3(at.x, mix(uWallY.x, wallTop(), high), at.y) + vec3(sin(s.z * 40.) * .6, life * (high > .5 ? -4. : 2.5) * (1. - life * .5), cos(s.z * 37.) * .6);
+  } else if (s.x < .8) {
+    // On the curl's lip.
+    float x = mix(-200., 200., (s.x - .55) / .25);
+    p = vec3(x + sin(s.z * 50.) * 2., uTide.x + (uTide.y - uTide.x + uTide.w) * 1.05 + life * 3. - life * life * 4., uTide.z + 1. + life * 3.);
+  } else {
+    // A breach: thrown out of the face where she comes through.
+    float a = s.y * 6.2832, r = uBreach.w * (.6 + life * 1.4);
+    p = uBreach.xyz + vec3(cos(a) * r, life * 5. - life * life * 5. + sin(a) * r * .5, sin(a) * r * .3);
+    life = uBreach.w > 0. ? life : 1.;
+  }
+  vLife = life;
+  vec4 view = viewMatrix * vec4(p, 1.);
+  gl_Position = projectionMatrix * view;
+  gl_PointSize = (1. - life) * 260. / max(-view.z, 1.);
+}`,
+    fragmentShader: /* glsl */`
+uniform vec3 uSeaFoam;
+varying float vLife;
+void main() {
+  vec2 q = gl_PointCoord - .5;
+  float a = (1. - smoothstep(.3, .5, length(q))) * (1. - vLife) * .85;
+  if (a < .02) discard;
+  gl_FragColor = vec4(uSeaFoam, a);
+}`
+  });
+  const points = new THREE.Points(geometry, material);
+  points.name = 'tide-spray';
+  points.frustumCulled = false;
+  return points;
+}
