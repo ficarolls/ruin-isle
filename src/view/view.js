@@ -15,6 +15,7 @@ import { createPace } from './pace.js';
 import { faces } from './face.js';
 import { MEMORY, batchCost, chooseTier, highest, pictureTiers, startTier } from './tiers.js';
 import { makeWarmUp, materials, textures } from './warm.js';
+import { holdDeletes } from './programs.js';
 
 // Every place loads the kit and a hero: the apprentice (hero.glb), or the model its stage names (`hero: 'keeper'`).
 const COMMON = ['kit', 'faces'];
@@ -84,7 +85,11 @@ function makeBreathe(onWait) {
 }
 
 export async function createView(canvas, rig, { quality = null, picture = 'auto', pace = createPace({ sharp: quality !== null }) } = {}) {
+  // The lab's depth test of the hero (heroSeen): its small picture and materials, made on first use.
+  const seeing = {};
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance', depth: false, stencil: false });
+  // A program deleted before its parallel link is done waits for it (programs.js).
+  holdDeletes(renderer.getContext());
   renderer.info.autoReset = false;
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFShadowMap;
@@ -731,6 +736,39 @@ export async function createView(canvas, rig, { quality = null, picture = 'auto'
         return names ? [found, what, hit?.uv ? [+hit.uv.x.toFixed(3), +hit.uv.y.toFixed(3)] : null] : found;
       });
     },
+    /**
+     * Lab only: what is drawn at body height AT each point ([x, z, y]), by mesh name, or null: the point stands inside
+     * a drawn solid (its first hit, four ways round at `at` m over y, is a back face) or a drawn surface passes within
+     * `near` m of it. For the places the rules close: a downward ray from inside a trunk sees nothing, its faces look out.
+     */
+    drawnAt(points, { at = 1, near = .3 } = {}) {
+      const NOT = /grass|water|sea|foam|flame|smoke|spark|fog|cloud|sky|life|effect|flower|bush|aura|glow|light|toys/i;
+      const solid = [], sides = [];
+      scene.updateMatrixWorld(true);
+      stage.group.traverseVisible(o => {
+        if (!o.isMesh || o.isSkinnedMesh || o.userData.isShadowTwin || NOT.test(o.name) || NOT.test(o.parent?.name ?? '')) return;
+        const m = Array.isArray(o.material) ? o.material[0] : o.material;
+        if (!m || m.transparent || m.depthWrite === false) return;
+        solid.push(o);
+        if (!sides.some(([mm]) => mm === m)) { sides.push([m, m.side]); m.side = THREE.DoubleSide; }
+      });
+      const ray = new THREE.Raycaster(), start = new THREE.Vector3(), ways = [[1, 0], [-1, 0], [0, 1], [0, -1]].map(([x, z]) => new THREE.Vector3(x, 0, z));
+      ray.far = 40;
+      try {
+        return points.map(([x, z, y]) => {
+          for (const dir of ways) {
+            ray.set(start.set(x, y + at, z), dir);
+            const hit = ray.intersectObjects(solid, false)[0];
+            if (!hit) continue;
+            const n = hit.face?.normal.clone().transformDirection(hit.object.matrixWorld);
+            if (hit.distance <= near || n && n.dot(dir) > 0) return hit.object.name || hit.object.parent?.name || 'mesh';
+          }
+          return null;
+        });
+      } finally {
+        for (const [m, side] of sides) m.side = side;
+      }
+    },
     /** A film that wants the wide shadow box (`metres`, half its side), or 0 for play's own. */
     filmShadow(metres) {
       if (metres === filmReach) return;
@@ -738,6 +776,47 @@ export async function createView(canvas, rig, { quality = null, picture = 'auto'
       boxFor(metres || reach);
     },
     /** Lab only: the meshes of a name, whether they and every parent are shown, their triangles and bounds. */
+    /** Lab only: how much of the hero the eye truly sees, by the depth test, not by colours: the world drawn into a
+     *  small picture (depth only, the rims' soft cut-out left out: it never hides him), then the hero in one key colour
+     *  over it. `{ seen, whole }` in pixels of 160x90; whole is his size there with nothing in front. */
+    heroSeen() {
+      if (!stage || !hero) return null;
+      const W = 160, H = 90, cam = rig.camera;
+      seeing.target ??= new THREE.WebGLRenderTarget(W, H, { depthBuffer: true });
+      seeing.key ??= new THREE.MeshBasicMaterial({ color: 0xff0000 });
+      seeing.depth ??= new THREE.MeshBasicMaterial({ colorWrite: false });
+      seeing.pixels ??= new Uint8Array(W * H * 4);
+      // Every body root is kept for the key pass (the one shown is the hero's, the rest hide themselves): not the stage,
+      // the foes, the effects or the sun.
+      const mine = new Set(scene.children.filter(o => o !== stage.group && o !== foes.group && o !== effects.group && !o.isLight && o !== sun.target));
+      const kept = scene.children.map(o => [o, o.visible]), soft = [];
+      // Left out of the world's depth: the soft rims (cut round the eye), and what only half hides (leaf cards cut by
+      // their alpha, see-through things): drawn whole by one plain material they would hide him where the picture does not.
+      stage.group.traverse(o => {
+        const m = Array.isArray(o.material) ? o.material[0] : o.material;
+        if (o.visible && (o.name === 'forest-rims' || o.isMesh && (m?.alphaTest > 0 || m?.transparent || m?.depthWrite === false))) { soft.push(o); o.visible = false; }
+      });
+      const was = { target: renderer.getRenderTarget(), override: scene.overrideMaterial, background: scene.background, auto: renderer.autoClear,
+        shadows: renderer.shadowMap.autoUpdate, hero: hero.group.visible, world: hero.world?.visible, clear: renderer.getClearColor(new THREE.Color()), alpha: renderer.getClearAlpha() };
+      const count = () => { renderer.readRenderTargetPixels(seeing.target, 0, 0, W, H, seeing.pixels); let n = 0; for (let i = 0; i < W * H; i++) if (seeing.pixels[i * 4] > 200) n++; return n; };
+      renderer.shadowMap.autoUpdate = false; renderer.autoClear = false; scene.background = null;
+      renderer.setRenderTarget(seeing.target); renderer.setClearColor(0x000000, 1); renderer.clear(true, true, true);
+      hero.group.visible = false; if (hero.world) hero.world.visible = false;
+      scene.overrideMaterial = seeing.depth; renderer.render(scene, cam);
+      hero.group.visible = true;
+      for (const [o] of kept) o.visible = mine.has(o);
+      if (hero.world) hero.world.visible = was.world;
+      scene.overrideMaterial = seeing.key; renderer.render(scene, cam);
+      const seen = count();
+      renderer.clear(true, true, true); renderer.render(scene, cam);
+      const whole = count();
+      for (const [o, v] of kept) o.visible = v;
+      for (const o of soft) o.visible = true;
+      hero.group.visible = was.hero; if (hero.world) hero.world.visible = was.world;
+      scene.overrideMaterial = was.override; scene.background = was.background; renderer.autoClear = was.auto; renderer.shadowMap.autoUpdate = was.shadows;
+      renderer.setClearColor(was.clear, was.alpha); renderer.setRenderTarget(was.target);
+      return { seen, whole };
+    },
     /** Lab only: the first drawn mesh on the line from `a` to `b` ({x, y, z}), by name and distance from `a`, or null. */
     firstHit(a, b) {
       scene.updateMatrixWorld(true);

@@ -35,7 +35,10 @@ function thornling(run, e, events) {
     return true;
   }
   const step = ROLLBACK.speed / 60, before = position(e);
-  groundOf(run).slide(e, back.fx * step, back.fz * step, e.radius, run.gates, run.solids.filter(c => c.name !== `foe-${e.id}`));
+  const walls = run.solids.filter(c => c.name !== `foe-${e.id}`);
+  groundOf(run).slide(e, back.fx * step, back.fz * step, e.radius, run.gates, walls);
+  // Into the V between two trunks a slide leaves it a hair inside one (as moveEnemy, settled a millimetre wide).
+  groundOf(run).settle(e, e.radius + .001, run.gates, walls);
   for (const other of run.enemies) {
     if (other === e || other.guardian || !other.hp || back.hit.includes(other.id) || distance(other, e) > other.radius + e.radius + .1) continue;
     back.hit.push(other.id);

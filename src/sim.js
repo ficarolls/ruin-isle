@@ -1411,7 +1411,10 @@ export const ISLE_PHASES = {
     at.z = hero.z;
   },
   foes(run, at) {
-    run.solids = levelOf(run).solids(run);
+    // A place may give its foes walls of their own (`solids(run, 'foes')`: the forest's rims, which stop the hero only
+    // inside the rooms but foes always); the hero's walls are back before bodies push him.
+    const level = levelOf(run);
+    run.solids = level.solids(run, 'foes');
     // Foes stand, keep off edges by their own will and fall when thrown: footing.js. The carry phase moves them by e.on.
     if (arsenal.taviOn(run)) fallFoes(run, at.events);
     moveEnemies(run, at.events);
@@ -1419,6 +1422,7 @@ export const ISLE_PHASES = {
       moveGuardians(run, at.events);
       keepFoesOn(run);
     }
+    run.solids = level.solids(run);
     passBodies(run);
   },
   heroBlows(run, at) {

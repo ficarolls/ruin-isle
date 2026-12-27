@@ -230,6 +230,11 @@ export function createLab(game) {
     held: () => game.view.held(),
     surfaces: (points, how) => game.view.surfaces(points, how),
     find: name => game.view.find(name),
+    /** How much of the hero the eye truly sees (the depth test): { seen, whole } pixels of a 160x90 picture. */
+    heroSeen: () => game.view.heroSeen(),
+    drawnAt: (points, options) => game.view.drawnAt(points, options),
+    /** Lab only: every object of the stage with this name taken out of the picture (check.py ground's control). */
+    unshow(name) { let n = 0; game.view?.stage?.group?.traverse(o => { if (o.name === name) { o.visible = false; n++; } }); return n; },
     /** Leaves the draws whose path contains `part` (or `#materialId`) out of the picture, to find what is what; '' ends it. */
     hide: part => game.view.hideDraws(part),
     /** The lighter shadow bodies: `shadows()` lists them, `shadows(false)` gives every body its own shadow back. */
@@ -590,6 +595,19 @@ export function createLab(game) {
     },
     /** Turns the eye as the player's hand does (radians): the wanderer's look round (check.py wander). */
     turnView(dx = 0, dy = 0) { game.rig.turn(dx, dy); return game.rig.yaw; },
+    /** What closes a spot to the eye: from (x, y, z), the first drawn mesh within `reach` m in 16 ways round at the eye's
+     *  usual slope, and straight up (isle-wood's probe of tight places). */
+    around(x, y, z, reach = 4, slope = .3) {
+      const out = [];
+      for (let k = 0; k < 16; k++) {
+        const a = k / 16 * 2 * Math.PI, c = Math.cos(slope);
+        out.push([Math.round(a * 100) / 100, game.view.firstHit({ x, y, z }, { x: x + Math.sin(a) * c * reach, y: y + Math.sin(slope) * reach, z: z + Math.cos(a) * c * reach })]);
+      }
+      out.push(['up', game.view.firstHit({ x, y, z }, { x, y: y + reach, z })]);
+      return out;
+    },
+    /** The picture's way along the ground (from the camera itself) and the count of the hand's turns: the wander's jump gate. */
+    viewWay() { const d = game.rig.camera.getWorldDirection(game.rig.camera.position.clone()); return { way: Math.atan2(d.x, d.z), d: [d.x, d.y, d.z], turns: game.rig.turns, settle: !!game.run?.settle, yaw: game.rig.yaw, shot: game.rig.shot?.on ?? 0, seen: { ...game.rig.seen } }; },
     /** The hero's hearts full again (the wanderer's walk is not a fight). */
     fillHearts() { const h = game.run?.hero; if (h) h.hearts = h.maxHearts; return h?.hearts ?? null; },
     /**
