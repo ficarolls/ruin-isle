@@ -8,6 +8,9 @@ import { levelOf } from '../levels/index.js';
 import { directions, REACTION } from './dodge.js';
 import { specOf, warningTimes } from '../shadow.js';
 import { guardianSpec } from '../guardian.js';
+import { TALL, overlap as spans } from '../space.js';
+/** Whether two bodies share some height (each its feet, lift and height; the hero's height the body's own). */
+const heightsMeet = (a, b) => a.y === undefined || b.y === undefined || spans({ y: a.y, lift: a.lift, tall: a.tall ?? TALL }, { y: b.y, lift: b.lift, tall: b.tall ?? TALL });
 import { WORLD_HURTS } from '../toys.js';
 import * as colossus from '../colossus.js';
 
@@ -479,13 +482,14 @@ export function createInspector(run) {
       // On the isle a foe thrown over an edge falls by the rules; elsewhere a hole is a fault, also under the King's front.
       if (ground.hole(e.x, e.z, run) && !(ground.isle && e.vy) || e.type === 'shadow' && !ground.isle && ground.hole(e.x, e.z + e.radius, run)) fault('place', e.id, 'Enemy in a hole');
       for (let j = i + 1; j < bodies.length; j++) {
-        const other = bodies[j], overlap = e.radius + other.radius - distance(e, other);
+        // Height is real (build.md 4): a ringer flying over another body is not in it (space.js overlap, with lift).
+        const other = bodies[j], overlap = heightsMeet(e, other) ? e.radius + other.radius - distance(e, other) : 0;
         const grace = Math.ceil((e.radius + other.radius) / SEPARATION) + PLACE_GRACE;
         persistent(`${e.id}:${other.id}`, overlap - CROWD, Infinity, e.id, `Overlaps enemy ${other.id}`, grace);
       }
       // A dash and the Keeper's lunge go through bodies; the lunge comes out clear of them.
       const passing = hero.state === 'dash' || hero.state === 'strike' && (hero.move?.motion === 'lunge' && hero.strikePhase === 'active' || hero.carry);
-      const overlap = heroSolid && !passing ? e.radius + tuning.hero.radius - distance(e, hero) : 0;
+      const overlap = heroSolid && !passing && heightsMeet(e, hero) ? e.radius + tuning.hero.radius - distance(e, hero) : 0;
       persistent(`hero:${e.id}`, overlap, Infinity, e.id, 'Overlaps hero', PLACE_GRACE);
     }
   }
@@ -540,7 +544,9 @@ export function createInspector(run) {
         fault('states', e.id, `${e.type} switched from ${past ?? 'entry'} to ${e.state}`);
       }
       if (past !== e.state) count(`${e.type}:${past ?? 'entry'}>${e.state}`);
-      if (['dead', 'sleep', 'wake', 'spawn', 'tell', 'strike', 'kneel', 'downed', 'rising', 'dying', 'awake', 'shift', 'fall', 'finish', 'catch', 'caught', 'still', 'loom', 'stagger'].includes(e.state) || status !== 'play') {
+      // The cave's blind (isle-cave) wait, search and go home when they hear nothing of him: no way to him to make.
+      const blind = e.ears !== undefined && !(e.ears.at && e.ears.by === 'hero') || ['roost', 'lurk', 'buried'].includes(e.state);
+      if (blind || ['dead', 'sleep', 'wake', 'spawn', 'tell', 'strike', 'kneel', 'downed', 'rising', 'dying', 'awake', 'shift', 'fall', 'finish', 'catch', 'caught', 'still', 'loom', 'stagger'].includes(e.state) || status !== 'play') {
         busy.delete(e.id);
         continue;
       }

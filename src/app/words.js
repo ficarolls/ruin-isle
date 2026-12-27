@@ -164,7 +164,22 @@ export const LINES = {
   hearthRoof: story('FLICK', 'Roofs are roads now. I\'ve decided.'),
   hearthBook: story('FLICK', 'Someone wrote down every way you fell. Rude.'),
   // The first glide let go high: the cloak opens again on a new hold of jump.
-  cloakAgain: story('FLICK', 'Jump again! Open the cloak!')
+  cloakAgain: story('FLICK', 'Jump again! Open the cloak!'),
+  // The cave (isle-cave plan §9).
+  hammerTaken: story('FLICK', 'That\'s not a hammer. That\'s an argument.'),
+  listenerSun: story('FLICK', 'She\'s never felt the sun.'),
+  listenerHealed: story('TAVI', 'Sorry about the ceiling.'),
+  caveWe: story('FLICK', 'We— I lit that. Me.'),
+  dornWhistle: story('DORN', 'Three notes. Four? No. Three.'),
+  dornEcho: story('DORN', 'Hello! ...There you are.', ['dornHelped']),
+  dornHelped: story('DORN', 'I\'ll knock a wall down for you. Any wall.'),
+  caveEnter: story('FLICK', 'Big hole. Someone threw something very hard.'),
+  caveQuiet: story('FLICK', 'Shh. Something up there is listening.'),
+  crystalTune: story('FLICK', 'Play the pink one again.'),
+  listenerPass: story('FLICK', 'Don\'t. Breathe.'),
+  sealOpen: story('FLICK', 'Light opens doors here. Nice.'),
+  ringAll: story('FLICK', 'Well. Everyone\'s up.'),
+  cartRide: story('FLICK', 'No brakes. Noted.')
 };
 
 /**
@@ -296,6 +311,8 @@ export const OCCASIONS = {
  */
 export const MOODS = ['idle', 'laugh', 'shout', 'scared', 'sad', 'proud'];
 export const MOOD_OF = {
+  hammerTaken: 'proud', listenerSun: 'sad', caveWe: 'proud', caveEnter: 'laugh', caveQuiet: 'scared', crystalTune: 'laugh',
+  listenerPass: 'scared', sealOpen: 'idle', ringAll: 'scared', cartRide: 'laugh',
   shoreSpark: 'shout', shoreRest: 'proud', shoreBig: 'proud', shoreBigPea: 'proud', shoreKnife: 'laugh', spearFell: 'idle', spearBorrow: 'proud',
   spearWakes: 'scared', bowlOut: 'scared', bowlWhile: 'sad', jump: 'shout', jumpCloak: 'laugh', m1Handsome: 'proud',
   m3Hello: 'scared', m3Tavi: 'sad', m3Know: 'sad', m3Quiet: 'sad', mendThrew: 'sad', mendKnife: 'laugh', huntRun: 'scared',

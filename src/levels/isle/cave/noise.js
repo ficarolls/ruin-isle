@@ -78,7 +78,7 @@ export function heard(run, foe, room = roomAt(foe.x, foe.z, foe.y ?? 0)) {
  * A blind one's ears, kept on it: its fresh point (`at`, until `until`) and its last point to search (`search`, until
  * `searchUntil`). Updated once a tick from what it hears; gives the point it goes to, or null.
  */
-export function listen(run, foe, room) {
+export function listen(run, foe, room, searchFor = NOISE.search) {
   const n = heard(run, foe, room);
   const ears = foe.ears ??= { at: null, until: 0, search: null, searchUntil: 0, heardTick: -1, fromId: null };
   if (n && (n.tick > ears.heardTick || n.tick === ears.heardTick && n.id !== ears.fromId && !ears.at)) {
@@ -90,7 +90,7 @@ export function listen(run, foe, room) {
   }
   if (ears.at && run.tick > ears.until) {
     ears.search = ears.at;
-    ears.searchUntil = run.tick + NOISE.search;
+    ears.searchUntil = run.tick + searchFor;
     ears.at = null;
   }
   if (ears.search && run.tick > ears.searchUntil) ears.search = null;

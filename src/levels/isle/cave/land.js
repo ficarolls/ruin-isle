@@ -68,8 +68,11 @@ export const ANTE = { x0: 132, x1: 140, z0: -302, z1: -290, y0: 10, y1: 12 };
 export const HALL = { x: 128, z: -314, r: 15, y: 12, vault: 42, hole: 7, roof: 46 };
 export const SUN = { x: 128, z: -314, r: 6 };
 export const BOWL = { x: 128, z: -321 };
-/** Dorn's mine mouth on the south shore. */
-export const DORN = { x: 122, z: -259 };
+/** Dorn's mine mouth on the south shore, and his old shaft behind him where the echo lives. */
+export const DORN = { x: 121, z: -259 };
+export const SHAFT = { x0: 109, x1: 116.5, z0: -262, z1: -256, y: 10 };
+/** Nib, crouched in the gallery's niche, his hands over his head. */
+export const NIB = { x: 150, z: -225.2, r: .5 };
 
 // ---------------------------------------------------------------- shapes
 const inRect = (r, x, z, m = 0) => x >= r.x0 - m && x <= r.x1 + m && z >= r.z0 - m && z <= r.z1 + m;
@@ -114,6 +117,7 @@ export function roomFloor(x, z) {
   take(onPath(TUNNEL, x, z));
   if (inRect(SONG, x, z)) take(SONG.y);
   if (inRect(BAY, x, z) || inRect(BAY_MOUTH, x, z)) take(BAY.y);
+  if (inRect(SHAFT, x, z)) take(SHAFT.y);
   if (inRect(LAKE, x, z)) {
     if (inRect(FORD_1, x, z) || inRect(FORD_2, x, z)) take(FORD_1.y);
     else if (!inDeep(x, z)) take(LAKE.y);
@@ -210,7 +214,7 @@ export const FIXED = [
 export const CEILINGS = [
   { rect: BORE, y: 17 }, { rect: GALLERY, y: 22 }, { rect: LINK, y: 22 }, { rect: NICHE, y: 16 },
   { disc: { x: CRATER.x, z: CRATER.z, r: CRATER.r }, y: 24 }, { rect: STAIR, y: 24 }, { rect: SHELF, y: 24 }, { rect: MINE, y: 29 },
-  { path: TUNNEL, y: 15.5 }, { rect: SONG, y: 14 }, { rect: LAKE, y: 40 }, { rect: BAY, y: 30 }, { rect: BAY_MOUTH, y: 30 }, { rect: ANTE, y: 18 }, { disc: HALL, y: 42 }
+  { path: TUNNEL, y: 15.5 }, { rect: SONG, y: 14 }, { rect: LAKE, y: 40 }, { rect: BAY, y: 30 }, { rect: BAY_MOUTH, y: 30 }, { rect: SHAFT, y: 15 }, { rect: ANTE, y: 18 }, { disc: HALL, y: 42 }
 ];
 /** The ceiling over (x, z): the lowest of the rooms' there, or null out of every room (out of doors, the trail). */
 export function ceilingAt(x, z) {
@@ -229,7 +233,7 @@ export const ROOMS = [
   { name: 'crater', y0: 4, y1: 20, has: (x, z) => craterFloor(x, z) !== null || inRect(LINK, x, z) || inRect(STAIR, x, z) || inRect(SHELF, x, z) },
   { name: 'mine', y0: 20, y1: 30, has: (x, z) => inRect(MINE, x, z) },
   // The lake's hall before the tunnel: where the tunnel's mouth opens onto the shore, the shore is the lake's room.
-  { name: 'lake', y0: 4, y1: 40, has: (x, z) => inRect(LAKE, x, z) || inRect(BAY, x, z) || inRect(BAY_MOUTH, x, z) },
+  { name: 'lake', y0: 4, y1: 40, has: (x, z) => inRect(LAKE, x, z) || inRect(BAY, x, z) || inRect(BAY_MOUTH, x, z) || inRect(SHAFT, x, z) },
   { name: 'tunnel', y0: 5, y1: 16, has: (x, z) => onPath(TUNNEL, x, z) !== null || inRect(SONG, x, z) },
   { name: 'ante', y0: 6, y1: 20, has: (x, z) => inRect(ANTE, x, z) && !inDisc(HALL, x, z) },
   { name: 'hall', y0: 6, y1: 44, has: (x, z) => inDisc(HALL, x, z) }

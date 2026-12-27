@@ -198,3 +198,52 @@ test('deep water returns the hero near where he went in, one heart; the fords wa
   assert.ok(Math.hypot(lunge.hero.x - ISLE_C.x, lunge.hero.z - ISLE_C.z) <= ISLE_C.r + .1, `stands at ${lunge.hero.x.toFixed(1)},${lunge.hero.z.toFixed(1)}`);
   void DEEP; void ROOMS; void THINGS;
 });
+
+test('Dorn grey before the fire, his three notes in order help him, a wrong note costs nothing, helped is kept; Nib spared or struck is remembered', async () => {
+  const { DORN, NIB } = await import('../src/levels/isle/cave/land.js');
+  const { ECHO } = await import('../src/levels/isle/cave/toys.js');
+  const { FOLK, strikeNib } = await import('../src/levels/isle/cave/folk.js');
+  // Before the cave's fire he stays asleep, whoever comes.
+  const grey = caveRun({ x: DORN.x + 2, z: DORN.z });
+  for (let t = 0; t < 20; t++) step(grey, {});
+  assert.equal(grey.friends.dorn, 'asleep');
+  // After it: he wakes, says the echo is gone, whistles three notes.
+  const run = caveRun({ x: DORN.x + 2, z: DORN.z }, { lit: ['meadow', 'cave'] });
+  const said = [];
+  for (let t = 0; t < 20; t++) said.push(...step(run, {}).filter(e => e.type === 'say').map(e => e.line));
+  assert.equal(run.friends.dorn, 'awake');
+  assert.ok(said.includes('dornHello') && said.includes('dornWhistle'), said.join(','));
+  // The rings come into a tick's events through the toys' phase; here they are given as the tick's events.
+  const { folkStep } = await import('../src/levels/isle/cave/folk.js');
+  const strike = id => { const c = ECHO.find(t => t.id === id); return [{ type: 'ring', id: c.id, x: c.x, z: c.z }]; };
+  // A wrong note: back to the start, nothing lost.
+  const wrong = strike(FOLK.dorn.tune[2]);
+  folkStep(run, wrong);
+  assert.ok(wrong.some(e => e.type === 'echoFlat'));
+  assert.equal(run.story.folk.dorn.got, 0);
+  for (const id of FOLK.dorn.tune) folkStep(run, strike(id));
+  assert.equal(run.friends.dorn, 'helped');
+  assert.equal(JSON.parse(JSON.stringify(run)).friends.dorn, 'helped');
+  // Nib: spared, he waves; struck, he is gone for good with Flick's one line.
+  const nib = caveRun({ x: NIB.x + 2, z: NIB.z + 3 });
+  const waved = [];
+  for (let t = 0; t < 10; t++) waved.push(...step(nib, {}).filter(e => e.type === 'nib'));
+  assert.ok(waved.some(e => e.state === 'wave'));
+  const events = [];
+  assert.ok(strikeNib(nib, { kind: 'circle', x: NIB.x, z: NIB.z, r: 1, fx: 0, fz: 1 }, events));
+  assert.equal(nib.friends.nib, 'gone');
+  assert.ok(events.some(e => e.type === 'say' && e.line === 'nibGone'));
+  assert.equal(strikeNib(nib, { kind: 'circle', x: NIB.x, z: NIB.z, r: 1, fx: 0, fz: 1 }, []), false);
+});
+
+test('the seesaw throws who stands on its north end up beside the upper mine when the load falls', async () => {
+  const { SWING } = await import('../src/levels/isle/cave/toys.js');
+  const end = { x: SWING.seesaw.x, z: SWING.seesaw.z + 3.2 };
+  const run = caveRun({ x: end.x, z: end.z - .2 }, { powers: { hammer: true } });
+  const at = run.hero.y;
+  // The rope cut: the load falls on the south end.
+  apply(run, SWING.rope, 'sword', { by: 'hero', x: SWING.rope.x, z: SWING.rope.z }, []);
+  let top = at;
+  for (let t = 0; t < 150; t++) { step(run, t > 40 ? { x: 0, z: -1 } : {}); top = Math.max(top, run.hero.y); }
+  assert.ok(top - at > 6, `thrown ${(top - at).toFixed(1)} m up`);
+});

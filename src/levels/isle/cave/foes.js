@@ -31,23 +31,76 @@ function goTo(run, e, x, z, speed) {
 
 const ringerSpec = run => run.tuning.ringer;
 
-/** Its lift over its floor: on the roost, in flight out of reach, low through its dive, none after a counter. */
+/** Its lift over its floor: on the roost, in flight out of reach, low while it searches, along its dive, none after a
+ *  counter. */
 function ringerLift(run, e) {
   const spec = ringerSpec(run);
   e.base = floorAt(run, e);
   if (e.grounded > run.tick) return 0;
   if (e.state === 'roost') return Math.max(0, e.roost.y - e.base);
   if (e.move === 'dive' && (e.state === 'tell' || e.state === 'strike')) {
+    // Up over the heard point, then down onto it bell first.
     const total = e.stateTicks || 1, k = Math.min(1, e.stateTick / total);
-    return spec.hover * (1 - k) + .3 * k;
+    return k < .6 ? spec.hover + 1.2 * Math.sin(k / .6 * Math.PI / 2) : (spec.hover + 1.2) * (1 - (k - .6) / .4) + .2;
   }
-  return spec.hover;
+  const want = e.searching ? spec.search.lift : spec.hover;
+  e.liftNow = (e.liftNow ?? want) + (want - (e.liftNow ?? want)) * .06;
+  return e.liftNow;
+}
+
+/**
+ * Having lost the sound it combs the room from the heard point outward in slow arcs at head height, bell first. Close
+ * to a living body it stops and listens: a step then is heard (walking is silent only beyond `close`). It gives up at
+ * last: up it goes and home. Gives true while it searches.
+ */
+function search(run, e, events) {
+  const spec = ringerSpec(run).search, ears = e.ears, { hero } = run;
+  if (!ears?.search || run.tick - ears.heardTick > spec.giveUp) {
+    if (e.searching) events.push({ type: 'giveUp', id: e.id, ...position(e) });
+    e.searching = false;
+    e.listening = 0;
+    return false;
+  }
+  if (!e.searching) Object.assign(e, { searching: true, combFrom: run.tick, listening: 0 });
+  const gap = Math.hypot(hero.x - e.x, hero.z - e.z);
+  if (e.listening > 0) {
+    e.listening--;
+    // Under its nose a step is heard: it knows where he is.
+    const moved = Math.hypot(hero.x - e.stillAt.x, hero.z - e.stillAt.z) > .12;
+    if (moved && gap <= spec.close + .3) {
+      events.push({ type: 'noise', id: 0, by: 'hero', x: hero.x, z: hero.z, y: hero.y, r: spec.heard });
+      e.listening = 0;
+    }
+    return true;
+  }
+  if (gap <= spec.close && !e.listened) {
+    e.listening = spec.listen;
+    e.listened = true;
+    e.stillAt = { x: hero.x, z: hero.z };
+    events.push({ type: 'listen', id: e.id, ...position(e) });
+    return true;
+  }
+  if (gap > spec.close + 1) e.listened = false;
+  // A slow spiral outward from where it heard, its own way round.
+  const t = (run.tick - e.combFrom) / 60, side = e.id % 2 ? 1 : -1, r = 1 + spec.spread * t, a = side * t * spec.speed / Math.max(1, r) + e.id;
+  let x = ears.search.x + Math.cos(a) * r, z = ears.search.z + Math.sin(a) * r;
+  // It hangs before his face, never in it: its way keeps a metre off him.
+  const hx = x - hero.x, hz = z - hero.z, hd = Math.hypot(hx, hz);
+  if (hd < 1.2) { x = hero.x + (hd > 1e-6 ? hx / hd : 1) * 1.2; z = hero.z + (hd > 1e-6 ? hz / hd : 0) * 1.2; }
+  // Its own kind keeps apart: a little off the others of the flock that search beside it.
+  for (const o of run.enemies) {
+    if (o === e || o.type !== 'ringer' || !o.searching) continue;
+    const ox = e.x - o.x, oz = e.z - o.z, od = Math.hypot(ox, oz);
+    if (od < 1.2 && od > 1e-6) { x += ox / od * .8; z += oz / od * .8; }
+  }
+  goTo(run, e, x, z, spec.speed);
+  return true;
 }
 
 function ringer(run, e, events) {
   if (!e.hp || e.state === 'dead' || e.state === 'dying') return false;
   const room = roomOf(run, e);
-  const at = listen(run, e, room);
+  const at = listen(run, e, room, ringerSpec(run).search.giveUp);
   if (e.state === 'roost') {
     e.lift = ringerLift(run, e);
     if (!at) return true;
@@ -56,17 +109,28 @@ function ringer(run, e, events) {
   }
   // A cry is a noise: the flock hears it (never the crier itself), once a cry.
   if (e.move === 'cry' && e.state === 'tell' && e.stateTick === 1) events.push({ type: 'noise', id: e.id, by: e.id, x: e.x, z: e.z, y: e.base ?? e.y, r: ringerSpec(run).cry });
-  e.lift = ringerLift(run, e);
-  if (e.state !== 'move') return false;
-  // What the hero himself made it strikes at; a ring, a fallen stone, a cry it only flies to and circles (a decoy).
-  if (at && e.ears.by === 'hero') return false;
-  // Nothing of his fresh: it circles the point it heard (or searches its last one), then flies home and hangs there.
-  const ears = e.ears, point = at ?? ears?.search;
-  if (point) {
-    const a = (run.tick * .05 + e.id) % (Math.PI * 2);
-    goTo(run, e, point.x + Math.cos(a) * 2, point.z + Math.sin(a) * 2, ringerSpec(run).speed * (at ? 1 : .6));
+  if (e.state !== 'move') { e.lift = ringerLift(run, e); return false; }
+  // Come down out of a dive onto him, it rises off him first: a bell is never in his face, only before it.
+  const near = Math.hypot(e.x - run.hero.x, e.z - run.hero.z);
+  if (near < 1.1 && !(e.grounded > run.tick)) {
+    const fx = near > 1e-6 ? (e.x - run.hero.x) / near : 1, fz = near > 1e-6 ? (e.z - run.hero.z) / near : 0;
+    goTo(run, e, run.hero.x + fx * 1.4, run.hero.z + fz * 1.4, ringerSpec(run).speed);
+    e.lift = Math.max(ringerLift(run, e), 2.3);
     return true;
   }
+  // What the hero himself made it strikes at; a ring, a fallen stone, a cry it only flies to and circles (a decoy).
+  if (at && e.ears.by === 'hero') { e.searching = false; e.lift = ringerLift(run, e); return false; }
+  if (at) {
+    const a = (run.tick * .05 + e.id) % (Math.PI * 2);
+    goTo(run, e, at.x + Math.cos(a) * 2, at.z + Math.sin(a) * 2, ringerSpec(run).speed);
+    e.lift = ringerLift(run, e);
+    return true;
+  }
+  const combing = search(run, e, events);
+  e.lift = ringerLift(run, e);
+  // High in flight it is in nobody's way (enemies.js body); at head height, searching, it is a body one may strike.
+  e.airy = e.lift > 2.2 && e.state !== 'tell' && e.state !== 'strike';
+  if (combing) return true;
   if (goTo(run, e, e.roost.x, e.roost.z, ringerSpec(run).speed)) {
     Object.assign(e, { state: 'roost', stateTick: 0 });
     e.lift = ringerLift(run, e);
@@ -148,6 +212,8 @@ function burrow(run, e, point, speed) {
   const fx = (point.x - e.x) / gap, fz = (point.z - e.z) / gap, x = e.x + fx * step, z = e.z + fz * step;
   const under = groundOf(run).floor(x, z, e.base + .5, run);
   if (!under || Math.abs(under.y - e.base) > .6) return true;
+  // Not under a crystal or a stone that stands there: it rises before it, as a body standing beside it.
+  if ((run.solids ?? []).some(c => !c.box && c.r !== undefined && Math.hypot(c.x - x, c.z - z) < c.r + e.radius)) return true;
   Object.assign(e, { x, z, fx, fz });
   return false;
 }
@@ -175,13 +241,19 @@ export function throwDigger(run, e, events) {
   run.marks = run.marks.filter(m => m.enemyId !== e.id);
   Object.assign(e, { state: 'flinch', stateTick: 0, stateTicks: spec.thrown, move: null, impact: null });
   e.thrownUntil = run.tick + spec.thrown;
+  e.thrownAt = run.tick;
   e.lift = 0;
   // A flinch ends its blow (the inspector and the picture read it so), and it lies thrown out.
   events.push({ type: 'flinch', id: e.id, enemyType: e.type, ...position(e) }, { type: 'thrownOut', id: e.id, ...position(e) });
 }
 
 /** Under the ground nothing reaches it. */
-const diggerHurt = (run, e, amount) => e.state === 'buried' || e.move === 'rise' && e.state === 'tell' ? 0 : amount;
+const diggerHurt = (run, e, amount) => {
+  if (e.state === 'buried' || e.move === 'rise' && e.state === 'tell') return 0;
+  // The hammer's blow that throws it out takes a quarter of it: the hammer opens it, the sword earns it.
+  if (e.thrownAt === run.tick) return Math.min(amount, e.maxHp * diggerSpec(run).stagger);
+  return amount;
+};
 
 ownWay('digger', { step: digger, hurt: diggerHurt, target: (run, e) => e.ears?.at ?? null });
 

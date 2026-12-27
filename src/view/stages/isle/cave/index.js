@@ -235,9 +235,22 @@ export const caveView = {
     return {
       group,
       event(e, run) {
+        // A ringer listening under his nose: the ring of how near it hears a step (1.6 m), pale; one grounded by a
+        // counter rings dully on the floor (three slow rings); one that gives up or comes home shakes dust down.
+        if (e.type === 'listen') { live.push({ x: e.x, z: e.z, y: land(e.x, e.z) ?? 0, r: 1.6, tick: run.tick, tone: [.35, .3, .55] }); return; }
+        if (e.type === 'grounded') {
+          for (let i = 0; i < 3; i++) live.push({ x: e.x, z: e.z, y: land(e.x, e.z) ?? 0, r: 2.2, tick: run.tick + i * 30, tone: [.5, .4, .25] });
+          return;
+        }
+        if ((e.type === 'giveUp' || e.type === 'roost') && effects?.bits) {
+          const top = ceilingAt(e.x, e.z) ?? (land(e.x, e.z) ?? 0) + 8;
+          for (let i = 0; i < 8; i++) effects.bits.add('crumb', e.x + Math.cos(i * 2.4) * .6, top - .3, e.z + Math.sin(i * 2.4) * .6,
+            { vx: 0, vy: -.3, vz: 0, size: .05, long: 2, life: 1.6, color: [.5, .48, .6], fall: 5, drag: .6, floor: (land(e.x, e.z) ?? 0) + .02 });
+          return;
+        }
         if (e.type !== 'heard') return;
         live.push({ x: e.x, z: e.z, y: land(e.x, e.z) ?? e.y, r: e.r, tick: run.tick, tone: tone(e.id) });
-        if (live.length > RINGS) live.shift();
+        while (live.length > RINGS) live.shift();
         // Dust from the ceiling over the noise, the more the louder.
         const top = ceilingAt(e.x, e.z);
         if (top !== null && effects?.bits) for (let i = 0, n = Math.min(14, Math.round(e.r)); i < n; i++) {

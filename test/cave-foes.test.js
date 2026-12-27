@@ -49,7 +49,27 @@ test('the ringer: out of the blade\'s reach while it hovers, a countered dive gr
   const { dive, cry: shout } = TUNING.ringer.attacks;
   assert.equal(dive.glint, 'white');
   assert.equal(shout.glint, 'violet');
-  assert.notEqual(dive.kind, shout.kind);
+  // A dive leaps onto the heard point from above; a cry rings round the ringer itself.
+  assert.ok(dive.leap && !dive.around && shout.around && !shout.leap);
+});
+
+test('a ringer that lost the sound comes searching at head height; close to him it stops and listens; a step then is heard', () => {
+  const run = caveRun({ x: 158, z: -214 });
+  step(run, {});
+  loud(run, 158, -214, 14);
+  let close = null, listened = false, heard = false;
+  for (let t = 0; t < 600 && !heard; t++) {
+    const events = step(run, listened && t % 2 ? { x: 1, z: 0 } : {});
+    for (const e of events) {
+      if (e.type === 'listen') { listened = true; close = t; }
+      if (e.type === 'heard' && e.by === 'hero' && e.r === TUNING.ringer.search.heard) heard = true;
+    }
+  }
+  assert.ok(listened, 'a ringer came within 1.6 m and listened');
+  assert.ok(heard, 'a step under its nose was heard');
+  const low = run.enemies.find(e => e.type === 'ringer' && e.searching);
+  if (low) assert.ok(low.lift < TUNING.ringer.hover, 'it searches lower than it flies');
+  void close;
 });
 
 test('the digger: untouchable under the ground, its heap warns 40 ticks, the hammer on its heap throws it out', () => {

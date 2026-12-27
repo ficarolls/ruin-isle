@@ -11,6 +11,7 @@ import { ANTE, BOWL, CRATER, HAMMER, ISLE_C, LAKE, SONG, SPOTS, land, roomAt } f
 import { BEAM } from './toys.js';
 import { gather } from './noise.js';
 import { groundRinger, throwDigger } from './foes.js';
+import { folkStep, newFolk, strikeNib } from './folk.js';
 
 const steps = ['dark', 'hammer', 'seal', 'listener', 'free'];
 const reached = (name, target) => steps.indexOf(name) >= steps.indexOf(target);
@@ -41,13 +42,13 @@ export const GROUPS = {
   },
   shore: {
     room: 'lake', y: LAKE.y,
-    spots: [[138, -259, null], [144, -259.5, 17], [156, -259.5, 17], [132, -259.5, 17], [126, -258, null]],
+    spots: [[138, -259, null], [144, -259.5, 17], [156, -259.5, 17], [132, -259.5, 17], [124.4, -259.6, null]],
     roster: [['digger', 'ringer', 'ringer'], ['digger', 'digger', 'ringer', 'ringer'], ['digger', 'ringer', 'ringer', 'ringer', 'soldier']]
   },
   ante: {
     room: 'ante', y: ANTE.y1,
     spots: [[136, -296.5, null], [134, -299, 17], [138, -293.5, 17], [136, -300.5, null], [133.5, -294, null]],
-    roster: [['digger'], ['digger', 'ringer', 'ringer', 'soldier'], ['digger', 'digger', 'ringer', 'ringer', 'soldier']]
+    roster: [['digger'], ['digger', 'ringer', 'ringer', 'soldier'], ['digger', 'digger', 'ringer', 'soldier']]
   }
 };
 /** At most this many foes awake in the part (build.md 17). */
@@ -62,7 +63,7 @@ function story() {
     entered: false, hammer: 'lying', hammerTick: 0, skipHeld: 0,
     seal: { charge: 0, open: false }, beam: null,
     groups: Object.fromEntries(Object.keys(GROUPS).map(name => [name, { state: 'idle', ids: [] }])),
-    found: [], chests: {}, ears: { noise: [], pulse: 0 }
+    found: [], chests: {}, ears: { noise: [], pulse: 0 }, folk: newFolk()
   };
 }
 
@@ -188,7 +189,8 @@ function groups(run, events) {
       if (here === g.room) st.seen = run.tick;
       const alive = run.enemies.filter(e => st.ids.includes(e.id) && e.hp > 0);
       if (!alive.length) st.state = 'cleared';
-      else if (here !== g.room && run.tick - (st.seen ?? run.tick) > AWAY) {
+      // Out of its room a while, and no blow of it under way (a blow begun lands first), the group is forgotten.
+      else if (here !== g.room && run.tick - (st.seen ?? run.tick) > AWAY && !alive.some(e => e.impact != null || e.state === 'tell' || e.state === 'strike')) {
         run.enemies = run.enemies.filter(e => !st.ids.includes(e.id));
         run.marks = run.marks.filter(m => !st.ids.includes(m.enemyId));
         Object.assign(st, { state: 'idle', ids: [] });
@@ -259,6 +261,7 @@ function update(run, events) {
   hammerStep(run, events);
   beamStep(run, events);
   chests(run, events);
+  folkStep(run, events);
 }
 
 /** Leaving the cave: the groups are forgotten (build.md 3); what was won stays. */
@@ -279,4 +282,7 @@ function setup(run) {
 }
 
 export { BOWL };
-export const script = { level: null, steps, story, setup, enter, update, solids, onChoose, leave, secretChests: CHESTS.map(c => c.name) };
+/** A blow of the hero on Nib is his alone: Nib does not fight. */
+function contact(run, shape, events) { strikeNib(run, shape, events); }
+
+export const script = { level: null, steps, story, setup, enter, update, solids, contact, onChoose, leave, secretChests: CHESTS.map(c => c.name) };

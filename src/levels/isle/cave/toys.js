@@ -87,8 +87,12 @@ const LAKE_MORE = [
   aside(3109, 168, -278.4, 1, 2.2), crystal(3110, 131.6, -244, 1, { size: 1.8 }), aside(3111, 143.6, -237.4, 0, 2.6)
 ];
 
+/** Dorn's echo: five crystals in his shaft, each its note and its sign on its faces (the picture draws the sign). */
+export const ECHO = [[110.6, -261, 0, 'star'], [112.6, -256.9, 2, 'wave'], [114.6, -261, 4, 'drop'], [116.2, -256.9, 5, 'ring'], [109.9, -259, 7, 'moon']]
+  .map(([x, z, note, sign], i) => ({ ...aside(3120 + i, x, z, note, 1.5), sign }));
+
 export const THINGS = [
-  ...ROW, DOOR_CRYSTAL, ...ASIDE, ...GALLERY_ROSE, ...CRATER_DOOR, ...GALLERY_BLUE, ...TUNNEL_ROSE, ...LAKE_MORE, BEAM.a, BEAM.b, BEAM.d, HAMMER_TRY.stone, HAMMER_TRY.column, SONG_WALL, SHORE_CRYSTAL,
+  ...ROW, DOOR_CRYSTAL, ...ASIDE, ...GALLERY_ROSE, ...CRATER_DOOR, ...GALLERY_BLUE, ...TUNNEL_ROSE, ...LAKE_MORE, ...ECHO, BEAM.a, BEAM.b, BEAM.d, HAMMER_TRY.stone, HAMMER_TRY.column, SONG_WALL, SHORE_CRYSTAL,
   SWING.seesaw, SWING.load, SWING.rope
 ];
 
