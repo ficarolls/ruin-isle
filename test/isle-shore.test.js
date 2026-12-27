@@ -5,7 +5,7 @@ import { floor } from '../src/levels/ground.js';
 import { LEVELS } from '../src/levels/index.js';
 import { BELLS, REFUGES, WADE, keepShore, notesOf, readShore } from '../src/levels/isle/shore/index.js';
 import { FLOATER_AT, LEDGE, MAST, SPOTS, TOWER } from '../src/levels/isle/shore/land.js';
-import { BOX, LEVEL, SECOND, ring, stage } from '../src/levels/isle/shore/tide.js';
+import { BOX, LEVEL, SECOND, TIMES, ring, stage } from '../src/levels/isle/shore/tide.js';
 import { TIDE_BOX } from '../src/view/stages/isle/shore/water.js';
 
 const play = (run, order, ticks) => { const events = []; for (let i = 0; i < ticks; i++) events.push(...step(run, order)); return events; };
@@ -103,7 +103,7 @@ test('the wave: a hero caught on the floor is set on the nearest refuge shorewar
   put(run, 10, -440);
   play(run, {}, 2);
   const h0 = run.hero.hearts;
-  const first = play(run, {}, 80 * SECOND);
+  const first = play(run, {}, 115 * SECOND);
   const took = first.find(e => e.type === 'fell' && e.water);
   assert.ok(took, 'the wall took him');
   assert.equal(took.tide, 'free');
@@ -117,7 +117,7 @@ test('the wave: a hero caught on the floor is set on the nearest refuge shorewar
   put(run, 10, -440);
   play(run, {}, 2);
   const h1 = run.hero.hearts;
-  const second = play(run, {}, 80 * SECOND);
+  const second = play(run, {}, 115 * SECOND);
   assert.equal(second.find(e => e.type === 'fell' && e.water)?.tide, 'wave');
   assert.equal(run.hero.hearts, h1 - 1);
   play(run, {}, 20 * SECOND);
@@ -215,12 +215,12 @@ test('the Dawn: its scene under 6 s holds the sea a minute; skip gives it at onc
   run.tale.phase = 'isle';
   const t = tideOf(run);
   ring(t, 'low');
-  play(run, {}, 50 * SECOND);
+  play(run, {}, 80 * SECOND);
   assert.equal(stage(t), 'out');
   put(run, DAWN.x + 1, DAWN.z);
   const scene = play(run, {}, 2);
   assert.ok(scene.some(e => e.type === 'scene' && e.name === 'dawn' && e.on));
-  assert.ok(t.t <= 15 * SECOND + 3, 'the sea holds its breath: a minute of the ebb left');
+  assert.ok(t.t <= TIMES.wave - 60 * SECOND + 3, 'the sea holds its breath: a minute of the ebb left');
   const during = play(run, { x: 1, z: 0 }, DAWN_SCENE.ticks - 10);
   assert.ok(Math.hypot(run.hero.x - DAWN.x - 1, run.hero.z - DAWN.z) < .1, 'he stands while the scene plays');
   during.push(...play(run, {}, 14));

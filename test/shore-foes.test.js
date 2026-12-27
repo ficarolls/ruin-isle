@@ -74,7 +74,7 @@ test('the wall of water lays crabs on their backs and takes the drowned home', (
   play(run, {}, 10 * SECOND);
   const crab = addEnemy(run, 'crab', { x: 0, z: -440, y: floor(run, 0, -440, 9).y }, 'spawn', []);
   const drowned = addEnemy(run, 'drowned', { x: -10, z: -440, y: floor(run, -10, -440, 9).y }, 'spawn', []);
-  const events = play(run, {}, 75 * SECOND);
+  const events = play(run, {}, 110 * SECOND);
   assert.ok(events.some(ev => ev.type === 'flip' && ev.id === crab.id), 'the crab is on its back');
   assert.ok(events.some(ev => ev.type === 'swept' && ev.id === drowned.id), 'the drowned went home');
   assert.ok(!run.enemies.includes(drowned));

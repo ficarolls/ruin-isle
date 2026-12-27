@@ -266,7 +266,12 @@ export function contact(run, shape, events, bells, deck) {
     events.push({ type: 'shell', ...position(SHELL) }, { type: 'say', line: 'shellVoice', always: true }, { type: 'save', why: 'shell' });
   }
   if (Math.abs(run.hero.y - deck) > .6) return;
-  for (const [bell, at] of Object.entries(bells)) if (reaches(shape, at, at.r)) ring(run.story.tide, bell, events);
+  // One blow rings a bell once: the blade touches it on several ticks of its swing (found by hand: seven rings).
+  const hit = run.story.bellHit ??= {};
+  for (const [bell, at] of Object.entries(bells)) if (reaches(shape, at, at.r)) {
+    if (run.tick - (hit[bell] ?? -99) > 12) ring(run.story.tide, bell, events);
+    hit[bell] = run.tick;
+  }
 }
 
 /** A start or a retry: no scene left half played. */

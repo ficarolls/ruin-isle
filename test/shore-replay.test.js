@@ -20,7 +20,7 @@ function* orders() {
   for (let k = 0; k < 2; k++) yield { x: 0, z: -1 };
   for (let k = 0; k < 6; k++) yield {};
   yield { strike: true };
-  for (let k = 0; k < 95 * SECOND; k++) yield {};
+  for (let k = 0; k < 130 * SECOND; k++) yield {};
 }
 
 function start() {
