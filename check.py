@@ -1481,9 +1481,10 @@ def check_ground(browser, url, out):
             if area == 'forest-blocked':
                 # The other way round: where the rules close a room (a trunk, a root), something must be drawn at body
                 # height (the third blind player met open-looking ground that was rock).
-                # Inside a trunk a ray from above sees nothing (its faces look out): there the point must stand inside
-                # a drawn solid, or one must pass within .3 m (__lab.drawnAt).
-                inside = drawn_at(page, points, open=list(OPEN))
+                # WOULD HE FIT (the driver's question, the player's own): a closed place is a fault only where a body of
+                # his radius (.35 m, knee to head) could stand in the drawing without touching a closed body; between
+                # roots narrower than he is he sees why he cannot go in (__lab.drawnAt fit; inside a body counts too).
+                inside = drawn_at(page, points, open=list(OPEN), fit=.35)
                 phantom = [(x, z, y, 0) for (x, z, y), d, held in zip(points, body, inside) if (d is None or d <= y + .6) and not held]
                 found[area] = (len(points), [], [], phantom)
                 continue
