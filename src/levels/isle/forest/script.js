@@ -24,7 +24,8 @@ const reached = (name, target) => steps.indexOf(name) >= steps.indexOf(target);
 // ---------------------------------------------------------------- numbers
 /** The burning tree's scene: how near, how long (at most 6 s), how long power is held to skip it. */
 /** The rise: how long Tavi is held on his back (at most 4 s, the spec's limit), and where a skip or a second rise begins. */
-export const RISE = { hold: 230, seen: 270 };
+// hold: the rise's shot is 4.4 s (beings.js riseShot) and holds the controls to its last picture: no shot over a hand.
+export const RISE = { hold: 264, seen: 270 };
 /** How near the way in the entrance's line is said. */
 export const ENTRANCE = 30;
 /**
