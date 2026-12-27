@@ -6,7 +6,7 @@
 // its goal. Before its fire the stage's ash pales it all; its fire's wave brings the colours.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { BANK, BED, BOUNDS, BROOK, ELDER, EMBER, FIXED, FLOOR, GIANTS, GLADE, GLADE_RIM, GRID, HALL, POOL, RAMP, ROOTS as ROOTWORK, ROOT_MASS, SPIT, UPPER, WATER, brookX, fineAt, land as ruleLand, rampAt, rampTop, rawLand, trunkRadius }
+import { BANK, BED, BOUNDS, BROOK, ELDER, EMBER, EDGES, FIXED, FLOOR, GIANTS, GLADE, GLADE_RIM, GRID, HALL, POOL, RAMP, ROOTS as ROOTWORK, ROOT_MASS, SPIT, UPPER, WATER, brookX, fineAt, land as ruleLand, rampAt, rampTop, rawLand, trunkRadius }
   from '../../../../levels/isle/forest/land.js';
 import { FIELDS, MUSHROOMS, ROAD } from '../../../../levels/isle/forest/toys.js';
 import { RIM_TRUNKS, WINGS, outside, wallAt } from '../../../../levels/isle/forest/rooms.js';
@@ -496,11 +496,16 @@ function placements() {
     if (y === null || open(jx, jz) || hash(jx * .3, jz * .7) < .1) continue;
     lumps.push(m4(jx, Math.max(y, FLOOR) + 40 + hash(jx, jz * 2) * 5, jz, 1, 1, 1, hash(jz, jx) * 6.28));
   }
+  // The rules' stumps (Pip's): a low round of root as wide as the rules', up to their top.
+  for (const st of EDGES.filter(e => e.name === 'stump')) {
+    const ground = land(st.x, st.z) ?? FLOOR;
+    walls.push(m4(st.x, ground - .3, st.z, st.r * 1.05, Math.max(.4, (st.high - ground + .3) / 1.55), st.r * 1.6, hash(st.x, st.z) * 6.28));
+  }
   // The glade's low rim of root along its cliff to the sea (land.js GLADE_RIM, 1.1 m): one root along each piece.
   for (const r of GLADE_RIM) {
     const mx = (r.x0 + r.x1) / 2, mz = (r.z0 + r.z1) / 2, len = Math.hypot(r.x1 - r.x0, r.z1 - r.z0), ground = land(mx, mz) ?? FLOOR;
     // (never a negative height: where the ground stands over the rim's top that flipped the root inside out)
-    walls.push(m4(mx, ground - .25, mz, len / 2 + .45, Math.max(.35, (r.top - ground + .25) / 1.55), r.w * 1.25, Math.atan2(-(r.z1 - r.z0), r.x1 - r.x0)));
+    walls.push(m4(mx, ground - .25, mz, len / 2 + 1.3, Math.max(.35, (r.top - ground + .25) / 1.55), r.w * 1.25, Math.atan2(-(r.z1 - r.z0), r.x1 - r.x0)));
   }
   for (const w of ROOTWORK.walls) {
     if (inWings(w.x, w.z, 0)) continue;
@@ -557,8 +562,12 @@ function placements() {
   void row;
   // A gate at every way out of a room (the chain of rooms, rooms.js): a bow of root over the way where it leaves the
   // room, its lamps telling the way: warm gold on the road, cold blue on the way above, a small dim pair on a secret.
-  for (const g of GATES) {
-    const cx = -g.dz, cz = g.dx, ground = land(g.x, g.z) ?? FLOOR, [span, high] = GATE[g.kind];
+  for (const g0 of GATES) {
+    const [span, high] = GATE[g0.kind], legOut = (gx, gz) => [-1, 1].every(side => outside(gx - g0.dz * span * side, gz + g0.dx * span * side) > .7);
+    let push = 0;
+    while (push < 6 && !legOut(g0.x + g0.dx * push, g0.z + g0.dz * push)) push += .5;
+    const g = { ...g0, x: g0.x + g0.dx * push, z: g0.z + g0.dz * push };
+    const cx = -g.dz, cz = g.dx, ground = land(g.x, g.z) ?? FLOOR;
     arches[g.kind].push(m4(g.x, ground, g.z, 1, 1, 1, Math.atan2(-cz, cx)));
     const size = g.kind === 'road' ? 1 : g.kind === 'above' ? .8 : .42, list = g.kind === 'above' ? coldLamps : lamps;
     for (const side of [-1, 1]) {
@@ -654,7 +663,8 @@ function placements() {
     if (y !== null) tufts.push(m4(x, y - .05, z, sz, sz * (.8 + hash(k, 57) * .5), sz, hash(k, 59) * 6.28));
   }
   // A wall of silhouettes along the forest's far edges: the sky never shows between the trunks at the ground line.
-  for (let z = BOUNDS.z0 + 6; z < -160; z += 6.5) edge.push(m4(BOUNDS.x0 + 7 + hash(z, 1) * 4, FLOOR - 1, z, 2.2, 1.1, 2.2, hash(1, z) * 6.28));
+  // (never where one walks: the glade's sea side reaches the west edge)
+  for (let z = BOUNDS.z0 + 6; z < -160; z += 6.5) { const x = BOUNDS.x0 + 7 + hash(z, 1) * 4; if (outside(x, z) > 4) edge.push(m4(x, FLOOR - 1, z, 2.2, 1.1, 2.2, hash(1, z) * 6.28)); }
   for (let x = BOUNDS.x0 + 6; x < BOUNDS.x1 - 20; x += 6.5) edge.push(m4(x, FLOOR - 1, BOUNDS.z0 + 7 + hash(x, 2) * 4, 2.2, 1.1, 2.2, hash(2, x) * 6.28));
   // And two from the great tree, reaching over the bank into the top of the riddle's frame.
   for (const [tx, tz, up] of [[-124, -205, 5.5], [-129, -201, 7]]) {
@@ -1016,8 +1026,10 @@ export async function buildLand(group, toon, files, phone = false) {
   hill.name = 'forest-hill';
   hill.visible = false;
   group.add(hill);
-  // What only the inside shows: everything of the wood but its ground, water and the Elder with his crown.
-  const keep = new Set(['forest-land', 'forest-water', 'forest-great', 'forest-elder', 'forest-hill', 'forest-out-trunks', 'forest-out-crowns']);
+  // What only the inside shows: everything of the wood but the Elder with his crown and the outside's own sheet and heads.
+  // (from outside the land and its water lie wholly under the closed sheet: not drawn, 32k triangles and two draws less
+  // in the meadow, the phone's dearest place)
+  const keep = new Set(['forest-great', 'forest-elder', 'forest-hill', 'forest-out-trunks', 'forest-out-crowns']);
   const insideOnly = group.children.filter(o => !keep.has(o.name));
   let wasOut = null;
   return {
