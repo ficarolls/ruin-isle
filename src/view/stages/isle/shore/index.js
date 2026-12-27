@@ -5,7 +5,7 @@
 // the blocks; the water, the bells and the floater stay.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { BOUNDS, CROWN, FLOATER, FLOATER_AT, GRID, GUT, HALL, HOLE, LEDGE, MAST, RING, TOWER, fineAt, land, pondAt, ringCorner } from '../../../../levels/isle/shore/land.js';
+import { BOUNDS, CROWN, FLOATER, FLOATER_AT, GRID, GUT, HALL, HOLE, LEDGE, MAST, RAMPS, RING, TOWER, fineAt, land, pondAt, rampAt, ringCorner } from '../../../../levels/isle/shore/land.js';
 import { BELLS, FIXED, RAMP_RUN, notesOf, rampPose } from '../../../../levels/isle/shore/index.js';
 import { levels, stage } from '../../../../levels/isle/shore/tide.js';
 import { CHAINS, MASTS, RIBS, STUMPS } from '../../../../levels/isle/shore/wrecks.js';
@@ -116,6 +116,23 @@ function wreckParts() {
     parts.push(beam([y[0] - az * half, y[1], y[2] + ax * half], [y[0] + az * half, y[1] - .3, y[2] - ax * half], .2, TINT.deck));
     parts.push(beam(at(1), [m.x - ax * 1.6, m.y + .1, m.z - az * 1.6], .05, TINT.rope));
   }
+  // The ways up (land.js RAMPS) dressed as ways: slats across them on their slope, stringers, posts and a rope each
+  // side, so a way up reads from the sand and not as more of the rock.
+  for (const r of RAMPS) {
+    const alongZ = r.along === 'z', len = alongZ ? r.z1 - r.z0 : r.x1 - r.x0, n = Math.max(2, Math.round(len / .42));
+    const at = (u, v, lift = 0) => {
+      const x = alongZ ? r.x0 + v * (r.x1 - r.x0) : r.x0 + u * len, z = alongZ ? r.z1 - u * len : r.z0 + v * (r.z1 - r.z0);
+      return [x, (rampAt(Math.min(Math.max(x, r.x0 + .01), r.x1 - .01), Math.min(Math.max(z, r.z0 + .01), r.z1 - .01)) ?? r.from) + lift, z];
+    };
+    for (let i = 0; i < n; i++) { const u = (i + .5) / n; parts.push(beam(at(u, .04, .05), at(u, .96, .05), .11, TINT.floater)); }
+    // The tower's runs along its deck's side and steps onto it at its top: no rail on that side.
+    for (const v of r.to === TOWER.deck ? [1] : [0, 1]) {
+      parts.push(beam(at(0, v, 0), at(1, v, 0), .16, TINT.deck));
+      const posts = Math.max(2, Math.round(len / 1.8) + 1);
+      for (let k = 0; k < posts; k++) { const u = k / (posts - 1), f = at(u, v, 0); parts.push(beam(f, [f[0], f[1] + 1, f[2]], .12, TINT.deck)); }
+      parts.push(beam(at(0, v, .95), at(1, v, .95), .05, TINT.rope));
+    }
+  }
   for (const st of STUMPS) {
     const y0 = (land(st.x, st.z) ?? -2) - .4, y1 = y0 + .4 + st.tall;
     parts.push(beam([st.x, y0, st.z], [st.x + .05, y1, st.z + .03], .32, TINT.deck));
@@ -192,7 +209,7 @@ diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.78, .8, .84), falling);
 float band = 1. - smoothstep(.05, .16, abs(vAt.y - strand - .12) - .12);
 float weed = band * smoothstep(.25, .55, n2) * tideMask(pXZ);
 diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.07, .075, .055), weed * .9);
-float shell = band * step(.9, hash1(floor(pXZ * 2.7))) * top;
+float shell = band * step(.9, hash1(floor(pXZ * 2.7))) * (1. - smoothstep(.1, .17, length(fract(pXZ * 2.7) - .5))) * top;
 diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.55, .53, .5), shell * .8);
 // The water the sea left standing in its floor's hollows and its runnel (land.js pondAt): its edge is the ground's.
 float shoreWater = smoothstep(0., .03, vPond - vAt.y) * seaFloor * (1. - under);
