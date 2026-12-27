@@ -11,7 +11,8 @@ export const forestView = {
   // The forest's foes, the most that stand at once (one group awake at a time; soldiers from two fires).
   foes: { thornling: 4, pretender: 2, soldier: 2 },
   files: ['husk', 'forest', 'antler', 'thornling', 'mimic', 'pip', 'flick', 'whiteflame'],
-  eyeBlock: eyeInTrunk,
+  // The eye keeps out of what the wood draws (its grid) and of the things that stand, fall and break (thingBlock).
+  eyeBlock(x, y, z, run) { return eyeInTrunk(x, y, z) || !!(run && forestView.thingBlock?.(run, x, y, z)); },
   // The land as drawn, for the lab's sight (src/lab/control.js): the lab page must not import the view's files twice.
   drawn: drawnLand,
   // Its fire on Old Antler's back in his glade: the colour wave runs from there over the whole forest.

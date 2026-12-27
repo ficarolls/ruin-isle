@@ -10,6 +10,7 @@ import { BANK, BED, BOUNDS, BROOK, ELDER, EMBER, FIXED, FLOOR, GIANTS, GLADE, HA
   from '../../../../levels/isle/forest/land.js';
 import { FIELDS, ROAD } from '../../../../levels/isle/forest/toys.js';
 import { makeShafts } from './light.js';
+import { makeEyeGrid } from '../../../eyegrid.js';
 
 const STEP = 2;
 /** The ground as drawn: the rules' land, but where the great tree's walk-up root lies (rampAt), the ground under it (read
@@ -563,10 +564,14 @@ const EYE_TRUNKS = [...GIANTS.map(([x, z, r]) => ({ x, z, r, y: (land(x, z) ?? F
 /** Inside the drawn walk-up root: under its top by up to its depth at that point (a margin over it as over land). */
 const inRampRoot = (x, y, z) => { const top = rampAt(x, z); return top !== null && y < top + .4 && y > top - 3.2; };
 const inBox = (x, z) => x >= BOUNDS.x0 && x <= BOUNDS.x1 && z >= BOUNDS.z0 && z <= -160;
-export const eyeInTrunk = (x, y, z) => EYE_TRUNKS.some(t => {
+/** The drawn solid things of the wood as the eye's grid (src/view/eyegrid.js), laid when the wood is built. */
+let grid = null;
+/** Whether the eye at (x, y, z) would touch anything the wood draws: with the grid, a sphere of .45 m against the very
+ *  meshes drawn; before it is laid, the trunks' radii. The land always by its drawn grid. */
+export const eyeInTrunk = (x, y, z) => (grid ? grid.touches(x, y, z, .45) : EYE_TRUNKS.some(t => {
   const h = (y - t.y) / t.tall, r = t.r * trunkRadius(h) + .3;
   return h >= 0 && (x - t.x) ** 2 + (z - t.z) ** 2 < r * r;
-}) || inBox(x, z) && y < (drawnLand(x, z) ?? -Infinity) + .4 || inRampRoot(x, y, z);
+}) || inRampRoot(x, y, z)) || inBox(x, z) && y < (drawnLand(x, z) ?? -Infinity) + .4;
 
 /** The burning tree's branch tips, where its flames grow as leaves (beings.js): tools/forest.py ember_trunk prints them
  *  (EMBER_TIPS, about the tree's foot), placed as the tree is (EMBER, FLOOR - .2). */
@@ -774,6 +779,15 @@ export async function buildLand(group, toon, files, phone = false) {
   glowing.name = 'forest-glowing';
   group.add(glowing);
   group.add(makeShafts());
+  // The eye's grid from what is drawn solid: trunks, feet, roots, the ramp, decks, crowns and roof masses (not the
+  // leaf cards, the small things of the floor or the glade's far wall).
+  grid = makeEyeGrid({ x0: BOUNDS.x0, x1: BOUNDS.x1, y0: 0, y1: 84, z0: BOUNDS.z0, z1: -158 }, .5);
+  for (const o of group.children) {
+    if (!o.isMesh || !o.visible && o.name !== 'forest-edge-wall') continue;
+    if (['forest-land', 'forest-water', 'forest-small', 'forest-glowing', 'forest-shafts', 'forest-trunk-shadows', 'forest-glade-wall'].includes(o.name)) continue;
+    const wind = o.geometry.attributes.aWind;
+    grid.add(o, wind ? i => wind.getX(i) > .5 : undefined);
+  }
   const hill = new THREE.Mesh(hillGeometry(), toon({ key: 'forest-hill', vertexColors: true, albedo: CROWN.replace('vStone.rgb * vec3(.48, .36, .12)', 'vStone.rgb * vec3(.30, .24, .08)') }));
   hill.name = 'forest-hill';
   hill.visible = false;
