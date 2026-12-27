@@ -1419,13 +1419,14 @@ def check_glide(browser, url, out):
 def check_ground(browser, url, out):
     """No walk on air and no walk through stone: under every place of the isle meadow and the Hearth the rules let one
     walk and a player is led over (tools/ground-points.mjs: the court, the breach, the ledge, the meadow's trodden way;
-    the Hearth's square, its ways, the glide's landing, its edge to the sea) the picture draws a surface within 15 cm
+    the Hearth's square, its ways, the glide's landing, its edge to the sea; the forest's rooms and ways, and where its
+    rules close them something must be drawn at body height) the picture draws a surface within 15 cm
     under the feet, and no drawn stone stands at body height (.6 to 1.8 m) over it (__lab.surfaces: stone, decks and rock
     as drawn, the land where its shader lifts it). test/drawn-walls.test.js holds the ruins' own stone the same way."""
     built = subprocess.run(['node', 'build.mjs', '--lab'], cwd=HERE, capture_output=True, text=True, timeout=180)
     assert built.returncode == 0, f'lab build failed: {(built.stderr or built.stdout)[-400:]}'
     places = {}
-    for area in ('meadow', 'hearth'):
+    for area in ('meadow', 'hearth', 'forest', 'forest-blocked'):
         made = subprocess.run(['node', 'tools/ground-points.mjs', area], cwd=HERE, capture_output=True, text=True, timeout=120)
         assert made.returncode == 0, made.stderr[-400:]
         places[area] = json.loads(made.stdout)
@@ -1446,6 +1447,12 @@ def check_ground(browser, url, out):
         page.evaluate("() => __lab.court('flight')")
         page.evaluate('() => __lab.advance(180)')
         for area, points in places.items():
+            if area == 'forest':
+                # The forest's picture comes with the hero in it (its hall).
+                page.evaluate("() => __lab.forest('hall')")
+                page.evaluate('() => __lab.advance(120)')
+                page.wait_for_timeout(3000)
+                page.evaluate('() => __lab.advance(2)')
             if area == 'hearth':
                 # The Hearth's picture comes with the hero near it.
                 page.evaluate("() => __lab.stand({ at: { x: 0, z: -162 }, face: { fx: 0, fz: -1 } })")
@@ -1465,20 +1472,28 @@ def check_ground(browser, url, out):
                 seen = now
                 page.evaluate('() => __lab.advance(30)')
             assert settled, f'{area}: the picture never stood still for two measures (10 s)'
+            if area == 'forest-blocked':
+                # The other way round: where the rules close a room (a trunk, a root), something must be drawn at body
+                # height (the third blind player met open-looking ground that was rock).
+                phantom = [(x, z, y, 0) for (x, z, y), d in zip(points, body) if d is None or d <= y + .6]
+                found[area] = (len(points), [], [], phantom)
+                continue
             air = [(x, z, y, d) for (x, z, y), d in zip(points, under) if d is None or d < y - .15]
             stone = [(x, z, y, d) for (x, z, y), d in zip(points, body) if d is not None and d > y + .6]
             if stone:
                 # What the picture draws there, by mesh name, so a fault says where to look.
                 named = page.evaluate('p => __lab.surfaces(p, { from: 1.8, far: 1.2, names: true })', [[x, z, y] for x, z, y, _ in stone])
                 stone = [(x, z, y, d, n[1]) for (x, z, y, d), n in zip(stone, named)]
-            found[area] = (len(points), air, stone)
+            found[area] = (len(points), air, stone, [])
     def report(places, what):
         where = {}
         for x, z, y, d, *name in places:
             where.setdefault(f'{round(x / 4) * 4},{round(z / 4) * 4}', []).append(f'{what(y, d)} at {x:g},{z:g}' + (f' ({name[0]})' if name else ''))
         return '; '.join(f'near {k}: {len(v)} ({v[0]})' for k, v in sorted(where.items(), key=lambda kv: -len(kv[1])))
     lines = []
-    for area, (count, air, stone) in found.items():
+    for area, (count, air, stone, phantom) in found.items():
+        if phantom:
+            lines.append(f'{area}: {len(phantom)} of {count} closed by the rules with nothing drawn at body height: {report(phantom, lambda y, d: "nothing drawn")}')
         # The ledge beyond the breach's outer face (x < -14.4) is drawn by the rock's lane with its stair foot
         # (game/isle-stair): named apart until that lands, never let through.
         ledge = [p for p in air if area == 'meadow' and p[0] < -14.4 and p[2] < 3]

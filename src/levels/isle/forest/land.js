@@ -124,7 +124,54 @@ function floorAt(x, z) {
 }
 
 /** The forest's land at (x, z), or null over the sea, the deep pool and out of its box. */
+/**
+ * The land as it is drawn and as it is walked, from ONE grid (the driver: rules and picture from one list): the heights
+ * at the grid's corners (`rawLand`), between them the triangle the point lies in, split as the mesh is: 2 m cells, 1 m
+ * at the riddle's bank (GRID.fine). isle-wood's picture builds its mesh on GRID, so the drawn floor and this are one.
+ */
+export const GRID = { step: 2, fine: [
+  // The riddle's bank and basin (its lip, its soft shores), the mushroom well, Old Antler's bed: half a metre.
+  { x0: -150, x1: -114, z0: -222, z1: -184, step: .5 },
+  { x0: -138, x1: -118, z0: -274, z1: -254, step: .5 },
+  { x0: -210, x1: -182, z0: -242, z1: -222, step: .5 },
+  // T3's root ridge down into the glade (its sides are walls).
+  { x0: -164, x1: -152, z0: -244, z1: -210, step: .5 }
+] };
+const corners = new Map();
+const corner = (x, z) => {
+  const k = Math.round(x * 2) * 8192 + Math.round(z * 2);
+  let h = corners.get(k);
+  if (h === undefined) { h = rawLand(x, z, false); corners.set(k, h); }
+  return h;
+};
+const triangle = (h00, h10, h01, h11, fu, fv) => [h00, h10, h01, h11].includes(null) ? null
+  : fu + fv <= 1 ? h00 + (h10 - h00) * fu + (h01 - h00) * fv : h11 + (h01 - h11) * (1 - fu) + (h10 - h11) * (1 - fv);
+function coarseLand(x, z) {
+  const S = GRID.step, u = (x - BOUNDS.x0) / S, v = (z - BOUNDS.z0) / S, i = Math.floor(u), j = Math.floor(v);
+  const at = (a, b) => corner(BOUNDS.x0 + a * S, BOUNDS.z0 + b * S);
+  return triangle(at(i, j), at(i + 1, j), at(i, j + 1), at(i + 1, j + 1), u - i, v - j);
+}
+/** The fine box (GRID.fine) a point lies in, or null. */
+export const fineAt = (x, z) => GRID.fine.find(F => x >= F.x0 && x <= F.x1 && z >= F.z0 && z <= F.z1) ?? null;
+function gridLand(x, z) {
+  const F = fineAt(x, z);
+  if (!F) return coarseLand(x, z);
+  // A fine box's edge takes the coarse surface, so the two meet without a crack (as the mesh does).
+  const n = (F.x1 - F.x0) / F.step, m = (F.z1 - F.z0) / F.step;
+  const at = (a, b) => { const cx = F.x0 + a * F.step, cz = F.z0 + b * F.step; return a === 0 || b === 0 || a === n || b === m ? coarseLand(cx, cz) : corner(cx, cz); };
+  const u = (x - F.x0) / F.step, v = (z - F.z0) / F.step, i = Math.min(Math.floor(u), n - 1), j = Math.min(Math.floor(v), m - 1);
+  return triangle(at(i, j), at(i + 1, j), at(i, j + 1), at(i + 1, j + 1), u - i, v - j);
+}
 export function land(x, z) {
+  if (!inBox(x, z)) return null;
+  const y = gridLand(x, z), ramp = rampAt(x, z);
+  // The great tree's walk-up root is a drawn root of its own (isle-wood's mesh on RAMP), not the land's grid.
+  return ramp !== null && (y === null || ramp > y) ? ramp : y;
+}
+
+/** The land's own height at a point (the grid's corners): what `land` is drawn and walked from; `withRamp` false leaves
+ *  the great tree's root out (it is drawn and walked on its own). */
+export function rawLand(x, z, withRamp = true) {
   if (!inBox(x, z)) return null;
   let y = floorAt(x, z);
   if (y === null) return null;
@@ -143,7 +190,7 @@ export function land(x, z) {
     if (d < r + soft) y = mix(FLOOR, y, smoothstep(r, r + soft, d));
   }
   // The pool: dark water over a bed one wades on (a fall in costs nothing, the blade goes out); never a hole.
-  const basin = basinAt(x, z), onRamp = rampAt(x, z);
+  const basin = basinAt(x, z), onRamp = withRamp ? rampAt(x, z) : null;
   // The great tree's root crosses the basin's edge as a ridge over the water.
   // Its south-east shore is a gentle beach back up to the bank (whoever falls in walks out, not only north to the ford).
   let shore = basin !== null && z < -203 && x > POOL.x1 - 6 ? Math.max(basin, mix(basin, FLOOR, smoothstep(POOL.x1 - 6, POOL.x1 + 1, x))) : basin;
@@ -168,7 +215,7 @@ export function land(x, z) {
     return x <= BED.ramp ? BED.floor : mix(BED.floor, BED.rim, (x - BED.ramp) / (BED.x1 - BED.ramp));
   }
   // The great tree's root one walks up to the first deck.
-  const ramp = rampAt(x, z);
+  const ramp = withRamp ? rampAt(x, z) : null;
   if (ramp !== null) y = Math.max(y, ramp);
   // The root ridge from the third deck down north to the floor: walked both ways.
   if (x >= RIDGE.x0 && x <= RIDGE.x1 && z >= RIDGE.z0 && z <= RIDGE.z1) y = Math.max(y, mix(UPPER, y, (RIDGE.z1 - z) / (RIDGE.z1 - RIDGE.z0)));
