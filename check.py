@@ -406,8 +406,9 @@ def open_page(browser, url, size=(1440, 900), touch=False, pad=False, second=Fal
         page.add_init_script(STATE_TRACE)
     # What a page that never opens was doing (the driver, 27 Dec: three forest runs died on a 40 s load): every console
     # line with its time, the files still loading, and when loading last moved.
-    page.log, page.pending, page.moved = [], {}, [time.monotonic()]
+    page.log, page.pending, page.moved, page.thrown = [], {}, [time.monotonic()], []
     began = time.monotonic()
+    page.on('pageerror', lambda e: page.thrown.append(f'{time.monotonic() - began:.1f}s {e}'))
     page.on('console', lambda m: page.log.append(f'{time.monotonic() - began:6.1f}s {m.type}: {m.text[:200]}'))
     page.on('request', lambda r: (page.pending.__setitem__(r.url, time.monotonic() - began), page.moved.__setitem__(0, time.monotonic())))
     def finished(r):
@@ -420,7 +421,7 @@ def open_page(browser, url, size=(1440, 900), touch=False, pad=False, second=Fal
         # A page error while it loads ends the check at once, with its message (the build of a place threw: the game
         # shows "The island could not be loaded" and would wait out the 40 s for nothing).
         while True:
-            errors = [line for line in page.log if ' error: ' in line] + [p for p in page.problems if 'Error' in p and p not in str(page.log)]
+            errors = page.thrown + [line for line in page.log if ' error: ' in line]
             if errors:
                 raise AssertionError(f'page error while loading, {time.monotonic() - began:.1f} s in: {errors[:3]}')
             try:
