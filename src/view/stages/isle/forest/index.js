@@ -39,7 +39,7 @@ export const forestView = {
       /** The scene of the power's look of the hero (make.js `shore`, view.js dress): the burning blade lifted. */
       get shore() { const look = scene.look; return look ? { look } : null; },
       update(run) {
-        if (run.part === 'forest') land.update(run);
+        land.update(run);
         const s = run.parts?.forest && (run.part === 'forest' ? run.story : run.parts.forest.story);
         if (!s?.board) return;
         scene.update(run, s);

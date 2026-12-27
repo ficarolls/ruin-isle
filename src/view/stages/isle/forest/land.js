@@ -363,7 +363,7 @@ const GREAT = GIANTS.findIndex(([x, z]) => Math.hypot(x + 132, z + 214) < 1);
 // Its roots are walls in the rules (levels/isle/forest/land.js ROOT_MASS_ROOTS), measured from this sculpt at this scale.
 
 function placements() {
-  const trunks = [[], [], []], mid = [], far = [], tufts = [], low = [], crowns = [[], [], []], lumps = [], walls = [], lamps = [], reeds = [], leaves = [], vines = [], stones = [];
+  const trunks = [[], [], []], mid = [], far = [], edge = [], tufts = [], low = [], crowns = [[], [], []], lumps = [], walls = [], lamps = [], reeds = [], leaves = [], vines = [], stones = [];
   GIANTS.forEach(([x, z, r], i) => {
     const y = (land(x, z) ?? FLOOR) - .3, tall = knee(x, z) ? .09 : .95 + hash(x, z) * .2;
     const matrix = m4(x, y, z, r, tall, r, hash(z, x) * 6.28);
@@ -371,6 +371,7 @@ function placements() {
     if (REAL.has(i)) trunks[i % 3].push(matrix);
     else if (toRoad(x, z) - r < 18 || Math.hypot(x - GLADE.x, z - GLADE.z) < GLADE.r + 30) mid.push(matrix);
     else far.push(matrix);
+    if (!REAL.has(i) && !open(x, z) && !knee(x, z)) lumps.push(m4(x, y + 40 * tall + 2 + hash(z, x) * 3, z, .6 + r * .12, .6 + r * .1, .6 + r * .12, hash(x, z) * 6.28));
     if (REAL.has(i) && !open(x, z) && !knee(x, z)) crowns[0].push(m4(x, y + 40 * tall + 3, z, .9 + r * .25, .9 + r * .2, .9 + r * .25, hash(x, z) * 6.28));
   });
   for (let z = BOUNDS.z0 + 4; z < -164; z += 11) for (let x = BOUNDS.x0 + 4; x < BOUNDS.x1; x += 11) {
@@ -475,9 +476,19 @@ function placements() {
     const y = land(x, z), sz = .7 + hash(k, 55) * .6;
     if (y !== null) tufts.push(m4(x, y - .05, z, sz, sz * (.8 + hash(k, 57) * .5), sz, hash(k, 59) * 6.28));
   }
+  // Seen from outside (the belfry, a glide, the crag): the forest's edges toward the island are a curtain of crowns from
+  // low to the roof, not a stockade of bare trunks.
+  for (let z = BOUNDS.z0 + 10; z < -166; z += 7) for (let k = 0; k < 3; k++) {
+    const x = BOUNDS.x1 - 5 - hash(z, k) * 6, y = land(x, z);
+    if (y !== null) lumps.push(m4(x, y + 9 + k * 11 + hash(k, z) * 4, z, .75 + hash(z * 2, k) * .3, .7, .75, hash(z, k * 3) * 6.28));
+  }
+  for (let x = BOUNDS.x0 + 10; x < BOUNDS.x1 - 4; x += 7) for (let k = 0; k < 3; k++) {
+    const z = -165 - hash(x, k) * 6, y = land(x, z);
+    if (y !== null && !(Math.hypot(x - GLADE.x, z - GLADE.z) < GLADE.r + 6)) lumps.push(m4(x, y + 9 + k * 11 + hash(k, x) * 4, z, .75 + hash(x * 2, k) * .3, .7, .75, hash(x, k * 3) * 6.28));
+  }
   // A wall of silhouettes along the forest's far edges: the sky never shows between the trunks at the ground line.
-  for (let z = BOUNDS.z0 + 6; z < -160; z += 6.5) far.push(m4(BOUNDS.x0 + 7 + hash(z, 1) * 4, FLOOR - 1, z, 2.2, 1.1, 2.2, hash(1, z) * 6.28));
-  for (let x = BOUNDS.x0 + 6; x < BOUNDS.x1 - 20; x += 6.5) far.push(m4(x, FLOOR - 1, BOUNDS.z0 + 7 + hash(x, 2) * 4, 2.2, 1.1, 2.2, hash(2, x) * 6.28));
+  for (let z = BOUNDS.z0 + 6; z < -160; z += 6.5) edge.push(m4(BOUNDS.x0 + 7 + hash(z, 1) * 4, FLOOR - 1, z, 2.2, 1.1, 2.2, hash(1, z) * 6.28));
+  for (let x = BOUNDS.x0 + 6; x < BOUNDS.x1 - 20; x += 6.5) edge.push(m4(x, FLOOR - 1, BOUNDS.z0 + 7 + hash(x, 2) * 4, 2.2, 1.1, 2.2, hash(2, x) * 6.28));
   // And two from the great tree, reaching over the bank into the top of the riddle's frame.
   for (const [tx, tz, up] of [[-124, -205, 5.5], [-129, -201, 7]]) {
     const [gx, gz] = GREAT >= 0 ? GIANTS[GREAT] : [-132, -214], dx = tx - gx, dz = tz - gz, d = Math.hypot(dx, dz);
@@ -503,7 +514,7 @@ function placements() {
   // The way in: its first pair of lamps before the gate, and one gold crown high over a hole in the roof past it.
   for (const side of [-1, 1]) lamps.push(m4(-88, (land(-88, -215.5 + side * 2.4) ?? FLOOR) - .05, -215.5 + side * 2.4, .8, .8, .8, side));
   crowns[0].push(m4(-108, FLOOR + 30, -219, 1.6, 1.3, 1.6, .7));
-  return { trunks, mid, far, tufts, low, crowns, lumps, walls, lamps, reeds, leaves, vines, stones };
+  return { trunks, mid, far, edge, tufts, low, crowns, lumps, walls, lamps, reeds, leaves, vines, stones };
 }
 
 // ---------------------------------------------------------------- the eye against what is drawn
@@ -654,16 +665,22 @@ export async function buildLand(group, toon, files, phone = false) {
   const far = instanced(geo('TrunkFar'), silhouette, at.far, 'forest-trunks-far', false);
   // Behind the glade's rings a dense dark teal wall of the far wood (no white sky between trunks but at the sea gap):
   // a band round the glade, open to the sea, in the silhouette look.
-  const wallGeo = new THREE.CylinderGeometry(GLADE.r + 44, GLADE.r + 44, 70, 48, 1, true, Math.PI * 1.725, Math.PI * 1.55)
-    .translate(GLADE.x, FLOOR + 22, GLADE.z);
+  const wallGeo = new THREE.CylinderGeometry(GLADE.r + 44, GLADE.r + 44, 130, 56, 1, true, Math.PI * 1.625, Math.PI * 1.75)
+    .translate(GLADE.x, FLOOR + 50, GLADE.z);
   {
     const n = wallGeo.attributes.position.count, c = new Float32Array(n * 3);
     for (let i = 0; i < n; i++) c.set([.05, .13, .14], i * 3);
     wallGeo.setAttribute('color', new THREE.BufferAttribute(c, 3));
     wallGeo.deleteAttribute('uv');
   }
-  const wall = new THREE.Mesh(wallGeo, toon({ key: 'forest-glade-wall', vertexColors: true, side: THREE.BackSide, albedo: 'diffuseColor.rgb = vStone.rgb; ao = 1.;' }));
-  wall.name = 'forest-glade-wall';
+  // With the silhouettes along the forest's far edges: walls seen only from inside (from the belfry or a glide they would
+  // stand as a stockade), so they show only while the hero is in the forest.
+  const edgeGeo = mergeGeometries(at.edge.map(m => geo('TrunkFar').applyMatrix4(m)));
+  wallGeo.setAttribute('color', new THREE.BufferAttribute(new Float32Array(wallGeo.attributes.position.count * edgeGeo.attributes.color.itemSize).map((_, i) => [.05, .13, .14, 1][i % edgeGeo.attributes.color.itemSize]), edgeGeo.attributes.color.itemSize));
+  const wall = new THREE.Mesh(mergeGeometries([wallGeo.index ? wallGeo.toNonIndexed() : wallGeo, edgeGeo.index ? edgeGeo.toNonIndexed() : edgeGeo]),
+    toon({ key: 'forest-inner-walls', vertexColors: true, side: THREE.DoubleSide, albedo: 'diffuseColor.rgb = vStone.rgb; ao = 1.;' }));
+  wall.name = 'forest-inner-walls';
+  wall.visible = false;
   group.add(wall);
   if (far) far.receiveShadow = false;
   instanced(geo('TrunkMid', true), bark, at.mid, 'forest-trunks-mid', false);
@@ -726,5 +743,12 @@ export async function buildLand(group, toon, files, phone = false) {
   glowing.name = 'forest-glowing';
   group.add(glowing);
   group.add(makeShafts());
-  return { update() {} };
+  return {
+    update(run) {
+      // Under the roof the far giants are teal silhouettes; from outside they are bark, lit as trunks.
+      const inside = run.part === 'forest';
+      wall.visible = inside;
+      if (far) far.material = inside ? silhouette : bark;
+    }
+  };
 }
