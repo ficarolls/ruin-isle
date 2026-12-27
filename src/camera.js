@@ -305,6 +305,16 @@ export function createCamera() {
         }
       } else shot.free = false;
       camera.position.add(shake);
+      // The last test, each tick: the eye is never inside what is drawn; if it is (a shot, a shake, a stage's target),
+      // it comes back toward the hero to the nearest free point.
+      if (place.blocked?.(camera.position.x, camera.position.y, camera.position.z, run)) {
+        offset.subVectors(camera.position, pivot);
+        const far = offset.length();
+        for (let s = far; s > .3; s -= .15) {
+          const k = s / far;
+          if (!place.blocked(pivot.x + offset.x * k, pivot.y + offset.y * k, pivot.z + offset.z * k, run)) { camera.position.copy(pivot).addScaledVector(offset, k); break; }
+        }
+      }
       if (Math.abs(camera.fov - lens) > .01) { camera.fov = lens; camera.updateProjectionMatrix(); }
       camera.lookAt(look);
       if (roll) camera.rotateZ(roll);
