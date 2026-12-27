@@ -21,7 +21,7 @@ const DRIFT = 40, FAST = 120, HAND = 1.2;
 export function createCamera() {
   const camera = new THREE.PerspectiveCamera(48, 1, .1, 1400);
   const pivot = new THREE.Vector3(), look = new THREE.Vector3(), offset = new THREE.Vector3(), shake = new THREE.Vector3(), freeAt = new THREE.Vector3(), seen = {};
-  let yaw = 0, pitch = 20 * RAD, hand = 0, length = 7.5, free = 7.5, spread = 0, trauma = 0, clock = 0, push = 0, foe = 0, squeeze = 0, vista = 0, fast = 0;
+  let tightSide = 0, yaw = 0, pitch = 20 * RAD, hand = 0, length = 7.5, free = 7.5, spread = 0, trauma = 0, clock = 0, push = 0, foe = 0, squeeze = 0, vista = 0, fast = 0;
   // glide: an open cloak, the eye comes in close and a little above; aloft: the hero far over his floor, the eye goes
   // with him; rise: a wall behind a flier lifts the eye over him; roll: the eye leans with his turn; turnAt: his last way.
   let glide = 0, aloft = 0, rise = 0, risen = false, roll = 0, turnAt = null, rush = 0, lift = 0;
@@ -49,7 +49,7 @@ export function createCamera() {
   function settle(run, x, y, z, boss) {
     pivot.set(x, y + EYE * tall, z);
     foot = y;
-    hand = keepSpeed = covered = squeeze = 0; keeping = coverSwing = false;
+    hand = keepSpeed = covered = squeeze = tightSide = 0; keeping = coverSwing = false;
     // How far behind him the eye stands: the place's own duel eye (place.reach), else the rig's usual distance.
     const duel = place.reach?.(run, portrait);
     const back = duel ?? ((portrait ? place.portrait.length : place.length) + (boss ? 1.5 : 0)) * Math.cos(base() - (boss ? 9 * RAD : 0));
@@ -149,7 +149,7 @@ export function createCamera() {
     /** A scene that hides the play's eye sets the yaw it gives back with: the eye stands there at once (as settle). */
     settleTo(to) {
       yaw = wrap(to); pitch = base();
-      hand = keepSpeed = covered = squeeze = 0; keeping = coverSwing = manualCover = false;
+      hand = keepSpeed = covered = squeeze = tightSide = 0; keeping = coverSwing = manualCover = false;
       settling = 6;
     },
     shake(amount) { trauma = Math.min(1, trauma + amount); },
@@ -284,12 +284,16 @@ export function createCamera() {
       const climb = back < length * Math.cos(pitch) - (still ? .3 : 0) ? Math.acos(clamp(back / length, .60, 1)) : pitch;
       // A place may ask (swingTight, the forest's rooms) that a wall right at his back turns the eye aside even while the
       // hand holds it: a free line at his height beside him, never the eye pressed on a trunk or lifted over him.
-      const tight = !still && back < Math.min(2.4, length * .35) && !!place.swingTight?.(run);
+      // Not while his hand turns the eye (.3 s after it lets go), nor while he walks: the way he holds must not curve.
+      // The side it turns to is kept until he is free again, so nearly equal rooms do not rock it.
+      const tight = !still && back < Math.min(2.4, length * .35) && hand < 1.7 && !walking && !!place.swingTight?.(run);
+      if (back > length * .6) tightSide = 0;
       if (tight || back < length * .75 && !hand && (wide || steady && walking) && !still) {
         // Still tight: swing to the side where there is more room (on a narrow way, toward its open side).
         const left = place.room(pivot.x, pivot.z, -Math.sin(yaw + .5), -Math.cos(yaw + .5), length + .4, run);
         const right = place.room(pivot.x, pivot.z, -Math.sin(yaw - .5), -Math.cos(yaw - .5), length + .4, run);
-        yaw = wrap(yaw + Math.sign(left - right) * (1 - back / (length * .75)) * 2.2 * dt);
+        if (tight && !tightSide) tightSide = Math.abs(left - right) > .3 ? Math.sign(left - right) : 1;
+        yaw = wrap(yaw + (tight ? tightSide : Math.sign(left - right)) * (1 - back / (length * .75)) * 2.2 * dt);
       }
       squeeze = ease(squeeze, Math.max(0, climb - pitch), 5, dt);
       // A flier is never seen from under: the eye keeps above him, and climbs higher when a wall stands behind.
@@ -314,6 +318,16 @@ export function createCamera() {
         cp = Math.cos(high); dx = -Math.sin(yaw) * cp; dy = Math.sin(high); dz = -Math.cos(yaw) * cp;
         offset.set(dx, dy, dz);
         limit = place.clip(pivot, offset, length, run);
+      }
+      // Pressed against a wall (a place that asks: swingTight): rather than sit in his head the eye stands at once on
+      // the nearest free line beside him, at its height, and the yaw follows it there (tightSide) as he lets it.
+      if (limit < 1.2 && !still && place.swingTight?.(run)) {
+        for (const turn of [.5, -.5, 1, -1, 1.5, -1.5, 2.2, -2.2]) {
+          const a = yaw + turn, sx = -Math.sin(a) * cp, sz = -Math.cos(a) * cp;
+          offset.set(sx, dy, sz);
+          const l = place.clip(pivot, offset, length, run);
+          if (l >= Math.min(3, length * .5)) { dx = sx; dz = sz; limit = l; if (!tightSide) tightSide = Math.sign(turn); break; }
+        }
       }
       offset.set(dx, dy, dz);
       Object.assign(seen, { back, limit, above, lift, squeeze, high, length });

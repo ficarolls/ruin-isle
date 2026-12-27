@@ -84,6 +84,8 @@ function makeBreathe(onWait) {
 }
 
 export async function createView(canvas, rig, { quality = null, picture = 'auto', pace = createPace({ sharp: quality !== null }) } = {}) {
+  // The lab's depth test of the hero (heroSeen): its small picture and materials, made on first use.
+  const seeing = {};
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance', depth: false, stencil: false });
   renderer.info.autoReset = false;
   renderer.shadowMap.enabled = true;
@@ -738,6 +740,40 @@ export async function createView(canvas, rig, { quality = null, picture = 'auto'
       boxFor(metres || reach);
     },
     /** Lab only: the meshes of a name, whether they and every parent are shown, their triangles and bounds. */
+    /** Lab only: how much of the hero the eye truly sees, by the depth test, not by colours: the world drawn into a
+     *  small picture (depth only, the rims' soft cut-out left out: it never hides him), then the hero in one key colour
+     *  over it. `{ seen, whole }` in pixels of 160x90; whole is his size there with nothing in front. */
+    heroSeen() {
+      if (!stage || !hero) return null;
+      const W = 160, H = 90, cam = rig.camera;
+      seeing.target ??= new THREE.WebGLRenderTarget(W, H, { depthBuffer: true });
+      seeing.key ??= new THREE.MeshBasicMaterial({ color: 0xff0000 });
+      seeing.depth ??= new THREE.MeshBasicMaterial({ colorWrite: false });
+      seeing.pixels ??= new Uint8Array(W * H * 4);
+      const top = o => { while (o.parent && o.parent !== scene) o = o.parent; return o; }, mine = new Set([top(hero.group), hero.world && top(hero.world)]);
+      const kept = scene.children.map(o => [o, o.visible]), soft = [];
+      stage.group.traverse(o => { if (o.name === 'forest-rims' && o.visible) { soft.push(o); o.visible = false; } });
+      const was = { target: renderer.getRenderTarget(), override: scene.overrideMaterial, background: scene.background, auto: renderer.autoClear,
+        shadows: renderer.shadowMap.autoUpdate, hero: hero.group.visible, world: hero.world?.visible, clear: renderer.getClearColor(new THREE.Color()), alpha: renderer.getClearAlpha() };
+      const count = () => { renderer.readRenderTargetPixels(seeing.target, 0, 0, W, H, seeing.pixels); let n = 0; for (let i = 0; i < W * H; i++) if (seeing.pixels[i * 4] > 200) n++; return n; };
+      renderer.shadowMap.autoUpdate = false; renderer.autoClear = false; scene.background = null;
+      renderer.setRenderTarget(seeing.target); renderer.setClearColor(0x000000, 1); renderer.clear(true, true, true);
+      hero.group.visible = false; if (hero.world) hero.world.visible = false;
+      scene.overrideMaterial = seeing.depth; renderer.render(scene, cam);
+      hero.group.visible = true;
+      for (const [o] of kept) o.visible = mine.has(o);
+      if (hero.world) hero.world.visible = was.world;
+      scene.overrideMaterial = seeing.key; renderer.render(scene, cam);
+      const seen = count();
+      renderer.clear(true, true, true); renderer.render(scene, cam);
+      const whole = count();
+      for (const [o, v] of kept) o.visible = v;
+      for (const o of soft) o.visible = true;
+      hero.group.visible = was.hero; if (hero.world) hero.world.visible = was.world;
+      scene.overrideMaterial = was.override; scene.background = was.background; renderer.autoClear = was.auto; renderer.shadowMap.autoUpdate = was.shadows;
+      renderer.setClearColor(was.clear, was.alpha); renderer.setRenderTarget(was.target);
+      return { seen, whole };
+    },
     /** Lab only: the first drawn mesh on the line from `a` to `b` ({x, y, z}), by name and distance from `a`, or null. */
     firstHit(a, b) {
       scene.updateMatrixWorld(true);
