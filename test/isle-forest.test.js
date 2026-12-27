@@ -450,3 +450,28 @@ test('every hand-placed point of the forest stands in a room or a way (or on a d
   const off = points.filter(([, p]) => outside(p.x, p.z) > 0).map(([n, p]) => `${n} ${p.x},${p.z}: ${outside(p.x, p.z).toFixed(1)} m out`);
   assert.deepEqual(off, []);
 });
+
+test('the great tree: its ramp keeps 2 m of walking width from the bark out, and a drop off the bridge beside it lands where one can walk away', async () => {
+  const { RAMP, rampAt, GREAT_TREE } = await import('../src/levels/isle/forest/land.js');
+  const hero = forestRun().tuning.hero.radius;
+  for (let deg = 90; deg <= 430; deg += 5) {
+    const a = deg * Math.PI / 180;
+    let free = 0;
+    for (let r = RAMP.core + hero; r <= RAMP.r1; r += .05) if (rampAt(GREAT_TREE.x + Math.cos(a) * r, GREAT_TREE.z + Math.sin(a) * r) !== null) free += .05;
+    assert.ok(free >= 2, `at ${deg}°: ${free.toFixed(2)} m to walk`);
+  }
+  for (const x of [-138, -135, -132, -129, -126]) for (const [z, fz] of [[-208.4, 1], [-211.6, -1]]) {
+    const run = forestRun();
+    put(run, x, z - fz * 1.2, 30, 0, fz);
+    play(run, { z: fz }, 30);
+    play(run, {}, 180);
+    // Then away: some way out of where he lands takes him 5 m off on the ground (or he stands on the ramp, above).
+    const landed = { ...run.hero }, saved = structuredClone(run);
+    const away = landed.y > 25 || [0, 1, 2, 3, 4, 5, 6, 7].some(k => {
+      const go = structuredClone(saved), a = k * Math.PI / 4;
+      play(go, { x: Math.cos(a), z: Math.sin(a) }, 60 * 3);
+      return Math.hypot(go.hero.x - landed.x, go.hero.z - landed.z) > 5;
+    });
+    assert.ok(away, `off the bridge at ${x}, ${z}: shut in at ${landed.x.toFixed(1)}, ${landed.z.toFixed(1)}, ${landed.y.toFixed(1)}`);
+  }
+});
