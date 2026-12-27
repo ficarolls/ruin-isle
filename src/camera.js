@@ -290,6 +290,9 @@ export function createCamera() {
       look.copy(pivot);
       // A wide picture of a glide looks a little lower, so the whole flier sits in its lower third, his head near the middle.
       look.y += (.25 + .45 * (1 - spread)) * tall + foe * .75 + vista * 1.6 - glide * (portrait ? 0 : .85);
+      // Squeezed close (a wall right behind him), the eye stands barely over his head: looking at a point above it, it
+      // looked up into the sky (blind players by the Hearth's walls). Then it looks down at him, never up.
+      if (free < 1.5) look.y = Math.min(look.y, camera.position.y - .25 * (1.5 - free));
       let lens = (portrait ? place.portrait.lens : place.lens) + vista * 10 + glide * 2 + rush * 7 + fast * (place.sprint?.lens ?? 0);
       if (place.follow) {
         heroAt.set(x, y, z);

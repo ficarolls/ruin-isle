@@ -232,7 +232,8 @@ test('a reload keeps the camp fire countdown and restores defaults in older Hear
   assert.equal(fresh.story.flameWait, remaining);
   assert.equal(fresh.tick, 0);
   const events = [];
-  for (let t = 0; t <= remaining; t++) events.push(...step(fresh));
+  // The countdown, then a second of quiet facing the fire (QUIET), then it takes.
+  for (let t = 0; t <= remaining + 61; t++) events.push(...step(fresh));
   assert.equal(events.filter(e => e.type === 'hearthFire').length, 1);
   assert.ok(!events.some(e => e.type === 'say' && e.line === 'clueFlame'));
 
@@ -242,7 +243,7 @@ test('a reload keeps the camp fire countdown and restores defaults in older Hear
   assert.equal(fromOld.story.seen, 0);
   assert.deepEqual(fromOld.story.found, []);
   const oldEvents = [];
-  for (let t = 0; t <= 150; t++) oldEvents.push(...step(fromOld));
+  for (let t = 0; t <= 150 + 61; t++) oldEvents.push(...step(fromOld));
   assert.equal(oldEvents.filter(e => e.type === 'hearthFire').length, 1);
   assert.ok(!oldEvents.some(e => e.type === 'say' && e.line === 'clueFlame'));
 });
@@ -250,7 +251,8 @@ test('a reload keeps the camp fire countdown and restores defaults in older Hear
 test('touch shows the usable power thumb at the book door and the lectern', t => {
   const d = SHELLS[DOORS.find(door => door.name === 'book').house].door;
   const run = hearth(out(HOUSES[d.house], d.a, d.f + .4), d.base);
-  const power = { classList: new Set(['taken', 'empty', 'prompt']), style: { getPropertyValue: () => '' } };
+  const word = { textContent: 'Dawn' };
+  const power = { classList: new Set(['taken', 'empty', 'prompt']), style: { getPropertyValue: () => '' }, querySelector: () => word, setAttribute() {} };
   power.classList.remove = name => power.classList.delete(name);
   const documentBefore = globalThis.document;
   const node = { addEventListener() {}, querySelectorAll: () => [], querySelector: () => node };
@@ -263,6 +265,7 @@ test('touch shows the usable power thumb at the book door and the lectern', t =>
   assert.equal(power.hidden, false);
   assert.equal(power.inert, false);
   assert.equal(power.classList.size, 0);
+  assert.equal(word.textContent, 'Open', 'the key says what it does here');
   step(run, { power: true });
   screens.power(run);
   assert.equal(power.hidden, true);
@@ -326,4 +329,96 @@ test('a pot by a plinth does not shove the hero into the plinth, where he sank t
     assert.ok(!events.some(e => e.type === 'fell'), `fell at tick ${t}`);
     assert.ok(run.hero.y > 1.5, `sank to ${run.hero.y} at tick ${t}`);
   }
+});
+
+test('after a rest on the bench he stands again by the bench, also after a fall from the meadow side, never on the crag', async () => {
+  const { BENCH } = await import('../src/levels/isle/hearth/village.js');
+  const level = LEVELS.isle, run = createRun({ level: 'isle' });
+  level.goTo(run, 'hearth', []);
+  level.setup(run, 'play');
+  run.tale.phase = 'isle';
+  run.lit = ['meadow'];
+  const at = { x: BENCH.x + .8, z: BENCH.z + .4 }, y = level.land(at.x, at.z);
+  Object.assign(run.hero, { ...at, y, px: at.x, pz: at.z, py: y, safe: { ...at, y, support: 0 } });
+  for (let t = 0; t < 5; t++) step(run, {});
+  assert.equal(run.tale.anchor?.part, 'hearth');
+  run.tale.back = run.tale.anchor;
+  level.goTo(run, 'meadow', []);
+  run.tale.back = run.tale.back ?? run.tale.anchor;
+  const place = level.start('play', null, run);
+  assert.equal(run.part, 'hearth');
+  assert.ok(Math.hypot(place.x - at.x, place.z - at.z) < .5, JSON.stringify(place));
+});
+
+test('the camp fire takes only in front of him: not with his back to it, not from among the people', () => {
+  const point = { x: FIRE_PLACE.x, z: FIRE_PLACE.z + FIRE_PLACE.r + 1 }, run = hearth(point);
+  keepMeadowFire(run);
+  run.tick = 2400;
+  step(run);
+  Object.assign(run.hero, { fx: 0, fz: 1 });
+  const away = [];
+  for (let t = 0; t < 400; t++) away.push(...step(run));
+  assert.equal(away.filter(e => e.type === 'hearthFire').length, 0, 'his back to it');
+  Object.assign(run.hero, { fx: 0, fz: -1 });
+  const facing = [];
+  for (let t = 0; t < 59; t++) facing.push(...step(run));
+  assert.equal(facing.filter(e => e.type === 'hearthFire').length, 0, 'a second of quiet first');
+  for (let t = 0; t < 3; t++) facing.push(...step(run));
+  assert.equal(facing.filter(e => e.type === 'hearthFire').length, 1, 'then it takes');
+});
+
+test('the warmer answers the power key with her three lines in turn; a stone one only knocks, and Flick says so once', async () => {
+  const { FIGURES } = await import('../src/levels/isle/hearth/village.js');
+  const by = name => FIGURES.find(f => f.name === name);
+  const said = events => events.filter(e => e.type === 'say').map(e => e.line);
+  const press = run => { const out = step(run, { power: true }); out.push(...step(run, {})); return out; };
+  const w = by('warmer'), run = hearth({ x: w.x, z: w.z + w.r + .9 });
+  keepMeadowFire(run);
+  const lines = [];
+  for (let i = 0; i < 4; i++) { lines.push(...said(press(run))); for (let t = 0; t < 30; t++) step(run, {}); }
+  assert.deepEqual(lines.filter(l => l.startsWith('warmer')), ['warmer1', 'warmer2', 'warmer3', 'warmer1']);
+  const c = by('child');
+  Object.assign(run.hero, { x: c.x, z: c.z + c.r + .9, px: c.x, pz: c.z + c.r + .9 });
+  const first = press(run);
+  assert.ok(first.some(e => e.type === 'stoneKnock' && e.name === 'child'));
+  assert.ok(said(first).includes('stoneNotYet'));
+  for (let t = 0; t < 30; t++) step(run, {});
+  const again = press(run);
+  assert.ok(again.some(e => e.type === 'stoneKnock') && !said(again).includes('stoneNotYet'), 'Flick once');
+});
+
+test('a plank leads from the tall house\'s roof down to the belfry, and walking it opens the belfry chest', async () => {
+  const { PLANK_BOARDS, TOWER_SHELL: T } = await import('../src/levels/isle/hearth/shell.js');
+  const { floor } = await import('../src/levels/ground.js');
+  const b = PLANK_BOARDS.find(p => p.plank[1] === 'belfry'), half = b.hl - .2;
+  const start = { x: b.pose.x - Math.cos(b.pose.yaw) * half, z: b.pose.z - Math.sin(b.pose.yaw) * half };
+  const run = hearth(start);
+  keepMeadowFire(run);
+  const top = floor(run, start.x, start.z, b.pose.y + 3);
+  Object.assign(run.hero, { y: top.y, py: top.y, on: top.id, safe: { ...start, y: top.y, support: top.id } });
+  const d = Math.hypot(T.frame.x - start.x, T.frame.z - start.z), dir = { x: (T.frame.x - start.x) / d, z: (T.frame.z - start.z) / d };
+  const events = [];
+  for (let t = 0; t < 120; t++) events.push(...step(run, dir));
+  assert.ok(events.some(e => e.type === 'chest' && e.name === 'belfry' || e.type === 'offer'), events.map(e => e.type).join(','));
+  assert.ok(!events.some(e => e.type === 'fell'));
+});
+
+test('by inputs alone: up the camp fire\'s warm air, a glide to the tall house\'s roof, down the plank to the belfry chest', async () => {
+  const { PLANK_BOARDS, TOWER_SHELL: T } = await import('../src/levels/isle/hearth/shell.js');
+  const at = { x: FIRE_PLACE.x, z: FIRE_PLACE.z + FIRE_PLACE.r + .9 }, run = hearth(at);
+  keepMeadowFire(run);
+  Object.assign(run.story, { kindled: true, flame: true });
+  Object.assign(run.hero, { fx: 0, fz: -1 });
+  const toward = q => { const d = Math.hypot(q.x - run.hero.x, q.z - run.hero.z) || 1; return { x: (q.x - run.hero.x) / d, z: (q.z - run.hero.z) / d }; };
+  const plank = PLANK_BOARDS.find(p => p.plank[1] === 'belfry'), half = plank.hl - .2;
+  const top = { x: plank.pose.x - Math.cos(plank.pose.yaw) * half, z: plank.pose.z - Math.sin(plank.pose.yaw) * half };
+  const events = [...step(run, { jump: true, jumpHeld: true, x: 0, z: -1 })];
+  let t = 0;
+  for (; t < 400 && run.hero.y < 16; t++) events.push(...step(run, { jumpHeld: true, x: 0, z: -.15 }));
+  assert.ok(run.hero.y >= 16, 'the warm air lifts the open cloak');
+  for (; t < 1200 && run.hero.air; t++) events.push(...step(run, { jumpHeld: true, ...toward(top) }));
+  for (let k = 0; k < 240; k++) events.push(...step(run, toward(top)));
+  for (let k = 0; k < 200; k++) events.push(...step(run, toward(T.frame)));
+  assert.ok(events.some(e => e.type === 'offer'), 'the belfry chest offers its gifts');
+  assert.ok(!events.some(e => e.type === 'down' || e.type === 'fell'));
 });

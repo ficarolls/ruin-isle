@@ -22,6 +22,8 @@ export const BENCH = { ...benchAt, w: 2.4, d: .6, yaw: toFire(benchAt.x, benchAt
 /** Three villagers round the ashes. The baked Hearth atlas keeps its original mesh slots. */
 // One small family met first by who lands from the south: the child between the two women and a step ahead, toward the
 // fire; the way from the landing passes round them with 2 m free on either side.
+/** The look (fires lit) at which each villager wakes from stone. */
+export const WAKES = { warmer: 1, child: 2, heart: 3 };
 export const FIGURES = [['warmer', .47, 9.6, 1.82, 0], ['child', .503, 8.4, 1.08, 2], ['heart', .535, 9.8, 1.62, 3]]
   .map(([name, turn, dist, tall, slot]) => {
     const p = at(turn, dist);

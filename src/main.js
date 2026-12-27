@@ -719,8 +719,9 @@ function resultScreen() {
 }
 
 // The chapter's card on the Hearth's square, in the player's time (never in a pause): it waits until Flick's line has
-// been said and gone, then comes in over 1.5 s, stays 7.5 s to be read, and goes over 2.5 s.
-const CHAPTER = { after: .8, in: 1.5, hold: 7.5, out: 2.5, lineWait: 9 };
+// been said and gone, then comes in over 1.2 s, stays 4.5 s to be read, and goes over 1.8 s (two blind players found
+// 7.5 s too long over the picture).
+const CHAPTER = { after: .8, in: 1.2, hold: 4.5, out: 1.8, lineWait: 9 };
 const chapter = { state: null, t: 0, heard: false };
 function showChapterCard() { Object.assign(chapter, { state: 'wait', t: 0, heard: false }); }
 // The flight's title, the chapter's card and a caption with Flick's face are drawn once, all but unseen, in the first

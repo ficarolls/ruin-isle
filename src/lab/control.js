@@ -449,11 +449,12 @@ export function createLab(game) {
     /** Lab: a gate of the current part set (`'open'`, `'shut'`), for pictures of what it hides (the Hearth's doors). */
     gate(name, value = 'open') { game.run.gates[name] = value; game.advance(0); return game.run.gates[name]; },
     /** Lab: the fires lit, in order (the Hearth's looks follow `run.lit`), and the Hearth's camp fire with them. */
-    lit(parts = []) {
+    lit(parts = [], { kindled = parts.length > 0 } = {}) {
       const run = game.run;
       run.lit = [...parts];
       const hearth = run.part === 'hearth' ? run.story : run.parts?.hearth?.story;
-      if (hearth) hearth.kindled = parts.length > 0;
+      // `kindled: false`: the fires lit, the Hearth's camp fire not yet (the village waiting for him).
+      if (hearth) hearth.kindled = kindled;
       game.advance(0);
       return run.lit;
     },

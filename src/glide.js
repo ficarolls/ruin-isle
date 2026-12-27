@@ -37,10 +37,20 @@ const turnToward = (hero, x, z, most) => {
  */
 export function glide(run, level, input, events) {
   const { hero } = run;
-  // An open cloak the story caught for him (the first leap, levels/isle/meadow/script.js) holds until he holds jump
-  // himself or stands again.
-  if (!hero.air || run.buttons.jumpHeld) hero.cloakAuto = false;
-  const held = !!run.buttons.jumpHeld || !!hero.cloakAuto;
+  // An open cloak the story caught for him (the first leap, levels/isle/meadow/script.js) stays open until he stands
+  // again or closes it on purpose: a short press of jump (under .2 s) folds it; holding jump is harmless (a blind player
+  // pressed jump once more in the air, the cloak shut, and he fell 45 m on the very first leap).
+  if (!hero.air) { hero.cloakAuto = false; delete hero.autoPress; }
+  const down = !!run.buttons.jumpHeld;
+  if (hero.cloakAuto && hero.cloak > 0) {
+    if (down && !hero.jumpWas) hero.autoPress = run.tick;
+    if (!down && hero.autoPress !== undefined) {
+      if (run.tick - hero.autoPress < 12) { hero.cloakAuto = false; hero.folded = true; }
+      delete hero.autoPress;
+    }
+  }
+  hero.jumpWas = down;
+  const held = down || !!hero.cloakAuto;
   if (!held || !hero.air) hero.folded = false;
   // A strike or a dash in the air folds the cloak until jump is pressed and held again.
   // The press is spent on the fold, so a strike that cannot start in the air does not wait for the ground.
@@ -55,15 +65,21 @@ export function glide(run, level, input, events) {
   if (!open) {
     if (hero.cloak) {
       events.push({ type: 'cloak', open: false, x: hero.x, z: hero.z, y: hero.y });
-      // Let go high: where it closed, for the lesson below.
+      // Let go high: where it closed, for the lesson below. Folded by a blow, a hit or a pause: no lesson this fall.
       if (!held && !forced && hero.air && level.isle) hero.closedAt = hero.y;
+      else if (hero.air) hero.fallTaught = true;
     }
     hero.cloak = 0;
-    // The first time a glide let go falls 6 m with the cloak shut, Flick shouts that it opens again, and the cloak
-    // flutters (once a game: run.taught). The rule stays: a fall is a fall.
+    // A fall with the cloak shut, 6 m after a glide let go or 12 m from any height: Flick shouts that it opens again, and
+    // the cloak flutters, the first three times a game (run.taught.reopen counts them). The rule stays: a fall is a fall.
+    if (!hero.air) delete hero.fallTaught;
     if (hero.closedAt !== undefined && (!hero.air || held || forced)) delete hero.closedAt;
-    else if (hero.closedAt !== undefined && hero.closedAt - hero.y > 6 && !run.taught?.reopen) {
-      run.taught = { ...(run.taught ?? {}), reopen: true };
+    const taught = run.taught?.reopen === true ? 1 : run.taught?.reopen ?? 0;
+    const canFly = level.isle && level.rules.glide && run.lit?.length > 0 && !run.story?.young && run.status === 'play';
+    const drop = hero.closedAt !== undefined ? hero.closedAt - hero.y > 6 : (hero.top ?? hero.y) - hero.y > 12;
+    if (canFly && hero.air && !held && !forced && !hero.fallTaught && drop && taught < 3) {
+      run.taught = { ...(run.taught ?? {}), reopen: taught + 1 };
+      hero.fallTaught = true;
       delete hero.closedAt;
       events.push({ type: 'say', line: 'cloakAgain', always: true, interrupt: true }, { type: 'cloakHint', x: hero.x, z: hero.z, y: hero.y });
     }

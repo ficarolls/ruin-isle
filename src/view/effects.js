@@ -799,6 +799,8 @@ export function makeEffects() {
   }
   const effects = {
     group, bits, sparks, dust, dustRing, motes, slash, makeShaft,
+    /** A stone villager knocked on: a little dust off the stone. */
+    knock(e) { dust(e.x, e.y, e.z, 8, .35, .3); },
     wayHint(hero, target) {
       const dx = target.x - hero.x, dz = target.z - hero.z, gap = Math.hypot(dx, dz);
       if (gap < .01) return;

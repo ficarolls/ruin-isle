@@ -30,8 +30,11 @@ export function eyeFor(level, views = []) {
       if (room !== null && y < room + 3) return y < room + .6;
       const ground = level.land(x, z);
       if (ground !== null && y < ground + (nearCrag(x, z) ? .6 : .3)) return true;
-      // The rock's picture stands a little proud of its land: keep the eye half a metre off a wall above it.
-      for (const [dx, dz] of NEAR) { const g = level.land(x + dx, z + dz); if (g !== null && y < g - .5) return true; }
+      // The rock's picture stands a little proud of its land: keep the eye half a metre off a wall above it. Not where a
+      // part's picture is its land exactly (the Hearth's plinths): beside one the eye was squeezed into the hero's head.
+      if (!views.some(view => view.exactLand?.(x, z))) {
+        for (const [dx, dz] of NEAR) { const g = level.land(x + dx, z + dz); if (g !== null && y < g - .5) return true; }
+      }
     }
     for (const b of level.closed) if (x > b.x0 - .5 && x < b.x1 + .5 && z > b.z0 && z < b.z1) return true;
     for (const r of rocks) {

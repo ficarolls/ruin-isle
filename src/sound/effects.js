@@ -726,6 +726,9 @@ export const SOUNDS = {
   cloakHint: fixed('cloak', 1), // the cloak flutters as Flick shouts that it opens again
  
   hearthDoor: fixed('chest', 1), lamp: fixed('fireBreath', 1), lectern: fixed('page', 1),
+  // The Hearth's people: a stone one knocked on answers with a soft knock; the warmer's words and her startle are
+  // her line and her face.
+  stoneKnock: fixed('stepStone0', 1), folkTalk: null, folkStartle: null,
   chapterEnd: null, // The card at the Hearth: Flick's line and the quiet are its sound.
   firstLook: null, // The eye's glance at the mountain: Flick's line is its sound.
   deedLook: null, // The eye going after the Watcher to the breach: his steps are its sound.
