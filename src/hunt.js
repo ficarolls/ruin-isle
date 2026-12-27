@@ -19,7 +19,7 @@ export const HUNT_FROM = {
   // The forest: from the hall by the riddle's bank, out under the gate, over the field, into the village from the west.
   // The forest (its rooms, src/levels/isle/forest/rooms.js): from the riddle's bank out under the arch, through the
   // hall under its roof, out along the road over the field and into the village from the west. About 150 m of way.
-  forest: { line: at(-120, -204, 1, 0), points: [at(-113.5, -207, .2, -.98), at(-74, -214, 1, .15)],
+  forest: { line: at(-120, -204, 1, 0), points: [at(-110, -219.5, 1, -.05), at(-74, -214, 1, .15)],
     // The way a runner takes to the circle (the lab's bots): the road of the story, then the Hearth's forest road.
     way: [[-114, -204], [-112, -213], [-122, -222], [-108, -220], [-90, -217], [-72, -214], [-40, -194], [-26, -178.4], [-12, -181], [0, -180]] }};
 
