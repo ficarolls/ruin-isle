@@ -1075,9 +1075,10 @@ export function advance(ms, draw = true) {
       // along a narrow way, where the eye follows the walking hero round its bends, the keys follow too: up stays up.
       const wayKey = `${m.x},${m.z}`;
       if (isIsle(run.level) && (m.x || m.z)) {
-        if (wayKey !== heldWay || rig.turns !== heldTurns || rig.alongWay) { heldWay = wayKey; heldYaw = rig.yaw; heldTurns = rig.turns; }
+        if (wayKey !== heldWay || rig.turns !== heldTurns || rig.alongWay) { heldWay = wayKey; heldYaw = rig.heading; heldTurns = rig.turns; }
       } else heldWay = null;
-      const looks = heldWay ? heldYaw : rig.yaw, fx = Math.sin(looks), fz = Math.cos(looks);
+      // (the heading: the yaw and the eye's turn aside from a wall, so a new press walks by what the picture shows)
+      const looks = heldWay ? heldYaw : rig.heading, fx = Math.sin(looks), fz = Math.cos(looks);
       // A glance of the eye (the first look) lasts until the player does anything new: a key, a stick, a press.
       // What was held at the tick that began it counts, so a new way taken before this tick ends it too; the fast run
       // is part of the way.
