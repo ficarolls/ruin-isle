@@ -586,19 +586,25 @@ function placements() {
   // A gate at every way out of a room (the chain of rooms, rooms.js): a bow of root over the way where it leaves the
   // room, its lamps telling the way: warm gold on the road, cold blue on the way above, a small dim pair on a secret.
   for (const g0 of GATES) {
-    const [span, high] = GATE[g0.kind], legOut = (gx, gz) => [-1, 1].every(side => outside(gx - g0.dz * span * side, gz + g0.dx * span * side) > .7);
-    let push = 0;
-    while (push < 6 && !legOut(g0.x + g0.dx * push, g0.z + g0.dz * push)) push += .5;
-    const g = { ...g0, x: g0.x + g0.dx * push, z: g0.z + g0.dz * push };
+    // Its feet stand in the closed wood, never on the floor one walks (ground 27 Dec: feet pushed 6 m out still stood in
+    // a way): out along the way first, then a wider bow; with neither the gate keeps only its lamps.
+    const [span0, high] = GATE[g0.kind], legOut = (gx, gz, sp) => [-1, 1].every(side => outside(gx - g0.dz * sp * side, gz + g0.dx * sp * side) > 1.2);
+    let fit = null;
+    for (let push = 0; push <= 6 && !fit; push += .5) for (const wide of [1, 1.15, 1.3, 1.5]) {
+      if (legOut(g0.x + g0.dx * push, g0.z + g0.dz * push, span0 * wide)) { fit = { push, wide }; break; }
+    }
+    const bare = !fit;
+    if (bare) fit = { push: 0, wide: 1 };
+    const span = span0 * fit.wide, g = { ...g0, x: g0.x + g0.dx * fit.push, z: g0.z + g0.dz * fit.push };
     const cx = -g.dz, cz = g.dx, ground = land(g.x, g.z) ?? FLOOR;
-    arches[g.kind].push(m4(g.x, ground, g.z, 1, 1, 1, Math.atan2(-cz, cx)));
+    if (!bare) arches[g.kind].push(m4(g.x, ground, g.z, fit.wide, 1, 1, Math.atan2(-cz, cx)));
     const size = g.kind === 'road' ? 1 : g.kind === 'above' ? .8 : .42, list = g.kind === 'above' ? coldLamps : lamps;
     for (const side of [-1, 1]) {
       const lx = g.x + cx * (span - 1.1) * side - g.dx * 1.2, lz = g.z + cz * (span - 1.1) * side - g.dz * 1.2, ly = land(lx, lz);
       if (ly !== null) list.push(m4(lx, ly - .05, lz, size, size, size, hash(lx, lz) * 6.28));
     }
     // Shelf lamps up its shoulders, the road's the brightest thing of a room's edge: one reads the way from afar.
-    if (g.kind !== 'secret') for (const t of g.kind === 'road' ? [-.72, -.42, .42, .72] : [-.55, .55]) {
+    if (!bare && g.kind !== 'secret') for (const t of g.kind === 'road' ? [-.72, -.42, .42, .72] : [-.55, .55]) {
       const r = .85 - .45 * (1 - Math.abs(t) ** 1.5), up = high * (1 - Math.abs(t) ** 2.4) - .5 + r * .8, k = size * .42;
       list.push(m4(g.x + cx * t * span, ground + up, g.z + cz * t * span, k, k, k, hash(t, g.x) * 6.28));
     }
