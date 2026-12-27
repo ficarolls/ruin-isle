@@ -738,7 +738,7 @@ export async function createView(canvas, rig, { quality = null, picture = 'auto'
     },
     /**
      * Lab only: what is drawn at body height AT each point ([x, z, y]), by mesh name, or null: the point stands inside
-     * a drawn solid (its first hit, four ways round at `at` m over y, is a back face) or a drawn surface passes within
+     * a drawn solid (its first hit is a back face three of four ways round, at `at` m over y) or a drawn surface passes within
      * `near` m of it. For the places the rules close: a downward ray from inside a trunk sees nothing, its faces look out.
      */
     drawnAt(points, { at = 1, near = .3 } = {}) {
@@ -755,15 +755,19 @@ export async function createView(canvas, rig, { quality = null, picture = 'auto'
       const ray = new THREE.Raycaster(), start = new THREE.Vector3(), ways = [[1, 0], [-1, 0], [0, 1], [0, -1]].map(([x, z]) => new THREE.Vector3(x, 0, z));
       ray.far = 40;
       try {
+        // Inside: three of the four ways first meet a back face (one open sheet seen from behind is not a solid).
         return points.map(([x, z, y]) => {
+          let backs = 0, name = null;
           for (const dir of ways) {
             ray.set(start.set(x, y + at, z), dir);
             const hit = ray.intersectObjects(solid, false)[0];
             if (!hit) continue;
+            const what = hit.object.name || hit.object.parent?.name || 'mesh';
+            if (hit.distance <= near) return what;
             const n = hit.face?.normal.clone().transformDirection(hit.object.matrixWorld);
-            if (hit.distance <= near || n && n.dot(dir) > 0) return hit.object.name || hit.object.parent?.name || 'mesh';
+            if (n && n.dot(dir) > 0) { backs++; name ??= what; }
           }
-          return null;
+          return backs >= 3 ? name : null;
         });
       } finally {
         for (const [m, side] of sides) m.side = side;
