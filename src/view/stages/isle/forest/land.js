@@ -106,7 +106,8 @@ function landColour(x, z) {
 /** The land's mesh is built on the rules' own grid (land.js GRID: 2 m, and half a metre in its fine boxes), its
  *  corners the rules' heights (rawLand, without the great tree's root, which is a mesh of its own), so the drawn floor
  *  and the walked one are one surface. A fine box's edge takes the coarse surface, so the two meet without a crack. */
-const corner = (x, z) => rawLand(x, z, false);
+const corners = new Map();
+const corner = (x, z) => { const k = Math.round(x * 4) * 65536 + Math.round(z * 4); let h = corners.get(k); if (h === undefined) corners.set(k, h = rawLand(x, z, false)); return h; };
 /** The 2 m grid's surface: the triangle the point lies in (split as the mesh is); null over the sea. */
 function coarse(x, z) {
   const S = GRID.step, u = (x - BOUNDS.x0) / S, v = (z - BOUNDS.z0) / S, i = Math.floor(u), j = Math.floor(v), fu = u - i, fv = v - j;
@@ -148,11 +149,6 @@ function landGeometry() {
     gridGeometry(BOUNDS.x0, BOUNDS.z0, nx, nz, S, corner, (x, z) => fineAt(x, z) !== null),
     ...GRID.fine.map(F => gridGeometry(F.x0, F.z0, Math.round((F.x1 - F.x0) / F.step), Math.round((F.z1 - F.z0) / F.step), F.step, fineHeight(F)))
   ]);
-  // How far each corner stands over the wood's own floor (the closed wood's wall): seen from outside the land sinks by
-  // it (uOut), so the wall never shows over the low outside of crowns (outsideTop).
-  const p = g.attributes.position, sink = new Float32Array(p.count);
-  for (let i = 0; i < p.count; i++) { const f = floorAt(p.getX(i), p.getZ(i)); sink[i] = f === null ? 0 : Math.max(0, p.getY(i) - f); }
-  g.setAttribute('aWall', new THREE.BufferAttribute(sink, 1));
   return g;
 }
 
@@ -758,7 +754,7 @@ export const setEyeGrid = g => { grid = g; };
 export const eyeInTrunk = (x, y, z, r = .45) => (grid ? (r < .1 ? grid.at(x, y, z) : grid.touches(x, y, z, r)) : EYE_TRUNKS.some(t => {
   const h = (y - t.y) / t.tall, r = t.r * trunkRadius(h) + .3;
   return h >= 0 && (x - t.x) ** 2 + (z - t.z) ** 2 < r * r;
-}) || inRampRoot(x, y, z)) || inBox(x, z) && y < (drawnLand(x, z) ?? -Infinity) + .4;
+}) || inRampRoot(x, y, z)) || inBox(x, z) && y < (drawnLand(x, z) ?? -Infinity) + (r < .1 ? 0 : .4);
 
 /** The burning tree's branch tips, where its flames grow as leaves (beings.js): tools/forest.py ember_trunk prints them
  *  (EMBER_TIPS, about the tree's foot), placed as the tree is (EMBER, FLOOR - .2). */
@@ -868,10 +864,11 @@ export function pressFoot(g) {
   const p = g.attributes.position, BINS = 72, wall = trunkRadius(TRUNK_BODY / 1.15);
   const lo = .3 + .45, hi = .3 + 2.2, band = .3 + 2.4, top = .3 + 4;
   const fade = y => y <= band ? 1 : y >= top ? 0 : 1 - (y - band) / (top - band);
+  const orig = Float32Array.from({ length: p.count }, (_, i) => Math.hypot(p.getX(i), p.getZ(i)));
   // ONLY PRESSED IN, NEVER PUSHED OUT (the driver): what stands out past the wall (.04 of r, .1 m at r 2.6) is drawn in,
   // softly over the angle (read between angles) and the height (fading out by 4 m); a root stays a root, only shorter;
   // the gaps between roots stay as sculpted. A few passes, each reading the outline the last one left.
-  for (let pass = 0; pass < 6; pass++) {
+  const press = () => {
     const outer = new Float32Array(BINS);
     for (let i = 0; i < p.count; i++) {
       const x = p.getX(i), y = p.getY(i), z = p.getZ(i);
@@ -887,7 +884,32 @@ export function pressFoot(g) {
       const x = p.getX(i), z = p.getZ(i), scale = 1 + (scaleAt(Math.atan2(z, x)) - 1) * w;
       if (scale < 1) p.setXYZ(i, x * scale, y, z * scale);
     }
+  };
+  for (let pass = 0; pass < 6; pass++) press();
+  // The AMOUNT of the press smoothed over neighbouring vertices (never the shape): neighbours pressed by very
+  // different amounts tore thin plates off the bark. Three passes over the mesh's edges, never above 1 (never out),
+  // then once more pressed to the wall where the smoothing let a root out again.
+  const ratio = Float32Array.from({ length: p.count }, (_, i) => orig[i] > 1e-6 ? Math.min(1, Math.hypot(p.getX(i), p.getZ(i)) / orig[i]) : 1);
+  const idx = g.index, near = Array.from({ length: p.count }, () => []);
+  if (idx) for (let t = 0; t < idx.count; t += 3) {
+    const a = idx.getX(t), b = idx.getX(t + 1), c = idx.getX(t + 2);
+    near[a].push(b, c); near[b].push(a, c); near[c].push(a, b);
   }
+  for (let pass = 0; pass < 3; pass++) {
+    const next = Float32Array.from(ratio);
+    for (let i = 0; i < p.count; i++) {
+      if (!near[i].length || ratio[i] === 1 && near[i].every(n => ratio[n] === 1)) continue;
+      let sum = ratio[i], n = 1;
+      for (const q of near[i]) { sum += ratio[q]; n++; }
+      next[i] = Math.min(1, sum / n);
+    }
+    ratio.set(next);
+  }
+  for (let i = 0; i < p.count; i++) {
+    const r0 = Math.hypot(p.getX(i), p.getZ(i)), want = orig[i] * Math.min(1, ratio[i]);
+    if (r0 > 1e-6) { const k = want / r0; p.setX(i, p.getX(i) * k); p.setZ(i, p.getZ(i) * k); }
+  }
+  for (let pass = 0; pass < 6; pass++) press();
   p.needsUpdate = true;
   g.computeVertexNormals();
   g.computeBoundingSphere();
@@ -900,7 +922,9 @@ export const elderFoot = g => {
   for (let i = 0; i < p.count; i++) {
     const r = Math.hypot(p.getX(i), p.getZ(i)), y = p.getY(i);
     // (past 14 m never over .4 m, however high the root was)
-    if (y < 9 && r > 13 / ELDER.r) p.setY(i, Math.min(y * Math.max(.16, 1 - (r - 13 / ELDER.r) / (2 / ELDER.r)), r > 14 / ELDER.r ? .4 : Infinity));
+    // (and past 17 m they sink into the moss, half a metre a metre: the ground falls away east of him, where a root at
+    //  his foot's height stood at a walker's head)
+    if (y < 9 && r > 13 / ELDER.r) p.setY(i, Math.min(y * Math.max(.16, 1 - (r - 13 / ELDER.r) / (2 / ELDER.r)), r > 14 / ELDER.r ? .4 : Infinity) - Math.max(0, r * ELDER.r - 17) * .5);
   }
   g.computeVertexNormals();
   return g;
@@ -952,7 +976,7 @@ export async function buildLand(group, toon, files, phone = false) {
     group.add(m);
     return m;
   };
-  const ground = new THREE.Mesh(landGeometry(), toon({ key: 'forest-ground', vertexColors: true, albedo: GROUND_LOOK, vertexHead: 'attribute float aWall; uniform float uOut;', vertex: 'transformed.y -= aWall * uOut;', uniforms: { uOut: outside } }));
+  const ground = new THREE.Mesh(landGeometry(), toon({ key: 'forest-ground', vertexColors: true, albedo: GROUND_LOOK }));
   ground.receiveShadow = true;
   ground.name = 'forest-land';
   const decks = new THREE.Mesh(deckGeometry(), wood);
@@ -1058,7 +1082,10 @@ export async function buildLand(group, toon, files, phone = false) {
     g.computeVertexNormals();
     return g;
   };
-  const crownClouds = mergeGeometries([cloud(0, 77, 0, 12.5), cloud(9, 73.5, 4, 9.5), cloud(-8, 74.5, 5, 9.5), cloud(2, 72.5, -9.5, 9)]);
+  // (the tree that rules the isle, after map.png: some four times as wide as his trunk, as high as the bare trunk under
+  //  it, two sizes, the side clouds hanging lower over the trunk; all above his shelves)
+  const ring = [0, 1, 2, 3, 4].map(k => { const a = k / 5 * 2 * Math.PI + .4, d = 27 + hash(k, 3) * 5; return cloud(Math.cos(a) * d, 69 + hash(3, k) * 5, Math.sin(a) * d, 15 + hash(k, 7) * 3); });
+  const crownClouds = mergeGeometries([cloud(0, 84, 0, 23), ...ring]);
   const ones = [
     [crownClouds, new THREE.Matrix4()],
     ...FIXED.filter(p => p.id >= 2930 && p.id <= 2932).map(p => [geo('ElderShelf'), m4((p.x0 + p.x1) / 2, p.top - .35, (p.z0 + p.z1) / 2, 1.1, 1, 1.1)])

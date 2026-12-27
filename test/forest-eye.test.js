@@ -177,7 +177,7 @@ for (const [x, z, y] of [[-169.95, -176.9], [-156.3, -198.8], [-155.2, -190.9], 
 
 // The wanderer's way at the Elder's foot (isle-forest, seeds 7 and 11: up to 92° a tick): pressed toward his middle,
 // a few steps, the hand turning the eye now and then. Outside the hand's own ticks the picture turns under 4°.
-for (const [x, z] of [[-161.22, -281.88], [-156.84, -268.4], [-161.76, -282.23]]) {
+for (const [x, z] of [[-161.22, -281.88], [-156.84, -268.4], [-161.76, -282.23], [-157.03, -271.12], [-156.98, -271.02], [-146.67, -267.99]]) {
   test(`pressed to the Elder's foot at (${x}, ${z}) with the hand turning, the picture never swings`, () => {
     const run = forestRun(), r = rig(run), at = floor(run, x, z, 16.5).y;
     const dx = -170 - x, dz = -272 - z, d = Math.hypot(dx, dz), ux = dx / d, uz = dz / d;
