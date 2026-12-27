@@ -2,15 +2,21 @@
 import * as THREE from 'three';
 import { clamp, smoothstep } from './geometry.js';
 
-const ease = (value, goal, rate, dt) => value + (goal - value) * (1 - Math.exp(-rate * dt));
+const smooth = (value, goal, rate, dt) => value + (goal - value) * (1 - Math.exp(-rate * dt));
 const wrap = a => Math.atan2(Math.sin(a), Math.cos(a));
 const RAD = Math.PI / 180;
 // The numbers below are for the apprentice, 1.65 m tall; a taller hero scales the height the eye looks at.
 const HERO = 1.65, EYE = 1.35;
-// A great foe (Old Antler, the Listener): tall GREAT m or more. Within NEAR m of his body the eye stands far and high,
-// some 16 m off and 8 m up (NEAR_PITCH degrees more, BACK m longer), so his feet, the hero and the ground between are in
-// the picture; only with the hero UNDER m from his body is the body between them seen through.
-const GREAT = 6, NEAR = 12, NEAR_PITCH = 21, BACK = { wide: 8.5, tall: 6 }, WIDER = { wide: 4, tall: 8 }, UNDER = 3;
+// A great foe (Old Antler, the Listener): tall GREAT m or more. Within NEAR m of his body it is a duel: the hero between
+// the eye and the foe. The eye drifts round to the line from the foe's middle through the hero, outward (DRIFT degrees a
+// second, FAST when the foe is off to the side or behind it), some 7 m behind the hero and 4 m up (NEAR_PITCH degrees
+// more, BACK m), looking at a point between the hero and the foe's head; the player's own turn holds it for .8 s
+// (`hand` under HAND). Only with the hero under his body (UNDER m) is what of it stands before the eye seen through.
+const GREAT = 6, NEAR = 12, NEAR_PITCH = 13, BACK = { wide: -.6, tall: -1.5 }, WIDER = { wide: 2, tall: 6 }, UNDER = 2;
+// Under his body (a long foe's belly over the hero): the eye goes out low, under the belly, between the legs: LOW degrees
+// over the level instead of the duel's height, a little nearer (LOW_BACK m).
+const LOW = 3, LOW_BACK = { wide: -1.4, tall: -2.4 };
+const DRIFT = 40, FAST = 120, HAND = 1.2;
 
 export function createCamera() {
   const camera = new THREE.PerspectiveCamera(48, 1, .1, 1400);
@@ -26,13 +32,49 @@ export function createCamera() {
   // A glance: the eye turns and widens to show a place for a moment (the isle's first look at its mountain), through
   // the shot, so the walk keeps its own yaw: the player's keys mean what they meant. It eases in, holds, eases out.
   let glance = null;
+  // A held shot (the lab's close look at a face) wins over every place's own shots until it is let go.
+  const hold = { on: false, at: new THREE.Vector3(), to: new THREE.Vector3(), lens: 24 };
   const heroAt = new THREE.Vector3(), blend = { king: 0, guardian: 0 }, target = { king: 0, guardian: 0 };
-  let rest = 0, untouched = 0, keepSpeed = 0, keeping = false, turns = 0, alongWay = false;
+  let rest = 0, untouched = 0, keepSpeed = 0, keeping = false, turns = 0, alongWay = false, covered = 0, coverSwing = false, manualCover = false;
   let portrait = false, place, ground, foot = 0, tall = 1;
   // A stage may tilt a tall screen differently (portrait.pitch): there the floor would otherwise fill half the picture.
   const base = () => portrait && place.portrait.pitch !== undefined ? place.portrait.pitch : place.pitch;
+  let settling = 0;
+  const last = { on: false, warp: null };
+  /**
+   * The eye's place for a hero put somewhere else at once: the yaw it had, if from there the eye has room at its usual
+   * distance (no wall to climb over him) and the foe stands neither before him, nor within 3.2 m of the eye, nor more than
+   * 40 degrees outside the frame; else the nearest such yaw (else the one with the most room). Every eased value then stands at its goal.
+   */
+  function settle(run, x, y, z, boss) {
+    pivot.set(x, y + EYE * tall, z);
+    foot = y;
+    hand = keepSpeed = covered = squeeze = 0; keeping = coverSwing = false;
+    // How far behind him the eye stands: the place's own duel eye (place.reach), else the rig's usual distance.
+    const duel = place.reach?.(run, portrait);
+    const back = duel ?? ((portrait ? place.portrait.length : place.length) + (boss ? 1.5 : 0)) * Math.cos(base() - (boss ? 9 * RAD : 0));
+    const half = Math.atan(Math.tan(camera.fov * RAD / 2) * camera.aspect);
+    let best = yaw, most = -Infinity;
+    for (let i = 0; i <= 24; i++) for (const s of i ? [1, -1] : [1]) {
+      const c = wrap(yaw + s * i * 7.5 * RAD), dx = -Math.sin(c), dz = -Math.cos(c);
+      const room = place.room(x, z, dx, dz, back + .5, run), ex = x + dx * back, ez = z + dz * back;
+      let ok = room >= back + .45;
+      if (boss) {
+        const sx = x - ex, sz = z - ez, k = clamp(((boss.x - ex) * sx + (boss.z - ez) * sz) / (sx * sx + sz * sz), 0, 1);
+        if (Math.abs(wrap(Math.atan2(boss.x - ex, boss.z - ez) - c)) > half + 40 * RAD) ok = false;
+        // (His body is wider than the rules' circle: a metre and a half clear of the line.)
+        if (Math.hypot(boss.x - ex - sx * k, boss.z - ez - sz * k) < Math.max(1, boss.radius ?? 0) + .5) ok = false;
+        // Nor so near the eye that his arm fills the foreground.
+        if (Math.hypot(boss.x - ex, boss.z - ez) < 3.2) ok = false;
+      }
+      if (ok) { yaw = c; settling = 6; return; }
+      if (room > most) { most = room; best = c; }
+    }
+    yaw = best;
+    settling = 6;
+  }
   return {
-    camera, shot,
+    camera, shot, hold,
     /** Direction the picture looks at on the ground: forward is (sin, cos) of it. */
     get yaw() { return yaw; },
     /** 0-1: how far the eye has gone up and back for a great foe close by. */
@@ -42,6 +84,7 @@ export function createCamera() {
     /** A stage's own shot may turn it: the walk then goes where that shot looks (the isle's memory, main.js). */
     set yaw(value) { yaw = wrap(value); },
     get pitch() { return pitch; },
+    get coverSwing() { return coverSwing; },
     /** The limits of a stage, and the floor under a point of it (null over a hole). */
     place(camera, floor) { place = camera; ground = floor; },
     /** The hero's height in metres: the eye follows his chest, wherever that is. */
@@ -61,13 +104,15 @@ export function createCamera() {
       close = false;
       risen = false;
       turnAt = null;
-      untouched = keepSpeed = 0; keeping = false; rest = 0;
+      untouched = keepSpeed = covered = 0; keeping = coverSwing = manualCover = false; rest = 0;
       // A new run starts at the usual distance, not at the last one's view from a height.
       length = free = portrait ? place.portrait.length : place.length;
       blend.king = blend.guardian = 0;
+      blend.guardianPull = blend.downTick = undefined;
       shot.on = 0;
       shot.free = false;
       glance = null;
+      last.on = false;
     },
     /**
      * Shows `to` for `long` seconds with a lens of `lens`, from an eye that keeps `back` metres behind the hero (away
@@ -97,11 +142,25 @@ export function createCamera() {
       // A stage that keeps the hand's view (place.still) holds it until that much plain running has passed.
       rest = place?.still?.hold ?? 0;
       untouched = 0; keepSpeed = 0; keeping = false;
+      covered = 0; coverSwing = false; manualCover = true;
+    },
+    /** A scene that hides the play's eye sets the yaw it gives back with: the eye stands there at once (as settle). */
+    settleTo(to) {
+      yaw = wrap(to); pitch = base();
+      hand = keepSpeed = covered = squeeze = 0; keeping = coverSwing = manualCover = false;
+      settling = 6;
     },
     shake(amount) { trauma = Math.min(1, trauma + amount); },
     kick(amount) { push = Math.max(push, amount); },
     update(run, x, y, z, dt, calm) {
       const h = run.hero, { wide, foe: boss, vista: far = 0, aim = null, aimRate = 2.5, aimOnly = false, steady = false } = place.frame(run, calm);
+      // Put somewhere else at once by the rules (h.warp: the tick a film gave the pair back): the eye takes its place
+      // there at once. Told, not guessed from a distance: a long picture in a roll goes as far.
+      if (last.on && (h.warp ?? null) !== last.warp) settle(run, x, y, z, boss);
+      Object.assign(last, { on: true, warp: h.warp ?? null });
+      // Settling, every eased value stands at its goal: the eye is still within 6 pictures.
+      const ease = settling > 0 ? (value, goal) => goal : smooth;
+      if (settling > 0) settling--;
       clock += dt;
       hand = Math.max(0, hand - dt);
       // place.still: the eye never turns by itself. What the hand set (yaw and pitch) stays while he fights or stands;
@@ -114,8 +173,27 @@ export function createCamera() {
         // and the hand has rested 1.5 s: at most 60° a second, easing in and out, until he is back inside. The hand wins
         // at once; the pitch is never pulled.
         const kept = place.keep?.(run);
+        // Turn the follow eye under the guardian's wake shot so it is ready when the shot lets go.
+        const canKeep = kept && (!(shot.on > 0) || kept.type === 'colossus' && kept.state === 'wake');
         let want = 0;
-        if (kept && untouched >= 1.5 && !(shot.on > 0)) {
+        const guard = canKeep && place.cover && kept.type === 'colossus' && kept.state !== 'wake';
+        const watchCover = place.coverActive?.(run) && !(shot.on > 0);
+        if (watchCover) {
+          const hiding = place.cover(run, camera.position);
+          covered = hiding ? covered + dt : 0;
+          if (!hiding && untouched >= .5) manualCover = false;
+          if (covered > .25 && untouched >= .5 && !manualCover) coverSwing = true;
+          if (guard || coverSwing) {
+            const delta = wrap(place.coverYaw(run, yaw) - yaw);
+            const clear = !hiding && (!guard || Math.abs(delta) < 3 * RAD);
+            if (coverSwing && clear && Math.abs(keepSpeed) < 60 * RAD) coverSwing = false;
+            if (coverSwing && !clear) want = clamp(delta * 10, -150 * RAD, 150 * RAD);
+            else if (guard && untouched >= 1.5 && !manualCover) want = clamp(delta * 3, -60 * RAD, 60 * RAD);
+          }
+        } else {
+          covered = 0; coverSwing = false;
+        }
+        if (!guard && !coverSwing && !(watchCover && manualCover) && canKeep && untouched >= 1.5) {
           // Measured from where the follow eye stands (behind him along the yaw), not from a short shot's eye.
           const half = Math.atan(Math.tan(camera.fov * RAD / 2) * camera.aspect), back = length * Math.cos(pitch);
           const ex = pivot.x - Math.sin(yaw) * back, ez = pivot.z - Math.cos(yaw) * back;
@@ -124,20 +202,28 @@ export function createCamera() {
           else if (Math.abs(side) < half * .45) keeping = false;
           if (keeping) want = Math.sign(side) * 60 * RAD;
         } else keeping = false;
-        keepSpeed = kept && !(shot.on > 0) ? ease(keepSpeed, want, 5, dt) : 0;
+        keepSpeed = canKeep || coverSwing ? ease(keepSpeed, want, coverSwing ? 18 : 5, dt) : 0;
+        if (!coverSwing) keepSpeed = clamp(keepSpeed, -60 * RAD, 60 * RAD);
         yaw = wrap(yaw + keepSpeed * dt);
         if (rest > 0 && h.state === 'move' && pace0 > 1 && !place.fighting?.(run)) rest = Math.max(0, rest - dt);
         if (rest > 0) hand = Math.max(hand, .01);
+      }
+      // The duel with a great foe: the eye goes round behind the hero, onto the line from the foe through him.
+      if (boss && near > .01 && !aimOnly && !still && hand <= HAND) {
+        const side = wrap(Math.atan2(boss.x - x, boss.z - z) - yaw), rate = (Math.abs(side) > 1 ? FAST : DRIFT) * RAD * near;
+        yaw = wrap(yaw + Math.sign(side) * Math.min(Math.abs(side), rate * dt));
       }
       spread = ease(spread, wide ? 1 : 0, 1.6, dt);
       // A high place with a view: the eye stands back, a little higher, with a wider lens.
       vista = ease(vista, far ? 1 : 0, h.cloak > 0 ? 5 : 1.1, dt);
       foe = ease(foe, boss ? 1 : 0, 1.4, dt);
       // On within NEAR m of his body, off past NEAR + 2: a step back and forth at the edge does not rock the eye.
-      const gap = boss && (boss.tall ?? 0) >= GREAT ? Math.hypot(boss.x - x, boss.z - z) - (boss.radius ?? 0) : Infinity;
+      // A duel on the ground only: riding his back (high over his feet) is no duel, the eye stays the hero's own.
+      const afoot = !boss || y - (boss.y ?? y) < (boss.tall ?? 0) * .4;
+      const gap = boss && afoot && (boss.tall ?? 0) >= GREAT ? boss.gap ?? Math.hypot(boss.x - x, boss.z - z) - (boss.radius ?? 0) : Infinity;
       close = gap < (close ? NEAR + 2 : NEAR) && !aimOnly;
       near = ease(near, close ? 1 : 0, 1.6, dt);
-      under = ease(under, gap < UNDER ? 1 : 0, 4, dt);
+      under = ease(under, gap < UNDER ? 1 : 0, 8, dt);
       pivot.x = ease(pivot.x, x + h.vx * .10, 11, dt);
       pivot.z = ease(pivot.z, z + h.vz * .10, 11, dt);
       // The land leads the eye: of a jump it takes a small part, down a hole it goes with him, but not under the stage's water.
@@ -170,22 +256,25 @@ export function createCamera() {
         // A stage can name the way to look where its own shapes would close the picture in.
         // On a narrow way the eye turns along it only while he walks: a standing hero's view (and so his keys) stays.
         if (aim !== null && !still && (!steady || walking)) { yaw = wrap(yaw + wrap(aim - yaw) * (1 - Math.exp(-aimRate * dt))); alongWay = steady; }
-        if (!aimOnly && !still && boss && (boss.state !== 'wake' || boss.type === 'shadow')) {
+        if (!aimOnly && !still && boss && near < .5 && (boss.state !== 'wake' || boss.type === 'shadow')) {
           // Keeps a large foe in the picture, slowly, so that your own steps still lead.
           // How far to the side he may stand before the eye turns. A stage may ask (tallBoss) that a tall screen, which
           // sees less to the sides, turns sooner; the old places keep their .30, so their recordings replay as they were.
           const sides = Math.atan(Math.tan(camera.fov * RAD / 2) * camera.aspect);
-          const edge = place.tallBoss ? Math.min(.30, sides * .55) : .30;
+          // Close to a great foe the eye goes round to the hero's free side, behind him and away from the body: he
+          // stands between the eye and the foe, never the foe between the eye and him (`near`, a firmer and faster turn).
+          const edge = (place.tallBoss ? Math.min(.30, sides * .55) : .30) * (1 - near * .65);
           const side = wrap(Math.atan2(boss.x - x, boss.z - z) - yaw), off = Math.max(0, Math.abs(side) - edge);
-          yaw = wrap(yaw + Math.sign(side) * Math.min(off, 1.2) * dt * 1.7);
+          yaw = wrap(yaw + Math.sign(side) * Math.min(off, 1.2 + near) * dt * (1.7 + near * 1.8));
         }
-        pitch = ease(pitch, base() + (spread * 13 - foe * 9 + near * NEAR_PITCH + vista * 6 + glide * 7) * RAD, .9 + glide * 2 + near * 1.5, dt);
+        const duel = base() - foe * 9 * RAD + near * NEAR_PITCH * RAD, low = LOW * RAD;
+        pitch = ease(pitch, duel + (low - duel) * under + (spread * 13 + vista * 6 + glide * 7) * RAD, .9 + glide * 2 + near * 1.5 + under * 2, dt);
       }
       // In the glide the hero with his open wing fills about a third of a wide picture and half of a tall one; a stage may
       // open the lens and draw the eye back a little at the full run (place.sprint); never with reduced motion.
       fast = ease(fast, place.sprint && !calm && h.state === 'move' && !h.air ? h.haste : 0, 3, dt);
       const resting = portrait ? place.portrait.length : place.length, flying = portrait ? 8 : 3.6;
-      const want = resting + (flying - resting) * glide + spread * 2.1 + foe * 1.5 + near * (portrait ? BACK.tall : BACK.wide) + vista * (portrait ? 9 : 7) - rush * .5 + fast * (place.sprint?.back ?? 0);
+      const want = resting + (flying - resting) * glide + spread * 2.1 + foe * 1.5 + near * (portrait ? BACK.tall : BACK.wide) + under * (portrait ? LOW_BACK.tall : LOW_BACK.wide) + vista * (portrait ? 9 : 7) - rush * .5 + fast * (place.sprint?.back ?? 0);
       length = ease(length, want, 2, dt);
       // With a wall at your back the camera climbs and looks down instead of creeping into your hood.
       const back = place.room(pivot.x, pivot.z, -Math.sin(yaw), -Math.cos(yaw), length + .4, run) - .45;
@@ -233,14 +322,20 @@ export function createCamera() {
       // The hero stands a little below the middle so that the land ahead has the picture.
       look.copy(pivot);
       // A wide picture of a glide looks a little lower, so the whole flier sits in its lower third, his head near the middle.
-      look.y += (.25 + .45 * (1 - spread)) * tall + foe * .75 - near * .9 + vista * 1.6 - glide * (portrait ? 0 : .85);
+      look.y += (.25 + .45 * (1 - spread)) * tall + foe * .75 + vista * 1.6 - glide * (portrait ? 0 : .85);
+      // In the duel: a little past the hero toward the foe, at the hero's height: the foe towers in the upper picture,
+      // the hero's feet and the ground of the marks stay in its lower part (looking up at the head lost the feet).
+      if (boss && near > .001) {
+        const k = .25 * near;
+        look.set(look.x + (boss.x - look.x) * k, look.y, look.z + (boss.z - look.z) * k);
+      }
       let lens = (portrait ? place.portrait.lens : place.lens) + vista * 10 + glide * 2 + rush * 7 + fast * (place.sprint?.lens ?? 0) + near * (portrait ? WIDER.tall : WIDER.wide);
       if (place.follow) {
         heroAt.set(x, y, z);
         place.followTarget?.(run, heroAt, target);
         blend.king = ease(blend.king, target.king, 6, dt);
         blend.guardian = ease(blend.guardian, target.guardian, 6, dt);
-        lens = place.follow(run, yaw, camera.position, look, portrait, lens, heroAt, blend);
+        lens = place.follow(run, yaw, camera.position, look, portrait, lens, heroAt, blend, camera.aspect, dt);
         // The stage's target is still subject to walls, floor and the parapet.
         offset.subVectors(camera.position, pivot);
         const distance = offset.length(), horizontal = Math.hypot(offset.x, offset.z);
@@ -290,6 +385,11 @@ export function createCamera() {
         shot.to.copy(glance.path ? glance.aim : glance.to); shot.lens = glance.lens;
         if (shot.on <= 0) { shot.on = 0; glance = null; }
       }
+      if (hold.on) {
+        shot.on = 1; shot.free = true; shot.lens = hold.lens;
+        shot.at.copy(hold.at); shot.to.copy(hold.to);
+        hold.was = true;
+      } else if (hold.was) { shot.on = 0; shot.free = false; hold.was = false; }
       if (shot.on > 0) {
         const s = smoothstep(0, 1, shot.on);
         camera.position.lerp(shot.at, s);
@@ -304,6 +404,7 @@ export function createCamera() {
           }
         }
       } else shot.free = false;
+      if (place.finishLook) lens = place.finishLook(run, camera.position, look, portrait, lens, camera.aspect, shot.on);
       camera.position.add(shake);
       // The last test, each tick: the eye is never inside what is drawn; if it is (a shot, a shake, a stage's target),
       // it comes back toward the hero to the nearest free point.

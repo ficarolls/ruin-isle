@@ -23,7 +23,9 @@ await cp(path('CREDITS.md'), path(`${dist}/licenses/credits.txt`));
 const options = {
   absWorkingDir: new URL('.', root).pathname.replace(/^\/(\w:)/, '$1'), bundle: true, minify: true, format: 'esm', target: 'es2022',
   outdir: dist, define: { LAB: String(lab), VERSION: JSON.stringify(version()), 'globalThis.SOUND_FILES': JSON.stringify(await soundFiles()),
-    'globalThis.MUSIC_FILES': JSON.stringify(await musicFiles()) }
+    'globalThis.MUSIC_FILES': JSON.stringify(await musicFiles()),
+    'globalThis.VILLAGER_FILES': JSON.stringify((await readdir(path('public/')))
+      .filter(file => /^villager-(warmer|heart|child)\.glb$/.test(file)).map(file => file.slice(0, -4))) }
 };
 // Which game a player had: the commit it was built from.
 function version() {

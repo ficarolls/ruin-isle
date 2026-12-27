@@ -137,13 +137,42 @@ def hollow(fig):
         lens(c + out * .004 + across * s * .018 + up * .01, .026, .011, .004, violet, 1.0)
     # A flap of bark over the hollow while he stands as a tree, on a bone of its own (MimicLid) that shrinks it away.
     lid_group = body.vertex_groups.new(name='MimicLid')
+    # It lies flush on the bark round the hollow (its rim laid onto the trunk, a gap under 2 cm at 6.4 m), a little
+    # domed, and wears the bark's own texture: each of its points takes the texture place of the nearest bark.
+    from mathutils.interpolate import poly_3d_calc
+    trunk = list(bm.faces)                                # the trunk's faces, in the order the tree knows them
+
+    def bark_patch(point):
+        """The bark's own texture under a point and its texels per metre there: the trunk's face hit from in front."""
+        hit, _, index, _ = tree.ray_cast(point + out * .2, -out, .5)
+        f = trunk[index]
+        weights = poly_3d_calc([l.vert.co for l in f.loops], hit)
+        at = sum((l[uv].uv * w for l, w in zip(f.loops, weights)), Vector((0, 0)))
+        (a0, a1, a2) = [l[uv].uv for l in f.loops[:3]]
+        uv_area = abs((a1 - a0).x * (a2 - a0).y - (a1 - a0).y * (a2 - a0).x) / 2
+        return at, (uv_area / max(f.calc_area(), 1e-9)) ** .5
     before = len(bm.verts)
-    lens(c + out * .012, .09, .14, .012, bark, 0.0)
+    lens(c + out * .012, .1, .15, .012, bark, 0.0)
     bm.verts.ensure_lookup_table()
-    lid = [v.index for v in bm.verts[before:]]
-    for v in bm.verts[before:]:
+    flap = bm.verts[before:]
+    centre_v, back_v = flap[-1], flap[-2]
+    for v in flap[:-2]:
+        hit = tree.ray_cast(v.co + out * .2, -out, .5)[0]
+        if hit is not None:
+            v.co = hit + out * .002
+    rim = sum((v.co for v in flap[:-2]), Vector()) / 12
+    centre_v.co = rim + out * .012
+    back_v.co = rim - out * .02
+    for v in flap:
         v[deform].clear()
         v[deform][lid_group.index] = 1.0
+    # One even piece of the bark's texture laid flat over it (the texture places under it jump at the scan's seams).
+    at, per = bark_patch(rim)
+    for f in {f for v in flap for f in v.link_faces}:
+        for loop in f.loops:
+            d = loop.vert.co - rim
+            loop[uv].uv = at + Vector((d.dot(across), d.dot(up))) * per
+    lid = [v.index for v in flap]
     bm.to_mesh(body.data)
     bm.free()
     global LID_AT

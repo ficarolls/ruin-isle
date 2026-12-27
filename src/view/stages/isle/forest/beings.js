@@ -31,7 +31,7 @@ glow += vEyes * vec3(1.9, 1.3, .4) * (1. - uSick);`
 /**
  * Seconds of the scene of the power, a beat each, with the White Flame's own motions (public/whiteflame.glb): it peeks
  * from the hollow, steps out, looks Flick up and down, turns its back on him, bows to Tavi, goes along his arm into the
- * blade; the sword is lifted and held. The rules' lines fall in them (script.js FLAME: hello .87 s, rude 3.83 s, the
+ * blade; the sword is lifted and held. The rules' lines fall in them (script.js FLAME: hello .87 s, rude 3.33 s, gone before the lift; the
  * blade 5.2 s); the rules hold Tavi FLAME.ticks (408): `end` is the same.
  */
 export const SCENE = { out: 1, look: 1.9, turn: 2.9, bow: 3.85, blade: 5.2, top: 5.75, end: 408 / 60 };
@@ -85,8 +85,9 @@ function stageOf(run, blocked = sideOf?.blocked ?? (() => false)) {
     backEye: { x: white.x + S.x * 1.1 - D.x * .7, y: y + .1, z: white.z + S.z * 1.1 - D.z * .7 },
     // Bow: low beside the White Flame (the bark leaves no room behind it), up at Tavi's face as it bows to him.
     bowEye: { x: white.x + S.x * 1.3 + D.x * .1, y: h.y + 1.1, z: white.z + S.z * 1.3 + D.z * .1 },
-    // IntoBlade and the lift: low before him and to the side, up at the lifted blade against the trunk's dark.
-    liftEye: at(1, 2.7, -.75),
+    // IntoBlade and the lift: from his side at the height of his chest, the whole blade over his head in the picture
+    // (lower, the grass and the mushrooms' stems stood before him).
+    liftEye: at(1, 2.6, -.2),
     hand: at(.35, .25, -.35),
     tip: at(.3, 0, 1.15)
   };
@@ -152,7 +153,7 @@ export function flameShot(run, rig, at, real, calm, blocked = () => false) {
   else if (t < SCENE.turn) { eye = st.lookEye; look = { x: st.white.x, y: st.white.y + .05, z: st.white.z }; mm = lens.look; }
   else if (t < SCENE.bow) { eye = st.backEye; look = { x: st.flick.x, y: st.flick.y + .05, z: st.flick.z }; mm = lens.back; }
   else if (t < SCENE.blade) { eye = st.bowEye; look = mid(st.white, { x: st.h.x, y: st.h.y + 1.45, z: st.h.z }); mm = lens.bow; }
-  else { eye = st.liftEye; look = { x: st.h.x + st.D.x * .2, y: st.h.y + 1.9, z: st.h.z + st.D.z * .2 }; mm = lens.lift; }
+  else { eye = st.liftEye; look = { x: st.h.x + st.D.x * .2, y: st.h.y + 1.65, z: st.h.z + st.D.z * .2 }; mm = lens.lift; }
   rig.shot.at.set(eye.x, eye.y, eye.z);
   rig.shot.to.set(look.x, look.y, look.z);
   rig.shot.lens = mm;
@@ -199,8 +200,8 @@ void main() {
   vec3 fire = mix(vec3(1., .78, .32), vec3(.85, .22, .03), smoothstep(.0, .9, atFar)) * (1.6 * flick);
   // A ray that misses the far end runs along the walls: lit from the fire below, dark toward the mouth.
   float wall = clamp(1. - (dot(q, q) - .25) / .75, 0., 1.);
-  vec3 walls = vec3(.35, .09, .02) * wall * (.6 + .4 * smoothstep(.2, -.8, q.y)) * flick;
-  vec3 c = atFar < 1. ? fire : walls;
+  vec3 walls = vec3(.2, .05, .012) * wall * wall * (.5 + .5 * smoothstep(.2, -.8, q.y)) * flick;
+  vec3 c = mix(walls, fire, smoothstep(1.05, .75, atFar));
   c *= smoothstep(1., .8, dot(q, q)) * .85 + .15;               // the rim's own shadow
   gl_FragColor = vec4(c, 1.);
 }`

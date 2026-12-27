@@ -1,6 +1,8 @@
 // The hero: our temple apprentice (Tripo model, Quaternius motions), a cape that swings on cloth, and a blade that leaves light.
 // The same code draws the Keeper of the prologue (public/keeper.glb): his size, clips, weapons and glow come from his model.
 import * as THREE from 'three';
+import { faces, makeFace } from './face.js';
+import { ACT_CLIPS, makeActor } from './acting.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { joinSkins } from './batch.js';
 import { NOISE, stone, toon, shared } from './light.js';
@@ -14,6 +16,10 @@ import { SIZES, talk } from './flick.js';
 import { dashLength } from '../sim.js';
 import { levelOf } from '../levels/index.js';
 import { makeTrails } from './trails.js';
+import { FLAME } from '../levels/vigil/takings.js';
+
+/** Ticks into the flame's film (taking 4), or -1: until its snap the Keeper's blade still burns in the King's claws. */
+const flameFilmAt = run => run.story.taking === 'fire' && run.enemies.some(e => e.type === 'shadow' && e.state === 'catch') ? run.tick - run.story.takeAt : -1;
 
 const ease = (value, goal, rate, dt) => value + (goal - value) * (1 - Math.exp(-rate * dt));
 export const HERO_SCALE = 1.65;
@@ -183,7 +189,7 @@ void main() {
 }
 
 /** Which of the apprentice's three clips each of Tavi's blows plays: cuts by their place, the rest by their swing. */
-const TAVI_CLIPS = { whirl: 2, smash: 2, lunge: 1, dive: 2, plunge: 2, counter: 0, finish: 2, dawn: 0 };
+const TAVI_CLIPS = { whirl: 2, smash: 2, lunge: 1, downcut: 2, plunge: 2, counter: 0, finish: 2, dawn: 0 };
 
 /** Longer legs, smaller head, narrower body: the toy becomes a traveller. Call after the mixer. */
 export function shape(bones, s) {
@@ -239,7 +245,7 @@ const c1 = new THREE.Vector3(), c2 = new THREE.Vector3(), c3 = new THREE.Vector3
 
 /** Moves p out of a rod: to the nearest side, or, with `way`, always out on that side, also from the far side of the
  * rod. So an arm that swings back in one frame takes the cape along and never ends up on the wrong side of it. */
-function clear(p, rod, way) {
+function clear(p, rod, way, reach = Infinity) {
   const mx = p.x - (rod.a.x + rod.b.x) / 2, my = p.y - (rod.a.y + rod.b.y) / 2, mz = p.z - (rod.a.z + rod.b.z) / 2;
   if (mx * mx + my * my + mz * mz > rod.far * rod.far) return false;
   c1.subVectors(rod.b, rod.a);
@@ -256,6 +262,13 @@ function clear(p, rod, way) {
   if (aside >= r2) return false;
   const need = Math.sqrt(r2 - aside) - along;
   if (need <= 0) return false;
+  if (need > reach) {
+    // Far round the rod that way (a shin flat on the floor behind a kneeling man): the cloth goes over it, the short way.
+    const d = Math.sqrt(c1.lengthSq());
+    if (d < 1e-5) return false;
+    p.addScaledVector(c1, (rod.r - d) / d);
+    return true;
+  }
   p.addScaledVector(way, need);
   return true;
 }
@@ -345,13 +358,17 @@ class Cloth {
       }
     }
     for (let i = 0; i < columns; i++) pins[i].toArray(at, i * 3);
+    // Only an arm at his back lifts the cape: one that reaches forward or out to the side (to a boy's chin, kneeling)
+    // passes in front of it and must not throw it up like a wing.
+    const trunk = rods[0], flat = Math.hypot(rear.x, rear.z) || 1, bx = rear.x / flat, bz = rear.z / flat;
+    arms = arms.filter(rod => ((rod.a.x + rod.b.x - trunk.a.x - trunk.b.x) * bx + (rod.a.z + rod.b.z - trunk.a.z - trunk.b.z) * bz) / 2 > .02);
     for (let pass = 0; pass < 5; pass++) {
       for (const [a, b, length, across] of stays) this.tie(a, b, length * (across ? this.spread : this.grow), true);
       for (const [a, b, length, across] of ties) this.tie(a, b, length * (across ? this.spread : this.grow));
       for (let j = 1; j < rows; j++) for (let i = 0; i < columns; i++) {
         const k = (j * columns + i) * 3, edge = !this.hang.wings && (!i || i === columns - 1);
         c3.fromArray(at, k);
-        for (const rod of rods) clear(c3, rod, edge ? null : rear);
+        for (let r = 0; r < rods.length; r++) clear(c3, rods[r], edge ? null : rear, r ? rods[r].r * 1.5 : Infinity);
         // A front edge hangs inside the arm, between it and the trunk; the rest of the cape hangs behind it.
         for (const rod of arms) clear(c3, rod, edge ? c4.subVectors(rods[0].a, rod.b).setY(0).normalize() : rear);
         if (floor !== null && c3.y < floor) c3.y = floor;
@@ -450,6 +467,13 @@ function hang(chains, cloth) {
 // it is gold (_hair). uLava and uHair are the share of his powers left; with none the cracks cool and the flames go white.
 // The Keeper without his cloak: the red of his mantle goes the dark of his tunic, so he stands bare and dark, his white
 // hair and the sun on his breast still his.
+// Without his flame his skin goes paler and colder: the warmth of his face was his fire's.
+const KEEPER_COLD = /* glsl */`
+if (uCool > 0.) {
+  vec3 c = diffuseColor.rgb;
+  float pale = dot(c, vec3(.3, .55, .15));
+  diffuseColor.rgb = mix(c, vec3(pale) * vec3(1.04, 1., 1.06) * 1.12, .55 * uCool * vSkin);
+}`;
 const KEEPER_BARE = /* glsl */`
 if (uBare > .5) {
   vec3 c = diffuseColor.rgb;
@@ -566,22 +590,28 @@ function forge(weapon, material) {
 export async function makeHero(gltf, blade, ground, breathe, effects, files = {}) {
   const group = new THREE.Group(), model = gltf.scene, inner = new THREE.Group();
   const keeper = model.userData.keeper ?? null, height = keeper?.height ?? HERO_SCALE, size = height / HERO_SCALE;
-  const fade = { value: 1 }, broken = { value: 0 }, bladeCut = { value: 0 }, forged = { value: 0 }, night = { value: 0 }, armCracks = { value: 0 };
-  const hairGlow = { value: 1 }, lavaGlow = { value: 1 }, ward = { value: 0 }, plain = { value: 0 }, bare = { value: 0 }, young = { value: 0 }, headY = { value: 1e5 }, hipY = { value: -1e5 };
+  const fade = { value: 1 }, broken = { value: 0 }, bladeCut = { value: 0 }, forged = { value: 0 }, night = { value: 0 }, armCracks = { value: 0 }, hideMantle = { value: 0 };
+  const hairGlow = { value: 1 }, lavaGlow = { value: 1 }, ward = { value: 0 }, plain = { value: 0 }, bare = { value: 0 }, young = { value: 0 }, headY = { value: 1e5 }, hipY = { value: -1e5 }, cool = { value: 0 };
   const material = keeper
-    ? toon({ key: 'keeper', ash: false, map: null, fade: true, side: THREE.DoubleSide, head: 'uniform float uHair, uLava, uWard, uBare, uYoung, uHeadY, uHipY; varying float vHair, vLava, vFold;\n',
+    // His weathered grey-pink skin is not one hue: a hue test takes some texels and leaves others, in blotches. So all
+    // of his head, neck and hands is skin alike, but for the hair (white: its value), the lava and what is cold-coloured (the scarf); and
+    // it keeps its own colours: no day or night toning, which would flatten his modelling.
+    ? toon({ key: 'keeper', ash: false, map: null, fade: true, skin: 'attribute', side: THREE.DoubleSide,
+      skinMask: '(1. - smoothstep(.2, .6, vHair)) * (1. - smoothstep(.2, .6, vLava)) * smoothstep(-.6, -.1, (diffuseColor.r - diffuseColor.b) / max(diffuseColor.r, .001)) * (1. - smoothstep(.42, .62, dot(diffuseColor.rgb, vec3(.3, .55, .15))))', retone: false, head: 'uniform float uHair, uLava, uWard, uBare, uCool, uYoung, uHeadY, uHipY; varying float vHair, vLava, vFold;\n',
       vertexHead: 'attribute float _hair; attribute float _lava; attribute float _fold;\n', vertex: 'vHair = _hair; vLava = _lava; vFold = _fold;',
-      uniforms: { uFade: fade, uHair: hairGlow, uLava: lavaGlow, uWard: ward, uBare: bare, uYoung: young, uHeadY: headY, uHipY: hipY }, albedo: KEEPER_GLOW + KEEPER_BARE, after: KEEPER_WARD })
-    : toon({ key: 'hero', ash: false, map: null, fade: true, side: THREE.DoubleSide,
+      uniforms: { uFade: fade, uHair: hairGlow, uLava: lavaGlow, uWard: ward, uBare: bare, uCool: cool, uYoung: young, uHeadY: headY, uHipY: hipY }, albedo: KEEPER_GLOW + KEEPER_BARE + KEEPER_COLD, after: KEEPER_WARD })
+    : toon({ key: 'hero', ash: false, map: null, fade: true, skin: true, side: THREE.DoubleSide,
       // Tavi's forearms crack with gold once he holds the hammer (the isle): read from which bones move a vertex.
-      head: 'uniform float uHeroNight, uPlain, uArmCracks, uForeL, uForeR; varying float vMantle, vFore; varying vec3 vBind;\n',
+      head: 'uniform float uHeroNight, uPlain, uHideMantle, uArmCracks, uForeL, uForeR; varying float vMantle, vFore; varying vec3 vBind;\n',
       vertexHead: 'attribute float _mantle;\n',
       vertex: `vMantle = _mantle; vBind = position; vFore = 0.;
 #ifdef USE_SKINNING
 vFore = dot(skinWeight, vec4(equal(skinIndex, vec4(uForeL)))) + dot(skinWeight, vec4(equal(skinIndex, vec4(uForeR))));
 #endif`,
-      uniforms: { uFade: fade, uHeroNight: night, uPlain: plain, uArmCracks: armCracks, uForeL: { value: -1 }, uForeR: { value: -1 } },
-      albedo: `vec3 dye = diffuseColor.rgb;
+      uniforms: { uFade: fade, uHeroNight: night, uPlain: plain, uHideMantle: hideMantle, uArmCracks: armCracks, uForeL: { value: -1 }, uForeR: { value: -1 } },
+      // Under the Keeper's cloak his own mantle is not there: no grey shows through along the cloak's collar.
+      albedo: `if (uHideMantle > .5 && vMantle > .5) discard;
+vec3 dye = diffuseColor.rgb;
 float rust = smoothstep(.055, .27, dye.r - dye.g) * (1. - smoothstep(.45, .75, dye.g));
 diffuseColor.rgb = mix(dye, dye * vec3(.62, .92, 1.24) + vec3(.018, .023, .055), rust * uHeroNight);
 // Before the Keeper's cloak is his, Tavi's mantle is an apprentice's undyed grey-green wool, its folds kept.
@@ -623,6 +653,15 @@ if (uArmCracks > 0.) {
   if (arms.sword) { const a = arms.sword; cut.value.set(a.axis.x, a.axis.y, a.axis.z, a.start + a.length * .34); }
   const meshes = [], originals = new Set();
   model.traverse(o => { if (o.isSkinnedMesh) meshes.push(o); });
+  // How much of each point is head, neck or hand: there the skin keeps its own light (light.js SKIN_LIGHT).
+  const skinBone = /Head|Neck|Hand|Thumb|Index|Middle|Ring|Pinky/;
+  // Only the Keeper's material reads it (SKIN_ATTRIBUTE): Tavi's is skin all through, so his bodies carry none.
+  if (keeper) for (const o of meshes) {
+    const bones = o.skeleton.bones.map(b => skinBone.test(b.name) && !/HeadTop/.test(b.name)), si = o.geometry.attributes.skinIndex, sw = o.geometry.attributes.skinWeight;
+    const share = new Float32Array(si.count);
+    for (let i = 0; i < si.count; i++) for (let k = 0; k < 4; k++) if (bones[si.getComponent(i, k)]) share[i] += sw.getComponent(i, k);
+    o.geometry.setAttribute('_skin', new THREE.BufferAttribute(share, 1));
+  }
   for (const o of meshes) {
     material.map ??= o.material.map;
     originals.add(o.material);
@@ -630,6 +669,8 @@ if (uArmCracks > 0.) {
     o.castShadow = o.receiveShadow = true;
     o.frustumCulled = false;
   }
+  // The face that acts (public/faces.glb): hung on the head bone before the body's parts are joined.
+  const face = makeFace(faces.source, model, meshes.reduce((a, b) => (b.geometry.attributes.position.count > a.geometry.attributes.position.count ? b : a)), keeper ? 'keeper' : 'tavi', { cool: keeper ? cool : null, fade });
   // The cloth has an inside; its shadow stays the one of the far side, or the hero would shade himself in stripes.
   material.shadowSide = THREE.BackSide;
   for (const m of originals) m.dispose();
@@ -656,6 +697,30 @@ if (uArmCracks > 0.) {
       capeMesh.geometry.setAttribute(name, new THREE.BufferAttribute(new Float32Array(capeMesh.geometry.attributes.position.count), 1));
     }
   }
+  // A narrow warm silhouette stays readable through intervening stone, without drawing the Keeper's full body twice.
+  const coverMeshes = [];
+  let coverMaterial;
+  // The rims are made with the hero, hidden, so the warm-up behind the loading picture readies their program.
+  function makeCover() {
+    coverMaterial = toon({ key: 'keeper-cover-rim', side: THREE.FrontSide, transparent: true,
+      albedo: 'float edge = 1. - smoothstep(.04, .38, abs(dot(n, v))); if (edge < .05) discard; diffuseColor.a = edge * .88;',
+      after: 'outgoingLight = vec3(2.1, 1.05, .32);' });
+    coverMaterial.depthTest = false; coverMaterial.depthWrite = false;
+    const sources = [];
+    model.traverse(o => { if (o.isSkinnedMesh && o.material === material) sources.push(o); });
+    for (const source of sources) {
+      const rim = source.clone(false);
+      rim.name = 'Keeper sight rim'; rim.material = coverMaterial;
+      rim.castShadow = rim.receiveShadow = false;
+      rim.renderOrder = 20;
+      source.parent.add(rim);
+      coverMeshes.push({ source, rim });
+      rim.visible = false;
+    }
+  }
+  function covered(on) {
+    for (const { source, rim } of coverMeshes) rim.visible = on && source.visible;
+  }
   model.rotation.y = -Math.PI / 2;                     // the model looks down +X; the game's hero looks down +Z
   inner.add(model);
   inner.scale.setScalar(height);
@@ -663,6 +728,36 @@ if (uArmCracks > 0.) {
   // By full name: the loader drops the colon of mixamorig:, and the digits matter (Spine2, CapeB3).
   const bones = {}, flash = material.userData.uniforms.uFlash;
   model.traverse(o => { if (o.isBone) bones[o.name] = o; });
+  // The scenes' acts (src/view/acting.js): hips, spine, a knee down, hands that touch the other hero.
+  const actor = makeActor(keeper ? 'keeper' : 'tavi', bones, group);
+  // A scene may hold the Keeper's blade low (the end, at the fallen guardian's head): the hand turns so the blade points
+  // down and forward, by a share k. The blade's line is the sword's longest side, its grip the end nearer the hand.
+  let bladeEnds = null;
+  const bladeTurn = new THREE.Quaternion(), bladeParent = new THREE.Quaternion(), bladeNow = new THREE.Quaternion();
+  function bladeDown(k, yaw) {
+    const mesh = arms.sword.mesh, palmBone = bones[BONE.hand];
+    if (!mesh?.geometry || !palmBone) return;
+    if (!bladeEnds) {
+      mesh.geometry.computeBoundingBox();
+      const box = mesh.geometry.boundingBox, size = box.getSize(new THREE.Vector3()), mid = box.getCenter(new THREE.Vector3());
+      const axis = size.x >= size.y && size.x >= size.z ? 'x' : size.y >= size.z ? 'y' : 'z';
+      bladeEnds = [mid.clone(), mid.clone()];
+      bladeEnds[0][axis] = box.min[axis]; bladeEnds[1][axis] = box.max[axis];
+    }
+    mesh.updateWorldMatrix(true, false);
+    const a = mesh.localToWorld(bladeEnds[0].clone()), b = mesh.localToWorld(bladeEnds[1].clone()), at = palmBone.getWorldPosition(new THREE.Vector3());
+    const [grip, tip] = a.distanceTo(at) < b.distanceTo(at) ? [a, b] : [b, a];
+    const now = tip.sub(grip).normalize(), want = new THREE.Vector3(Math.sin(yaw) * .75, -.66, Math.cos(yaw) * .75).normalize();
+    bladeTurn.setFromUnitVectors(now, want);
+    bladeTurn.slerp(bladeNow.identity(), 1 - k);
+    palmBone.getWorldQuaternion(bladeNow).premultiply(bladeTurn);
+    palmBone.parent.getWorldQuaternion(bladeParent).invert();
+    palmBone.quaternion.copy(bladeParent.multiply(bladeNow));
+    palmBone.updateMatrixWorld(true);
+  }
+  // The bones acts and faces may turn (all but the cape's, which its own cloth sets), and their clip pose this frame.
+  const overClipBones = Object.values(bones).filter(b => !/Cape/.test(b.name));
+  const overClip = { bones: overClipBones, q: overClipBones.map(() => new THREE.Quaternion()), p: overClipBones.map(() => new THREE.Vector3()), saved: false };
 
   // The apprentice holds the kit's blade; the Keeper his own weapons, which his model put in his hand.
   const sword = keeper ? arms.sword.mesh : blade.clone(), steel = keeper ? armsMaterial : stone({ moss: 0, carve: { value: 0 }, fade: true,
@@ -744,7 +839,7 @@ glow = vStone.b * vec3(1.15, .98, .58) * (.22 + uHot * 1.4) * (1. - uBroken) * (
   const raiseWay = new THREE.Vector3(-.15, .95, .3).normalize(), liftWay = new THREE.Vector3(-.42, .78, .48).normalize();
   let raised = 0;
   const carryTurn = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0);
-  let carry = 0;
+  let bladeOut = 0;
   const spiral = keeper ? null : makeKeeperFlame(1.2, .09);
   if (spiral) hand.add(spiral.mesh);
   // The first meeting with Flick: the spark that leaves the break for the lantern (spark.js), and his eyes on it.
@@ -753,7 +848,7 @@ glow = vStone.b * vec3(1.15, .98, .58) * (.22 + uHot * 1.4) * (1. - uBroken) * (
   let gazeDown = 0, gazeSide = 0;
   /** The film's spark, the eyes that follow it and the warm light on him as the lantern takes it. */
   // Flick in the air for the leap's film: a holder in the hero's group, so he can stand beside Tavi's face.
-  const flickAir = new THREE.Group(), sparkLight = new THREE.Vector4();
+  const flickAir = new THREE.Group(), sparkLight = new THREE.Vector4(0, 0, 0, 0);
   flickAir.name = 'Flick in the air';
   group.add(flickAir);
   function meeting(run, scene, real) {
@@ -859,7 +954,7 @@ glow = vStone.b * vec3(1.15, .98, .58) * (.22 + uHot * 1.4) * (1. - uBroken) * (
   const hammerImpactOffset = keeper && arms.hammer ? new THREE.Vector3() : null;
   if (hammerImpactOffset) {
     play('Smash', 0, 0, true);
-    actions.Smash.time = .32 * actions.Smash.getClip().duration;
+    actions.Smash.time = .29 * actions.Smash.getClip().duration;
     mixer.update(0);
     inner.position.y = .012;
     group.updateMatrixWorld(true);
@@ -877,6 +972,7 @@ glow = vStone.b * vec3(1.15, .98, .58) * (.22 + uHot * 1.4) * (1. - uBroken) * (
   const v1 = new THREE.Vector3(), v2 = new THREE.Vector3(), speed = new THREE.Vector3(), last = new THREE.Vector3();
   // The hammer's head goes a hand's breadth into the stone it breaks: at contact the clip's hammer is turned about the
   // grip (the hand keeps it) until the bottom of its head is SINK below the ground, and eased back as it rises.
+  const EMPTY_HANDS = .3;
   const SINK = .1, hammerRest = keeper && arms.hammer ? arms.hammer.node.quaternion.clone() : null;
   // Points of the head (all of the hammer from where its glow starts along the shaft) to find its lowest one.
   const corners = [];
@@ -919,11 +1015,98 @@ glow = vStone.b * vec3(1.15, .98, .58) * (.22 + uHot * 1.4) * (1. - uBroken) * (
       node.updateMatrixWorld(true);
     }
   }
+  // keeper-weapons: between blows the spear and the hammer are carried where the high eye behind sees them, not hidden
+  // along the leg as the sword's rest pose would hold them: the spear upright and slanted out past the right shoulder,
+  // the hammer's shaft leant back over it with the head clear of the hair. A blow takes the clip's own hold back at once.
+  const CARRY = { spear: { up: 1, back: .1, out: .32 }, hammer: { up: .55, back: .3, out: .42 } };
+  const carried = { spear: 0, hammer: 0 }, carryRest = {}, carryTo = new THREE.Vector3(), carryAxis = new THREE.Vector3();
+  const carryQ = new THREE.Quaternion(), parentQ = new THREE.Quaternion(), carryWorld = new THREE.Quaternion();
+  function carry(h, real, scene) {
+    for (const name of ['spear', 'hammer']) {
+      const a = arms[name];
+      if (!a) continue;
+      const want = shown === name && !scene && h.state !== 'strike' && h.state !== 'down' && !braced ? 1 : 0;
+      carried[name] = want ? Math.min(1, carried[name] + real * 7) : Math.max(0, carried[name] - real * 24);
+      const w = carried[name] * carried[name] * (3 - 2 * carried[name]);
+      if (!(w > 0) || !a.node.visible) continue;
+      const shape = CARRY[name], node = a.node;
+      bones.mixamorigRightArm.getWorldPosition(carryTo);
+      node.getWorldPosition(v1);
+      carryAxis.set(-shape.out, shape.up, -shape.back).applyQuaternion(group.quaternion);
+      carryTo.add(carryAxis).sub(v1).normalize();
+      node.getWorldQuaternion(carryWorld);
+      carryAxis.copy(a.axis).applyQuaternion(carryWorld).normalize();
+      carryQ.setFromUnitVectors(carryAxis, carryTo);
+      node.parent.getWorldQuaternion(parentQ);
+      // a turn in the world on the node: local = parent⁻¹ · turn · parent · local
+      carryRest[name] ??= new THREE.Quaternion();
+      carryRest[name].copy(node.quaternion);
+      node.quaternion.premultiply(carryQ.premultiply(parentQ.clone().invert()).multiply(parentQ));
+      if (w < 1) node.quaternion.slerpQuaternions(carryRest[name], node.quaternion.clone(), w);
+      node.updateMatrixWorld(true);
+    }
+  }
+  // Both hands brace the spear across the Keeper's head in the guardian's catch.
+  const spear = arms.spear, spearRest = spear && [spear.node.position.clone(), spear.node.quaternion.clone()];
+  const braceBones = ['LeftArm', 'LeftForeArm', 'RightArm', 'RightForeArm', 'LeftUpLeg', 'LeftLeg', 'RightUpLeg', 'RightLeg']
+    .map(name => bones['mixamorig' + name]);
+  const braceRest = braceBones.map(b => b?.quaternion.clone());
+  let braced = false;
+  function reachLimb(side, names, goal, pole, weight) {
+    const [upper, lower, palm] = names.map(name => bones['mixamorig' + side + name]);
+    const start = upper.getWorldPosition(new THREE.Vector3()), elbow = lower.getWorldPosition(new THREE.Vector3());
+    const end = palm.getWorldPosition(new THREE.Vector3());
+    const a = start.distanceTo(elbow), b = elbow.distanceTo(end);
+    const line = goal.clone().sub(start), d = THREE.MathUtils.clamp(line.length(), Math.abs(a - b) + .001, a + b - .001);
+    line.normalize();
+    const along = (a * a - b * b + d * d) / (2 * d);
+    const outward = pole.applyQuaternion(group.quaternion);
+    outward.addScaledVector(line, -outward.dot(line)).normalize();
+    const mid = start.clone().addScaledVector(line, along).addScaledVector(outward, Math.sqrt(Math.max(0, a * a - along * along)));
+    const hand = start.clone().addScaledVector(line, d);
+    function aim(bone, old, target) {
+      const inverse = bone.parent.getWorldQuaternion(new THREE.Quaternion()).invert();
+      old.applyQuaternion(inverse).normalize();
+      target.applyQuaternion(inverse).normalize();
+      const q = new THREE.Quaternion().setFromUnitVectors(old, target).multiply(bone.quaternion);
+      bone.quaternion.slerp(q, weight);
+      bone.updateWorldMatrix(true, true);
+    }
+    aim(upper, elbow.sub(start), mid.sub(start));
+    const joint = lower.getWorldPosition(new THREE.Vector3());
+    aim(lower, palm.getWorldPosition(new THREE.Vector3()).sub(joint), hand.sub(joint));
+  }
+  function braceSpear(weight) {
+    group.updateMatrixWorld(true);
+    const head = bones[BONE.head].getWorldPosition(new THREE.Vector3());
+    const across = new THREE.Vector3(1, 0, 0).applyQuaternion(group.quaternion);
+    const front = new THREE.Vector3(0, .26, .16).applyQuaternion(group.quaternion);
+    const center = head.add(front);
+    const arm = ['Arm', 'ForeArm', 'Hand'], leg = ['UpLeg', 'Leg', 'Foot'];
+    // One knee takes the weight under the shield of the spear, the other foot braces in front.
+    reachLimb('Left', leg, group.localToWorld(new THREE.Vector3(.24, .14, -.55)), new THREE.Vector3(0, -1, 1), weight);
+    reachLimb('Right', leg, group.localToWorld(new THREE.Vector3(-.23, .14, .48)), new THREE.Vector3(0, 0, 1), weight);
+    reachLimb('Right', arm, center.clone().addScaledVector(across, -.28), new THREE.Vector3(-1, -.4, 0), weight);
+    reachLimb('Left', arm, center.clone().addScaledVector(across, .28), new THREE.Vector3(1, -.4, 0), weight);
+    const right = bones.mixamorigRightHand.getWorldPosition(new THREE.Vector3());
+    const left = bones.mixamorigLeftHand.getWorldPosition(new THREE.Vector3());
+    const axis = left.clone().sub(right);
+    axis.y = 0;
+    axis.normalize();
+    const { node } = spear;
+    const target = axis.clone().applyQuaternion(node.parent.getWorldQuaternion(new THREE.Quaternion()).invert());
+    const wanted = new THREE.Quaternion().setFromUnitVectors(spear.axis, target);
+    node.quaternion.copy(spearRest[1]).slerp(wanted, weight);
+    // Center the shaft on the grips. Its node normally sits inside the right palm for a one-handed thrust.
+    const grip = right.clone().lerp(left, .5).addScaledVector(axis, -.16);
+    node.position.copy(spearRest[0]).lerp(node.parent.worldToLocal(grip), weight);
+    node.updateMatrixWorld(true);
+  }
   const pose = { tip: new THREE.Vector3(), light: new THREE.Vector3(), rotation: new THREE.Quaternion() };
   const posedBones = [bones[BONE.armL], bones[BONE.armR], bones[BONE.legL], bones[BONE.legR]], saved = posedBones.map(() => new THREE.Quaternion());
   let stretch = 1, dustIn = 0, dustFoot = 0;
   const legRest = LEGS.map(name => bones[BONE[name]]).filter(Boolean).map(bone => ({ bone, rest: bone.quaternion.clone() }));
-  let bite = 0, hitFrom = .34, harmed = null, yaw = null, strike = -1, lean = 0, run_ = 0, state = '', heat = 0, hit = 0, cheer = 0, bank = 0, haste = 0, rollTick = 0;
+  let bite = 0, biteAt = null, holding = false, hitFrom = .34, harmed = null, yaw = null, strike = -1, lean = 0, run_ = 0, state = '', heat = 0, hit = 0, cheer = 0, bank = 0, haste = 0, rollTick = 0;
   // wing: the cloak open in a glide, 0 to 1 (the isle). The arms go out, the cloth spans between hands and back.
   // caught: what is left of the dip and kick when the cloak catches the air; look: the head into the turn.
   let wing = 0, caught = 0, lookTurn = 0, neckTurned = false, cloakWas = 0;
@@ -936,7 +1119,9 @@ glow = vStone.b * vec3(1.15, .98, .58) * (.22 + uHot * 1.4) * (1. - uBroken) * (
   let posed = false, held = false, landing = 0, squash = 0, returning = 0;
   // The Keeper's blow clip and where it stood, the weapon in his hand and how long an empty chain keeps it there.
   const glint = { size: .1, life: .06, color: [1.6, 1.1, .45] };
-  let blowClip = null, blowAt = 0, shown = keeper ? 'sword' : null, linger = 0, wearing = true, dressed = null;
+  let blowClip = null, blowAt = 0, shown = keeper ? 'sword' : null, linger = 0, wearing = true, dressed = null, emptyHands = 0;
+  // A thrown spear has left the hand: for `empty` seconds the hand is empty, then a new spear flashes into it.
+  let empty = 0;
   const glow = { hair: 1, arms: 1 };
   if (keeper) arms.sword.node.visible = true;
   // Where each cape point would be if the cloth kept the shape the model was made with: a spring pulls it there,
@@ -979,6 +1164,9 @@ glow = vStone.b * vec3(1.15, .98, .58) * (.22 + uHot * 1.4) * (1. - uBroken) * (
     group, world, bones, height, keeper: Boolean(keeper),
     // The King catches a copy of the same forged hammer, with his own material.
     hammer: arms.hammer, hammerImpactOffset,
+    // And of the spear, for the spear's taking.
+    spear: arms.spear ?? null,
+    covered,
     /** The weapon in the Keeper's hand now (null for the apprentice). */
     get weapon() { return shown; },
     /** A scene's look of the hero, outside the rules (the shore: { pose, cape, mantle, sword }), or null. */
@@ -991,18 +1179,26 @@ glow = vStone.b * vec3(1.15, .98, .58) * (.22 + uHot * 1.4) * (1. - uBroken) * (
       cape.fresh = true;
     },
     /** How brightly hair and arms burn now, 0 to 1 each. */
+    face, sword,
     get glow() { return { hair: hairGlow.value, arms: lavaGlow.value, steel: steelBlade.value > .5 }; },
     /** harm: the weight of the crowd's blow (design decision 17): light staggers, medium throws back, heavy knocks down. */
     /** A hit on a giant: the hero's own swing bites for `ticks` while the world goes on. */
     bite(ticks) { bite = Math.max(bite, ticks / 60); },
     hurt(harm) { harmed = keeper && actions.Knockback ? harm ?? null : null; hit = harmed === 'heavy' ? .6 : harmed === 'medium' ? .5 : .34; hitFrom = hit; },
     cheer() { cheer = 2.2; },
+    /** The spear leaves his hand (the rules' `throw`): the hand is empty a moment, then a new one kindles in it. */
+    thrown() {
+      if (!arms.spear) return;
+      empty = .07;
+      arms.spear.node.visible = false;
+    },
     stopCheer() { cheer = 0; },
     reset() {
       cape.fresh = true;
       trails.reset();
       harmed = null; yaw = null; state = ''; cheer = hit = landing = squash = returning = haste = rollTick = 0;
-      blowClip = null; linger = 0;
+      blowClip = null; linger = 0; empty = 0; bite = 0; biteAt = null; holding = false; emptyHands = 0;
+      carried.spear = carried.hammer = 0;
       if (keeper && shown !== 'sword') { for (const a of Object.values(arms)) a.node.visible = false; arms.sword.node.visible = true; shown = 'sword'; }
       call.value = 0;
       shared.uFire.value.w = 0;
@@ -1066,6 +1262,9 @@ glow = vStone.b * vec3(1.15, .98, .58) * (.22 + uHot * 1.4) * (1. - uBroken) * (
       lean = roll ? 0 : ease(lean, flight ? .42 : wing > .05 ? .85 * wing : run_ * (.13 + haste * .17), 12, dt);
       hit = Math.max(0, hit - dt);
       cheer = Math.max(0, cheer - dt);
+      // An act may ask for its own clip under it (acting.js ACT_CLIPS).
+      const actClip = scene?.act ? ACT_CLIPS[scene.act.name] : null;
+      if (actClip && actions[actClip[0]]) { scene.clip = actClip[0]; scene.moment = actClip[1]; }
       const scenePlaying = !!(scene?.clip && actions[scene.clip]);
       if (scenePlaying) {
         play(scene.clip, .08, 0, true, !sceneClip);
@@ -1074,7 +1273,8 @@ glow = vStone.b * vec3(1.15, .98, .58) * (.22 + uHot * 1.4) * (1. - uBroken) * (
         // The rules own the timing; the blow's clip is bent so that its contact falls on the record's active ticks.
         const f = h.stateTick - 1 + mix, phase = blowPhase(keeper.blows, h.move, f, h.strikePhase === 'windup'), clip = phase.clip;
         // Biting into a giant, his swing holds where it struck while the world goes on, then runs on.
-        const at = bite > 0 && blowClip === clip ? blowAt : phase.at;
+        let at = phase.at;
+        if (bite > 0 && blowClip === clip) { biteAt ??= phase.at; at = biteAt; holding = true; } else biteAt = null;
         if (blowClip !== clip || state !== 'strike' || at < blowAt - .3) play(clip, clip === 'PlungeLand' ? .03 : .06, 0, true, true);
         blowClip = clip; blowAt = at;
         actions[clip].time = at * actions[clip].getClip().duration;
@@ -1136,10 +1336,26 @@ glow = vStone.b * vec3(1.15, .98, .58) * (.22 + uHot * 1.4) * (1. - uBroken) * (
       neckTurned = false;
       // The legs as the clip left them, before the last stride stretch (a mixer that samples nothing new keeps them).
       for (const leg of legRest) if (leg.stretched) { leg.bone.quaternion.copy(leg.clip); leg.stretched = false; }
+      if (braced) {
+        braceBones.forEach((bone, i) => bone.quaternion.copy(braceRest[i]));
+        spear.node.position.copy(spearRest[0]); spear.node.quaternion.copy(spearRest[1]);
+      }
       // A bite on a giant holds his own swing a moment; the world goes on.
-      const biting = bite > 0;
+      const biting = holding;
+      holding = false;
       bite = Math.max(0, bite - real);
+      if (!bite) biteAt = null;
+      // What was laid over the clip last frame (the shore's look, acts, gestures, the face's carry) comes off first:
+      // a clip held at one moment does not write its bones again, and those turns would pile up frame on frame.
+      if (overClip.saved) overClip.bones.forEach((b, i) => { b.quaternion.copy(overClip.q[i]); b.position.copy(overClip.p[i]); });
       mixer.update(biting ? 0 : dt);
+      overClip.bones.forEach((b, i) => { overClip.q[i].copy(b.quaternion); overClip.p[i].copy(b.position); });
+      overClip.saved = true;
+      // A scene's act, else a line's gesture while he stands free (not in a fight, a roll or a run).
+      const free = !scene?.clip && (h.state === 'move' || h.state === 'idle') && Math.hypot(h.vx ?? 0, h.vz ?? 0) < .4 && !(h.air > 0);
+      actor.apply(scene?.act ?? actor.gestureAct(dt, free), dt);
+      if (keeper && scene?.bladeDown > 0 && arms.sword.node.visible) bladeDown(scene.bladeDown, yaw);
+      if (face) { face.update(dt); face.pose(); }
       // The Keeper's full run kicks a little dust from the stone, a foot at a time (the pooled particles: no new draw).
       if (effects?.dust && stretch > 1.18 && dt > 0 && (dustIn -= dt) <= 0) {
         dustIn = .11;
@@ -1215,30 +1431,52 @@ glow = vStone.b * vec3(1.15, .98, .58) * (.22 + uHot * 1.4) * (1. - uBroken) * (
       sceneClip = scenePlaying;
       hero.cape(capeOn(dressed?.cape === false ? dressed : run.story));
       bare.value = keeper && run.story.cape === false ? 1 : 0;
-      plain.value = dressed?.mantle === 'plain' ? 1 : 0;            // a scene's Tavi before the cloak is his
+      plain.value = dressed?.mantle === 'plain' || dressed?.mantle === 'hidden' ? 1 : 0;
+      hideMantle.value = dressed?.mantle === 'hidden' ? 1 : 0;            // a scene's Tavi before the cloak is his
       const swordTold = dressed?.sword || run.story.sword;           // the sword's story: 'burning', 'broken'…
       let burns;
       if (keeper) {
         // The weapon of the blow comes at its wind-up and goes after its recovery; between two blows of a chain the
         // hammer or spear waits a moment rather than flicker back to the sword.
         const want = scene && 'weapon' in scene ? scene.weapon : weaponOf(h);
-        if (want !== shown) {
+        // keeper-weapons: the weapon the King took out of the hand leaves it at once, and the hands stay empty a moment
+        // (EMPTY_HANDS s) before the next one comes into them; a scene's own weapon is never kept waiting.
+        if (!scene && shown && shown !== 'sword' && run.story.powers?.[shown] === false && h.weapon) { swap(null); emptyHands = EMPTY_HANDS; }
+        if (emptyHands > 0 && !scene) emptyHands -= real;
+        else if (want !== shown) {
           // A weapon the King took leaves the hand at once.
+          // The weapon in hand is the player's (keeper-weapons): a switch flicks it into the hands at once. Elsewhere a
+          // hammer or spear waits a moment between two blows rather than flicker back to the sword.
           const taken = shown !== 'sword' && !run.story.powers?.[shown];
-          linger = taken ? 1 : h.state !== 'strike' && shown !== 'sword' ? linger + real : 1;
+          linger = taken || h.weapon ? 1 : h.state !== 'strike' && shown !== 'sword' ? linger + real : 1;
           if (scene || linger > .14 || !(dt > 0) && want === 'sword') { swap(want); linger = 0; }
         } else linger = 0;
+        if (scene?.brace > 0) { empty = 0; spear.node.visible = true; }
+        if (empty > 0) {
+          empty -= real;
+          const spear = arms.spear;
+          if (empty > 0) spear.node.visible = false;
+          else if (shown === 'spear') {
+            spear.node.visible = true;
+            call.value = 1;
+            if (effects) { group.updateMatrixWorld(true); spear.node.localToWorld(v1.copy(spear.head)); effects.kindle(v1.x, v1.y, v1.z, 14); }
+          }
+        }
         call.value = scene?.weaponCooling ?? Math.max(0, call.value - real * 9);   // lit in .11 s: the spear's 5-tick lunge too lands lit
         // Each power the Hollow King takes dims the fire of hair and arms; without the sword's fire the blade is steel.
-        const g = glowOf(run.story.powers);
+        const g = glowOf(run.story.powers), flaming = flameFilmAt(run), stillBurning = flaming >= 0 && flaming < FLAME.snap;
+        // A hero just made (a run begun at a later step) starts as the story already stands.
+        if (!glow.seen) { glow.hair = g.hair; glow.arms = g.arms; cool.value = g.steel ? 1 : 0; glow.seen = true; }
         glow.hair = ease(glow.hair, g.hair, 3, real); glow.arms = ease(glow.arms, g.arms, 3, real);
         hairGlow.value = glow.hair; lavaGlow.value = glow.arms;
         young.value = run.story?.young ? 1 : 0;
         // His hair begins at about .86 of his height over his feet: what is not skin there goes brown.
         if (young.value) { headY.value = group.position.y + tall * .86; hipY.value = group.position.y + tall * .47; }
-        steelBlade.value = g.steel ? 1 : 0;
-        burns = burning(run) && shown === 'sword';
-        brokenArm.value = run.story.sword === 'broken' && run.stepName === 'fall' ? 1 : 0;
+        steelBlade.value = g.steel && !stillBurning ? 1 : 0;
+        cool.value = ease(cool.value, g.steel && !stillBurning ? 1 : 0, 1.5, real);
+        burns = (burning(run) || stillBurning) && shown === 'sword';
+        // Broken from the flame's snap on (taking 4), or from the end of the duel.
+        brokenArm.value = run.story.sword === 'broken' ? 1 : 0;
       } else if (taviOn(run)) {
         // Tavi: the shard at first, a longer blade with each fire, Halden's sword with its gold heart at the end.
         const look = taviLook(run), b = look.blade;
@@ -1328,7 +1566,8 @@ glow = vStone.b * vec3(1.15, .98, .58) * (.22 + uHot * 1.4) * (1. - uBroken) * (
         burns = fire && run.story.sword === 'burning';
       }
       // The sword's fire burns whole until the King breaks the blade (story.sword); the old dimming by blows is gone.
-      const left = 1;
+      // In the flame's film the river drains the blade's fire into the King's claws before the snap.
+      const drain = keeper ? flameFilmAt(run) : -1, left = drain >= FLAME.river ? Math.max(.05, 1 - (drain - FLAME.river) / (FLAME.snap - FLAME.river)) : 1;
       blaze = Math.abs(left - blaze) > .9 ? left : ease(blaze, left, 5, dt);
       if (keeperFlame) keeperFlame.uniforms.uBlaze.value = blaze;
       else {
@@ -1352,6 +1591,11 @@ glow = vStone.b * vec3(1.15, .98, .58) * (.22 + uHot * 1.4) * (1. - uBroken) * (
         const blink = h.immune > 0 && h.state !== 'down' && h.immune % 12 < 6;
         flash.value = ease(flash.value, hit > hitFrom - .12 ? .85 : blink ? .22 : 0, 26, real);
       }
+      braced = !!(spear && scene?.brace > 0);
+      if (braced) {
+        braceBones.forEach((bone, i) => braceRest[i].copy(bone.quaternion));
+        braceSpear(scene.brace);
+      }
       group.updateMatrixWorld(true);
       if (keeper && arms.hammer) {
         arms.hammer.mesh.scale.setScalar(scene?.weaponScale ?? 1);
@@ -1360,15 +1604,15 @@ glow = vStone.b * vec3(1.15, .98, .58) * (.22 + uHot * 1.4) * (1. - uBroken) * (
       if (!keeper) {
         // Tavi carries his sword out to the side between blows; in a blow, a roll, the air or a scene's pose the clip's grip holds.
         const carrying = taviOn(run) && !dressed?.pose && (h.state === 'move' || h.state === 'down') && !air && wing < .05 && !kitHeld;
-        carry = ease(carry, carrying ? 1 : 0, carrying ? 10 : 22, real);
-        if (carry > .001) {
+        bladeOut = ease(bladeOut, carrying ? 1 : 0, carrying ? 10 : 22, real);
+        if (bladeOut > .001) {
           palm.getWorldQuaternion(q1).invert();
           // While a fire's light becomes steel he raises the blade before him, so the change is seen.
           raised = ease(raised, growing ? 1 : 0, growing ? 9 : 6, real);
           v1.copy(carryWay).lerp(raiseWay, raised).normalize();
           carryTurn.setFromUnitVectors(up, v1.applyQuaternion(group.quaternion));
           q2.copy(q1).multiply(carryTurn);
-          hand.quaternion.copy(gripTurn).slerp(q2, carry);
+          hand.quaternion.copy(gripTurn).slerp(q2, bladeOut);
         } else hand.quaternion.copy(gripTurn);
         // A scene's lifted blade (the shore's shard): forward and out from the right shoulder, standing up before his
         // face but clear of it; while its light stands he looks up at it.
@@ -1426,6 +1670,10 @@ glow = vStone.b * vec3(1.15, .98, .58) * (.22 + uHot * 1.4) * (1. - uBroken) * (
         plan.on = false;
         if (sparkFlight) meeting(run, scene, real);
       } else lightTips.delete(h);
+      if (keeper) {
+        if (spear && !braced) spear.node.quaternion.copy(spearRest[1]);
+        carry(h, real, scene);
+      }
       const uFire = shared.uFire.value, blade_ = keeper ? bladeFrame : hand;
       const length = keeper ? arms.sword.length / 1.2 : 1;
       pose.lit = keeper && flame.visible;
@@ -1440,6 +1688,14 @@ glow = vStone.b * vec3(1.15, .98, .58) * (.22 + uHot * 1.4) * (1. - uBroken) * (
         // Tavi's small blade lights him, not the whole yard: his light is the lantern's.
         const reach = taviOn(run) ? .5 : 1;
         uFire.set(pose.light.x, pose.light.y, pose.light.z, (1.24 + Math.sin(t * 17) * .105 + Math.sin(t * 29.8) * .055) * (.35 + .65 * blaze) * reach);
+      } else if (keeper && run.stepName === 'king' && run.story.sword === 'broken' && group.visible) {
+        // After the flame's snap one ember stays caught in the stump of his blade, breathing as the shard breathes in the
+        // ending: the reason it still glows there.
+        blade_.localToWorld(pose.light.set(0, .3 * length, 0));
+        const t = shared.uTime.value, breath = .72 + .28 * Math.sin(t * 5.3);
+        uFire.set(pose.light.x, pose.light.y, pose.light.z, .22 * breath);
+        glint.size = .07 + .05 * breath;
+        if (effects && dt > 0) effects.bits.add('star', pose.light.x, pose.light.y, pose.light.z, glint);
       } else if (!keeper && run.stepName === 'fall' && run.story.sword === 'broken' && group.visible) {
         // The broken blade still glows in his hand as he falls, and goes out before the sea: the last warm thing.
         hand.localToWorld(pose.light.set(0, .35, 0));
@@ -1521,5 +1777,6 @@ glow = vStone.b * vec3(1.15, .98, .58) * (.22 + uHot * 1.4) * (1. - uBroken) * (
     }
   };
   world.add(trails.mesh);
+  if (keeper) makeCover();
   return hero;
 }

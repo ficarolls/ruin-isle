@@ -15,6 +15,8 @@ const WOOD = [.36, .22, .12], WOOD_DARK = [.21, .13, .08], WOOD_PALE = [.48, .33
 const CLAY = [.64, .47, .36], CLAY_DARK = [.48, .33, .25];
 const STONE = [.36, .36, .38], STONE_DARK = [.3, .3, .33], PALE_STONE = [.62, .61, .58];
 const IRON = [.17, .17, .19], ROPE = [.62, .54, .38], LEAF = [.36, .45, .31], LEAF_DARK = [.26, .34, .24], BARK = [.33, .25, .2];
+// The forest's own trees (its glade): a deep moss green, never pale in a bright sun (the meadow's leaves read white there).
+const MOSS_LEAF = [.2, .33, .15], MOSS_LEAF_DARK = [.13, .24, .1];
 const CRYSTAL = [.52, .72, .92], GOURD = [.3, .33, .2], GOURD_DARK = [.2, .22, .14], GRASS = [.26, .34, .19];
 // Parts a vertex may be: what the shader does with it.
 const PLAIN = 0, CHAR = 1, SHINE = 2, SEAM = 3, CRACK = 4, FIRE_BOWL = 5, LEAVES = 6, TRUNK = 7, LAMP = 8;
@@ -90,7 +92,8 @@ function shapeOf(thing) {
       const trunk = wobble(cyl(.44, .2, 5.8, 10), s, .06);
       const crowns = [[0, 6.4, 0, 2.1], [1.2, 5.7, .5, 1.5], [-1.1, 6, -.6, 1.6], [.3, 7.9, -.3, 1.4], [-.4, 5.3, 1.2, 1.3], [.8, 6.8, -1.1, 1.3], [-.9, 7.3, .6, 1.2]];
       return [shaped(trunk, BARK, TRUNK), shaped(cyl(.12, .07, 1.6, 6).rotateZ(.7).translate(.4, 3.6, 0), BARK, TRUNK),
-        ...crowns.map(([x, y, z, r], i) => centred(shaped(wobble(blob(r, x, y, z, FOREST(thing) ? 1 : 2), s + i, .14), i % 2 ? LEAF_DARK : LEAF, LEAVES), y - r * .3))];
+        ...crowns.map(([x, y, z, r], i) => centred(shaped(wobble(blob(r, x, y, z, FOREST(thing) ? 1 : 2), s + i, .14),
+          FOREST(thing) ? i % 2 ? MOSS_LEAF_DARK : MOSS_LEAF : i % 2 ? LEAF_DARK : LEAF, LEAVES), y - r * .3))];
     }
     case 'column': return [
       shaped(box(1.7, .35, 1.7), STONE_DARK), shaped(wobble(cyl(.66, .6, 5.2, 12, .35), s, .015), PALE_STONE, CRACK),
@@ -113,7 +116,6 @@ function shapeOf(thing) {
     }
     // A cracked stone filling a gap in a wall to its top; a plain wooden door (the road check's planted fault).
     case 'wallstone': return [shaped(wobble(box(1.5, 2.4, .66, 0, 0, 0).rotateY(thing.turn ?? 0), s, .06), STONE, CRACK)];
-    case 'door': return [shaped(box(1.4, 2.2, .14), WOOD, CHAR), ...[.5, 1.7].map(y => shaped(box(1.44, .1, .16, 0, y), IRON))];
     case 'crystal': return [0, 1, 2].map(i => shaped(new THREE.OctahedronGeometry(.3 - i * .06, 0).scale(1, 3.4 - i * .6, 1)
       .rotateZ((i - 1) * .32).rotateY(s + i * 2).translate((i - 1) * .22, .9 - i * .12, (i % 2) * .15), CRYSTAL, SHINE));
     case 'gourd': return [shaped(wobble(lathe([[0, 0], [.32, .06], [.46, .3], [.44, .52], [.28, .74], [.05, .8]], 12), s, .05), GOURD, SEAM),
@@ -220,6 +222,8 @@ if (vPart > .5 && vPart < 1.5 && vHeat > 0.) {
   c = mix(c, vec3(.06, .05, .045), smoothstep(.0, .7, vHeat) * (.7 + .3 * m));
   glow = vec3(2.1, 1.2, .4) * vHeat * smoothstep(.72, .9, n) * (.5 + .5 * m) * (.7 + .3 * sin(uTime * 9. + vAt.y * 3.));
 }
+// A felled forest tree (glow 1): its leaves dry to a pale gold, mottled.
+if (vPart > 5.5 && vPart < 6.5 && vGlow > .5) c = mix(c, vec3(.62, .47, .2) * (.85 + .3 * vnoise(vAt.xz * 3. + vAt.y * 2.)), .85);
 // A tree's fire climbs from its foot (heat 0..1 is the front, 2 burnt out): black bark below a bright ragged edge that
 // eats upward; above it the leaves are still green until it reaches them, and then they are gone.
 if (vPart > 5.5 && vHeat > 0.) {
@@ -736,6 +740,8 @@ export function makeToys(kit, level, ground) {
       const d = w.fallen[thing.id], spec = t[kind.falls];
       p.tilt = Math.PI / 2; p.dir = d * Math.PI / 8;
       if (w.charred.includes(thing.id)) p.heat = 2;
+      // A felled forest tree's leaves go dry gold (glow, unused by trees, carries it to the shader).
+      if (thing.kind === 'tree' && FOREST(thing)) p.glow = 1;
       // A felled thing lies on its side; across the road it crumbled into a low heap.
       p.sink = -kind.r * .15;
       if (spec.rubble !== undefined && runRubble(thing, d)) { p.scale = .45; p.sink = -.25; }

@@ -282,7 +282,7 @@ def event_words(event):
         'doom': 'The Hollow King begins the last blow',
         'sea': 'Reached the sea',
         'dawnReady': 'The Dawn is full: press power', 
-        'lost': (f"The Hollow King took the {event.get('name')}" if event.get('name') else 'Lost for 90 s: the lantern points the way' + ('' if event.get('silent') else ', Flick may speak')), 'dropped': f"The {event.get('move')} ended: its power is gone",
+        'lost': f"The Hollow King took the {event.get('name')}", 'wayHint': 'Lost for 90 s: the lantern points the way' + ('' if event.get('silent') else ', Flick may speak'), 'dropped': f"The {event.get('move')} ended: its power is gone",
         # The eye's own moments: a person sees them whole; a command that runs through one says so (Hands.act).
         'firstLook': 'A look ran: the eye turned to the mountain and its smoke for 2.5 s',
         'wayLook': 'A look ran: the eye went from the swept heap through the breach to the stair and up to the bowl, 4.8 s',
@@ -416,6 +416,11 @@ class Hands:
                 self.finger(2, self.button(THUMB['jump']))
             elif not gliding and 2 in self.fingers:
                 self.finger(2, None)
+            # The strike thumb kept down for the segment: the Keeper's hold (a fourth finger, beside a glide's).
+            if 'hold' in hold and 3 not in self.fingers:
+                self.finger(3, self.button(THUMB['strike']))
+            elif 'hold' not in hold and 3 in self.fingers:
+                self.finger(3, None)
         elif self.pad:
             # The right stick squares its gain. Match the Q/E rate over the segment.
             speed = min(1, abs(turn) * 60 / (3.3 * order['ticks']))
@@ -425,7 +430,7 @@ class Hands:
                 self.pad_input(taps=('jump',) if 'glide' in hold else ())
                 self.page.evaluate('() => __lab.advance(0)')
             self.pad_running = running
-            held = (*tap, 'run') if running else tuple(tap)
+            held = (*tap, *(('run',) if running else ()), *(('strike',) if 'hold' in hold else ()))
             if 'glide' in hold and 'jump' not in held:
                 held = (*held, 'jump')
             self.pad_input(x, z, axis, held)
@@ -433,6 +438,8 @@ class Hands:
             want = {MOVE[name] for name in hold if name in MOVE}
             if 'run' in hold:
                 want.add('ShiftLeft')
+            if 'hold' in hold:
+                want.add(TAP['strike'])
             if turn:
                 want.add('KeyE' if turn > 0 else 'KeyQ')
             # Glide holds Space; its first press is the jump of a `jump+glide` segment.

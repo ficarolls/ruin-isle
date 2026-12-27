@@ -153,6 +153,12 @@ export function travel(run, e) {
   e.x = e.from.x + (e.to.x - e.from.x) * s;
   e.z = e.from.z + (e.to.z - e.from.z) * s;
   offStair(run, e);
+  // A path sampled in room() can still graze a solid between two samples during the wind-up.
+  if (run.level === 'vigil') {
+    const at = groundOf(run).settle({ x: e.x, z: e.z }, e.radius, run.gates, run.solids);
+    e.x = at.x;
+    e.z = at.z;
+  }
   e.airy = AIRY.includes(e.move) && part > 0 && part < 1;
 }
 

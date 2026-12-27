@@ -22,7 +22,7 @@ export function villageColliders() {
   result.push({ name: 'low-wall', box: true, turn: LOW_WALL.yaw, x: LOW_WALL.x, z: LOW_WALL.z, hx: LOW_WALL.w / 2, hz: LOW_WALL.d / 2, low: GROUND - 1, high: GROUND + LOW_WALL.h + .4 });
   // The bench: its seat .6 m up is more than a step.
   result.push({ name: 'bench', box: true, turn: BENCH.yaw, x: BENCH.x, z: BENCH.z, hx: BENCH.w / 2, hz: .25, low: GROUND - 1, high: GROUND + .6 });
-  for (const [i, f] of FIGURES.entries()) result.push({ name: `figure-${i}`, x: f.x, z: f.z, r: f.r, low: GROUND - 1, high: GROUND + f.tall });
+  for (const f of FIGURES) result.push({ name: `figure-${f.name}`, x: f.x, z: f.z, r: f.r, low: GROUND - 1, high: GROUND + f.tall });
   result.push({ name: 'tree', x: TREE.x, z: TREE.z, r: TREE.r, low: GROUND - 1, high: GROUND + TREE.crown.y0 });
   for (const { name, x, y, z, r, crown } of BACK_TREES) result.push({ name, x, z, r, low: y - .2, high: y + crown.y0 });
   for (const { name, x, y, z, yaw, w, d, h } of YARD_PROPS) {
