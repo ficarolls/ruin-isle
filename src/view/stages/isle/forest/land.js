@@ -890,23 +890,29 @@ export function pressFoot(g) {
   // different amounts tore thin plates off the bark. Three passes over the mesh's edges, never above 1 (never out),
   // then once more pressed to the wall where the smoothing let a root out again.
   const ratio = Float32Array.from({ length: p.count }, (_, i) => orig[i] > 1e-6 ? Math.min(1, Math.hypot(p.getX(i), p.getZ(i)) / orig[i]) : 1);
-  const idx = g.index, near = Array.from({ length: p.count }, () => []);
+  // (vertices at one place, split by the file at seams, are one: else their amounts differ and the seam tears open)
+  const key = i => `${Math.round(p.getX(i) * 1e4)},${Math.round(p.getY(i) * 1e4)},${Math.round(p.getZ(i) * 1e4)}`;
+  const groups = new Map(), group = new Int32Array(p.count);
+  for (let i = 0; i < p.count; i++) { const k = key(i); if (!groups.has(k)) groups.set(k, groups.size); group[i] = groups.get(k); }
+  const idx = g.index, near = Array.from({ length: groups.size }, () => new Set());
   if (idx) for (let t = 0; t < idx.count; t += 3) {
-    const a = idx.getX(t), b = idx.getX(t + 1), c = idx.getX(t + 2);
-    near[a].push(b, c); near[b].push(a, c); near[c].push(a, b);
+    const a = group[idx.getX(t)], b = group[idx.getX(t + 1)], c = group[idx.getX(t + 2)];
+    near[a].add(b).add(c); near[b].add(a).add(c); near[c].add(a).add(b);
   }
+  const amount = new Float32Array(groups.size).fill(1);
+  for (let i = 0; i < p.count; i++) amount[group[i]] = Math.min(amount[group[i]], ratio[i]);
   for (let pass = 0; pass < 3; pass++) {
-    const next = Float32Array.from(ratio);
-    for (let i = 0; i < p.count; i++) {
-      if (!near[i].length || ratio[i] === 1 && near[i].every(n => ratio[n] === 1)) continue;
-      let sum = ratio[i], n = 1;
-      for (const q of near[i]) { sum += ratio[q]; n++; }
-      next[i] = Math.min(1, sum / n);
+    const next = Float32Array.from(amount);
+    for (let q = 0; q < amount.length; q++) {
+      if (!near[q].size) continue;
+      let sum = amount[q], n = 1;
+      for (const o of near[q]) { sum += amount[o]; n++; }
+      next[q] = Math.min(1, sum / n);
     }
-    ratio.set(next);
+    amount.set(next);
   }
   for (let i = 0; i < p.count; i++) {
-    const r0 = Math.hypot(p.getX(i), p.getZ(i)), want = orig[i] * Math.min(1, ratio[i]);
+    const r0 = Math.hypot(p.getX(i), p.getZ(i)), want = orig[i] * Math.min(1, amount[group[i]]);
     if (r0 > 1e-6) { const k = want / r0; p.setX(i, p.getX(i) * k); p.setZ(i, p.getZ(i) * k); }
   }
   for (let pass = 0; pass < 6; pass++) press();
