@@ -56,7 +56,8 @@ export const GREAT_TREE = ROOT_MASS;
 /** The root one walks up round the great tree: a band from r0 to r1 round its middle, rising from the ground at angle
  *  a0 (its root to the bank's lip) almost once round to the bridge of the way above at a1, which it meets at its top
  *  (radians, x/z: 0 is +x, pi/2 is +z). */
-export const RAMP = { x: -132, z: -214, r0: 4.3, r1: 6.3, a0: 82 * Math.PI / 180, top: 382 * Math.PI / 180, a1: 434 * Math.PI / 180 };
+// `core`: inside its band the root fills in to the trunk (no trench between bark and ramp, no nook under the bridge).
+export const RAMP = { x: -132, z: -214, core: 2.4, r0: 4.3, r1: 6.3, a0: 82 * Math.PI / 180, top: 382 * Math.PI / 180, a1: 434 * Math.PI / 180 };
 const rootWall = ({ x0, z0, x1, z1, w, top }) => ({ box: true, x: (x0 + x1) / 2, z: (z0 + z1) / 2, hx: Math.hypot(x1 - x0, z1 - z0) / 2, hz: w / 2,
   turn: Math.atan2(-(z1 - z0), x1 - x0), high: top, name: 'root' });
 /** A low rim of root along the glade's cliff at its south-west, where the sea and the shore lie 8-14 m under it: each a
@@ -80,7 +81,9 @@ export const GLADE = { x: -196, z: -232, r: 31 };
 /** His bed: the board's footprint asleep, 4.4 m deep, with a ramp up at its east (tail) end. */
 export const BED = { x0: -204.2, x1: -187.8, z0: -236.7, z1: -227.3, floor: FLOOR - 4.4, ramp: -196, rim: FLOOR + 2.5, mound: 8, corner: 2.5 };
 /** The great tree. Its trunk is rock to the rules; one climbs it by the shelf mushrooms on its east side. */
-export const ELDER = { x: -170, z: -272, r: 12 };
+// `r` scales the drawn Elder; `foot` is how far its roots stand at body height (isle-wood's sculpt: 13.7-14.1 m all round,
+// lower past it), `footTop` how high that foot wall stands over the moss.
+export const ELDER = { x: -170, z: -272, r: 12, foot: 14, footTop: 2.5 };
 /** The mushroom well: a pit of 8.6 m (a fall without harm) with a big mushroom on its floor. */
 export const WELL = { x: -130, z: -264, r: 5, floor: FLOOR - 8.6 };
 export const UPPER = FLOOR + 16;
@@ -246,13 +249,16 @@ export const rampTop = deg => {
 const inRampBand = (x, z) => { const r = Math.hypot(x - GREAT_TREE.x, z - GREAT_TREE.z); return r > RAMP.r0 - 2 && r < RAMP.r1 + 2; };
 export function rampAt(x, z) {
   const dx = x - GREAT_TREE.x, dz = z - GREAT_TREE.z, r = Math.hypot(dx, dz);
-  if (r < RAMP.r0 || r > RAMP.r1) return null;
+  if (r < RAMP.core || r > RAMP.r1) return null;
   let a = Math.atan2(dz, dx);
   while (a < RAMP.a0) a += 2 * Math.PI;
-  if (a > RAMP.a1) return null;
+  // Inside its band (between the bark and r0) the root fills in: at the ramp's height, and between its top end and its
+  // foot (the slot under the bridge) at the top's, so no pocket stays by the trunk where the eye is shut in.
+  const inner = r < RAMP.r0;
+  if (a > RAMP.a1) return inner ? UPPER : null;
   // It is level at the top for its last stretch, where it passes beside the bridge (never a height under it). Its sides
   // round down as the drawn root's do (a fifth of a metre in its outer half metre: ground measured them .16 m lower).
-  const edge = Math.min(r - RAMP.r0, RAMP.r1 - r);
+  const edge = inner ? RAMP.r1 - r : Math.min(r - RAMP.r0, RAMP.r1 - r);
   return mix(FLOOR, UPPER, Math.min(1, (a - RAMP.a0) / (RAMP.top - RAMP.a0))) - .2 * (1 - smoothstep(0, .5, edge));
 }
 
@@ -341,10 +347,11 @@ function rows() {
 /**
  * A giant's drawn trunk, one shape for the picture and the rules (tools/forest.py trunk): its radius as a share of its
  * r at height `h` over its foot in the model's 40 m (1 at the foot to .68 at the top, its sculpted foot swelling it to
- * 1.6 at the moss). The rules' wall is its width at body height (TRUNK_BODY m over its foot, the model's 1.15 tall).
+ * 1.6 at the moss). The rules' wall is its width at the knee (TRUNK_BODY m over its foot, the model's 1.15 tall): the
+ * lowest a body stands in it, so no drawn foot reaches past the wall at body height (0.45-2.2 m).
  */
 export const trunkRadius = h => h < 0 || h > 44 ? 0 : (1 - .32 * Math.min(1, h / 40) ** .7) + Math.max(0, .6 * (1 - h / 4));
-export const TRUNK_BODY = 1.2;
+export const TRUNK_BODY = .45;
 export const trunkWall = r => r * trunkRadius(TRUNK_BODY / 1.15);
 // No giant stands in a way between the rooms (rooms.js): the way is free at its whole width.
 // Nor in a room's wings (the empty floor 9 m behind its rim, rooms.js WINGS): those belong to the eye.
@@ -424,6 +431,7 @@ export const EDGES = [
   ...ROOT_MASS_ROOTS.flatMap(offRamp).map(rootWall).filter(w => outside(w.x, w.z) < 1),
   ...GLADE_RIM.map(r => ({ ...rootWall(r), low: FLOOR - 3, name: 'rim' })),
   { x: ELDER.x, z: ELDER.z, r: ELDER.r, high: ELDER.top ?? 55.5, name: 'elder' },
+  { x: ELDER.x, z: ELDER.z, r: ELDER.foot, high: FLOOR + ELDER.footTop, name: 'elder-foot' },
   // Pip's stump stands as a low wall.
   { x: PIP.x, z: PIP.z, r: 1.6, high: FLOOR + 1.4, name: 'stump' }
 ];
