@@ -120,3 +120,38 @@ export function shoreNewcomer(run, memory) {
   if (leg === 'floater' && wait('foot', 2)) return {};
   return order.x !== undefined || order.z !== undefined ? { ...order, x: (order.x ?? 0) * .85, z: (order.z ?? 0) * .85 } : order;
 }
+
+/**
+ * The shore's WANDERER for the eye (the driver: lean and wander before any player): a tour of the places where walls
+ * stand close to the way (the causeway, the deck by each bell and its rails, the tower's rock and foot, the ship's
+ * ramps and walk, the stumps and the lip, the landing, the hole's spiral, the Kettle), in an order the seed shuffles; he
+ * rings the bells now and then from the deck. A point he cannot reach in 6 s is left for the next.
+ */
+const WANDER_POINTS = [
+  [TOWER.x - 2.75, -337], [TOWER.x - 2.75, TOWER.z - 2], [BELLS.high.x, BELLS.high.z + 1.2], [BELLS.low.x, BELLS.low.z + 1.2],
+  [TOWER.x + 4, TOWER.z - 2], [TOWER.x - 4, TOWER.z - 4.5], [TOWER.x - 2.75, -344], [21, -337], [20, -348], [33, -357],
+  [FLOATER_AT.bar.x + 3, FLOATER_AT.bar.z], [FLOATER_AT.gut.x, -390], [FLOATER_AT.gut.x, -400], [FLOATER_AT.gut.x, -415],
+  [FLOATER_AT.gut.x, -429], [-15, -398.5], [-8, -398.5], [-20, -436], [HOLE.x + 8, HOLE.z], [HOLE.x, HOLE.z - 6.5],
+  [HOLE.x - 6.5, HOLE.z], [HOLE.x + 1, HOLE.z], [31, -380], [38, -386], [40.5, -388], [10, -375], [-30, -394]
+];
+export function shoreWanderer(run, memory) {
+  const { hero } = run;
+  memory.tour ??= { order: null, i: 0, since: run.tick };
+  const w = memory.tour;
+  if (!w.order) {
+    let r = (memory.random >>> 0) || 1;
+    const next = () => (r = (r * 1103515245 + 12345) >>> 0) / 4294967296;
+    w.order = WANDER_POINTS.map((p, k) => [next(), k]).sort((a, b) => a[0] - b[0]).map(([, k]) => k);
+  }
+  if (run.status === 'choosing') return { choose: 0 };
+  const [x, z] = WANDER_POINTS[w.order[w.i % w.order.length]];
+  const gap = Math.hypot(x - hero.x, z - hero.z);
+  if (gap < .7 || run.tick - w.since > 6 * 60) {
+    w.i++;
+    w.since = run.tick;
+    // On the deck by a bell, a blow now and then (the eye after a blow is one of the places it went wrong).
+    if (gap < .7 && Math.abs(hero.y - TOWER.deck) < .6 && w.i % 3 === 0) return { x: 0, z: -.01, strike: true };
+    return {};
+  }
+  return toward(hero, { x, z });
+}
