@@ -449,7 +449,8 @@ function placements() {
   for (const w of ROOTWORK.walls) {
     if (inWings(w.x, w.z, 0)) continue;
     const h = w.high - w.low;
-    walls.push(m4(w.x, w.low + .4 * h / 1.4, w.z, w.hx, h / 1.4, Math.max(.9, w.hz * 1.6), w.turn));
+    // A root's hump sinks into the moss at its ends: drawn a quarter longer, it stands at body height over the rules' whole wall.
+    walls.push(m4(w.x, w.low + .4 * h / 1.4, w.z, w.hx * 1.25, h / 1.4, Math.max(.9, w.hz * 1.6), w.turn));
   }
   // Arches of root over the ways (picture only: walked under): a wall-root stood up into a bow between two giants;
   // vines hang from them, short enough to pass under.
