@@ -46,7 +46,7 @@ function thingBlock(run, x, y, z) {
 // Old Antler asleep is a rock to the eye (the driver: while he sleeps he is no foe, his hide a hill): his body in the
 // pose he lies in, laid into a grid of its own when he lies down; the grid is let go the tick he wakes.
 const SLEEPING = new Set(['sleep', 'lying', 'rest']);
-const sleeper = { on: false, key: null, grid: makeEyeGrid({ x0: BED.x0 - 16, x1: BED.x1 + 16, y0: FLOOR - 8, y1: FLOOR + 24, z0: BED.z0 - 16, z1: BED.z1 + 16 }, .5) };
+const sleeper = { on: false, key: null, at: 0, laid: 0, grid: makeEyeGrid({ x0: BED.x0 - 16, x1: BED.x1 + 16, y0: FLOOR - 8, y1: FLOOR + 24, z0: BED.z0 - 16, z1: BED.z1 + 16 }, .5) };
 
 export const forestView = {
   name: 'forest',
@@ -110,11 +110,15 @@ export const forestView = {
         rise.update(run, s);
         antler.update(run, s);
         const lies = SLEEPING.has(s.antler?.mode), key = lies ? `${s.antler.mode}:${s.antler.since}` : null;
-        if (key !== sleeper.key) {
-          sleeper.key = key;
+        // (laid as he lies down, and once more half a second later, when his pose has surely been drawn)
+        if (key !== sleeper.key) { sleeper.key = key; sleeper.at = run.tick; sleeper.laid = 0; }
+        if (lies && sleeper.laid < 2 && run.tick - sleeper.at >= sleeper.laid * 30) {
+          sleeper.laid++;
           sleeper.grid.clear();
-          if (lies) { antler.group.updateMatrixWorld(true); antler.group.traverse(o => { if (o.isMesh && o.visible) sleeper.grid.add(o); }); }
+          antler.group.updateMatrixWorld(true);
+          antler.group.traverse(o => { if (o.isMesh && o.visible) sleeper.grid.add(o); });
         }
+        if (!lies && sleeper.laid) { sleeper.grid.clear(); sleeper.laid = 0; }
         sleeper.on = lies;
         pip.update(run);
         smoke.update(run, s);

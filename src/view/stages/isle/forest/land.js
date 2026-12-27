@@ -907,11 +907,13 @@ export async function buildLand(group, toon, files, phone = false) {
   group.add(gold);
   instanced(geo('RootWall', true), bark, at.walls, 'forest-roots');
   // A rim trunk's bark grain from its foot up (no sculpted foot under it to blend into: its v past the blend).
-  const rimTrunk = k => { const g = geo(`TrunkRim${k}`, true), uv = g.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setY(i, uv.getY(i) + 2.6); return g; };
+  const rimTrunk = k => { const g = geo(`TrunkRim${k}${phone ? 'Low' : ''}`, true), uv = g.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setY(i, uv.getY(i) + 2.6); return g; };
   // The rooms' first row and their gates in one still draw (their places never change).
   const closed = new THREE.Mesh(mergeGeometries([...at.rims.flatMap((list, k) => list.map(m => rimTrunk(k).applyMatrix4(m))),
     ...at.arches.road.map(m => geo('ArchRoad', true).applyMatrix4(m)), ...at.arches.above.map(m => geo('ArchAbove', true).applyMatrix4(m)),
-    ...at.arches.secret.map(m => geo('ArchSecret', true).applyMatrix4(m)), ...at.rimRoots.map(m => geo('RootWall', true).applyMatrix4(m))]), softBark);
+    ...at.arches.secret.map(m => geo('ArchSecret', true).applyMatrix4(m)),
+    // (a phone draws the rims' trunks in 6 sides and no roots between them: the rims were its dearest draw)
+    ...(phone ? [] : at.rimRoots.map(m => geo('RootWall', true).applyMatrix4(m)))]), softBark);
   closed.castShadow = closed.receiveShadow = true;
   closed.name = 'forest-rims';
   group.add(closed);

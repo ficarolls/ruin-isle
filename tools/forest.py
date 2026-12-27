@@ -735,12 +735,14 @@ crown('Lump', 301, r=11, n=3, detail=(1, 1))
 # The closed wood's first row (the rooms' rims): trunks that grow up out of the wall's slope, their feet buried in it,
 # so only a shaft of bark: round enough at arm's length (12 sides), a lean and a swell where they leave the slope.
 for i, seed in enumerate((401, 419)):
-    rng = random.Random(seed)
-    lx, lz = (rng.random() - .5) * 1.6, (rng.random() - .5) * 1.6
-    rim = Part(f'TrunkRim{i}', smooth=True)
-    rim.add(tube([[0, -.5, 0], [lx * .05, 3, lz * .05], [lx * .25, 9, lz * .25], [lx * .55, 18, lz * .55], [lx, 30, lz], [lx * 1.2, 41, lz * 1.2]],
-                 [1.35, 1.12, .98, .9, .8, .7], sides=12, rng=rng, wobble=.05, cap=False), bark((math.cos(seed), math.sin(seed))))
-    rim.finish()
+    # (and the phone's: the same trunk round in 6 sides)
+    for suffix, sides in (('', 12), ('Low', 6)):
+        rng = random.Random(seed)
+        lx, lz = (rng.random() - .5) * 1.6, (rng.random() - .5) * 1.6
+        rim = Part(f'TrunkRim{i}{suffix}', smooth=True)
+        rim.add(tube([[0, -.5, 0], [lx * .05, 3, lz * .05], [lx * .25, 9, lz * .25], [lx * .55, 18, lz * .55], [lx, 30, lz], [lx * 1.2, 41, lz * 1.2]],
+                     [1.35, 1.12, .98, .9, .8, .7], sides=sides, rng=rng, wobble=.05, cap=False), bark((math.cos(seed), math.sin(seed))))
+        rim.finish()
 root_wall()
 root_arch('ArchRoad', 5.1, 7.2, 501)
 root_arch('ArchAbove', 3.4, 6.2, 517)
