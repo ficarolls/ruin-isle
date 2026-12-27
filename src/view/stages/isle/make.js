@@ -525,7 +525,9 @@ void main() {
       const part = ahead ?? (streams || !stream.full ? here : stream.full);
       stream.want(part, time * 1000);
       stream.update(time * 1000);
-      const hidden = !!stream.full && stream.full !== here;
+      // A part asked for ahead is shown as soon as it comes, before he is in it (it loaded at the leap and stood hidden
+      // until 24 m out, where he crossed into it).
+      const hidden = !!stream.full && stream.full !== here && stream.full !== ahead;
       if (shown?.own && shown.hidden !== hidden) {
         shown.hidden = hidden;
         byName[shown.part].show?.(shown.own, !hidden);
