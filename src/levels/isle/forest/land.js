@@ -81,9 +81,18 @@ export const GLADE = { x: -196, z: -232, r: 31 };
 /** His bed: the board's footprint asleep, 4.4 m deep, with a ramp up at its east (tail) end. */
 export const BED = { x0: -204.2, x1: -187.8, z0: -236.7, z1: -227.3, floor: FLOOR - 4.4, ramp: -196, rim: FLOOR + 2.5, mound: 8, corner: 2.5 };
 /** The great tree. Its trunk is rock to the rules; one climbs it by the shelf mushrooms on its east side. */
-// `r` scales the drawn Elder; `foot` is how far its roots stand at body height (isle-wood's sculpt: 13.7-14.1 m all round,
-// lower past it), `footTop` how high that foot wall stands over the moss.
-export const ELDER = { x: -170, z: -272, r: 12, foot: 14, footTop: 2.5 };
+// `r` scales the drawn Elder; `foot` is how far its roots stand at body height (isle-wood's sculpt: 13.1-14.1 m, and
+// 12.1-12.8 m on its west, `west` in degrees of atan2(z, x) round its middle), `footTop` how high that foot stands.
+export const ELDER = { x: -170, z: -272, r: 12, foot: 14, west: { from: 165, to: 235, r: 12.8 }, footTop: 2.5 };
+/** How far the Elder's foot stands from its middle at angle `a` (radians, atan2(z, x)). */
+export const elderFoot = a => { const d = ((a * 180 / Math.PI) % 360 + 360) % 360; return d >= ELDER.west.from && d <= ELDER.west.to ? ELDER.west.r : ELDER.foot; };
+/** The foot as a ring of discs, each touching the trunk inside it: its outline as drawn, every half metre (smooth enough to slide round). */
+const FOOT_DISC = 1.4;
+const FOOT_N = Math.ceil(2 * Math.PI * ELDER.foot / .5);
+const ELDER_FOOT = Array.from({ length: FOOT_N }, (_, i) => {
+  const a = i / FOOT_N * 2 * Math.PI, at = elderFoot(a) - FOOT_DISC;
+  return { x: ELDER.x + Math.cos(a) * at, z: ELDER.z + Math.sin(a) * at, r: FOOT_DISC, high: FLOOR + ELDER.footTop, name: 'elder-foot' };
+});
 /** The mushroom well: a pit of 8.6 m (a fall without harm) with a big mushroom on its floor. */
 export const WELL = { x: -130, z: -264, r: 5, floor: FLOOR - 8.6 };
 export const UPPER = FLOOR + 16;
@@ -431,7 +440,7 @@ export const EDGES = [
   ...ROOT_MASS_ROOTS.flatMap(offRamp).map(rootWall).filter(w => outside(w.x, w.z) < 1),
   ...GLADE_RIM.map(r => ({ ...rootWall(r), low: FLOOR - 3, name: 'rim' })),
   { x: ELDER.x, z: ELDER.z, r: ELDER.r, high: ELDER.top ?? 55.5, name: 'elder' },
-  { x: ELDER.x, z: ELDER.z, r: ELDER.foot, high: FLOOR + ELDER.footTop, name: 'elder-foot' },
+  ...ELDER_FOOT,
   // Pip's stump stands as a low wall.
   { x: PIP.x, z: PIP.z, r: 1.6, high: FLOOR + 1.4, name: 'stump' }
 ];

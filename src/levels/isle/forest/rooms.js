@@ -48,6 +48,21 @@ const segment = (x, z, [ax, az], [bx, bz]) => {
   return Math.hypot(x - ax - dx * t, z - az - dz * t);
 };
 
+/** The nearest point of a way on the ground (not the way above), at its middle line: a way has no rim. */
+export function nearestWay(x, z) {
+  let best = null;
+  for (const w of WAYS) {
+    if (w.kind === 'above') continue;
+    for (let k = 1; k < w.line.length; k++) {
+      const [ax, az] = w.line[k - 1], [bx, bz] = w.line[k], dx = bx - ax, dz = bz - az;
+      const t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz || 1)));
+      const px = ax + dx * t, pz = az + dz * t, d = Math.hypot(x - px, z - pz);
+      if (!best || d < best.d) best = { x: px, z: pz, d };
+    }
+  }
+  return best;
+}
+
 /** How deep (x, z) stands inside its room, in metres (0 or less outside every room). */
 export const depth = (x, z) => Math.max(...Object.values(ROOMS).map(r => r.r - Math.hypot(x - r.x, z - r.z)));
 

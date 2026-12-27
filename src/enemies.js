@@ -558,6 +558,8 @@ export function moveEnemies(run, events) {
     if (e.type === 'colossus') colossus.recover(run, e, events);
     if (e.ring !== undefined && e.state === 'tell') crowdTravel(run, e);
     if (e.ring !== undefined) e.circling = false;
+    // The place's own word on a foe's way this tick (the forest: back into its room, or away from a hero beyond the rim).
+    if (e.state === 'move' && LEVELS[run.level]?.foeStep?.(run, e, events)) continue;
     if (ownOf(e)?.step?.(run, e, events)) continue;
     if (e.state !== 'move') continue;
     if (e.type === 'colossus') {
@@ -650,7 +652,10 @@ export function separateHero(run) {
     settle(hero, radius, run.gates, extra);
     // The point keeps the hero's height: on the isle a solid stops only what shares its height.
     const staticPoint = settle({ ...position(hero), y: hero.y }, radius, run.gates, run.solids);
-    const pressed = discs.find(disc => distance(staticPoint, disc) < disc.r + radius - 1e-6);
+    // Pushed out of a body into a wall of land (a big foe walking him against a rise): that is pressed too, so he goes to
+    // the nearest clear shoulder instead of back inside the body.
+    const pressed = discs.find(disc => distance(staticPoint, disc) < disc.r + radius - 1e-6) ??
+      (walled(staticPoint) ? discs.find(disc => distance(start, disc) < disc.r + radius - 1e-6) : undefined);
     if (!pressed && !walled(staticPoint)) Object.assign(hero, position(staticPoint));
     else if (!pressed) Object.assign(hero, start);
     else {

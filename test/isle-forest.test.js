@@ -450,3 +450,79 @@ test('every hand-placed point of the forest stands in a room or a way (or on a d
   const off = points.filter(([, p]) => outside(p.x, p.z) > 0).map(([n, p]) => `${n} ${p.x},${p.z}: ${outside(p.x, p.z).toFixed(1)} m out`);
   assert.deepEqual(off, []);
 });
+
+test('the great tree: its ramp keeps 2 m of walking width from the bark out, and a drop off the bridge beside it lands where one can walk away', async () => {
+  const { RAMP, rampAt, GREAT_TREE } = await import('../src/levels/isle/forest/land.js');
+  const hero = forestRun().tuning.hero.radius;
+  for (let deg = 90; deg <= 430; deg += 5) {
+    const a = deg * Math.PI / 180;
+    let free = 0;
+    for (let r = RAMP.core + hero; r <= RAMP.r1; r += .05) if (rampAt(GREAT_TREE.x + Math.cos(a) * r, GREAT_TREE.z + Math.sin(a) * r) !== null) free += .05;
+    assert.ok(free >= 2, `at ${deg}°: ${free.toFixed(2)} m to walk`);
+  }
+  for (const x of [-138, -135, -132, -129, -126]) for (const [z, fz] of [[-208.4, 1], [-211.6, -1]]) {
+    const run = forestRun();
+    put(run, x, z - fz * 1.2, 30, 0, fz);
+    play(run, { z: fz }, 30);
+    play(run, {}, 180);
+    // Then away: some way out of where he lands takes him 5 m off on the ground (or he stands on the ramp, above).
+    const landed = { ...run.hero }, saved = structuredClone(run);
+    const away = landed.y > 25 || [0, 1, 2, 3, 4, 5, 6, 7].some(k => {
+      const go = structuredClone(saved), a = k * Math.PI / 4;
+      play(go, { x: Math.cos(a), z: Math.sin(a) }, 60 * 3);
+      return Math.hypot(go.hero.x - landed.x, go.hero.z - landed.z) > 5;
+    });
+    assert.ok(away, `off the bridge at ${x}, ${z}: shut in at ${landed.x.toFixed(1)}, ${landed.z.toFixed(1)}, ${landed.y.toFixed(1)}`);
+  }
+});
+
+test('the rims hold foes in: one thrown out into the wings walks back in, and a hero beyond the rim is not stood before', async () => {
+  const { GROUPS } = await import('../src/levels/isle/forest/script.js');
+  const { outside, ROOMS } = await import('../src/levels/isle/forest/rooms.js');
+  for (const name of ['felling', 'thicket', 'rim']) {
+    const g = GROUPS[name];
+    const wake = () => {
+      const run = forestRun(3);
+      run.powers.flame = true;
+      put(run, g.x, g.z);
+      play(run, {}, 150);
+      const foes = run.enemies.filter(e => run.story.groups[name].ids.includes(e.id));
+      assert.ok(foes.length, `${name}: the group woke`);
+      return { run, foes };
+    };
+    // The room the group stands in, and a point 3 m beyond its rim, straight out from the group.
+    const room = Object.values(ROOMS).find(m => Math.hypot(g.x - m.x, g.z - m.z) < m.r);
+    const out = (k = 3) => {
+      for (let a = 0; a < 2 * Math.PI; a += Math.PI / 18) {
+        const x = room.x + Math.cos(a) * (room.r + k + 1.1), z = room.z + Math.sin(a) * (room.r + k + 1.1);
+        if (outside(x, z) > k - .5 && land(x, z) !== null && Math.abs(land(x, z) - FLOOR) < 2) return { x, z };
+      }
+      return null;
+    };
+    {
+      const { run, foes } = wake(), p = out(3), e = foes[0];
+      assert.ok(p, `${name}: a place in the wings`);
+      const y = floor(run, p.x, p.z, 100).y;
+      Object.assign(e, { x: p.x, z: p.z, px: p.x, pz: p.z, y, py: y, vy: 0, state: 'move', stateTick: 0 });
+      // The hero stands among the rest of the group meanwhile: kept alive, so the run goes on.
+      for (let i = 0; i < 60 * 8; i++) { run.hero.hearts = run.hero.maxHearts; step(run, {}); }
+      assert.equal(run.status, 'play');
+      assert.ok(outside(e.x, e.z) <= 0, `${name}: thrown out to ${p.x.toFixed(1)}, ${p.z.toFixed(1)}, it stays at ${e.x.toFixed(1)}, ${e.z.toFixed(1)}`);
+    }
+    {
+      // Beyond the rim no one stands: the wings slide him back into a room (the 200 landings), and while he is out
+      // there the foes do not come at him: they go back toward where they woke (script.js foeStep).
+      const { run, foes } = wake(), p = out(2);
+      put(run, p.x, p.z);
+      const from = foes.map(e => Math.hypot(e.x - p.x, e.z - p.z));
+      let outTicks = 0, closer = 0;
+      for (let i = 0; i < 60 * 6 && outside(run.hero.x, run.hero.z) > 0; i++) {
+        step(run, {});
+        outTicks++;
+      }
+      foes.forEach((e, i) => { if (Math.hypot(e.x - p.x, e.z - p.z) < from[i] - 1) closer++; });
+      assert.ok(outTicks < 60 * 6, `${name}: beyond the rim at ${p.x.toFixed(1)}, ${p.z.toFixed(1)} he stands for 6 s`);
+      assert.equal(closer, 0, `${name}: foes came at a hero beyond the rim`);
+    }
+  }
+});
