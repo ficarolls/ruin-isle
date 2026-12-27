@@ -151,7 +151,7 @@ test('a new press of forward beside a giant walks him into the picture, within 2
 for (const [x, z, y] of [[-169.95, -176.9], [-156.3, -198.8], [-155.2, -190.9], [-137.9, -183.0], [-126.3, -203.3], [-125.2, -210.05, 30],
   [-156.84, -268.4], [-161.22, -281.88], [-171.36, -181.21], [-146.68, -267.97]]) {
   test(`walking about (${x}, ${z}) the picture never jumps in`, () => {
-    const run = forestRun(), r = rig(run), at = floor(run, x, z, (y ?? 100) + .5).y;
+    const run = forestRun(), r = rig(run), at = floor(run, x, z, (y ?? 16) + .5).y;
     Object.assign(run.hero, { x, z, y: at, px: x, pz: z, py: at, vx: 0, vz: 0, vy: 0, air: 0, top: at, state: 'move', stateTick: 0 });
     r.reset(run.hero);
     const dirs = [];
@@ -179,7 +179,7 @@ for (const [x, z, y] of [[-169.95, -176.9], [-156.3, -198.8], [-155.2, -190.9], 
 // a few steps, the hand turning the eye now and then. Outside the hand's own ticks the picture turns under 4°.
 for (const [x, z] of [[-161.22, -281.88], [-156.84, -268.4], [-161.76, -282.23]]) {
   test(`pressed to the Elder's foot at (${x}, ${z}) with the hand turning, the picture never swings`, () => {
-    const run = forestRun(), r = rig(run), at = floor(run, x, z, 100.5).y;
+    const run = forestRun(), r = rig(run), at = floor(run, x, z, 16.5).y;
     const dx = -170 - x, dz = -272 - z, d = Math.hypot(dx, dz), ux = dx / d, uz = dz / d;
     Object.assign(run.hero, { x, z, y: at, px: x, pz: z, py: at, fx: ux, fz: uz, vx: 0, vz: 0, vy: 0, air: 0, top: at, state: 'move', stateTick: 0 });
     r.reset(run.hero);
