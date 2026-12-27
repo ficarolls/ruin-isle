@@ -243,6 +243,8 @@ export function createLab(game) {
     cast: async spec => (await import('./cast.js')).showCast(game, spec),
     // The shore's walls of water measured before the shore is built (src/lab/walls.js): __lab.walls({ step, view }).
     walls: async spec => (await import('./walls.js')).showWalls(game, spec),
+    // The shore's views for its frames (src/lab/shoreview.js): __lab.shoreAt({ view: 'road' }).
+    shoreAt: async spec => (await import('./shoreview.js')).shoreAt(window.__lab, game, spec),
     // The bodies alone, for a look at the blows without their sparks and trails: __lab.effects(false).
     effects: on => { game.view.showEffects(on); game.advance(0); return Boolean(on); },
     // The faces (src/view/face.js): a feeling as morph weights, and where the eyes look (-1..1 across and up).
