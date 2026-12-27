@@ -1,0 +1,78 @@
+// The forest's picture: its frame for the stage. The land and its big forms are land.js, its light light.js (isle-wood);
+// Old Antler, Pip and the scene of the power are beings.js (isle-forest).
+import * as THREE from 'three';
+import { BOUNDS, FLOOR, GLADE } from '../../../../levels/isle/forest/land.js';
+import { flameHeroPose, flameShot, makeAntler, makeFlameScene, makePip, makeRise, makeSmoke, riseShot } from './beings.js';
+import { buildLand, drawnLand, eyeInTrunk } from './land.js';
+import { bend, lights } from './light.js';
+
+/**
+ * The forest's living circles: its fire on Old Antler's back wakes the whole forest (reach 170); before it, the four
+ * torches on his back, all burning, wake his glade alone (ARENA m round it, over the rise's seconds): green ground,
+ * brown trunks, gold light, the best fight in colour while the forest behind stays ash. A defeat keeps the torches (and
+ * the circle); leaving the forest puts them out (script.js leave), and the glade sleeps again.
+ */
+const BOX = { x0: BOUNDS.x0, z0: BOUNDS.z0, x1: BOUNDS.x1, z1: -158 }, ARENA = 34;
+function forestFire(run) {
+  if (run.lit?.includes('forest')) return { x: GLADE.x, y: FLOOR + 4, z: GLADE.z, reach: 170, box: BOX };
+  const s = run.part === 'forest' ? run.story : run.parts?.forest?.story;
+  return s?.torches?.every(Boolean) ? { x: GLADE.x, y: FLOOR + 4, z: GLADE.z, reach: ARENA, box: BOX } : null;
+}
+
+/** Old Antler for the eye: the middle of his body (his board's, not his root's) and the hero's gap to it, measured to
+ *  the line along his length (a capsule as long as his back, as wide as his body). */
+function foeBody(run, e) {
+  const s = run.part === 'forest' ? run.story : null, b = s?.board;
+  if (e.guard !== 'antler' || !b?.pose) return null;
+  const { x, z, yaw } = b.pose, ax = Math.cos(yaw), az = Math.sin(yaw), h = run.hero;
+  const u = Math.max(-b.hl, Math.min(b.hl, (h.x - x) * ax + (h.z - z) * az));
+  return { x, z, gap: Math.hypot(h.x - (x + ax * u), h.z - (z + az * u)) - e.radius };
+}
+
+export const forestView = {
+  name: 'forest',
+  // The forest's foes, the most that stand at once (one group awake at a time; soldiers from two fires).
+  foes: { thornling: 4, pretender: 2, soldier: 2 },
+  files: ['husk', 'forest', 'antler', 'thornling', 'mimic', 'pip', 'flick', 'whiteflame'],
+  eyeBlock: eyeInTrunk,
+  // The land as drawn, for the lab's sight (src/lab/control.js): the lab page must not import the view's files twice.
+  drawn: drawnLand,
+  // Its fire on Old Antler's back in his glade: the colour wave runs from there over the whole forest.
+  fire: forestFire,
+  foeBody,
+  bend,
+  lights,
+  // The scene of the power and the hero in it (beings.js, isle-forest's).
+  shot: (run, rig, at, real, calm) => { if (!flameShot(run, rig, at, real, calm, eyeInTrunk)) riseShot(run, rig, at, real, calm, eyeInTrunk); },
+  heroPose: flameHeroPose,
+  async build({ toon, phone }, files) {
+    const group = new THREE.Group();
+    const land = await buildLand(group, toon, files, phone);
+    // The burning tree's hollow and fire, the person of light of the power's scene, what falls and flies in the rise
+    // and the fire on his back's pillars (beings.js, isle-forest's).
+    const scene = makeFlameScene(files, toon), rise = makeRise(toon);
+    group.add(scene.group, rise.group);
+    const antler = makeAntler(files.antler, toon);
+    group.add(antler.group);
+    const pip = makePip(files.pip, toon);
+    group.add(pip.group);
+    const smoke = makeSmoke(toon);
+    group.add(smoke.group);
+    return {
+      group,
+      /** The scene of the power's look of the hero (make.js `shore`, view.js dress): the burning blade lifted. */
+      get shore() { const look = scene.look; return look ? { look } : null; },
+      update(run) {
+        land.update(run);
+        const s = run.parts?.forest && (run.part === 'forest' ? run.story : run.parts.forest.story);
+        if (!s?.board) return;
+        scene.update(run, s);
+        rise.update(run, s);
+        antler.update(run, s);
+        pip.update(run);
+        smoke.update(run, s);
+      }
+    };
+  }
+};
+

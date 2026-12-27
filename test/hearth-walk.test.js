@@ -299,3 +299,31 @@ test('the cracked garden stone uses the turned shape of its drawn block', () => 
   assert.deepEqual(level.colliders.filter(solid => /^figure-/.test(solid.name)).map(solid => solid.name),
     ['figure-warmer', 'figure-child', 'figure-heart']);
 });
+
+test('the family stands first before who lands: the child between the women, a step nearer the fire, 2 m free beside them', async () => {
+  const { FIGURES, WELL, STALL } = await import('../src/levels/isle/hearth/village.js');
+  const { HEARTH } = await import('../src/levels/isle/hearth/base.js');
+  const f = Object.fromEntries(FIGURES.map(x => [x.name, x])), toFire = p => Math.hypot(p.x - HEARTH.x, p.z - HEARTH.z);
+  assert.ok(f.child.x < f.warmer.x && f.child.x > f.heart.x, 'the child stands between the two');
+  assert.ok(toFire(f.child) < toFire(f.warmer) - .8 && toFire(f.child) < toFire(f.heart) - .8, 'a step ahead, toward the fire');
+  const gap = (a, b, rb) => Math.hypot(a.x - b.x, a.z - b.z) - a.r - rb;
+  assert.ok(gap(f.warmer, WELL, WELL.r) >= 2, 'east of the warmer the way is 2 m wide');
+  assert.ok(gap(f.heart, STALL, Math.hypot(STALL.w, STALL.d) / 2) >= 2, 'west of the heart the way is 2 m wide');
+});
+
+test('a pot by a plinth does not shove the hero into the plinth, where he sank to the sea (house 9)', () => {
+  const level = LEVELS.isle, at = { x: -7.72, z: -201.79 };
+  const run = createRun({ level: 'isle' });
+  level.goTo(run, 'hearth', []);
+  level.setup(run, 'play');
+  run.tale.phase = 'isle';
+  run.lit = ['meadow'];
+  const y = level.land(at.x, at.z);
+  Object.assign(run.hero, { ...at, y, px: at.x, pz: at.z, py: y, safe: { ...at, y, support: 0 } });
+  const b = Math.atan2(-8.13 - at.x, -198.79 - at.z), dir = { x: Math.sin(b), z: Math.cos(b) };
+  for (let t = 0; t < 90; t++) {
+    const events = step(run, dir);
+    assert.ok(!events.some(e => e.type === 'fell'), `fell at tick ${t}`);
+    assert.ok(run.hero.y > 1.5, `sank to ${run.hero.y} at tick ${t}`);
+  }
+});

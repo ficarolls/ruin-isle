@@ -29,6 +29,9 @@ import { LEVELS } from '../levels/index.js';
 import { HEARTH } from '../levels/isle/hearth/land.js';
 import { script as caveScript } from '../levels/isle/cave/script.js';
 import { BEAM } from '../levels/isle/cave/toys.js';
+import { script as forestScript } from '../levels/isle/forest/script.js';
+import { EMBER } from '../levels/isle/forest/land.js';
+import { BOUNDS as FOREST_BOX, ELDER, GIANTS, ROOT_MASS, rampAt } from '../levels/isle/forest/land.js';
 import './trial.js';
 
 const FRAME = 1000 / 60;
@@ -45,6 +48,19 @@ function nameOf(el) {
   const labels = el.getAttribute('aria-labelledby')?.split(/\s+/).map(id => textOf(document.getElementById(id))).join(' ');
   return clean(labels || el.getAttribute('aria-label') || textOf(el) || el.value || el.title);
 }
+
+// The forest as it hides the hero from the eye: the trunks at their true radius (the giants, the great tree, the Elder),
+// the land as isle-wood's picture draws it (its grid, 1 m at the riddle), and the drawn walk-up root over its ramp.
+const TRUNKS = [...GIANTS.map(([x, z, r]) => ({ x, z, r })), ROOT_MASS, ELDER];
+// The drawn land comes from the forest's view (forestView.drawn): the lab page holds no second copy of three.
+let drawnLand = () => null;
+const inForestSolid = (x, y, z) => {
+  if (TRUNKS.some(t => (x - t.x) ** 2 + (z - t.z) ** 2 < t.r * t.r)) return true;
+  if (!(x >= FOREST_BOX.x0 && x <= FOREST_BOX.x1 && z >= FOREST_BOX.z0 && z <= -160)) return false;
+  if (y < (drawnLand(x, z) ?? -Infinity)) return true;
+  const top = rampAt(x, z);
+  return top !== null && y < top && y > top - 3.2;
+};
 
 function screenOf(game) {
   const boss = document.getElementById('boss'), fill = boss?.querySelector('#boss-fill');
@@ -99,7 +115,7 @@ export function createLab(game) {
     for (const name of Object.keys(run.powers)) run.powers[name] = powers.includes(name);
     const { hero } = run;
     if (at) {
-      // `at.y`: the floor wanted under a roof (the cave's rooms lie under the mountain's top); else the highest.
+      // `at.y`: the floor at or under that height (a room under its roof), else the highest.
       const under = floor(run, at.x, at.z, at.y ?? 99), y = under?.y ?? hero.y;
       Object.assign(hero, { x: at.x, z: at.z, y, px: at.x, pz: at.z, py: y, top: y, on: under?.id ?? 0, air: 0, vy: 0,
         safe: { x: at.x, z: at.z, y, support: under?.id ?? 0 } });
@@ -343,6 +359,58 @@ export function createLab(game) {
     },
     /** The meadow's court on the isle with one of its fights: 'watcher', 'wave-1' or 'wave-2' (as src/lab/fights.js);
      *  'won' (the Watcher just beaten), 'bowl', 'memory', 'flight', 'hearth' (landed, before the square's end). */
+    /** The forest after the meadow's fire, spear in hand (isle-forest): 'entry' (the Hearth's edge), 'hall', 'riddle',
+     *  'ember' (the ring burnt open), 'glade' (flame held), 'rise' (three torches lit, on his back by the fourth),
+     *  'fight' (his first part, on his back). */
+    forest(kind = 'hall') {
+      const run = game.run;
+      if (!run || run.level !== 'isle') throw new Error('The forest is on the isle (?level=isle&lab).');
+      if (run.tale) run.tale.phase = 'isle';
+      run.lit = ['meadow'];
+      if (run.part !== 'forest') LEVELS.isle.goTo(run, 'forest', []);
+      run.enemies = [];
+      run.marks = [];
+      // Each scene starts from a fresh forest: its notes new, its lasting things whole, its fires out.
+      run.story = forestScript.story(run);
+      const w = run.world;
+      if (w) {
+        for (const id of Object.keys(w.fallen)) if (id >= 2000 && id < 3000) delete w.fallen[id];
+        w.broken = w.broken.filter(id => id < 2000 || id >= 3000);
+        w.cells = { burning: [], spent: {}, wet: {} };
+        for (const id of Object.keys(w.toys)) if (id >= 2000 && id < 3000) delete w.toys[id];
+        w.rev++;
+      }
+      run.stepName = 'wood';
+      // 'lit': the hall after the forest's fire, in its colours (for pictures of the place as it lives).
+      if (kind === 'lit') { run.lit = ['meadow', 'forest']; kind = 'hall'; }
+      const spots = { entry: [-90, -217], hall: [-122, -222], riddle: [-117, -203.5], ember: [EMBER.x + 6, EMBER.z], glade: [-168, -226], river: [-136, -262],
+        // isle-wood: the riddle's bank by the torch, 06's frame (the water, the dead tree, the burning tree, the root mass).
+        bank: [-127, -203.5] };
+      const s = run.story, powers = ['spear', ...['glade', 'rise', 'fight'].includes(kind) ? ['flame'] : []];
+      if (['ember', 'glade', 'rise', 'fight'].includes(kind)) {
+        s.ring = true;
+        // The ring of thorns burnt open, as the riddle leaves it.
+        if (run.world) { for (let id = 2060; id <= 2071; id++) if (!run.world.broken.includes(id)) run.world.broken.push(id); run.world.rev++; }
+      }
+      if (['glade', 'rise', 'fight'].includes(kind)) s.flame = 'taken';
+      // 'healed': after his fight, lying in his bed with the forest's fire on his back, his moss warm.
+      if (kind === 'healed') {
+        Object.assign(s, { ring: true, flame: 'taken', torches: [true, true, true, true], fight: { won: true } });
+        Object.assign(s.antler, { mode: 'rest', clip: 'Rest', since: run.tick });
+        s.board.fixed = true;
+        run.lit = ['meadow', 'forest'];
+        const p = s.board.pose;
+        return place(run, { at: { x: p.x + 14, z: p.z + 6 }, face: { fx: -1, fz: -.4 }, powers: ['spear', 'flame'] });
+      }
+      if (kind === 'rise' || kind === 'fight') {
+        s.torches = [true, true, true, kind === 'fight'];
+        const p = s.board.pose;
+        const r = place(run, { at: { x: p.x - Math.cos(p.yaw) * 5, z: p.z - Math.sin(p.yaw) * 5 }, face: { fx: Math.cos(p.yaw), fz: Math.sin(p.yaw) }, powers });
+        return r;
+      }
+      const [x, z] = spots[kind] ?? spots.hall;
+      return place(run, { at: { x, z }, face: { fx: -1, fz: 0 }, powers });
+    },
     court(kind = 'watcher') {
       const run = game.run;
       if (!run || run.level !== 'isle') throw new Error('The court is on the isle (?level=isle&lab).');
@@ -465,6 +533,60 @@ export function createLab(game) {
       game.view.setHourOverride(n, game.run);
       game.advance(0);
       return n;
+    },
+    /**
+     * Where the eye stands against the forest, now: the camera and the hero, whether the forest's own eye rule
+     * (forestView.eyeBlock) holds the camera's point, and whether the line from the camera to his chest (1.2 m up)
+     * passes through a trunk or under the drawn land; whether his chest is in the frame and the ground under his feet is
+     * seen (framed, nothing between); the eye's `near` and the guardian in his fight. `film`: a scene's eye, not play's.
+     */
+    sight() {
+      const run = game.run, c = game.rig.camera.position, h = run?.hero;
+      if (!h) return null;
+      const forest = game.view?.stage?.parts?.find(v => v.name === 'forest');
+      if (forest?.drawn) drawnLand = forest.drawn;
+      const chest = { x: h.x, y: h.y + 1.2, z: h.z }, d = Math.hypot(chest.x - c.x, chest.y - c.y, chest.z - c.z);
+      const blocked = to => {
+        const d = Math.hypot(to.x - c.x, to.y - c.y, to.z - c.z);
+        for (let s = .2; s < d - .3; s += .2) {
+          const f = s / d;
+          if (inForestSolid(c.x + (to.x - c.x) * f, c.y + (to.y - c.y) * f, c.z + (to.z - c.z) * f)) return true;
+        }
+        return false;
+      };
+      // In the picture: in front of the eye and inside the frame (a little margin for the HUD's edges).
+      const framed = to => { const p = c.clone().set(to.x, to.y, to.z).project(game.rig.camera); return p.z < 1 && Math.abs(p.x) < .96 && Math.abs(p.y) < .96; };
+      const hidden = blocked(chest);
+      // The ground under his feet, where a foe's mark under him lands: seen when framed and no trunk or land between.
+      // At the ankle: the drawn land's 2 m grid stands up to .3 m off the rules' land between its points.
+      const feet = { x: h.x, y: h.y + .3, z: h.z };
+      const r = n => Math.round(n * 100) / 100;
+      const foe = run.enemies?.find(e => e.guardian && !['sleep', 'awake'].includes(e.state));
+      // The share of the picture seen through a great foe (light.js SEE): its window, a disc of 1.4 m round the hero,
+      // where his body (a capsule along his length, the story's board) crosses the line from the eye to the hero.
+      let through = 0, between = false;
+      const w = game.rig.under ?? 0, board = run.story?.board;
+      // On the ground only: on his back the hero stands on him, not behind him.
+      if (foe && h.y - (foe.y ?? 0) < (foe.tall ?? 6) * .4) {
+        const yaw = board?.pose?.yaw ?? 0, half = board?.hl ?? foe.radius, ax = Math.cos(yaw), az = Math.sin(yaw);
+        const a = { x: (board?.pose?.x ?? foe.x) - ax * half, z: (board?.pose?.z ?? foe.z) - az * half }, b = { x: a.x + ax * 2 * half, z: a.z + az * 2 * half };
+        // Nearest approach of the two segments in the ground plane, sampled (the eye's line ends a step short of the hero).
+        // Under his belly (BELLY of his height) the line passes between his legs, not through him.
+        const belly = (foe.y ?? 0) + (foe.tall ?? 6) * .45;
+        for (let i = 0; i <= 20 && !between; i++) {
+          const t = i / 20 * .92, px = c.x + (chest.x - c.x) * t, pz = c.z + (chest.z - c.z) * t, py = c.y + (chest.y - c.y) * t;
+          const u = Math.max(0, Math.min(1, ((px - a.x) * (b.x - a.x) + (pz - a.z) * (b.z - a.z)) / (4 * half * half || 1)));
+          between = py > belly && Math.hypot(px - (a.x + (b.x - a.x) * u), pz - (a.z + (b.z - a.z) * u)) < foe.radius;
+        }
+        if (between && w > .01) {
+          const cam = game.rig.camera, d = Math.hypot(chest.x - c.x, chest.y - c.y, chest.z - c.z), px = 1.4 / d / Math.tan(cam.fov * Math.PI / 360);
+          through = Math.min(1, Math.PI * px * px / (4 * cam.aspect)) * w;
+        }
+      }
+      return { tick: run.tick, part: run.part, status: run.status, state: game.state, film: !!(run.film || game.scene),
+        eye: [r(c.x), r(c.y), r(c.z)], hero: [r(h.x), r(h.y), r(h.z)], inside: !!forest?.eyeBlock(c.x, c.y, c.z), hidden,
+        framed: framed(chest), feetSeen: framed(feet) && !blocked(feet), near: r(game.rig.near ?? 0), through: r(through), between,
+        foe: foe ? { gap: r(Math.hypot(foe.x - h.x, foe.z - h.z) - foe.radius), state: foe.state, part: foe.part } : null };
     },
     /** Tavi stands at `at` {x, z} of any level of parts (the meadow's tower, the crag), as the yard command puts him. */
     /** The cave after the meadow's fire, spear in hand (isle-cave): 'mouth' (the arch), 'gallery' (under the roost),

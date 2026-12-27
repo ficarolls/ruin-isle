@@ -20,7 +20,9 @@ export const FIRE_PLACE = { x: X, z: Z, r: 2.6, high: GROUND + .55 };
 const benchAt = at(.78, 8.4);
 export const BENCH = { ...benchAt, w: 2.4, d: .6, yaw: toFire(benchAt.x, benchAt.z) };
 /** Three villagers round the ashes. The baked Hearth atlas keeps its original mesh slots. */
-export const FIGURES = [['warmer', .47, 9.6, 1.82, 0], ['child', .0, 3.4, 1.08, 2], ['heart', .535, 9.8, 1.62, 3]]
+// One small family met first by who lands from the south: the child between the two women and a step ahead, toward the
+// fire; the way from the landing passes round them with 2 m free on either side.
+export const FIGURES = [['warmer', .47, 9.6, 1.82, 0], ['child', .503, 8.4, 1.08, 2], ['heart', .535, 9.8, 1.62, 3]]
   .map(([name, turn, dist, tall, slot]) => {
     const p = at(turn, dist);
     // The body with its arms reaches .62 m out.

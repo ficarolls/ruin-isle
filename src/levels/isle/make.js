@@ -245,9 +245,13 @@ export function makeIsle({ name, parts, first, lab = false, kept, extra = {} }) 
       const ahead = (mx, mz) => blocked(p, p.x + mx * (1 + reach), p.z + mz * (1 + reach), run, willful) ||
         blocked(p, p.x + mx, p.z + mz, run, willful);
       const go = [[sx, sz], [sx, 0], [0, sz]].find(([mx, mz]) => (mx || mz) && !ahead(mx, mz));
+      const x0 = p.x, z0 = p.z, y0 = p.y ?? land(p.x, p.z) ?? SEA;
       if (go) { p.x += go[0]; p.z += go[1]; }
       if (!go || go[0] !== sx || go[1] !== sz) hit = true;
       settle(p, radius, gates, more);
+      // A solid's push (a pot by a plinth) may shove the body into a wall of land, where it would sink and fall to the
+      // sea: then this step is not taken.
+      if (inWall(p, y0)) { p.x = x0; p.z = z0; hit = true; }
       hit ||= p.hit;
     }
     p.hit = hit;
@@ -344,7 +348,9 @@ export function makeIsle({ name, parts, first, lab = false, kept, extra = {} }) 
   }
 
   const ANCHOR_LISTS = Object.fromEntries(ready.filter(p => p.anchor).map(p => [p.name, p.anchors ?? [p.anchor]]));
-  const memory = ready.find(p => p.memory)?.memory, hunt = ready.find(p => p.hunt)?.hunt;
+  // The memory scenes by number, of every part that gives some; a number none gives is skipped by the story controller.
+  const scenes = ready.filter(p => p.memory), memory = scenes.length ? Object.assign({}, ...scenes.map(p => p.memory)) : null;
+  const hunt = ready.find(p => p.hunt)?.hunt;
 
   const level = {
     name, steps: ['play'], isle: true, lab, unfinished: true,

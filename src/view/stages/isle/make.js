@@ -31,6 +31,8 @@ function samePatch(a, b) {
 }
 
 // Plain: the true shapes in a few flat colours, faces told apart by light alone. Tops a little warmer than sides.
+// A plain picture made later: begun after this many frames of play, at most this many milliseconds a frame.
+const LATER = { after: 30, ms: 4 };
 const PLAIN_TINTS = {
   ground: [.35, .34, .32], floor: [.27, .27, .29], pool: [.23, .26, .28], stair: [.38, .37, .35], deck: [.41, .39, .37],
   tower: [.43, .42, .39], post: [.37, .36, .34], cliff: [.24, .24, .26], lift: [.26, .34, .36],
@@ -152,6 +154,28 @@ async function build(isle, parts, camera, hours, kit, files, breathe) {
     mesh.name = `plain-${view.name}`;
     plain[view.name] = mesh;
     group.add(mesh);
+  }
+  // A part whose true plain picture takes long to make gives a stand-in in `shapes` and the rest as `later(files)`: a
+  // generator that returns the whole picture's geometry (position, normal, `_tint`), run a few milliseconds a frame
+  // once play has begun, then put in the stand-in's place.
+  const later = parts.filter(view => view.later && plain[view.name]).map(view => ({ view, slices: view.later(files) }));
+  let laterFrames = 0;
+  function makeLater() {
+    if (!later.length || ++laterFrames < LATER.after) return;
+    const end = performance.now() + LATER.ms;
+    while (later.length && performance.now() < end) {
+      const job = later[0], { done, value } = job.slices.next();
+      if (!done) continue;
+      later.shift();
+      const mesh = plain[job.view.name], old = mesh.geometry;
+      // Its lighter shadow twin (view/shadows.js) belongs to the old geometry: it goes, and the next scan asks anew.
+      const twin = mesh.userData.shadowTwin;
+      if (twin?.isMesh) { mesh.remove(twin); mesh.castShadow = true; }
+      delete mesh.userData.shadowTwin;
+      value.computeBoundingSphere();
+      mesh.geometry = value;
+      old.dispose();
+    }
   }
   // The black wall round every closed box: one draw for all.
   const wall = isle.closed.length ? new THREE.Mesh(smokeGeometry(isle.closed), new THREE.ShaderMaterial({
@@ -306,7 +330,7 @@ void main() {
     lights.length = 0;
     for (const { view, light } of lightSources) {
       if (view.lights) {
-        for (const own of view.lights(run)) lights.push(own);
+        for (const own of view.lights(run) ?? []) lights.push(own);
       } else if (run.lit?.includes(view.name)) lights.push(light);
     }
     // The camp fire and four bowls can all be lit. Keep the four sources closest to the picture.
@@ -428,6 +452,8 @@ void main() {
     // The sun's shadow box, half its side. A phone's narrow picture sees little of the land more than 26 m off, and a
     // smaller box drops the far small casters from its shadow pass (each a draw) and sharpens the near shadows.
     name: isle.name, group, mood, camera, views, reach: kit.phone ? 26 : 34, sea: SEA,
+    // The part pictures themselves, for the lab (__lab.sight reads the forest's eyeBlock).
+    parts,
     // The isle's first hour has the sun on the sea's edge: its light grazes every slope.
     ...(hours ? { shadowBias: [-.0016, .14] } : {}),
     ...(hours ? {
@@ -435,8 +461,9 @@ void main() {
       moodBlend: 8,
       setHourOverride(value) { hourOverride = value; }
     } : {}),
-    /** The shore scene of the morning after the night, when the part that holds it (the meadow) is drawn whole. */
-    get shore() { return shown?.own?.shore ?? null; },
+    /** A scene's look of the hero: the shore's of the morning after the night, when the part that holds it (the meadow)
+     *  is drawn whole; else a built part's own (the forest's scene of the power lifts the burning blade). */
+    get shore() { return shown?.own?.shore ?? own.reduce((look, part) => look ?? part?.shore ?? null, null); },
     bodyOf: run => parts.reduce((own, view) => own ?? view.body?.(run) ?? null, null),
     /** A scene's pose of the hero, picture only (view.js reads it): the first part's that gives one. */
     heroPose: (run, at, mix) => parts.reduce((own, view) => own ?? view.heroPose?.(run, at, mix) ?? null, null),
@@ -511,6 +538,7 @@ void main() {
       wind.update(run, frame);
       warm.resize(frame.tall / 720);
       toys.update(run, frame);
+      makeLater();
     }
   };
 }

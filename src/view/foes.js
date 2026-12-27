@@ -404,6 +404,11 @@ export function makeWarden(parts) {
  * stone, its fists up in the warning of a move and down as it lands, on its knee when stunned, bowed when awake.
  * Each place gives its guardian its real body; this one only keeps the fight visible.
  */
+function scaledStandIn(k) {
+  const f = makeStandIn();
+  f.group.scale.setScalar(k);
+  return f;
+}
 function makeStandIn() {
   const uniforms = life(), carve = { value: 0 };
   const skin = stone({ moss: 0, carve, head: burnHead, uniforms, after: burn, tint: 0x8f8a86 });
@@ -479,6 +484,9 @@ export async function makeFoes({ kinds, parts, files, ground, cue, stage, effect
     colossus: (body = files['guardian-body']) => makeColossus(body, stage.guardian, effects, hammer), guardian: makeStandIn,
     // The cave's blind (isle-cave) stand as blots until their models' files come (castfoes.js, isle-cast-2).
     ringer: makeBlob, digger: makeBlob,
+    // The forest's foes until their models come (isle-cast-2): the stand-in of boxes, small for the thornling, tall
+    // for the pretender.
+    thornling: () => scaledStandIn(.45), pretender: () => scaledStandIn(1.5),
     // The isle's foes and guardians with models of their own (castfoes.js), where their files are loaded.
     ...Object.fromEntries(Object.entries(FOES).filter(([, f]) => files[f.file]).map(([name, f]) => [name, () => makeModelFoe(name, files[f.file])])) };
   // A guardian with a model of its own is drawn by it; any other by the stand-in of boxes.
@@ -609,6 +617,8 @@ export async function makeFoes({ kinds, parts, files, ground, cue, stage, effect
       for (let i = 0; i < run.enemies.length + Number(!!ruin); i++) {
         const e = run.enemies[i] ?? ruin;
         if (horde && CROWD.includes(e.type)) continue;
+        // Old Antler is drawn by the forest's own picture (his model posed from the rules' clip and board).
+        if (e.guard === 'antler') continue;
         let f = live.get(e.id);
         if (!f) {
           // A guardian's stand-in is made when the fight comes: no place keeps one ready.

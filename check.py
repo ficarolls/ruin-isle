@@ -2,6 +2,10 @@
 
 npm run build, then: uv run --no-project --with playwright python check.py [--out DIR] [part ...]
 Parts: keys pad touch camera focus vigil vigil_touch ftue begin skip second menu pause lost reloads power shaders.
+forest (asked by name only) lets the lab's walker play the forest live to its fire, up to 8 minutes, and leaves a strip of
+the walk: a picture every FOREST_EVERY seconds of game time (default 10) in FOREST_FRAMES, else --out/forest-walk, else
+.local/check/forest-walk, with an index.html that lays them out.
+antler (asked by name only) lets the careful bot fight Old Antler live and measures the eye, up to 7 minutes.
 power builds the lab page (dist-lab) and plays it on its own loopback port.
 Without a part all of them run. Starts and stops its own server.
 """
@@ -1585,6 +1589,194 @@ def check_isle(browser, url, out):
     assert count.startswith('1 of'), count
     done(page, 'isle', card=name, back_s=back, book=count)
 
+
+# Counted in the page every frame while the walker drives: the eye inside the forest's own eye rule, the hero hidden
+# from it by a trunk or the drawn land (__lab.sight), the longest such stretch, and where each first happened.
+SIGHT_WATCH = """(() => {
+  const w = window.__sight = { frames: 0, ticks: 0, inside: 0, hidden: 0, run: 0, longest: 0, longestAt: null, insideAt: [], last: null };
+  const loop = () => {
+    requestAnimationFrame(loop);
+    const s = __lab.sight();
+    if (!s) return;
+    w.frames++;
+    const dt = w.last === null ? 0 : Math.max(0, s.tick - w.last);
+    w.last = s.tick;
+    if (s.state !== 'playing' || s.status !== 'play' || s.film || s.part !== 'forest') { w.run = 0; return; }
+    w.ticks += dt;
+    if (s.inside) { w.inside += dt; if (w.insideAt.length < 5 && dt) w.insideAt.push({ eye: s.eye, hero: s.hero, tick: s.tick }); }
+    if (s.hidden) {
+      w.hidden += dt; w.run += dt;
+      if (w.run > w.longest) { w.longest = w.run; w.longestAt = { eye: s.eye, hero: s.hero, tick: s.tick }; }
+    } else w.run = 0;
+  };
+  requestAnimationFrame(loop);
+})()"""
+
+
+def check_forest(browser, url, out):
+    """The forest played live: from its way in the lab's walker steers the real page (__lab.drive) to the lit forest
+    fire, as test/isle-forest.test.js plays it in node. No page or console error, the tick never stands still for 2 s
+    while playing, the fire lit within 8 minutes. The eye is measured and told, not yet judged: ticks with the camera
+    where the forest's eye rule forbids it, ticks with the hero hidden behind a trunk or under the drawn land, the
+    longest such stretch."""
+    built = subprocess.run(['node', 'build.mjs', '--lab'], cwd=HERE, capture_output=True, text=True, timeout=180)
+    assert built.returncode == 0, f'lab build failed: {(built.stderr or built.stdout)[-400:]}'
+    sys.path.insert(0, str(HERE / 'tools'))
+    from site_server import site
+    with site(HERE / 'dist-lab') as lab:
+        page = open_page(browser, lab + '?lab=1&level=isle&seed=7', size=(1280, 720), states=('playing', 'menu', 'shore'))
+        for _ in range(60):
+            if page.evaluate('() => __game.state') not in ('water', 'shore'):
+                break
+            page.evaluate('() => __lab.advance(15, { draw: false })')
+        if page.evaluate('() => __game.state') == 'menu':
+            page.keyboard.press('Enter')
+            page.evaluate('() => __lab.advance(5)')
+        page.evaluate("() => __lab.forest('entry')")
+        page.evaluate('() => __lab.advance(60)')
+        page.evaluate(SIGHT_WATCH)
+        page.evaluate('() => __lab.live(true)')
+        page.evaluate("() => __lab.drive('walker')")
+        began = time.monotonic()
+        last_tick, still_since, longest_still, slowest_answer = None, began, 0.0, 0.0
+        states, trail, lit = set(), [], False
+        # A strip of the live walk, always: a picture every FOREST_EVERY seconds of game time (default 10) in FOREST_FRAMES,
+        # else in --out's forest-walk, else in .local/check/forest-walk; with a page that lays them out in a row (index.html).
+        frames_dir = os.environ.get('FOREST_FRAMES') or str((out or HERE / '.local' / 'check') / 'forest-walk')
+        every, shot_at, shots = float(os.environ.get('FOREST_EVERY', '10')), -1, []
+        pathlib.Path(frames_dir).mkdir(parents=True, exist_ok=True)
+        for old in pathlib.Path(frames_dir).glob('walk-*.png'):
+            old.unlink()
+        while time.monotonic() - began < 480:
+            asked = time.monotonic()
+            now = page.evaluate("""() => { const r = k => __lab.state(k), h = r('hero'); return { tick: r('tick'), state: r('state'),
+              status: r('status'), part: r('part'), lit: r('lit') ?? [], hero: [h.x, h.z].map(n => Math.round(n * 10) / 10) }; }""")
+            answered = time.monotonic()
+            slowest_answer = max(slowest_answer, answered - asked)
+            states.add(now['state'])
+            if now['tick'] != last_tick:
+                last_tick, still_since = now['tick'], answered
+            elif now['state'] == 'playing':
+                longest_still = max(longest_still, answered - still_since)
+                assert answered - still_since <= 2, f'froze: tick {last_tick} stood still {answered - still_since:.1f} s while playing at {now["hero"]} ({now["part"]})'
+            assert answered - asked <= 2, f'froze: the page took {answered - asked:.1f} s to answer at tick {now["tick"]}'
+            if not trail or answered - trail[-1][0] >= 30:
+                trail.append((answered, now['tick'], now['part'], now['hero']))
+            if now['tick'] // round(every * 60) > shot_at:
+                shot_at = now['tick'] // round(every * 60)
+                name = f"walk-{now['tick']:06d}-{now['hero'][0]:.0f}_{now['hero'][1]:.0f}.png"
+                page.screenshot(path=str(pathlib.Path(frames_dir) / name))
+                shots.append((name, now['tick']))
+            assert not page.problems, f'errors at tick {now["tick"]}: {page.problems[:5]}'
+            if 'forest' in now['lit']:
+                lit = True
+                break
+            page.wait_for_timeout(250)
+        played = round(time.monotonic() - began)
+        page.evaluate("() => __lab.drive(null)")
+        (pathlib.Path(frames_dir) / 'index.html').write_text('<!doctype html><meta charset="utf-8"><title>forest walk</title>'
+            '<style>body{margin:0;background:#111;color:#ccc;font:12px sans-serif;display:grid;grid-template-columns:repeat(4,1fr);gap:4px}'
+            'figure{margin:0}img{width:100%;display:block}</style>' + ''.join(
+                f'<figure><img src="{n}"><figcaption>{t / 60:.0f} s</figcaption></figure>' for n, t in shots), encoding='utf-8')
+        w = page.evaluate('() => window.__sight')
+        story = page.evaluate("""() => { const r = k => __lab.state(k), s = r('story'), h = r('hero'); return { part: r('part'),
+          status: r('status'), step: r('step'), hero: [h.x, h.y, h.z].map(n => Math.round(n * 10) / 10), hearts: h.hearts, ring: s.ring,
+          flame: s.flame, antler: s.antler?.mode, torches: s.torches, roots: s.roots }; }""")
+        facts = {'lit': lit, 'played_s': played, 'tick': last_tick, 'still_s': round(longest_still, 2), 'slowest_answer_s': round(slowest_answer, 2),
+                 'states': sorted(states), 'frames': w['frames'], 'forest_ticks': w['ticks'],
+                 'eye_inside_ticks': w['inside'], 'eye_inside_first': w['insideAt'],
+                 'hero_hidden_ticks': w['hidden'], 'hero_hidden_longest_s': round(w['longest'] / 60, 2), 'hero_hidden_longest_at': w['longestAt']}
+        print(f'forest eye: inside {w["inside"]} of {w["ticks"]} ticks; hero hidden {w["hidden"]} ticks, longest {w["longest"] / 60:.2f} s at {w["longestAt"]}', flush=True)
+        assert lit, f'the forest fire not lit after {played} s: {story}; trail {[(t, p, h) for _, t, p, h in trail]}; facts {facts}'
+        facts['end'] = story
+        done(page, 'forest', **facts)
+
+
+
+# Counted in the page every frame of Old Antler's live fight: the hero hidden behind a trunk or the drawn land, his chest
+# out of the frame, the ground under his feet unseen (the marks under him land there); the same within 6 m of his body.
+ANTLER_WATCH = """(() => {
+  const w = window.__eye = { frames: 0, ticks: 0, hidden: 0, unframed: 0, feet: 0, nearTicks: 0, nearFeet: 0, nearHidden: 0, dither: 0, ditherWide: 0, between: 0, gap: [], at: [] };
+  let last = null;
+  const loop = () => {
+    requestAnimationFrame(loop);
+    const s = __lab.sight();
+    if (!s) return;
+    w.frames++;
+    const dt = last === null ? 0 : Math.max(0, s.tick - last);
+    last = s.tick;
+    if (s.state !== 'playing' || s.status !== 'play' || s.film || !s.foe || s.foe.state === 'shift') return;
+    w.ticks += dt;
+    const close = s.foe.gap < 6, miss = s.hidden || !s.framed || !s.feetSeen;
+    if (s.hidden) w.hidden += dt;
+    if (!s.framed) w.unframed += dt;
+    if (!s.feetSeen) w.feet += dt;
+    if (close) { w.nearTicks += dt; if (!s.feetSeen) w.nearFeet += dt; if (s.hidden) w.nearHidden += dt; }
+    if (s.through > 0) w.dither += dt;
+    if (s.between) w.between += dt;
+    if (s.through > .1) w.ditherWide += dt;
+    if (dt && w.frames % 30 === 0) w.gap.push([Math.round(s.foe.gap), Math.round(Math.hypot(s.eye[0] - s.hero[0], s.eye[2] - s.hero[2])), Math.round(s.eye[1] - s.hero[1])]);
+    if (miss && dt && w.at.length < 8) w.at.push({ tick: s.tick, eye: s.eye, hero: s.hero, foe: s.foe, hidden: s.hidden, framed: s.framed, feet: s.feetSeen, near: s.near });
+  };
+  requestAnimationFrame(loop);
+})()"""
+
+
+def check_antler(browser, url, out):
+    """Old Antler's fight played live by the careful bot from his rise: no page or console error, and the eye measured in
+    every tick of the fight (not his part changes, not a film): the hero hidden, his chest out of the frame, the ground
+    under his feet unseen; the driver's bar is hidden 0 and the feet seen in every tick. Judged: no error, the hero never
+    hidden, the feet seen in every tick within 6 m of him."""
+    built = subprocess.run(['node', 'build.mjs', '--lab'], cwd=HERE, capture_output=True, text=True, timeout=180)
+    assert built.returncode == 0, f'lab build failed: {(built.stderr or built.stdout)[-400:]}'
+    sys.path.insert(0, str(HERE / 'tools'))
+    from site_server import site
+    with site(HERE / 'dist-lab') as lab:
+        page = open_page(browser, lab + '?lab=1&level=isle&seed=7', size=(1280, 720), states=('playing', 'menu', 'shore'))
+        for _ in range(60):
+            if page.evaluate('() => __game.state') not in ('water', 'shore'):
+                break
+            page.evaluate('() => __lab.advance(15, { draw: false })')
+        if page.evaluate('() => __game.state') == 'menu':
+            page.keyboard.press('Enter')
+            page.evaluate('() => __lab.advance(5)')
+        page.evaluate("() => __lab.forest('fight')")
+        page.evaluate('() => __lab.advance(30)')
+        page.evaluate(ANTLER_WATCH)
+        page.evaluate('() => __lab.live(true)')
+        page.evaluate("() => __lab.drive('careful')")
+        began, won = time.monotonic(), False
+        # A picture every 8 s of the fight (--out's antler-fight, else .local/check/antler-fight).
+        frames_dir, shot_at = (out or HERE / '.local' / 'check') / 'antler-fight', -1
+        frames_dir.mkdir(parents=True, exist_ok=True)
+        for old in frames_dir.glob('fight-*.png'):
+            old.unlink()
+        while time.monotonic() - began < 420:
+            now = page.evaluate("() => { const s = __lab.state('story'); return { won: !!s.fight?.won, mode: s.antler?.mode, tick: __lab.state('tick') }; }")
+            assert not page.problems, f'errors at tick {now["tick"]}: {page.problems[:5]}'
+            if now['tick'] // 480 > shot_at:
+                shot_at = now['tick'] // 480
+                page.screenshot(path=str(frames_dir / f"fight-{now['tick']:06d}.png"))
+            if now['won']:
+                won = True
+                break
+            page.wait_for_timeout(500)
+        page.evaluate("() => __lab.drive(null)")
+        w = page.evaluate('() => window.__eye')
+        near = [g for g in w['gap'] if g[0] < 12]
+        far = sorted(g[1] for g in near) if near else [0]
+        up = sorted(g[2] for g in near) if near else [0]
+        facts = {'won': won, 'played_s': round(time.monotonic() - began), **{k: w[k] for k in ('frames', 'ticks', 'hidden', 'unframed', 'feet', 'nearTicks', 'nearFeet', 'nearHidden', 'dither', 'ditherWide', 'between')},
+                 'eye_off_median_m': far[len(far) // 2], 'eye_up_median_m': up[len(up) // 2], 'misses': w['at']}
+        print(f'antler eye: {w["ticks"]} fight ticks; hidden {w["hidden"]}, unframed {w["unframed"]}, feet unseen {w["feet"]}; '
+              f'within 6 m {w["nearTicks"]}: feet unseen {w["nearFeet"]}, hidden {w["nearHidden"]}; seen through {w["dither"]} ticks '
+              f'({100 * w["dither"] / max(1, w["ticks"]):.1f} %), over 10 % of the picture {w["ditherWide"]}; his body between the eye and the hero {w["between"]} ({100 * w["between"] / max(1, w["ticks"]):.1f} %); within 12 m the eye {facts["eye_off_median_m"]} m off, {facts["eye_up_median_m"]} m up (medians)', flush=True)
+        assert w['ticks'] > 600, f'too little of his fight seen: {facts}'
+        assert w['hidden'] == 0 and w['nearFeet'] == 0, f'the eye lost the hero or the ground under him: {facts}'
+        assert w['dither'] <= w['ticks'] * .1 and w['ditherWide'] <= w['ticks'] * .05, f'too much of him seen through: {facts}'
+        # The limit is 6 % (the driver accepted the measured 5.1 % on 27 Dec); the wish is 2 % (docs/testing.md).
+        assert w['between'] <= w['ticks'] * .06, f'his body stood between the eye and the hero too often: {facts}'
+        done(page, 'antler', **facts)
 
 def main():
     parser = argparse.ArgumentParser()

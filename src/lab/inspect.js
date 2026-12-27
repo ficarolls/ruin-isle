@@ -7,12 +7,13 @@ import { groundOf } from '../levels/ground.js';
 import { levelOf } from '../levels/index.js';
 import { directions, REACTION } from './dodge.js';
 import { specOf, warningTimes } from '../shadow.js';
-import { guardianSpec } from '../guardian.js';
+import { guardianSpec, hitTicks } from '../guardian.js';
 import { TALL, overlap as spans } from '../space.js';
-/** Whether two bodies share some height (each its feet, lift and height; the hero's height the body's own). */
-const heightsMeet = (a, b) => a.y === undefined || b.y === undefined || spans({ y: a.y, lift: a.lift, tall: a.tall ?? TALL }, { y: b.y, lift: b.lift, tall: b.tall ?? TALL });
 import { WORLD_HURTS } from '../toys.js';
 import * as colossus from '../colossus.js';
+import { overlap as heights } from '../space.js';
+/** Whether two bodies share some height (each its feet, lift and height; the hero's height the body's own). */
+const heightsMeet = (a, b) => a.y === undefined || b.y === undefined || spans({ y: a.y, lift: a.lift, tall: a.tall ?? TALL }, { y: b.y, lift: b.lift, tall: b.tall ?? TALL });
 
 const BUSY = 6 * 60;
 // A hurt from a thing of the world must follow its warning by this many ticks at least (spec falls).
@@ -56,6 +57,9 @@ const states = {
   ringer: { ...light, roost: ['move', 'flinch', 'dead'], move: [...light.move, 'roost'] },
   digger: { ...light, lurk: ['move', 'buried', 'flinch', 'dead'], move: [...light.move, 'buried', 'lurk'], recover: [...light.recover, 'buried'],
     flinch: [...light.flinch, 'buried'], buried: ['move', 'tell', 'flinch', 'dead'] },
+  // A thornling rolls at the hero in `move`: a counter meets the roll and throws it open.
+  thornling: { ...light, move: [...light.move, 'dizzy'] },
+  pretender: light,
   tusker: { spawn: ['move', 'tell', 'dead'], move: ['tell', 'dead'], tell: ['strike', 'recover', 'dizzy', 'dead'],
     strike: ['recover', 'dizzy', 'dead'], recover: ['move', 'tell', 'dead'], dizzy: ['move', 'tell', 'dead'], dead: [] },
   warden: { wake: ['move', 'tell', 'dead'], move: ['tell', 'dead'], tell: ['strike', 'dead'],
@@ -233,6 +237,8 @@ function wallDepth(ground, run, point, radius) {
 function canReach(run, enemy) {
   const ground = groundOf(run), { hero, tuning } = run, spec = tuning[enemy.type];
   if (enemy.type === 'colossus') return hero.state !== 'fallen' && hero.state !== 'held';
+  // A guardian has no tuning of a kind: its engine paces it (Old Antler waits at a station for a hero who fell off).
+  if (!spec) return false;
   if (enemy.rooted) return distance(enemy, hero) <= spec.range;
   const range = enemy.type === 'shadow' ? spec.leap.far : spec.attacks ? Math.max(...Object.values(spec.attacks).map(a => a.far)) : spec.range ?? Math.max(spec.slam.reach, spec.sweep.reach, ...spec.stones.distances);
   const gap = distance(enemy, hero);
@@ -293,7 +299,7 @@ export function createInspector(run) {
       const cast = capture(event.cast, event.id, event.enemyType, event.move, now, marks);
       const spec = event.enemyType === 'shadow' ? specOf(run) : run.tuning[event.enemyType], move = spec?.attacks?.[event.move] ?? spec?.[event.move] ?? spec;
       const enemy = run.enemies.find(e => e.id === event.id);
-      const totals = enemy?.guardian ? guardianSpec(enemy).moves[event.move].hits.map(hit => hit.at)
+      const totals = enemy?.guardian ? hitTicks(run, guardianSpec(enemy), guardianSpec(enemy).moves[event.move])
         : event.enemyType === 'colossus' && enemy ? colossus.warningTimes(run, enemy, event.move, event.guardianPhase)
         : event.enemyType === 'shadow' && spec[event.move] ? warningTimes(spec, event.move, enemy?.phase)
         : move?.times ?? [move?.tell];
@@ -489,6 +495,7 @@ export function createInspector(run) {
       }
       // A dash and the Keeper's lunge go through bodies; the lunge comes out clear of them.
       const passing = hero.state === 'dash' || hero.state === 'strike' && (hero.move?.motion === 'lunge' && hero.strikePhase === 'active' || hero.carry);
+      // Height is real, as in separateHero: a hero riding above a body (Old Antler's back) does not overlap it.
       const overlap = heroSolid && !passing && heightsMeet(e, hero) ? e.radius + tuning.hero.radius - distance(e, hero) : 0;
       persistent(`hero:${e.id}`, overlap, Infinity, e.id, 'Overlaps hero', PLACE_GRACE);
     }
@@ -546,7 +553,8 @@ export function createInspector(run) {
       if (past !== e.state) count(`${e.type}:${past ?? 'entry'}>${e.state}`);
       // The cave's blind (isle-cave) wait, search and go home when they hear nothing of him: no way to him to make.
       const blind = e.ears !== undefined && !(e.ears.at && e.ears.by === 'hero') || ['roost', 'lurk', 'buried'].includes(e.state);
-      if (blind || ['dead', 'sleep', 'wake', 'spawn', 'tell', 'strike', 'kneel', 'downed', 'rising', 'dying', 'awake', 'shift', 'fall', 'finish', 'catch', 'caught', 'still', 'loom', 'stagger'].includes(e.state) || status !== 'play') {
+      if (blind || ['dead', 'sleep', 'wake', 'spawn', 'tell', 'strike', 'kneel', 'downed', 'rising', 'dying', 'awake', 'shift', 'fall', 'finish', 'catch', 'caught', 'still', 'loom', 'stagger'].includes(e.state) || status !== 'play' ||
+        e.pretends) {  // a pretender stands still as a tree while it is seen: that is its trick, not a stall
         busy.delete(e.id);
         continue;
       }
