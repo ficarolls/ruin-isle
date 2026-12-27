@@ -167,11 +167,6 @@ function wreckParts() {
 function thingsGeometry() {
   const parts = FIXED.flatMap(p => p.name && WRECK_NAMES.has(p.name) ? hullParts(p) : [block(p.x0, p.x1, Math.max(p.low, -6), p.top, p.z0, p.z1, TINT.deck)]);
   parts.push(...wreckParts());
-  // The tower's posts and beam over its deck, the three bells hanging under it.
-  const bz = BELLS.low.z;
-  parts.push(block(TOWER.x - 4.2, TOWER.x - 3.6, TOWER.deck, TOWER.deck + 4, bz - .3, bz + .3, TINT.deck));
-  parts.push(block(TOWER.x + 3.6, TOWER.x + 4.2, TOWER.deck, TOWER.deck + 4, bz - .3, bz + .3, TINT.deck));
-  parts.push(block(TOWER.x - 4.2, TOWER.x + 4.2, TOWER.deck + 3.6, TOWER.deck + 4, bz - .3, bz + .3, TINT.deck));
   // The mast on its isle, and the hall's ruined walls are the land's.
   parts.push(block(MAST.x - .3, MAST.x + .3, MAST.nest, MAST.nest + 9, MAST.z - .3, MAST.z + .3, TINT.deck));
   parts.push(block(CROWN.x0 + 3, CROWN.x0 + 7, CROWN.y, CROWN.y + 1.2, CROWN.z0 + 2, CROWN.z0 + 6, TINT.bell));
@@ -418,6 +413,34 @@ void main() {
  * each its size; each hangs from the beam on its yoke and swings when struck (a dull short nod when nothing can be
  * done now). A ring runs out over the water from the tower. (No plates: unreadable signs were worse than none.)
  */
+/** The tower's posts and the beam the bells hang from (their own mesh: cut round the line to the hero, CUT). */
+function frameGeometry() {
+  const bz = BELLS.low.z;
+  return mergeGeometries([
+    block(TOWER.x - 4.2, TOWER.x - 3.6, TOWER.deck, TOWER.deck + 4, bz - .3, bz + .3, TINT.deck),
+    block(TOWER.x + 3.6, TOWER.x + 4.2, TOWER.deck, TOWER.deck + 4, bz - .3, bz + .3, TINT.deck),
+    block(TOWER.x - 4.2, TOWER.x + 4.2, TOWER.deck + 3.6, TOWER.deck + 4, bz - .3, bz + .3, TINT.deck)]);
+}
+/**
+ * The bell frame and the bells are cut where they stand between the eye and him (a dither round the line from the eye
+ * to his chest, as the forest's rims are): on the deck the eye stands over his shoulder and the beam was hiding him
+ * for seconds (the eye's wander). Cut so, they never hide him, and the depth test leaves them out (alphaTest).
+ */
+const cutHero = { value: new THREE.Vector3(0, -1e4, 0) };
+const CUT = /* glsl */`
+float top = smoothstep(.55, .9, vN.y);
+diffuseColor.rgb = vTint * mix(.86, 1.04, top);
+{
+  vec3 toH = uCutHero - cameraPosition; float lenH = length(toH); vec3 dirH = toH / max(lenH, 1e-4);
+  float alongH = dot(vAt - cameraPosition, dirH), offH = length(vAt - cameraPosition - dirH * alongH);
+  if (alongH > 0. && alongH < lenH - .4 && hash1(floor(gl_FragCoord.xy)) < 1. - smoothstep(.7, 1.3, offH)) discard;
+}`;
+const cutMaterial = (tinted, key, extra = {}) => {
+  const m = tinted(key, { head: 'varying vec3 vTint; varying vec3 vN; uniform vec3 uCutHero;\n', uniforms: { uCutHero: cutHero }, albedo: CUT, ...extra });
+  m.alphaTest = .01;
+  return m;
+};
+
 /** The beam the bells hang from, and their bronze: it keeps its warmth in the ash (the deck is about them). */
 const BEAM_Y = TOWER.deck + 3.6, BRONZE = [.46, .31, .13];
 const BELL_PROFILE = [[0, 1.08], [.18, 1.08], [.24, 1.02], [.3, .96], [.42, .9], [.5, .78], [.52, .55], [.56, .32], [.66, .14],
@@ -435,7 +458,7 @@ function makeBells(tinted) {
     const straps = [-1, 1].map(side => tint(new THREE.BoxGeometry(.06, drop, .06).translate(side * r * .22, drop / 2 + .05, 0).toNonIndexed(), TINT.iron));
     const yoke = tint(new THREE.BoxGeometry(r * .7, .12, .16).translate(0, drop, 0).toNonIndexed(), TINT.deck);
     const mesh = new THREE.Mesh(mergeGeometries([tint(shell, BRONZE), tint(loop, TINT.iron), tint(clapper, TINT.iron), ...straps, yoke]),
-      tinted('shore-bell', { ash: false }));
+      cutMaterial(tinted, 'shore-bell', { ash: false }));
     mesh.castShadow = true;
     mesh.name = `shore-bell-${name}`;
     mesh.position.y = -drop;
@@ -560,6 +583,10 @@ export const shoreView = {
     const shaft = makeShaft(shared);
     group.add(shaft.mesh);
     const bells = makeBells(tinted), ring = makeRing(), horizon = makeHorizon(shared);
+    const frame = new THREE.Mesh(frameGeometry(), cutMaterial(tinted, 'shore-bell-frame'));
+    frame.name = 'shore-bell-frame';
+    frame.castShadow = true;
+    group.add(frame);
     for (const b of Object.values(bells)) group.add(b.pivot);
     // The wall's white crest as it runs in (water.js; under the floor while there is no wall).
     const crest = makeCrest();
@@ -602,6 +629,7 @@ export const shoreView = {
         if (!s?.tide) return;
         const l = levels(s.tide);
         tide.uTide.value.set(l.ahead, l.behind, l.front, l.crest);
+        cutHero.value.set(run.hero.x, run.hero.y + 1, run.hero.z);
         // The bells swing out their blow, damped; the ring widens; the pointers stand where the water stands.
         for (const b of Object.values(bells)) {
           b.speed += -b.angle * .02 - b.speed * .035;
