@@ -15,6 +15,16 @@
 | The Stone Watcher: animations, column | `public/watcher.glb` | Made for this game in `tools/watcher.py` | The author's |
 | Dorn: body, rig | `public/dorn.glb` | Made for this game by the author in [Tripo Studio](https://studio.tripo3d.ai) on a paid (Pro) plan, from the game's own concept pictures | The author's |
 | Dorn: animations | `public/dorn.glb` | Made for this game in `tools/dorn.py` with `tools/folk.py` and `tools/castkit.py` | The author's |
+| Mother Tide: head and neck | `public/tide.glb` | Made for this game by the author in [Tripo Studio](https://studio.tripo3d.ai) on a paid (Pro) plan, from the game's own concept pictures | The author's |
+| Mother Tide: body, jaw, eyes, bones and animations | `public/tide.glb` | Made for this game in `tools/tide.py` with `tools/castkit.py` | The author's |
+| The Wrecker Crab: body | `public/crab.glb` | Made for this game by the author in [Tripo Studio](https://studio.tripo3d.ai) on a paid (Pro) plan, from the game's own concept pictures | The author's |
+| The Wrecker Crab: shield, bones and animations | `public/crab.glb` | Made for this game in `tools/crab.py` with `tools/castkit.py` | The author's |
+| The Drowned: body, rig | `public/drowned.glb` | Made for this game by the author in [Tripo Studio](https://studio.tripo3d.ai) on a paid (Pro) plan, from the game's own concept pictures | The author's |
+| The Drowned: helmet, lantern, anchor and animations | `public/drowned.glb` | Made for this game in `tools/drowned.py` with `tools/castkit.py` | The author's |
+| The wreck on the shore, whole and broken | `public/ship.glb` | Made for this game in `tools/ship.py` | The author's |
+| Captain Mirel: body, rig | `public/mirel.glb` | Made for this game by the author in [Tripo Studio](https://studio.tripo3d.ai) on a paid (Pro) plan, from the game's own concept pictures | The author's |
+| Captain Mirel: animations | `public/mirel.glb` | Made for this game in `tools/mirel.py` with `tools/castkit.py` | The author's |
+| Pip's, Dorn's and Captain Mirel's pictures beside their lines | `public/faces/*.webp` | Drawn for this game with image generation (OpenAI, through Codex) from the game's own models and accepted pictures, cut out by `tools/captions.py` | The author's |
 | The Ringer: body, bones and animations | `public/ringer.glb` | Made for this game in `tools/ringer.py` with `tools/castkit.py` | The author's |
 | The Digger: body, bones and animations | `public/digger.glb` | Made for this game in `tools/digger.py` with `tools/castkit.py` | The author's |
 | The Listener: body | `public/listener.glb` | Made for this game by the author in [Tripo Studio](https://studio.tripo3d.ai) on a paid (Pro) plan, from the game's own concept pictures | The author's |
