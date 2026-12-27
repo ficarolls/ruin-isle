@@ -598,11 +598,12 @@ function placements() {
     const a = deg * Math.PI / 180, top = rampTop(deg);
     if (top !== null) lamps.push(m4(RAMP.x + Math.cos(a) * (RAMP.r1 - .25), top - .05, RAMP.z + Math.sin(a) * (RAMP.r1 - .25), .38, .38, .38, a));
   }
-  // Gold at eye level at every place (06): a low limb with cushions from two of its whole giants, toward the road.
+  // Gold just over eye level at every place (06): a low limb with cushions from two of its whole giants, toward the
+  // road, 1.5 m over the eye's walking height so it never climbs into them.
   for (const [px, pz] of GOLD_SPOTS) {
     const [x, z, r] = GIANTS.filter(([gx, gz]) => Math.hypot(gx - px, gz - pz) < 14).sort((a, b) => Math.hypot(a[0] - px, a[1] - pz) - Math.hypot(b[0] - px, b[1] - pz))[0] ?? [];
     if (x === undefined) continue;
-    const dx = px - x, dz = pz - z, d = Math.hypot(dx, dz) || 1, y = (land(x, z) ?? FLOOR) + 3.2 + hash(x, z) * 1.8;
+    const dx = px - x, dz = pz - z, d = Math.hypot(dx, dz) || 1, y = (land(x, z) ?? FLOOR) + 4.7 + hash(x, z) * 1.8;
     low.push(m4(x + dx / d * r * .85, y, z + dz / d * r * .85, .85, .85, .85, Math.atan2(-dz, dx)));
   }
   // The way in: its first pair of lamps before the gate, and one gold crown high over a hole in the roof past it.
@@ -711,6 +712,17 @@ float shallow = 1. - smoothstep(.15, 1.3, vStone.r), rim = 1. - smoothstep(.0, .
 ao = 1.;
 diffuseColor.rgb = mix(mix(vec3(.008, .11, .13), vec3(.03, .26, .27), flow), vec3(.09, .50, .44), shallow);
 glow += vec3(.04, .16, .14) * shallow + vec3(.50, .62, .50) * rim * (.6 + .4 * flow) + vec3(.55, .48, .28) * smoothstep(.80, .97, flow) * (.35 + .65 * shallow);`;
+
+/** How much of the wood the hero's eye may see: 'none' in a part that never sees it (a memory's terrace, or 450 m and
+ *  more from its box), 'hill' from outside its box or over its roof (its hill, ground, water and the Elder), else
+ *  'inside'. */
+export function forestSight(run) {
+  const h = run.hero;
+  if (!h) return 'hill';
+  const far = Math.hypot(Math.max(BOUNDS.x0 - h.x, 0, h.x - BOUNDS.x1), Math.max(BOUNDS.z0 - h.z, 0, h.z - (-158)));
+  if (run.part === 'terrace' || far > 450) return 'none';
+  return h.x > BOUNDS.x1 || h.x < BOUNDS.x0 || h.z > -158 || h.z < BOUNDS.z0 || h.y > ROOF ? 'hill' : 'inside';
+}
 
 /** The land and its big forms into `group`. */
 export async function buildLand(group, toon, files, phone = false) {
@@ -881,9 +893,11 @@ export async function buildLand(group, toon, files, phone = false) {
   const insideOnly = group.children.filter(o => !keep.has(o.name));
   let wasOut = null;
   return {
+    /** Whether the eye's hero is outside the wood (its hill drawn), after the last update. */
+    get out() { return wasOut === true; },
     update(run) {
       // From outside the forest's box or over its roof, the wood is its hill; inside, its trunks and roof.
-      const h = run.hero, out = !h || h.x > BOUNDS.x1 || h.x < BOUNDS.x0 || h.z > -158 || h.z < BOUNDS.z0 || h.y > ROOF;
+      const out = forestSight(run) !== 'inside';
       if (out !== wasOut) {
         wasOut = out;
         hill.visible = out;
