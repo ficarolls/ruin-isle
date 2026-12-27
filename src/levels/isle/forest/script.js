@@ -10,8 +10,9 @@ import { doors } from '../make.js';
 import { groundOf } from '../../ground.js';
 import { blowSpan, overlap } from '../../../space.js';
 import { local, settleBoard } from '../../../board.js';
-import { BED, ELDER, EMBER, FLOOR, GIANTS, GLADE, HALL, SHELVES, SPOTS, THICKET, WELL } from './land.js';
-import { GLADE_DRY, GLADE_TREES, RIDDLE } from './toys.js';
+import { BED, ELDER, EMBER, FIXED, FLOOR, GIANTS, GLADE, HALL, RIM_WALLS, SHELVES, SPOTS, THICKET, WELL } from './land.js';
+import { outside } from './rooms.js';
+import { GLADE_DRY, GLADE_TREES, MUSHROOMS, RIDDLE } from './toys.js';
 import { rollBack } from './foes.js';
 import { ANTLER, BOARD_ID, CLIP_OF, ROOTS, ROUND, SLEEP_ROOT, STATIONS, TORCHES, aheadOf, clipDone, clipTime, newAntler, newBoard, onBoard,
   play, points, pose, ringPoint, yawOf } from './antler.js';
@@ -261,6 +262,24 @@ function wakeAntler(run, events, { retry = false, part = 0 } = {}) {
 
 // ---------------------------------------------------------------- the tick
 
+/** The hall's fork mushroom throws him up beside the first deck: coming down from it he drifts onto the deck (FORK.carry
+ *  m/s toward its middle), so the way above takes whoever jumps on, also if he does nothing more. */
+const FORK = { carry: 4, deck: 2901 };
+function forkFlight(run, events) {
+  const s = run.story, { hero } = run;
+  if (events.some(e => e.type === 'launch' && e.thing === MUSHROOMS.hall.id && !e.hop)) s.fork = true;
+  if (!s.fork) return;
+  const deck = FIXED.find(p => p.id === FORK.deck);
+  if (!hero.air || !deck) { s.fork = false; return; }
+  const cx = (deck.x0 + deck.x1) / 2, cz = (deck.z0 + deck.z1) / 2, dx = cx - hero.x, dz = cz - hero.z, d = Math.hypot(dx, dz);
+  const over = hero.x > deck.x0 + .6 && hero.x < deck.x1 - .6 && hero.z > deck.z0 + .6 && hero.z < deck.z1 - .6;
+  if (hero.y > deck.top + .3 && !over && d > .1) {
+    const step = Math.min(d, FORK.carry / 60), point = { x: hero.x, z: hero.z };
+    groundOf(run).slide(point, dx / d * step, dz / d * step, run.tuning.hero.radius, run.gates, run.solids);
+    Object.assign(hero, { x: point.x, z: point.z });
+  }
+}
+
 /** One heart to be found in each room before the glade (the driver's word after the first blind player): taken, it
  *  comes again when the hero comes back into the forest. */
 export const ROOM_HEARTS = [[-118, -226], [-140, -241], [-126, -197], [-152, -191], [-166, -191], [-150, -257]].map(([x, z], i) => ({ id: 2990 + i, x, z }));
@@ -308,6 +327,14 @@ function update(run, events) {
     const foe = run.enemies.find(f => f.id === e.id);
     if (foe) rollBack(run, foe, events);
   }
+  forkFlight(run, events);
+  // The burning tree crackles until the forest is lit: heard from about 45 m, louder as one comes nearer (the sound's
+  // distance does that), at uneven beats.
+  if (!run.lit?.includes('forest') && Math.hypot(hero.x - EMBER.x, hero.z - EMBER.z) < 45 && run.tick % (37 + (Math.floor(run.tick / 37) % 3) * 11) === 0) {
+    events.push({ type: 'crackle', x: EMBER.x, z: EMBER.z, y: FLOOR + 3 });
+  }
+  // The first flame borrowed for the blade (a brazier, the embers): Flick says what it is for, once.
+  if (!s.kindleTold && events.some(e => e.type === 'kindle')) { s.kindleTold = true; events.push({ type: 'say', line: 'forestKindle' }); }
   roomHearts(run, events);
   groups(run, events);
   riddle(run, events);
@@ -706,5 +733,10 @@ function bowlStep(run, events) {
   }
 }
 
-export const script = { level: null, steps, story, setup, enter, update, contact, onChoose, leave };
+/** The rims' trunks, walls only to one inside the rooms: from the wings behind them (a fall, a glide) one slides through. */
+function solids(run) {
+  return outside(run.hero.x, run.hero.z) <= 0 ? RIM_WALLS : [];
+}
+
+export const script = { level: null, steps, story, setup, enter, update, contact, onChoose, leave, solids };
 export { BED, HALL, SPOTS };

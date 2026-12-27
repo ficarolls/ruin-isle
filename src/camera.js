@@ -20,7 +20,7 @@ const DRIFT = 40, FAST = 120, HAND = 1.2;
 
 export function createCamera() {
   const camera = new THREE.PerspectiveCamera(48, 1, .1, 1400);
-  const pivot = new THREE.Vector3(), look = new THREE.Vector3(), offset = new THREE.Vector3(), shake = new THREE.Vector3();
+  const pivot = new THREE.Vector3(), look = new THREE.Vector3(), offset = new THREE.Vector3(), shake = new THREE.Vector3(), freeAt = new THREE.Vector3(), seen = {};
   let yaw = 0, pitch = 20 * RAD, hand = 0, length = 7.5, free = 7.5, spread = 0, trauma = 0, clock = 0, push = 0, foe = 0, squeeze = 0, vista = 0, fast = 0;
   // glide: an open cloak, the eye comes in close and a little above; aloft: the hero far over his floor, the eye goes
   // with him; rise: a wall behind a flier lifts the eye over him; roll: the eye leans with his turn; turnAt: his last way.
@@ -87,6 +87,8 @@ export function createCamera() {
     get coverSwing() { return coverSwing; },
     /** The limits of a stage, and the floor under a point of it (null over a hole). */
     place(camera, floor) { place = camera; ground = floor; },
+    /** The follow eye's last numbers, for the lab's probe: the room behind, the clip's limit, the lift and squeeze. */
+    seen,
     /** The hero's height in metres: the eye follows his chest, wherever that is. */
     body(height) { tall = height / HERO; },
     resize(w, h) {
@@ -280,7 +282,10 @@ export function createCamera() {
       const back = place.room(pivot.x, pivot.z, -Math.sin(yaw), -Math.cos(yaw), length + .4, run) - .45;
       // place.still: only a real wall lifts it (more than .3 m short), never the free room's own margin, so a low hand stays low.
       const climb = back < length * Math.cos(pitch) - (still ? .3 : 0) ? Math.acos(clamp(back / length, .60, 1)) : pitch;
-      if (back < length * .75 && !hand && (wide || steady && walking) && !still) {
+      // A place may ask (swingTight, the forest's rooms) that a wall right at his back turns the eye aside even while the
+      // hand holds it: a free line at his height beside him, never the eye pressed on a trunk or lifted over him.
+      const tight = !still && back < Math.min(2.4, length * .35) && !!place.swingTight?.(run);
+      if (tight || back < length * .75 && !hand && (wide || steady && walking) && !still) {
         // Still tight: swing to the side where there is more room (on a narrow way, toward its open side).
         const left = place.room(pivot.x, pivot.z, -Math.sin(yaw + .5), -Math.cos(yaw + .5), length + .4, run);
         const right = place.room(pivot.x, pivot.z, -Math.sin(yaw - .5), -Math.cos(yaw - .5), length + .4, run);
@@ -311,6 +316,7 @@ export function createCamera() {
         limit = place.clip(pivot, offset, length, run);
       }
       offset.set(dx, dy, dz);
+      Object.assign(seen, { back, limit, above, lift, squeeze, high, length });
       free = limit < free ? ease(free, limit, 24, dt) : ease(free, limit, 3, dt);
       if (free > limit + .25) free = limit + .25;
       trauma = Math.max(0, trauma - dt * 1.9);
@@ -406,6 +412,21 @@ export function createCamera() {
       } else shot.free = false;
       if (place.finishLook) lens = place.finishLook(run, camera.position, look, portrait, lens, camera.aspect, shot.on);
       camera.position.add(shake);
+      // The last test, each tick: the eye is never inside what is drawn; if it is (a shot, a shake, a stage's target),
+      // it comes back toward the hero to the nearest free point.
+      // The point it comes back to must be free too: where the pivot is inside (under a low root), it goes down toward
+      // his chest until it is free.
+      if (place.blocked?.(camera.position.x, camera.position.y, camera.position.z, run)) {
+        freeAt.copy(pivot);
+        for (let down = 0; down < EYE * tall - .9 * tall && place.blocked(freeAt.x, freeAt.y, freeAt.z, run); down += .1) freeAt.y = pivot.y - down - .1;
+        offset.subVectors(camera.position, freeAt);
+        const far = offset.length();
+        for (let s = far; s > .3; s -= .15) {
+          const k = s / far;
+          if (!place.blocked(freeAt.x + offset.x * k, freeAt.y + offset.y * k, freeAt.z + offset.z * k, run)) { camera.position.copy(freeAt).addScaledVector(offset, k); break; }
+        }
+        if (place.blocked(camera.position.x, camera.position.y, camera.position.z, run) && !place.blocked(freeAt.x, freeAt.y, freeAt.z, run)) camera.position.copy(freeAt).addScaledVector(offset, .3 / (far || 1));
+      }
       if (Math.abs(camera.fov - lens) > .01) { camera.fov = lens; camera.updateProjectionMatrix(); }
       camera.lookAt(look);
       if (roll) camera.rotateZ(roll);

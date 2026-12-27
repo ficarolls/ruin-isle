@@ -1,8 +1,8 @@
 // The places the rules let one walk and a player is led over. `meadow` (the default): the court, the breach, the ledge
 // to the rock, the meadow's trodden way (trail). `hearth`: the square round the fire, the ways between the houses, the
-// glide's landing and the edge to the sea. `cave`: the floors of its rooms. One line of JSON: [[x, z, y], ...] with
-// the rules' floor. check.py `ground` asks the picture for its drawn surface under each, and for stone at body height
-// (__lab.surfaces).
+// glide's landing and the edge to the sea. `forest`: its rooms and ways; `forest-blocked`: where the rules close them.
+// `cave`: the floors of its rooms. One line of JSON: [[x, z, y], ...] with the rules' floor. check.py `ground` asks the
+// picture for its drawn surface under each, and for stone at body height (__lab.surfaces).
 import { pathToFileURL } from 'node:url';
 import { createRun } from '../src/sim.js';
 import { floor } from '../src/levels/ground.js';
@@ -12,6 +12,8 @@ import { LEVELS } from '../src/levels/index.js';
 import { HEARTH } from '../src/levels/isle/hearth/land.js';
 import { boxGapOf } from '../src/geometry.js';
 import { roomFloor } from '../src/levels/isle/cave/land.js';
+import { BOUNDS, RIM_WALLS, land as forestLand } from '../src/levels/isle/forest/land.js';
+import { outside } from '../src/levels/isle/forest/rooms.js';
 
 export function groundPoints(part) {
   const run = createRun({ level: 'isle', seed: 7 });
@@ -31,6 +33,22 @@ export function groundPoints(part) {
     const f = floor(run, x, z, at);
     if (f && !TOYS.has(f.id) && !blocked(x, z, f.y)) out.set(`${x.toFixed(2)},${z.toFixed(2)}`, [+x.toFixed(2), +z.toFixed(2), +f.y.toFixed(3)]);
   };
+  if (part === 'forest' || part === 'forest-blocked') {
+    // The forest's rooms and ways (rooms.js), on a 1.5 m grid, at the floor of the land there (not the decks above).
+    // `forest-blocked`: the places in them the rules close (a trunk, a root, a rim): the picture must draw something there.
+    const blockedOut = new Map();
+    for (let x = BOUNDS.x0; x <= BOUNDS.x1; x += 1.5) for (let z = BOUNDS.z0; z <= BOUNDS.z1; z += 1.5) {
+      if (outside(x, z) > 0 || x > -140 && z > -158) continue;
+      const g = forestLand(x, z);
+      if (g === null) continue;
+      const f = floor(run, x, z, g + .3);
+      if (!f || TOYS.has(f.id)) continue;
+      const shut = blocked(x, z, f.y) || RIM_WALLS.some(c => Math.hypot(x - c.x, z - c.z) < c.r + .2);
+      const key = `${x.toFixed(2)},${z.toFixed(2)}`, at = [+x.toFixed(2), +z.toFixed(2), +f.y.toFixed(3)];
+      if (shut) blockedOut.set(key, at); else out.set(key, at);
+    }
+    return part === 'forest' ? [...out.values()] : [...blockedOut.values()];
+  }
   if (part === 'cave') {
     // The cave's rooms (isle-cave): every floor of them, a metre apart, from the trail to the Listener's hall, each
     // at its own height (rooms lie under the mountain's rock), the seal open.
@@ -39,7 +57,9 @@ export function groundPoints(part) {
       const y = roomFloor(x, z);
       if (y !== null) add(x, z, y + .1);
     }
-  } else if (part === 'hearth') {
+    return [...out.values()];
+  }
+  if (part === 'hearth') {
     // The square and the village round it to the houses' backs, and on to the sea's edge north of it.
     for (let x = HEARTH.x - 36; x <= HEARTH.x + 36; x += 1.5) for (let z = HEARTH.z - 40; z <= HEARTH.z + 24; z += 1.5) add(x, z);
   } else {

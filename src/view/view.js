@@ -738,6 +738,15 @@ export async function createView(canvas, rig, { quality = null, picture = 'auto'
       boxFor(metres || reach);
     },
     /** Lab only: the meshes of a name, whether they and every parent are shown, their triangles and bounds. */
+    /** Lab only: the first drawn mesh on the line from `a` to `b` ({x, y, z}), by name and distance from `a`, or null. */
+    firstHit(a, b) {
+      scene.updateMatrixWorld(true);
+      const from = new THREE.Vector3(a.x, a.y, a.z), way = new THREE.Vector3(b.x, b.y, b.z).sub(from), far = way.length();
+      const ray = new THREE.Raycaster(from, way.normalize(), .05, far), meshes = [];
+      stage.group.traverseVisible(o => { if (o.isMesh && !o.isSkinnedMesh && !/shaft|glow|spark|column|fog|smoke/i.test(o.name)) meshes.push(o); });
+      const hit = ray.intersectObjects(meshes, false)[0];
+      return hit ? { name: hit.object.name || hit.object.parent?.name || '?', at: Math.round(hit.distance * 100) / 100 } : null;
+    },
     find(name) {
       const out = [];
       scene.traverse(o => {

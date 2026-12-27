@@ -588,6 +588,43 @@ export function createLab(game) {
         framed: framed(chest), feetSeen: framed(feet) && !blocked(feet), near: r(game.rig.near ?? 0), through: r(through), between,
         foe: foe ? { gap: r(Math.hypot(foe.x - h.x, foe.z - h.z) - foe.radius), state: foe.state, part: foe.part } : null };
     },
+    /** Turns the eye as the player's hand does (radians): the wanderer's look round (check.py wander). */
+    turnView(dx = 0, dy = 0) { game.rig.turn(dx, dy); return game.rig.yaw; },
+    /** The hero's hearts full again (the wanderer's walk is not a fight). */
+    fillHearts() { const h = game.run?.hero; if (h) h.hearts = h.maxHearts; return h?.hearts ?? null; },
+    /**
+     * Whether something drawn stands within `reach` m before the eye (the forest's eye rule, the drawn land and its
+     * things), sampled along its line of sight and round the eye itself: the blind-picture test's "nearer than 1.2 m".
+     */
+    eyeNear(reach = 1.2) {
+      const run = game.run, cam = game.rig.camera, c = cam.position, forest = game.view?.stage?.parts?.find(v => v.name === 'forest');
+      if (!run || !forest?.eyeBlock) return false;
+      const d = c.clone(), v = c.clone();
+      cam.getWorldDirection(d);
+      for (let s = 0; s <= reach + 1e-6; s += reach / 6) {
+        v.copy(c).addScaledVector(d, s);
+        if (forest.eyeBlock(v.x, v.y, v.z, run) || forest.thingBlock?.(run, v.x, v.y, v.z)) return true;
+      }
+      return false;
+    },
+    /** What stops the eye behind the hero along its yaw (isle-wood's probe): at each distance, the forest's grid, its
+     *  things, or free; and where the eye stands now. */
+    eyeWhy() {
+      const run = game.run, rig = game.rig, c = rig.camera.position, h = run?.hero, place = game.view?.stage?.camera;
+      if (!h || !place?.blocked) return null;
+      const r = n => Math.round(n * 100) / 100, chest = { x: h.x, y: h.y + 1.1, z: h.z };
+      const dx = -Math.sin(rig.yaw), dz = -Math.cos(rig.yaw), py = h.y + 1.35;
+      // The first refused sample on the follow line behind him (as clip() samples, from .4 m), and why.
+      let first = null;
+      for (let s = .4; s < 7.6 && !first; s += .3) {
+        const why = place.blocked(h.x + dx * s, py + s * Math.sin(rig.pitch), h.z + dz * s, run);
+        if (why) first = `${r(s)}:${why}`;
+      }
+      return { tick: run.tick, part: run.part, eye: [r(c.x), r(c.y), r(c.z)], hero: [r(h.x), r(h.y), r(h.z)], air: !!h.air,
+        dist: r(Math.hypot(c.x - h.x, c.y - h.y - 1.35, c.z - h.z)), yaw: r(rig.yaw), pitch: r(rig.pitch),
+        eyeWhy: place.blocked(c.x, c.y, c.z, run) || '', first, room: r(place.roomAt(h.x, h.z, dx, dz, 8, run)),
+        seen: Object.fromEntries(Object.entries(rig.seen ?? {}).map(([k, v]) => [k, r(v)])), hit: game.view.firstHit(c, chest) };
+    },
     /** Tavi stands at `at` {x, z} of any level of parts (the meadow's tower, the crag), as the yard command puts him. */
     /** The cave after the meadow's fire, spear in hand (isle-cave): 'mouth' (the arch), 'gallery' (under the roost),
      *  'crater' (by the hammer, not yet taken), 'tunnel' (the hammer won), 'lake' (the beam's south shore), 'beam' (the
