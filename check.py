@@ -1528,6 +1528,14 @@ def check_ground(browser, url, out):
 # Drawn meshes that are open shells, by name with the reason: never asked "am I inside you?" (__lab.drawnAt), only
 # whether they pass within .3 m. Seen from behind, a sheet is no body.
 OPEN = {
+    # isle-wood's list (27 Dec). Every other forest mesh is closed round, open only where it is sunk into the moss.
+    'forest-land': 'one sheet',
+    'forest-water': 'one sheet',
+    'forest-hill': 'one sheet, drawn only from outside',
+    'forest-small': 'cards and open blades (its stones are closed and under .6 m)',
+    'forest-gold': 'leaf cards are open planes (its gold puffs hang 4.7 m and more up)',
+    'forest-shafts': 'light, not solid',
+    'forest-glowing': 'light, not solid',
 }
 
 # Drawn things a body walks through by design, by mesh name, each with its reason: never counted as stone.
