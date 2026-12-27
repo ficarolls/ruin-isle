@@ -843,7 +843,9 @@ Object.assign(SOUNDS, {
   rise: fixed('guardianWake', 3), torch: fixed('toyCatch', 2), rootBurn: fixed('burn', 2), rootBurnt: fixed('guardianShift', 3),
   flare: fixed('fireBreath', 1), panic: fixed('guardianShift', 2), thrown: fixed('toyWhoosh', 2), gladeTurned: null,
   // Part 2: a dry patch starts smoking where his stamp struck sparks (a hiss); his step back from it (a groan of wood).
-  smoulder: fixed('toyHiss', 2), shy: fixed('toyGroan', 2)
+  smoulder: fixed('toyHiss', 2), shy: fixed('toyGroan', 2),
+  // The burning tree's crackle, placed at it: louder as one comes nearer.
+  crackle: fixed('burn', 1)
 });
 
 export function place(e, ear, out = {}) {

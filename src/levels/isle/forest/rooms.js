@@ -23,7 +23,7 @@ export const ROOMS = {
   pip: { x: -119, z: -249, r: 7 },
   well: { x: -128, z: -262, r: 9 },
   elder: { x: -162, z: -270, r: 18 },
-  beach: { x: -216, z: -172, r: 10 }
+  beach: { x: -212, z: -175, r: 9 }
 };
 
 /**
@@ -35,18 +35,21 @@ export const ROOMS = {
 export const WAYS = [
   ...ROAD_LINES.map(line => ({ kind: 'road', half: 4, line })),
   { kind: 'above', half: 2.2, line: [[-158, -214], [-158, -240], [-167, -238]] },                // T3's root ridge down into the glade
-  { kind: 'secret', half: 1.6, line: [[-118, -234], [-127, -229]] },                             // hall > felling
+  { kind: 'secret', half: 1.6, line: [[-118, -235], [-124, -237], [-129, -237.5]] },                             // hall > felling
   { kind: 'secret', half: 1.6, line: [[-131, -240], [-124, -245]] },                             // felling > Pip's stump
-  { kind: 'secret', half: 1.6, line: [[-122, -255], [-125, -256]] },                             // Pip > well
+  { kind: 'secret', half: 1.6, line: [[-124, -253], [-127, -255]] },                             // Pip > well
   { kind: 'secret', half: 1.8, line: [[-136, -265], [-145, -268]] },                             // well > the Elder's brook
-  { kind: 'secret', half: 1.8, line: [[-182, -258], [-172, -262]] },                             // glade > the Elder's brook
-  { kind: 'secret', half: 1.8, line: [[-183, -177], [-207, -173]] }                              // thicket > the beach
+  { kind: 'secret', half: 1.8, line: [[-184, -256], [-176, -256], [-166, -256]] },                             // glade > the Elder's brook
+  { kind: 'secret', half: 1.8, line: [[-183, -182], [-195, -181], [-207, -177]] }                              // thicket > the beach
 ];
 
 const segment = (x, z, [ax, az], [bx, bz]) => {
   const dx = bx - ax, dz = bz - az, t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz || 1)));
   return Math.hypot(x - ax - dx * t, z - az - dz * t);
 };
+
+/** Whether a trunk of radius r at (x, z) would stand in a way (its walls are then left out: the way is the way). */
+export const inWay = (x, z, r) => WAYS.some(w => w.line.some((p, i) => i > 0 && segment(x, z, w.line[i - 1], p) < w.half + r));
 
 /** How far (x, z) is outside every room and way, in metres: 0 inside. */
 export function outside(x, z) {
@@ -57,10 +60,11 @@ export function outside(x, z) {
   return Math.max(0, d);
 }
 
-/** The closed wood's rise over its own ground at depth `d` outside the rooms: 3.2 m in the first metre (a wall), then
+/** The closed wood's rise over its own ground at depth `d` outside the rooms (from 2.2 m out): 3.2 m in its first metre, then
  *  a roof's slope of 1.25 (51°, over the 45° one slides down), up to TOP. */
 export const WALL = { first: 3.2, slope: 1.25, top: 45 };
-export const wallAt = d => d <= 0 ? 0 : Math.min(WALL.top, d < 1 ? WALL.first * d : WALL.first + (d - 1) * WALL.slope);
+// The slope begins RIM.back m out, behind the rim's first row of trunks (RIM_TRUNKS), which are the walls one meets.
+export const wallAt = d => { d -= 2.2; return d <= 0 ? 0 : Math.min(WALL.top, d < 1 ? WALL.first * d : WALL.first + (d - 1) * WALL.slope); };
 
 /** The way down off the closed wood at (x, z): toward the nearest room or way (numerically), or null inside. */
 export function downhill(x, z) {
@@ -69,3 +73,25 @@ export function downhill(x, z) {
   const e = .25, gx = outside(x + e, z) - outside(x - e, z), gz = outside(x, z + e) - outside(x, z - e), n = Math.hypot(gx, gz) || 1;
   return { gx: -gx / n, gz: -gz / n, d };
 }
+
+/**
+ * The first row of trunks at every room's rim (the driver: at eye height one sees trunks and roots, not earth; the
+ * slope begins behind them): a trunk every RIM.step m, RIM.out m outside the room, none where a way leaves it or
+ * another room touches. They are walls in the rules and isle-wood draws them; the hero never reaches the slope itself.
+ */
+export const RIM = { out: 1.1, step: 3.6, r: .75, back: 2.2 };
+const placed = [];
+export const RIM_TRUNKS = Object.entries(ROOMS).flatMap(([name, room]) => {
+  const n = Math.max(6, Math.round(2 * Math.PI * (room.r + RIM.out) / RIM.step)), out = [];
+  for (let i = 0; i < n; i++) {
+    const a = (i + (name.length % 3) * .33) / n * 2 * Math.PI, x = room.x + Math.cos(a) * (room.r + RIM.out), z = room.z + Math.sin(a) * (room.r + RIM.out);
+    // Not in a way's mouth, nor inside another room.
+    if (WAYS.some(w => w.line.some((p, k) => k > 0 && segment(x, z, w.line[k - 1], p) < w.half + RIM.r + .4))) continue;
+    if (Object.entries(ROOMS).some(([other, r]) => other !== name && Math.hypot(x - r.x, z - r.z) < r.r + RIM.r)) continue;
+    // Two rooms' rims meet: no trunk so near another that a body could not pass between them.
+    if (placed.some(([u, w]) => { const g = Math.hypot(u - x, w - z) - 2 * RIM.r; return g < 1.4; })) continue;
+    placed.push([x, z]);
+    out.push([x, z, RIM.r]);
+  }
+  return out;
+});

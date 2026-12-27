@@ -772,13 +772,26 @@ function smoulder(run, index, events) {
 /** The vertical speed that carries a body `metres` up under the hero's gravity. */
 const upTo = metres => Math.sqrt(2 * GRAVITY * metres);
 
-/** A mushroom throws whoever stands on it up. */
+/**
+ * A mushroom: whoever WALKS onto it it throws a soft hop (HOP m) and lets stand after it; whoever comes down on it
+ * from a jump or a fall it throws its whole `launch` up (the third blind player was thrown 31 m by walking past one).
+ */
+export const HOP = 4;
 function bounce(run, index, events) {
   const { hero } = run, thing = hero.on !== null && hero.on !== undefined ? index.byId.get(hero.on) : null;
+  // Off it, or up from it by his own jump: the next landing on it is a landing.
+  if (hero.restOn != null && (hero.air || hero.on !== hero.restOn)) hero.restOn = null;
   if (!thing || !KINDS[thing.kind].launch || hero.air || hero.state === 'held' || run.status !== 'play') return;
+  const landed = hero.landAt >= run.tick - 1, fromHop = hero.hopFrom === thing.id;
+  hero.hopFrom = null;
+  // Down from its own hop: he stands on it (a jump from there is a jump onto it).
+  if (landed && fromHop) { hero.restOn = thing.id; return; }
+  if (hero.restOn === thing.id) return;
+  const full = landed;
   // Thrown from here: a fall back down to the mushroom's own level costs nothing (sim.js), a missed ledge is no death.
-  Object.assign(hero, { vy: upTo(thing.launch ?? KINDS[thing.kind].launch), air: 1, on: null, top: hero.y, leap: true, thrownFrom: hero.y });
-  events.push({ type: 'launch', x: hero.x, z: hero.z, by: thing.kind, thing: thing.id });
+  Object.assign(hero, { vy: upTo(full ? thing.launch ?? KINDS[thing.kind].launch : HOP), air: 1, on: null, top: hero.y, leap: true, thrownFrom: hero.y,
+    hopFrom: full ? null : thing.id });
+  events.push({ type: 'launch', x: hero.x, z: hero.z, by: thing.kind, thing: thing.id, hop: !full });
 }
 
 /** Whether a support catches a fall without harm (a mushroom). */
