@@ -15,6 +15,9 @@ export function eyeFor(level, views = []) {
   // The Hearth's houses and its people, round solids with a height: the eye stays out of them too.
   const discs = level.colliders.filter(c => !c.box && c.r && c.high !== undefined && /^(house|figure)-/.test(c.name ?? ''));
 
+  /** The land the eye keeps out of: a part's drawn land where it draws its own (the forest's wings, flat where the
+   *  rules' closed wood already rises: the eye may stand there and look in), else the rules'. */
+  const landFor = (x, z) => { for (const view of views) { const y = view.eyeLand?.(x, z); if (y !== undefined) return y; } return level.land(x, z); };
   /** Whether a point is inside the land or a platform. `t` is the tick for the moving ones. */
   function inside(x, y, z, t, run) {
     // Round the rock's way the eye keeps out of the drawn rock itself (meadow/full/eyerock.js, laid from the loaded
@@ -28,10 +31,10 @@ export function eyeFor(level, views = []) {
       // rules' coarse rock, .6 m over it on the crag (its drawn rock stands proud of the rules' top).
       const room = nearCrag(x, z) ? wayRoom(x, z, y) : null;
       if (room !== null && y < room + 3) return y < room + .6;
-      const ground = level.land(x, z);
+      const ground = landFor(x, z);
       if (ground !== null && y < ground + (nearCrag(x, z) ? .6 : .3)) return true;
       // The rock's picture stands a little proud of its land: keep the eye half a metre off a wall above it.
-      for (const [dx, dz] of NEAR) { const g = level.land(x + dx, z + dz); if (g !== null && y < g - .5) return true; }
+      for (const [dx, dz] of NEAR) { const g = landFor(x + dx, z + dz); if (g !== null && y < g - .5) return true; }
     }
     for (const b of level.closed) if (x > b.x0 - .5 && x < b.x1 + .5 && z > b.z0 && z < b.z1) return true;
     for (const r of rocks) {

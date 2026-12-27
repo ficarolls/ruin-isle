@@ -12,23 +12,36 @@ import { FIELDS, MUSHROOMS, ROAD } from '../../../../levels/isle/forest/toys.js'
 import { RIM_TRUNKS, outside, wallAt } from '../../../../levels/isle/forest/rooms.js';
 import { GATES, makeShafts } from './light.js';
 import { makeEyeGrid } from '../../../eyegrid.js';
+import { shared } from '../../../light.js';
 
 const STEP = 2;
 /** The ground as drawn: the rules' land, but where the great tree's walk-up root lies (rampAt), the ground under it (read
  *  just inside and outside its band and blended): that root is drawn as a root (rampGeometry), not as a hill. */
 function land(x, z) {
-  if (rampAt(x, z) === null) return ruleLand(x, z);
+  if (rampAt(x, z) === null) return wings(x, z, ruleLand(x, z));
   const dx = x - RAMP.x, dz = z - RAMP.z, r = Math.hypot(dx, dz) || 1, ux = dx / r, uz = dz / r;
   const a = ruleLand(RAMP.x + ux * (RAMP.r0 - .05), RAMP.z + uz * (RAMP.r0 - .05));
   const b = ruleLand(RAMP.x + ux * (RAMP.r1 + .05), RAMP.z + uz * (RAMP.r1 + .05));
   if (a === null || b === null) return a ?? b;
   return a + (b - a) * (r - RAMP.r0) / (RAMP.r1 - RAMP.r0);
 }
+/** The WINGS (the driver: a room has no fourth wall): behind the rim's first row the drawn wood stays flat for WINGS
+ *  more metres than the rules' wall, a dark floor where the eye may stand and look in over the hero; only then the
+ *  closed wood's slope rises. The rules do not change: the hero stops at the rim. Rooms nearer than twice that share
+ *  them (the depth is from the nearest room or way). */
+const WINGS = 7;
+/** A giant left out of the picture: one that is not the rules' (its middle in no room or way) and stands in the wings. */
+const inWings = (x, z, r) => { const d = outside(x, z); return d >= r + 1 && d - r < WINGS + 2.2; };
+function wings(x, z, y) {
+  if (y === null || y < 0 || x > -140 && z > -158) return y;
+  const d = outside(x, z);
+  return d > 0 ? y - wallAt(d) + wallAt(Math.max(0, d - WINGS)) : y;
+}
 /** The wood's own floor where the closed wood rises over it (rooms.js wallAt): the trees of the closed wood stand on
  *  it, so they grow up out of the wall's slope, packed, never perched on its top. */
 function floorAt(x, z) {
   const y = land(x, z), d = outside(x, z);
-  return y === null ? null : d > 0 ? Math.min(y, Math.max(FLOOR, y - wallAt(d))) : y;
+  return y === null ? null : d > 0 ? Math.min(y, Math.max(FLOOR, y - wallAt(Math.max(0, d - WINGS)))) : y;
 }
 const hash = (x, z) => { const v = Math.sin(x * 12.9898 + z * 78.233) * 43758.5453; return v - Math.floor(v); };
 const open = (x, z) => Math.hypot(x - GLADE.x, z - GLADE.z) < GLADE.r - 7 || x > -94;
@@ -90,10 +103,12 @@ function landColour(x, z) {
   // shadow under the roof.
   const d = outside(x, z);
   if (d > 0) {
-    const knot = smooth(x * .7 + 3, z * .7) * .6 + smooth(x * 1.9, z * 1.9 - 5) * .4;
+    // The wings: a dark floor of old moss going into shadow; then the wall of packed root and thorn.
+    c = mix3(c, mix3(GROUND.mossDeep, GROUND.hollow, .45), smoothstepJs(0, 3, d));
+    const w = d - WINGS - 2.2, knot = smooth(x * .7 + 3, z * .7) * .6 + smooth(x * 1.9, z * 1.9 - 5) * .4;
     const wall = mix3(GROUND.root, GROUND.thorn, smoothstepJs(.35, .7, knot));
-    c = mix3(c, mix3(wall, GROUND.mossDeep, Math.max(0, knot - .62) * 1.6), smoothstepJs(0, 1.2, d));
-    c = mix3(c, GROUND.hollow, smoothstepJs(4, 16, d) * .7);
+    c = mix3(c, mix3(wall, GROUND.mossDeep, Math.max(0, knot - .62) * 1.6), smoothstepJs(-.5, 1.2, w));
+    c = mix3(c, GROUND.hollow, smoothstepJs(4, 16, w) * .7);
   }
   return c;
 }
@@ -420,8 +435,9 @@ const GREAT = GIANTS.findIndex(([x, z]) => Math.hypot(x + 132, z + 214) < 1);
 const GATE = { road: [5.1, 7.2], above: [3.4, 6.2], secret: [2.8, 4.4] };
 
 function placements() {
-  const trunks = [[], [], []], mid = [], far = [], edge = [], tufts = [], low = [], crowns = [[], [], []], lumps = [], walls = [], rims = [[], []], arches = { road: [], above: [], secret: [] }, lamps = [], coldLamps = [], reeds = [], leaves = [], vines = [], stones = [];
+  const trunks = [[], [], []], mid = [], far = [], edge = [], tufts = [], low = [], crowns = [[], [], []], lumps = [], walls = [], rims = [[], []], rimRoots = [], arches = { road: [], above: [], secret: [] }, lamps = [], coldLamps = [], reeds = [], leaves = [], vines = [], stones = [];
   GIANTS.forEach(([x, z, r], i) => {
+    if (inWings(x, z, r)) return;
     const y = (floorAt(x, z) ?? FLOOR) - .3, tall = knee(x, z) ? .09 : .95 + hash(x, z) * .2;
     const matrix = m4(x, y, z, r, tall, r, hash(z, x) * 6.28);
     if (i === GREAT) return;
@@ -437,13 +453,15 @@ function placements() {
     lumps.push(m4(jx, Math.max(y, FLOOR) + 40 + hash(jx, jz * 2) * 5, jz, 1, 1, 1, hash(jz, jx) * 6.28));
   }
   for (const w of ROOTWORK.walls) {
+    if (inWings(w.x, w.z, 0)) continue;
     const h = w.high - w.low;
     walls.push(m4(w.x, w.low + .4 * h / 1.4, w.z, w.hx, h / 1.4, Math.max(.9, w.hz * 1.6), w.turn));
   }
   // Arches of root over the ways (picture only: walked under): a wall-root stood up into a bow between two giants;
   // vines hang from them, short enough to pass under.
   for (const { a, b } of ROOTWORK.arches) {
-    const [ax, az] = GIANTS[a], [bx, bz] = GIANTS[b], mx = (ax + bx) / 2, mz = (az + bz) / 2, d = Math.hypot(bx - ax, bz - az);
+    const [ax, az, ar] = GIANTS[a], [bx, bz, br] = GIANTS[b], mx = (ax + bx) / 2, mz = (az + bz) / 2, d = Math.hypot(bx - ax, bz - az);
+    if (inWings(ax, az, ar) || inWings(bx, bz, br)) continue;
     const ground = land(mx, mz) ?? FLOOR;
     walls.push(m4(mx, ground + 4.5, mz, d / 2, 5, 1.2, Math.atan2(-(bz - az), bx - ax)));
     for (let k = -2; k <= 2; k++) {
@@ -462,8 +480,15 @@ function placements() {
     const [nx, nz] = next, gap = Math.hypot(nx - x, nz - z);
     if (gap > 6) return;
     const mx = (x + nx) / 2, mz = (z + nz) / 2, my = land(mx, mz) ?? y;
-    walls.push(m4(mx, my - .3, mz, gap / 2 + .5, .8 + hash(mx, mz) * .7, .75 + hash(mz, mx) * .35, Math.atan2(-(nz - z), nx - x)));
+    rimRoots.push(m4(mx, my - .3, mz, gap / 2 + .5, .8 + hash(mx, mz) * .7, .75 + hash(mz, mx) * .35, Math.atan2(-(nz - z), nx - x)));
   });
+  // Ferns in the wings, low (under a metre): the dark floor behind the rims is not bare.
+  for (let z = BOUNDS.z0 + 2; z < -160; z += 3.6) for (let x = BOUNDS.x0 + 2; x < BOUNDS.x1; x += 3.6) {
+    const fx = x + (hash(x, z) - .5) * 3, fz = z + (hash(z, x) - .5) * 3, d = outside(fx, fz);
+    if (d < 1.8 || d > 6.5 || fx > -140 && fz > -158 || hash(fx * .7, fz) < .35) continue;
+    const y = land(fx, fz), k = .5 + hash(fz, fx * 1.3) * .35;
+    if (y !== null) leaves.push(m4(fx, y - .05, fz, k, k * .8, k, hash(fx, fz) * 6.28));
+  }
   // A gate at every way out of a room (the chain of rooms, rooms.js): a bow of root over the way where it leaves the
   // room, its lamps telling the way: warm gold on the road, cold blue on the way above, a small dim pair on a secret.
   for (const g of GATES) {
@@ -483,7 +508,7 @@ function placements() {
   // Vines down the giants beside the road, on the side that faces it.
   GIANTS.forEach(([x, z, r]) => {
     const near = toRoad(x, z);
-    if (near > r + 7 || knee(x, z)) return;
+    if (near > r + 7 || knee(x, z) || inWings(x, z, r)) return;
     const ground = land(x, z) ?? FLOOR;
     for (let k = 0; k < 2; k++) {
       const a = hash(x + k, z) * 6.28, vx = x + Math.cos(a) * r * 1.02, vz = z + Math.sin(a) * r * 1.02;
@@ -527,7 +552,7 @@ function placements() {
     stones.push(m4(x, w.y + .38 - size, z, size * (1 + hash(z, x * 2) * .5), size, size, hash(x, z * 3) * 6.28));
   }
   // Gold at eye level (06): a low limb with cushions out of three real giants by the bank, toward the riddle.
-  for (const [x, z, r] of GIANTS.filter((g, i) => REAL.has(i)).sort((a, b) => Math.hypot(a[0] - BANK.x, a[1] - BANK.z) - Math.hypot(b[0] - BANK.x, b[1] - BANK.z)).slice(0, 3)) {
+  for (const [x, z, r] of GIANTS.filter((g, i) => REAL.has(i) && !inWings(...g)).sort((a, b) => Math.hypot(a[0] - BANK.x, a[1] - BANK.z) - Math.hypot(b[0] - BANK.x, b[1] - BANK.z)).slice(0, 3)) {
     const dx = RIDDLE_MID.x - x, dz = RIDDLE_MID.z - z, d = Math.hypot(dx, dz) || 1, y = (land(x, z) ?? FLOOR) + 8.5 + hash(x, z) * 2.5;
     low.push(m4(x + dx / d * r * .85, y, z + dz / d * r * .85, 1, 1, 1, Math.atan2(-dz, dx)));
   }
@@ -600,7 +625,7 @@ function placements() {
   // Gold just over eye level at every place (06): a low limb with cushions from two of its whole giants, toward the
   // road, 1.5 m over the eye's walking height so it never climbs into them.
   for (const [px, pz] of GOLD_SPOTS) {
-    const [x, z, r] = GIANTS.filter(([gx, gz]) => Math.hypot(gx - px, gz - pz) < 14).sort((a, b) => Math.hypot(a[0] - px, a[1] - pz) - Math.hypot(b[0] - px, b[1] - pz))[0] ?? [];
+    const [x, z, r] = GIANTS.filter(([gx, gz, gr]) => Math.hypot(gx - px, gz - pz) < 14 && !inWings(gx, gz, gr)).sort((a, b) => Math.hypot(a[0] - px, a[1] - pz) - Math.hypot(b[0] - px, b[1] - pz))[0] ?? [];
     if (x === undefined) continue;
     const dx = px - x, dz = pz - z, d = Math.hypot(dx, dz) || 1, y = (land(x, z) ?? FLOOR) + 4.7 + hash(x, z) * 1.8;
     low.push(m4(x + dx / d * r * .85, y, z + dz / d * r * .85, .85, .85, .85, Math.atan2(-dz, dx)));
@@ -608,7 +633,7 @@ function placements() {
   // The way in: its first pair of lamps before the gate, and one gold crown high over a hole in the roof past it.
   for (const side of [-1, 1]) lamps.push(m4(-88, (land(-88, -215.5 + side * 2.4) ?? FLOOR) - .05, -215.5 + side * 2.4, .8, .8, .8, side));
   crowns[0].push(m4(-108, FLOOR + 30, -219, 1.6, 1.3, 1.6, .7));
-  return { trunks, mid, far, edge, tufts, low, crowns, lumps, walls, rims, arches, lamps, coldLamps, reeds, leaves, vines, stones };
+  return { trunks, mid, far, edge, tufts, low, crowns, lumps, walls, rims, rimRoots, arches, lamps, coldLamps, reeds, leaves, vines, stones };
 }
 
 // ---------------------------------------------------------------- the eye against what is drawn
@@ -695,6 +720,15 @@ diffuseColor.rgb *= mix(vec3(.42, .60, .66), vec3(1.), key);
 glow += diffuseColor.rgb * (vec3(1.0, .70, .34) * key * key * 1.2 + vec3(.95, .58, .26) * pow(1. - max(dot(n, v), 0.), 3.) * .35) * warm;
 // In the ash the bark is silver: a cool rim where the form turns away, the key a pale moonish grey.
 glow += (diffuseColor.rgb * .6 + .05) * (vec3(.55, .66, .78) * pow(1. - max(dot(n, v), 0.), 2.5) * .5 + vec3(.5, .55, .6) * key * .25) * (1. - warm);`;
+// The cut-out of what is soft: uSee.xyz is the hero's middle (view.js sets it every frame).
+const SOFT = `{
+  vec3 line = uSee.xyz - cameraPosition; float far = max(length(line), .01); vec3 way = line / far;
+  float along = dot(vAt - cameraPosition, way), off = length(vAt - cameraPosition - way * clamp(along, 0., far));
+  float cut = max((1. - smoothstep(1.4, 1.6, off)) * step(0., along) * (1. - smoothstep(far - .6, far - .2, along)),
+    1. - smoothstep(1.5, 1.7, length(vAt - cameraPosition)));
+  if (cut > .999 || cut > 0. && hash1(floor(gl_FragCoord.xy)) < cut) discard;
+}
+`;
 const LAMP = `diffuseColor.rgb = vStone.rgb;
 float lamp = step(.85, vStone.r) * step(vStone.b, .3), coldLamp = step(.85, vStone.b) * step(vStone.r, .3);
 glow += (lamp * vec3(1.6, .75, .2) + coldLamp * vec3(.35, .8, 1.7)) * (.8 + .2 * sin(uTime * 1.7 + vAt.x));`;
@@ -750,6 +784,9 @@ export async function buildLand(group, toon, files, phone = false) {
   barkMap.flipY = false;
   barkMap.anisotropy = 4;
   const bark = toon({ key: 'forest-bark', vertexColors: true, map: barkMap, albedo: BARK });
+  // The rims' trunks, roots and gates are SOFT (a room has no fourth wall): what of them stands within 1.4 m of the line
+  // from the eye to the hero, or 1.5 m of the eye, is not drawn, with a clean edge of 20 cm. The eye may stand among them.
+  const softBark = toon({ key: 'forest-soft-bark', vertexColors: true, map: barkMap, albedo: SOFT + BARK, head: 'uniform vec4 uSee;', uniforms: { uSee: shared.uSee } });
   const instanced = (g, material, list, name, shadow = true) => {
     if (!list.length) return null;
     const m = new THREE.InstancedMesh(g, material, list.length);
@@ -828,7 +865,7 @@ export async function buildLand(group, toon, files, phone = false) {
   // The rooms' first row and their gates in one still draw (their places never change).
   const closed = new THREE.Mesh(mergeGeometries([...at.rims.flatMap((list, k) => list.map(m => rimTrunk(k).applyMatrix4(m))),
     ...at.arches.road.map(m => geo('ArchRoad', true).applyMatrix4(m)), ...at.arches.above.map(m => geo('ArchAbove', true).applyMatrix4(m)),
-    ...at.arches.secret.map(m => geo('ArchSecret', true).applyMatrix4(m))]), bark);
+    ...at.arches.secret.map(m => geo('ArchSecret', true).applyMatrix4(m)), ...at.rimRoots.map(m => geo('RootWall', true).applyMatrix4(m))]), softBark);
   closed.castShadow = closed.receiveShadow = true;
   closed.name = 'forest-rims';
   group.add(closed);
@@ -876,12 +913,13 @@ export async function buildLand(group, toon, files, phone = false) {
   glowing.name = 'forest-glowing';
   group.add(glowing);
   group.add(makeShafts());
-  // The eye's grid from what is drawn solid: trunks, feet, roots, the ramp, decks, crowns and roof masses (not the
+  // The eye's grid from what is drawn solid and hard: trunks, feet, roots, the ramp, decks, crowns and roof masses (not
+  // the rims' soft trunks, roots and gates, which open round the eye; not the
   // leaf cards or the glade's far wall; the floor's leaves and stones are in: the eye keeps in front of them).
   grid = makeEyeGrid({ x0: BOUNDS.x0, x1: BOUNDS.x1, y0: 0, y1: 84, z0: BOUNDS.z0, z1: -158 }, .5);
   for (const o of group.children) {
     if (!o.isMesh || !o.visible && o.name !== 'forest-edge-wall') continue;
-    if (['forest-land', 'forest-water', 'forest-glowing', 'forest-shafts', 'forest-trunk-shadows', 'forest-glade-wall'].includes(o.name)) continue;
+    if (['forest-land', 'forest-water', 'forest-glowing', 'forest-shafts', 'forest-trunk-shadows', 'forest-glade-wall', 'forest-rims'].includes(o.name)) continue;
     const wind = o.geometry.attributes.aWind;
     grid.add(o, wind ? i => wind.getX(i) > .5 : undefined);
   }

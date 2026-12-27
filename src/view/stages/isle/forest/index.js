@@ -51,6 +51,9 @@ export const forestView = {
   eyeBlock(x, y, z, run) { return eyeInTrunk(x, y, z) || !!(run && forestView.thingBlock?.(run, x, y, z)); },
   // The land as drawn, for the lab's sight (src/lab/control.js): the lab page must not import the view's files twice.
   drawn: drawnLand,
+  // The eye's land in the wood is the drawn one (isle camera.js): flat in the wings behind the rims, where the rules'
+  // closed wood already rises and the hero never goes.
+  eyeLand: (x, z) => x >= BOUNDS.x0 && x <= BOUNDS.x1 && z >= BOUNDS.z0 && z <= -158 ? drawnLand(x, z) ?? undefined : undefined,
   // Its fire on Old Antler's back in his glade: the colour wave runs from there over the whole forest.
   fire: forestFire,
   foeBody,
