@@ -240,3 +240,15 @@ test('the hunt\'s yard: one cut of the rope drops the logs across the way, and t
   for (let t = 0; t < 30 * 60 && run.tale.hunt === 'active' && !seen.some(e => e.type === 'snag' && e.kind === 'heavy'); t++) seen.push(...step(run, bot(run)));
   assert.ok(seen.some(e => e.type === 'snag' && e.kind === 'heavy'), `held by the logs (${seen.filter(e => e.type === 'snag').map(e => e.kind)})`);
 });
+
+test('a quiet mercy: whoever only runs along the road reaches the circle with at most four catches, from every way in', () => {
+  for (const start of [{}, { field: true }]) {
+    for (const seed of [1, 2]) {
+      const run = pending(seed, start);
+      const seen = play(run, huntBot('runner'), 180 * 60);
+      const caught = seen.filter(e => e.type === 'hunt' && e.state === 'caught').length;
+      assert.equal(run.tale.hunt, 'done', `${JSON.stringify(start)} seed ${seed}: reached the circle`);
+      assert.ok(caught <= 4, `${JSON.stringify(start)} seed ${seed}: caught ${caught} times`);
+    }
+  }
+});

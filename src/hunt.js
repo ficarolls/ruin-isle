@@ -49,12 +49,15 @@ function attempt(run, from, again, events) {
   const prev = run.hunt;
   run.hunt = {
     phase: again ? 'rise' : 'dark', t: 0, tick: 0, hand, aim: null, passed: prev?.passed ?? -1, snags: prev?.snags ?? [],
-    held: 0, reaches: 0, tries: (prev?.tries ?? 0) + (again ? 1 : 0), from: run.tale.huntFrom, caught: false, led: null, said: prev?.said ?? false
+    held: 0, reaches: 0, legCatches: prev?.legCatches ?? {}, tries: (prev?.tries ?? 0) + (again ? 1 : 0), from: run.tale.huntFrom, caught: false, led: null, said: prev?.said ?? false
   };
   for (const s of run.hunt.snags) s.used = false;
   events.push({ type: 'hunt', state: again ? 'again' : 'begin', from: run.hunt.from, x: hero.x, z: hero.z, air: !!hero.air });
   if (hero.air) setPhase(run.hunt, 'beat');
 }
+
+/** How often he was caught on the leg of the way he is on now (between two points of it). */
+const mercy = h => h.legCatches[h.passed] ?? 0;
 
 /** Which way he moves now, or null when he stands. */
 function heading(hero) {
@@ -163,7 +166,9 @@ function land(run, events) {
     events.push({ type: 'hunt', state: 'burnt', by: 'ward', x: hand.x, z: hand.z });
     return;
   }
-  if (took && hero.hearts <= 0) { h.caught = true; events.push({ type: 'hunt', state: 'caught', x: hero.x, z: hero.z }); }
+  if (took && hero.hearts <= 0) {
+    h.legCatches[h.passed] = (h.legCatches[h.passed] ?? 0) + 1;
+    h.caught = true; events.push({ type: 'hunt', state: 'caught', x: hero.x, z: hero.z }); }
 }
 
 /** The beat: a hero in the air is struck down and led to firm ground under him, or back to his safe place over the sea. */
@@ -270,7 +275,9 @@ export function huntStep(run, events) {
     case 'stalk':
       stalk(run, hand, t);
       if (snagged(run, events)) break;
-      if (h.t >= t.stalk && dist(hero, hand) < t.reachFrom) {
+      // A quiet mercy, never told: caught twice on this leg of the way, its first reach comes a second later (and aims
+      // where he is); four times, it only follows and tears until he is on the next leg.
+      if (mercy(h) < 4 && h.t >= t.stalk + (mercy(h) >= 2 && !h.reaches ? 60 : 0) && dist(hero, hand) < t.reachFrom) {
         setPhase(h, 'reach');
         h.glow = { head: heading(hero), rolled: false };
         events.push({ type: 'hunt', state: 'reach', x: hand.x, z: hand.z });
@@ -287,7 +294,7 @@ export function huntStep(run, events) {
         // It aims where he is going, half way: who keeps his line is caught, who turns or rolls on it is not.
         if (h.t === t.lock) {
           // The first reach of the first attempt is the lesson: it aims where he is, not where he goes.
-          const lesson = !h.tries && !h.reaches;
+          const lesson = !h.tries && !h.reaches || mercy(h) >= 2;
           const vx = hero.x - (hero.px ?? hero.x), vz = hero.z - (hero.pz ?? hero.z), ahead = lesson ? 0 : (t.reach - t.lock) * t.lead;
           h.aim = { x: hero.x + vx * ahead, z: hero.z + vz * ahead };
           h.lockedFrom = { x: hand.x, z: hand.z, h: hand.h };
