@@ -21,15 +21,18 @@ function hall(at) {
 }
 const pocket = deg => ({ x: HALL.x + Math.cos(deg * Math.PI / 180) * 9.5, z: HALL.z + Math.sin(deg * Math.PI / 180) * 9.5 });
 
-test('the Listener wakes on her far ring when he is in, the door shut behind him; still in a pocket, she passes him by', () => {
+test('the Listener wakes on her far ring when he is in, the door shut behind him; still in a pocket, she passes him by and never touches him', () => {
   const run = hall(pocket(176)), e = fightOf(run);
   assert.ok(e, 'she woke');
   assert.ok(Math.hypot(e.x - LISTENER_AT.x, e.z - LISTENER_AT.z) < .5, 'on her far ring');
   assert.equal(run.story.listener.shut, true);
   assert.ok(run.solids.some(c => c.name === 'hallDoor'), 'the door shut');
-  let nearest = Infinity, told = 0, rings = new Set(), hearts = run.hero.hearts;
-  for (let t = 0; t < 60 * 60; t++) {
+  let nearest = Infinity, told = 0, rings = new Set(), hearts = run.hero.hearts, moved = 0;
+  const stood = { x: run.hero.x, z: run.hero.z };
+  // Two minutes: both rings, and the change at the spoke between them.
+  for (let t = 0; t < 60 * 120; t++) {
     step(run, {});
+    moved = Math.max(moved, Math.hypot(run.hero.x - stood.x, run.hero.z - stood.z));
     if (e.state === 'tell') told++;
     nearest = Math.min(nearest, Math.hypot(e.x - run.hero.x, e.z - run.hero.z) - e.radius);
     rings.add(e.ring);
@@ -38,6 +41,7 @@ test('the Listener wakes on her far ring when he is in, the door shut behind him
   assert.equal(run.hero.hearts, hearts, 'unhurt');
   assert.ok(nearest < 2 && nearest > .5, `her side passes close (${nearest.toFixed(2)} m from his middle)`);
   assert.deepEqual([...rings].sort(), [...RINGS].sort(), 'both rings walked');
+  assert.ok(moved < .01, `never touched where he stands (moved ${moved.toFixed(2)} m)`);
 });
 
 test('a run makes her come: near, a blow at the point she heard', () => {

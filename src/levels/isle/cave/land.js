@@ -69,8 +69,9 @@ export const LEDGE = { id: 3901, x0: 171, x1: 176, z0: -284, z1: -264, top: 16, 
 export const ANTE = { x0: 132, x1: 140, z0: -302, z1: -290, y0: 10, y1: 12 };
 export const HALL = { x: 128, z: -314, r: 15, y: 12, vault: 42, hole: 7, roof: 46 };
 export const SUN = { x: 128, z: -314, r: 6 };
-/** Where the Listener sleeps, and wakes: on her outer ring (r 12) across the hall from its door (236°). */
-export const LISTENER_AT = { x: HALL.x + Math.cos(236 * Math.PI / 180) * 12, z: HALL.z + Math.sin(236 * Math.PI / 180) * 12, y: HALL.y };
+/** Where the Listener sleeps, and wakes: on her outer ring (r 12) behind a column across the hall from its door (206°),
+ *  never at a pocket's side. */
+export const LISTENER_AT = { x: HALL.x + Math.cos(206 * Math.PI / 180) * 12, z: HALL.z + Math.sin(206 * Math.PI / 180) * 12, y: HALL.y };
 /** The warm air of the lit fire (build.md 9): a column under the vault's hole, 40 m up from the hall's floor. */
 export const WARM = { x: 128, z: -314, r: 4.5, y0: 12, top: 52, rise: 6 };
 export const BOWL = { x: 128, z: -321 };

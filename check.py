@@ -2110,6 +2110,46 @@ def check_listener(browser, url, out):
         done(page, 'listener', **facts, blindeye=eye)
 
 
+def check_outside(browser, url, out):
+    """The cave seen from outside (the driver's rule: seen from outside, a place is closed): pictures from the Hearth's
+    east road, the shore's east end, the mountain's east shoulder and high in the air south of it, each with its draws
+    (__lab.draws): no draw of the cave's inside (her hall's columns, rings, door, her body) while he is out of it. The
+    pictures in --out's cave-outside (else .local/check/...), to be looked at."""
+    built = subprocess.run(['node', 'build.mjs', '--lab'], cwd=HERE, capture_output=True, text=True, timeout=180)
+    assert built.returncode == 0, f'lab build failed: {(built.stderr or built.stdout)[-400:]}'
+    sys.path.insert(0, str(HERE / 'tools'))
+    from site_server import site
+    frames_dir = (out or HERE / '.local' / 'check') / 'cave-outside'
+    frames_dir.mkdir(parents=True, exist_ok=True)
+    views = {'hearth-road': (60, -200, None, 1, -.15), 'shore-east': (170, -352, 12, -.1, 1), 'shoulder': (210, -300, None, -1, 0),
+             'glide-south': (140, -390, 60, 0, 1)}
+    inner = ('cave-column', 'cave-rings', 'cave-hall-door', 'folk-listener')
+    found = {}
+    with site(HERE / 'dist-lab') as lab:
+        page = open_page(browser, lab + '?lab=1&level=isle&seed=7', size=(1280, 720), states=('playing', 'menu', 'shore'))
+        for _ in range(60):
+            if page.evaluate('() => __game.state') not in ('water', 'shore'):
+                break
+            page.evaluate('() => __lab.advance(15, { draw: false })')
+        if page.evaluate('() => __game.state') == 'menu':
+            page.keyboard.press('Enter')
+            page.evaluate('() => __lab.advance(5)')
+        page.evaluate("() => __lab.cave('mouth')")
+        page.evaluate('() => __lab.advance(10)')
+        for name, (x, z, y, fx, fz) in views.items():
+            at = {'x': x, 'z': z, **({'y': y} if y is not None else {})}
+            page.evaluate('([at, face]) => __lab.stand({ at, face })', [at, {'fx': fx, 'fz': fz}])
+            page.evaluate('() => __lab.advance(3)')
+            page.screenshot(path=str(frames_dir / f'{name}.png'))
+            draws = page.evaluate('() => __lab.draws()')
+            text = json.dumps(draws)
+            found[name] = [k for k in inner if k in text]
+        assert not page.problems, f'errors: {page.problems[:5]}'
+    print(f'cave outside: inner draws seen from outside {found}; pictures in {frames_dir}', flush=True)
+    assert not any(found.values()), f'the inside of the cave is drawn from outside: {found}'
+    done(page, 'outside', found=found)
+
+
 def check_lean(browser, url, out):
     """The eye when the hero LEANS on what stands in the forest: pressed against three giants, two roots and three rooms'
     rims (tools/lean-points.mjs), the eye turned all round in eight steps at each. Judged by the picture alone

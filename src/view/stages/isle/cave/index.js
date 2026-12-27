@@ -35,6 +35,8 @@ function fieldGeometry() {
     const role = land(x, z) === null ? 'bed' : !inMountain(x, z) ? 'ground' : y > 26 ? 'rock' : 'floor';
     tint.push(...TINT[role]);
   }
+  // Each cell: 0 not the cave's, 1 drawn here, 2 the crater's own (craterGeometry).
+  const cell = new Uint8Array(nx * nz);
   for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) {
     const cx = x0 + (i + .5) * step, cz = z0 + (j + .5) * step;
     // The Hearth leaves out its 4 m cells whose middle is the cave's: the cave draws those too, else a seam of quarter
@@ -44,7 +46,8 @@ function fieldGeometry() {
     // The crater's terraces are drawn as they are (craterGeometry): a grid over steps of half a metre would lean them.
     // Not where something stands over a terrace (the stair up to the shelf): the grid draws that.
     const cr = Math.hypot(cx - CRATER.x, cz - CRATER.z), terrace = cr <= CRATER.flat ? CRATER.floor : Math.min(CRATER.rim, CRATER.floor + .5 * Math.ceil((cr - CRATER.flat) / .5));
-    if (cr < CRATER.r - .75 && Math.abs((land(cx, cz) ?? terrace) - terrace) < .01) continue;
+    if (cr < CRATER.r - .75 && Math.abs((land(cx, cz) ?? terrace) - terrace) < .01) { cell[j * nx + i] = 2; continue; }
+    cell[j * nx + i] = 1;
     const a = j * row + i;
     index.push(a, a + row, a + 1, a + 1, a + row, a + row + 1);
   }
@@ -53,7 +56,39 @@ function fieldGeometry() {
   g.setAttribute('_tint', new THREE.Float32BufferAttribute(tint, 3));
   g.setIndex(index);
   g.computeVertexNormals();
-  return g.toNonIndexed();
+  return mergeGeometries([g.toNonIndexed(), skirtGeometry(pos, cell, nx, nz, row)]);
+}
+
+/**
+ * Seen from outside, a place is closed (the driver's rule after the shore's blind player saw the hall's columns through
+ * the mountain's cut south flank): where a drawn cell of the field meets one that is not the cave's, a wall of rock
+ * hangs from its edge down to the sea's floor, both ways round. Where the Hearth's land lies against it, the wall stands
+ * under that land and is not seen.
+ */
+function skirtGeometry(pos, cell, nx, nz, row) {
+  const out = [], tint = [], at = v => [pos[v * 3], pos[v * 3 + 1], pos[v * 3 + 2]], low = -7;
+  const quad = (a, b) => {
+    const [ax, ay, az] = at(a), [bx, by, bz] = at(b);
+    if (Math.max(ay, by) <= low + .01) return;
+    // Both windings: the wall is seen from outside, and from a room's side it stands inside the rock.
+    out.push(ax, ay, az, bx, by, bz, bx, low, bz, ax, ay, az, bx, low, bz, ax, low, az,
+      ax, ay, az, bx, low, bz, bx, by, bz, ax, ay, az, ax, low, az, bx, low, bz);
+    for (let k = 0; k < 12; k++) tint.push(...TINT.rock);
+  };
+  const drawn = (i, j) => i >= 0 && j >= 0 && i < nx && j < nz && cell[j * nx + i] !== 0;
+  for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) {
+    if (cell[j * nx + i] !== 1) continue;
+    const a = j * row + i;
+    if (!drawn(i, j - 1)) quad(a, a + 1);
+    if (!drawn(i, j + 1)) quad(a + row, a + row + 1);
+    if (!drawn(i - 1, j)) quad(a, a + row);
+    if (!drawn(i + 1, j)) quad(a + 1, a + row + 1);
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(out, 3));
+  g.setAttribute('_tint', new THREE.Float32BufferAttribute(tint, 3));
+  g.computeVertexNormals();
+  return g;
 }
 
 /** The ceilings: a slab of rock over each room, a metre thick, its underside at the room's ceiling. */
@@ -314,7 +349,10 @@ diffuseColor.rgb = vec3(.25, .25, .29) * (.85 + .3 * vnoise(vAt.xz * 2. + vAt.y 
       .translate(b.column.x, (HALL.vault + HALL.y) / 2, b.column.z))), slate);
     columns.castShadow = columns.receiveShadow = true;
     const gold = toon({ key: 'cave-rings', ash: false, albedo: 'diffuseColor.rgb = vec3(.42, .33, .16); glow = vec3(.55, .38, .1) * (.5 + .25 * sin(uTime * .6 + vAt.x));' });
-    const goldRings = new THREE.Mesh(mergeGeometries([12, 7].map(r => new THREE.RingGeometry(r - .14, r + .14, 96).rotateX(-Math.PI / 2).translate(HALL.x, HALL.y + .03, HALL.z))), gold);
+    // ... and the spoke where she changes rings (listener.js SPOKE, 296°): her path across the belt of pockets.
+    const spoke = 296 * Math.PI / 180, spokeGeo = new THREE.PlaneGeometry(5, .28).rotateX(-Math.PI / 2).rotateY(-spoke)
+      .translate(HALL.x + Math.cos(spoke) * 9.5, HALL.y + .03, HALL.z + Math.sin(spoke) * 9.5);
+    const goldRings = new THREE.Mesh(mergeGeometries([...[12, 7].map(r => new THREE.RingGeometry(r - .14, r + .14, 96).rotateX(-Math.PI / 2).translate(HALL.x, HALL.y + .03, HALL.z)), spokeGeo]), gold);
     group.add(columns, goldRings);
     // The door of her hall: a slab of slate that rises out of the antechamber's floor behind him (script.js HALL_DOOR).
     const door = new THREE.Mesh(new THREE.BoxGeometry(ANTE.x1 - ANTE.x0 + 2, 6, .8).translate((ANTE.x0 + ANTE.x1) / 2, 3, ANTE.z0 + 1.5), slate.clone());
@@ -420,10 +458,15 @@ diffuseColor.rgb = vec3(.25, .25, .29) * (.85 + .3 * vnoise(vAt.xz * 2. + vAt.y 
           else dorn.play(state === 'helped' ? 'Idle' : s?.folk?.dorn?.asked ? 'Talk' : 'Idle');
           dorn.update(dt);
         }
+        // Her hall's own things are not drawn while he is out of the cave's rooms (seen from outside a place is closed, and a
+        // phone saves their draws).
+        const indoor = inside(run);
+        columns.visible = goldRings.visible = indoor;
         if (listener) poseListener(run, s, listener, dt);
+        if (listener && !indoor) listener.group.visible = false;
         // The door rises in a second when it shuts, and sinks when the fight is over.
         door.position.y += ((s?.listener?.shut ? HALL.y - 0.05 : HALL.y - 6.5) - door.position.y) * Math.min(1, dt * 5);
-        door.visible = run.part === 'cave' && door.position.y > HALL.y - 6.4;
+        door.visible = indoor && door.position.y > HALL.y - 6.4;
         if (frame?.camera) { cut.uCutA.value.copy(frame.camera.position); cut.uCutB.value.set(run.hero.x, run.hero.y + 1.2, run.hero.z); }
         const beam = s?.beam;
         legs.forEach((leg, i) => {
