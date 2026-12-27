@@ -586,6 +586,25 @@ export function createLab(game) {
         framed: framed(chest), feetSeen: framed(feet) && !blocked(feet), near: r(game.rig.near ?? 0), through: r(through), between,
         foe: foe ? { gap: r(Math.hypot(foe.x - h.x, foe.z - h.z) - foe.radius), state: foe.state, part: foe.part } : null };
     },
+    /** Turns the eye as the player's hand does (radians): the wanderer's look round (check.py wander). */
+    turnView(dx = 0, dy = 0) { game.rig.turn(dx, dy); return game.rig.yaw; },
+    /** The hero's hearts full again (the wanderer's walk is not a fight). */
+    fillHearts() { const h = game.run?.hero; if (h) h.hearts = h.maxHearts; return h?.hearts ?? null; },
+    /**
+     * Whether something drawn stands within `reach` m before the eye (the forest's eye rule, the drawn land and its
+     * things), sampled along its line of sight and round the eye itself: the blind-picture test's "nearer than 1.2 m".
+     */
+    eyeNear(reach = 1.2) {
+      const run = game.run, cam = game.rig.camera, c = cam.position, forest = game.view?.stage?.parts?.find(v => v.name === 'forest');
+      if (!run || !forest?.eyeBlock) return false;
+      const d = c.clone(), v = c.clone();
+      cam.getWorldDirection(d);
+      for (let s = 0; s <= reach + 1e-6; s += reach / 6) {
+        v.copy(c).addScaledVector(d, s);
+        if (forest.eyeBlock(v.x, v.y, v.z, run) || forest.thingBlock?.(run, v.x, v.y, v.z)) return true;
+      }
+      return false;
+    },
     /** Tavi stands at `at` {x, z} of any level of parts (the meadow's tower, the crag), as the yard command puts him. */
     stand(options = {}) {
       const run = game.run;
