@@ -15,8 +15,9 @@ const WOOD = [.36, .22, .12], WOOD_DARK = [.21, .13, .08], WOOD_PALE = [.48, .33
 const CLAY = [.64, .47, .36], CLAY_DARK = [.48, .33, .25];
 const STONE = [.36, .36, .38], STONE_DARK = [.3, .3, .33], PALE_STONE = [.62, .61, .58];
 const IRON = [.17, .17, .19], ROPE = [.62, .54, .38], LEAF = [.36, .45, .31], LEAF_DARK = [.26, .34, .24], BARK = [.33, .25, .2];
-// The forest's own trees (its glade): a deep moss green, never pale in a bright sun (the meadow's leaves read white there).
-const MOSS_LEAF = [.2, .33, .15], MOSS_LEAF_DARK = [.13, .24, .1];
+// The forest's own small trees (the felling, the glade): gold crowns as the wood's own (isle-wood's gold leaves); green
+// read as grey balloons in its teal shade.
+const MOSS_LEAF = [.66, .48, .18], MOSS_LEAF_DARK = [.5, .34, .12];
 const CRYSTAL = [.52, .72, .92], GOURD = [.3, .33, .2], GOURD_DARK = [.2, .22, .14], GRASS = [.26, .34, .19];
 // Parts a vertex may be: what the shader does with it.
 const PLAIN = 0, CHAR = 1, SHINE = 2, SEAM = 3, CRACK = 4, FIRE_BOWL = 5, LEAVES = 6, TRUNK = 7, LAMP = 8;
@@ -147,7 +148,18 @@ function shapeOf(thing) {
     // Wet moss is dark green and stands up in a soft hump: what stops the fire reads at once.
     case 'moss': return [0, 1, 2].map(i => shaped(wobble(blob(.62 - i * .1, Math.cos(i * 2.3 + s) * .35, .22 + i * .08, Math.sin(i * 2.3 + s) * .35, 1), s + i, .14), i % 2 ? [.05, .2, .09] : [.08, .26, .12]));
     // Thorns: dark, spiky, dry: what burns.
-    case 'thorn': return [0, 1, 2].map(i => shaped(wobble(blob(.6 + i * .08, Math.cos(i * 2.1 + s) * .25, .7 + i * .45, Math.sin(i * 2.1 + s) * .25, 1), s + i, .42), [.5, .38, .22], CHAR));
+    // A bramble: a dark knot of stems bristling with pale spikes (what looks like thorns must be thorns; round soft blobs
+    // read as grey balloons in the forest's shade).
+    case 'thorn': {
+      const knot = [0, 1].map(i => shaped(wobble(blob(.5 + i * .12, Math.cos(i * 2.1 + s) * .2, .6 + i * .5, Math.sin(i * 2.1 + s) * .2, 1), s + i, .3), [.2, .13, .08], CHAR));
+      const spikes = Array.from({ length: 14 }, (_, i) => {
+        const a = i * 2.399 + s, up = .25 + (i % 5) * .32, out = new THREE.Vector3(Math.cos(a), .35 + (i % 3) * .25, Math.sin(a)).normalize();
+        const g = cyl(.07, 0, .55 + (i % 4) * .12, 4).applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), out))
+          .translate(Math.cos(a) * .45, up + .2, Math.sin(a) * .45);
+        return shaped(g, [.72, .6, .4], CHAR);
+      });
+      return [...knot, ...spikes];
+    }
     // A bed of embers: a low heap of glowing coals.
     case 'embers': return [shaped(wobble(blob(1, 0, .02, 0), s, .2).scale(1, .22, 1), [.3, .12, .05], FIRE_BOWL)];
     default: return [shaped(box(.6, .6, .6), STONE)];
