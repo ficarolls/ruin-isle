@@ -1,6 +1,7 @@
 // The hunt of the King's hand (src/hunt.js) played by every hunt bot from every way in, over many seeds: the time to
 // the circle, catches and the hand's least distance; a fault prints its rule, way, bot and seed and makes the exit 1.
 //   node tools/hunt.mjs [--seeds 6]
+// (cutter: cuts the woodcutter's rope in passing; the hand must be held by what it dropped)
 // Rules held: who turns or rolls on its reach (walker) gets to the circle at the first try; whoever only runs the road
 // (runner, clumsy) gets there with at most four catches; who stands (idle) is caught and runs again within 3 s; the
 // hand is never nearer than 6 m but in its reach and where it lands (and as it lifts off from there).
@@ -35,16 +36,17 @@ function pending(seed, way) {
 
 const faults = [], rows = [];
 for (const [name, way] of Object.entries(WAYS)) {
-  for (const bot of ['walker', 'runner', 'clumsy', 'idle']) {
+  for (const bot of ['walker', 'runner', 'clumsy', 'idle', 'cutter']) {
     for (let seed = 1; seed <= seeds; seed++) {
       // Who stands must stand past the line, or nothing begins.
       const line = HUNT_FROM[way.part]?.line, start = bot === 'idle' && line && !way.from ? { ...way, at: { x: line.x + line.fx * 2, z: line.z + line.fz * 2 } } : way;
       const run = pending(seed, start), play = huntBot(bot);
-      let nearAt = '', caught = 0, least = Infinity, again = [], lastCatch = null, ticks = 0;
+      let held = false, nearAt = '', caught = 0, least = Infinity, again = [], lastCatch = null, ticks = 0;
       const limit = bot === 'idle' ? 40 * 60 : 180 * 60;
       for (; ticks < limit && run.tale.hunt !== 'done'; ticks++) {
         for (const e of step(run, play(run))) {
           if (e.type === 'hunt' && e.state === 'caught') { caught++; lastCatch = run.tick; }
+          if (e.type === 'snag') held = true;
           if (e.type === 'hunt' && e.state === 'again' && lastCatch !== null) again.push(run.tick - lastCatch);
         }
         const h = run.hunt;
@@ -57,6 +59,8 @@ for (const [name, way] of Object.entries(WAYS)) {
       if (bot === 'walker' && (run.tale.hunt !== 'done' || caught)) fault(`a dodger did not reach the circle at the first try (${caught} catches)`);
       if ((bot === 'runner' || bot === 'clumsy') && (run.tale.hunt !== 'done' || caught > 4)) fault(`a road runner did not reach the circle within four catches (${caught})`);
       if (bot === 'idle' && !caught) fault('who stands was not caught');
+      // Who cuts the woodcutter's rope in passing is saved by it: the hand is held (logs, or the burning rope).
+      if (bot === 'cutter' && !held) fault('the cut rope held nothing');
       if (again.some(t => t > 180)) fault(`running again took ${Math.max(...again)} ticks`);
       if (least < T.near - 1e-6) fault(`the hand came ${least.toFixed(2)} m near outside its reach, ${nearAt}`);
       rows.push({ way: name, bot, seed, done: run.tale.hunt === 'done', seconds: +(ticks / 60).toFixed(1), caught });

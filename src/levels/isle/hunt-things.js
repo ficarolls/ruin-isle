@@ -21,7 +21,7 @@ function beside(i, t, side) {
   return { x: ax + dx * t + nx * side, z: az + dz * t + nz * side, turn: Math.atan2(-dz, dx) };
 }
 
-const LOAD = beside(2, .45, 1.4), POST = beside(2, .45, 3.6);
+const LOAD = beside(2, .45, 0), POST = beside(2, .45, 2.2);
 const CRATE = beside(2, .3, -3.4), FENCE = beside(2, .72, -3.4), BRAZIER = beside(1, .55, 3.2), BARREL = beside(1, .3, -3.2);
 export const HUNT_THINGS = [
   { id: 1900, kind: 'load', x: LOAD.x, z: LOAD.z, y: on(LOAD.x, LOAD.z) + 2.6 },

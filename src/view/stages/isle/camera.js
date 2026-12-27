@@ -91,6 +91,8 @@ export function eyeFor(level, views = []) {
     room,
     /** Whether a wall at his back turns the eye aside even under the hand (a part's picture asks: the forest's rooms). */
     swingTight: run => views.some(view => view.swingTight?.(run)),
+    /** The hunt's eye: turned toward the King's hand and a little higher (a part's picture asks: the hunt's view). */
+    chase: (run, yaw) => { for (const view of views) { const c = view.chase?.(run, yaw); if (c) return c; } return null; },
     /** Whether the eye at a point would stand inside something (src/camera.js's last test each tick). */
     blocked: (x, y, z, run) => inside(x, y, z, run.tick, run),
     /** The lab's probe: the free room along a way from (x, z) at his chest's height. */

@@ -180,16 +180,17 @@ function reachOutcome(seed, act, at, { which = 1, fast = false } = {}) {
 }
 const turn45 = { x: Math.SQRT1_2, z: Math.SQRT1_2 };
 
-test('fair to the eye: from the first glow to the touch a roll or a 45 degree turn always saves; a straight line is caught', () => {
+test('fair to the eye: from the first glow to the touch a roll or a 45 degree turn always saves; a straight walk is caught, full haste runs out of it', () => {
   for (const which of [1, 2]) {
     for (const at of [0, 8, 16, 24, 32, 38]) {
       assert.equal(reachOutcome(1, 'roll', at, { which }), 'safe', `roll at ${at} of reach ${which}`);
       assert.equal(reachOutcome(1, 'turn', at, { which }), 'safe', `turn at ${at} of reach ${which}`);
     }
   }
-  // Walking straight on, the second reach (aimed half way along his line) catches him; so does running.
+  // Walking straight on, the second reach (aimed 40 % along his line) catches him.
   assert.equal(reachOutcome(1, 'none', 0, { which: 2 }), 'caught');
-  assert.equal(reachOutcome(2, 'none', 0, { which: 2, fast: true }), 'caught');
+  // Running straight on at full haste across its line carries him out of the palm (the aim leads him 40 % only).
+  assert.equal(reachOutcome(2, 'none', 0, { which: 2, fast: true }), 'safe');
 });
 
 test('the first reach of the first attempt aims where he is (a lesson), the later ones where he goes', () => {
@@ -225,22 +226,23 @@ test('the small foes flee while it runs: none strikes, the touch sweeps one up, 
 test('the hunt\'s yard: one cut of the rope drops the logs across the way, and the hand that comes there is held by them', async () => {
   const { HUNT_THINGS } = await import('../src/levels/isle/hunt-things.js');
   const rope = HUNT_THINGS.find(t => t.kind === 'rope'), load = HUNT_THINGS.find(t => t.kind === 'load');
+  // From the field west of the yard, the hand behind him; no flame, so his blow cuts the rope at once.
   const run = pending(1, { field: true });
-  // Beside the post, facing it: one blow.
-  const y = isle.floor(rope.x, rope.z + 1.1, 300, run).y;
-  Object.assign(run.hero, { x: rope.x, z: rope.z + 1.1, y, px: rope.x, pz: rope.z + 1.1, py: y, fx: 0, fz: -1, safe: { x: rope.x, z: rope.z + 1.1, y, support: 0 } });
-  // His blade burns (the forest's flame): the blow sets the rope alight, and it lets go when it has burnt through. He
-  // steps back from it meanwhile.
+  run.powers.flame = false;
   const seen = [];
-  for (let t = 0; t < 8 * 60 && !seen.some(e => e.type === 'thud' && e.kind === 'load'); t++) seen.push(...step(run, t < 10 ? { x: 0, z: 0, strike: t === 2 } : { x: 1, z: .3 }));
+  const near = () => Math.hypot(run.hero.x - rope.x, run.hero.z - (rope.z + 1.1));
+  for (let t = 0; t < 20 * 60 && near() > .4; t++) {
+    const dx = rope.x - run.hero.x, dz = rope.z + 1.1 - run.hero.z, d = Math.hypot(dx, dz) || 1;
+    seen.push(...step(run, { x: dx / d, z: dz / d }));
+  }
+  Object.assign(run.hero, { fx: 0, fz: -1 });
+  for (let t = 0; t < 40; t++) seen.push(...step(run, { x: 0, z: 0, strike: t === 2 }));
   assert.ok(seen.some(e => e.type === 'thud' && e.kind === 'load'), 'the logs fell');
   assert.ok(run.hunt.snags.some(s => s.kind === 'heavy' && Math.hypot(s.x - load.x, s.z - load.z) < .5), 'they lie where they fell');
-  // He runs on east; the hand following him comes over the logs.
   const bot = huntBot('walker');
   for (let t = 0; t < 30 * 60 && run.tale.hunt === 'active' && !seen.some(e => e.type === 'snag' && e.kind === 'heavy'); t++) seen.push(...step(run, bot(run)));
   assert.ok(seen.some(e => e.type === 'snag' && e.kind === 'heavy'), `held by the logs (${seen.filter(e => e.type === 'snag').map(e => e.kind)})`);
 });
-
 test('a quiet mercy: whoever only runs along the road reaches the circle with at most four catches, from every way in', () => {
   for (const start of [{}, { field: true }]) {
     for (const seed of [1, 2]) {

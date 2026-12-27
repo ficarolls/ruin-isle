@@ -302,7 +302,10 @@ export function createCamera() {
       // On when the wall pulls the eye in under 60% of its length, off only past 85%: lifting it must not switch it off.
       risen = glide > .3 && (risen ? free < length * .85 : free < length * .6);
       rise = ease(rise, risen ? 1 : 0, 4, dt);
-      let high = Math.min(steady ? 50 * RAD : 75 * RAD, (aloft > 0 ? Math.max(pitch + squeeze, aloft * 10 * RAD) : pitch + squeeze) + rise * 30 * RAD);
+      // The hunt (a place asks: chase): the eye turns toward the King's hand at its side and stands a little higher, so
+      // it is in the upper corner of the picture and the way ahead stays free (src/view/stages/isle/hunt.js).
+      const chase = place.chase?.(run, yaw) ?? null;
+      let high = (chase?.lift ?? 0) + Math.min(steady ? 50 * RAD : 75 * RAD, (aloft > 0 ? Math.max(pitch + squeeze, aloft * 10 * RAD) : pitch + squeeze) + rise * 30 * RAD);
       let cp = Math.cos(high), dx = -Math.sin(yaw) * cp, dy = Math.sin(high), dz = -Math.cos(yaw) * cp;
       offset.set(dx, dy, dz);
       let limit = place.clip(pivot, offset, length, run);
@@ -345,7 +348,8 @@ export function createCamera() {
           for (let t = .25; t <= most + 1e-6; t += .25) if (tryTurn(tightSide * t) >= Math.min(3, length * .5)) { wantAside = tightSide * t; break; }
         }
         aside += clamp(wantAside - aside, -1.8 * dt, 1.8 * dt);
-      } else aside += clamp(-aside, -1.8 * dt, 1.8 * dt);
+      } else if (chase) aside += clamp(chase.aside - aside, -.6 * dt, .6 * dt);
+      else aside += clamp(-aside, -1.8 * dt, 1.8 * dt);
       if (Math.abs(aside) > 1e-4) {
         const a = yaw + aside;
         dx = -Math.sin(a) * cp; dz = -Math.cos(a) * cp;

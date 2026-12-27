@@ -50,11 +50,28 @@ function attempt(run, from, again, events) {
   const prev = run.hunt;
   run.hunt = {
     phase: again ? 'rise' : 'dark', t: 0, tick: 0, hand, aim: null, passed: prev?.passed ?? -1, snags: prev?.snags ?? [],
-    held: 0, reaches: 0, legCatches: prev?.legCatches ?? {}, tries: (prev?.tries ?? 0) + (again ? 1 : 0), from: run.tale.huntFrom, caught: false, led: null, said: prev?.said ?? false
+    side: prev?.side ?? 1, held: 0, reaches: 0, legCatches: prev?.legCatches ?? {}, tries: (prev?.tries ?? 0) + (again ? 1 : 0), from: run.tale.huntFrom, caught: false, led: null, said: prev?.said ?? false
   };
   for (const s of run.hunt.snags) s.used = false;
   events.push({ type: 'hunt', state: again ? 'again' : 'begin', from: run.hunt.from, x: hero.x, z: hero.z, air: !!hero.air });
   if (hero.air) setPhase(run.hunt, 'beat');
+}
+
+/**
+ * The side it stalks on: where there is more sky, the open side (ground under it that is no closed wood) of the two
+ * places beside him; it changes only while it rises (lift, rise), never in the middle of a stalk.
+ */
+function chooseSide(run) {
+  const h = run.hunt, t = run.tuning.hunt, hero = run.hero, way = toCircle(hero);
+  const openAt = side => {
+    const a = t.off * side, bx = -way.x, bz = -way.z;
+    const x = hero.x + (bx * Math.cos(a) - bz * Math.sin(a)) * t.behind, z = hero.z + (bx * Math.sin(a) + bz * Math.cos(a)) * t.behind;
+    const closed = levelOf(run).partAt?.(x, z) === 'forest' && outside(x, z) > 0;
+    return groundY(run, x, z) !== null && !closed;
+  };
+  const here = h.side ?? 1;
+  if (!openAt(here) && openAt(-here)) h.side = -here;
+  else h.side = here;
 }
 
 /** How often he was caught on the leg of the way he is on now (between two points of it). */
@@ -70,7 +87,7 @@ const toCircle = p => {
   const dx = HUNT.circle.x - p.x, dz = HUNT.circle.z - p.z, d = Math.hypot(dx, dz) || 1;
   return { x: dx / d, z: dz / d };
 };
-function setPhase(h, phase) { h.phase = phase; h.t = 0; }
+function setPhase(h, phase) { h.phase = phase; h.t = 0; h.chooseSide = phase === 'lift' || phase === 'rise'; }
 
 /** The point of the way he last passed: the place's edge once he left it, else the start (or where he stood). */
 function againFrom(run) {
@@ -103,11 +120,14 @@ function noteBroken(run, events) {
 function snagged(run, events) {
   const h = run.hunt, t = run.tuning.hunt, hand = h.hand, hero = run.hero;
   if (h.held >= t.snagMost) return false;
-  const ahead = { x: hero.x - hand.x, z: hero.z - hand.z };
+  // What lies across its way to him, behind him: near the line from the hand to him (its fingers reach along it), on
+  // the hand's side of him, and already passed by him on his way to the circle.
+  const ax = hero.x - hand.x, az = hero.z - hand.z, len2 = ax * ax + az * az || 1, way = toCircle(hero);
   for (const s of h.snags) {
     if (s.used || s.kind === 'fire' && s.until <= run.tick) continue;
-    if (Math.hypot(s.x - hand.x, s.z - hand.z) > t.snagReach + s.r) continue;
-    if ((s.x - hand.x) * ahead.x + (s.z - hand.z) * ahead.z < 0) continue;
+    const u = Math.max(0, Math.min(1, ((s.x - hand.x) * ax + (s.z - hand.z) * az) / len2));
+    if (Math.hypot(s.x - (hand.x + ax * u), s.z - (hand.z + az * u)) > t.snagReach + s.r) continue;
+    if ((s.x - hero.x) * way.x + (s.z - hero.z) * way.z > 1) continue;
     s.used = true;
     const ticks = Math.min(t.snag[s.kind], t.snagMost - h.held);
     h.held += ticks;
@@ -121,8 +141,11 @@ function snagged(run, events) {
 
 /** The hand moves on: behind and over him, no faster than its speed, turning slowly, never nearer than `near`. */
 function stalk(run, hand, t) {
-  const hero = run.hero, way = toCircle(hero);
-  const want = { x: hero.x - way.x * t.behind, z: hero.z - way.z * t.behind };
+  // Beside him and a little behind: `off` round from straight behind, on its side (more sky there), so in the eye
+  // turned toward it (the camera's chase) it stands in the upper corner and the way ahead is free.
+  const hero = run.hero, way = toCircle(hero), side = run.hunt?.side ?? 1, a = t.off * side;
+  const bx = -way.x, bz = -way.z, ox = bx * Math.cos(a) - bz * Math.sin(a), oz = bx * Math.sin(a) + bz * Math.cos(a);
+  const want = { x: hero.x + ox * t.behind, z: hero.z + oz * t.behind };
   const dx = want.x - hand.x, dz = want.z - hand.z, d = Math.hypot(dx, dz);
   const speed = Math.min(t.speed, d / 20);
   // Its heading turns at most `turn` a tick toward where it wants to be.
@@ -222,6 +245,7 @@ export function huntStep(run, events) {
     attempt(run, againFrom(run), true, events);
   }
   const h = run.hunt, hand = h.hand;
+  if (h.chooseSide || h.tick === 0) { chooseSide(run); h.chooseSide = false; }
   h.tick++;
   h.t++;
   // The points of the way he passes: the start (or the line), then the place's edge.
