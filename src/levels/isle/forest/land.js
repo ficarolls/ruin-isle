@@ -368,6 +368,11 @@ export const trunkWall = r => r * trunkRadius(TRUNK_BODY / 1.15);
 // it would close the room's edge to one sliding in from the wings.
 export const GIANTS = rows().filter(([x, z, r]) => !inWay(x, z, trunkWall(r)) &&
   (depth(x, z) >= trunkWall(r) + .5 || outside(x, z) - trunkWall(r) >= WINGS));
+/** How a giant is drawn, shared by the rules and the picture (isle-wood): its turn about its middle and its height
+ *  (the model's 40 m times this). The picture's feet are pressed onto the rules' circle (trunkWall), so the turn changes
+ *  only the bark, not the wall. */
+const lookHash = (x, z) => { const v = Math.sin(x * 12.9898 + z * 78.233) * 43758.5453; return v - Math.floor(v); };
+export const giantLook = (x, z) => ({ yaw: lookHash(z, x) * 6.28, tall: .95 + lookHash(x, z) * .2 });
 /** The rims' trunks the rules hold (not by the great tree's walk-up root). */
 export const RIM_WALLS = RIM_TRUNKS.filter(([x, z]) => rampAt(x, z) === null && !inRampBand(x, z)).map(([x, z, r]) => ({ x, z, r, name: 'rim-trunk' }));
 
