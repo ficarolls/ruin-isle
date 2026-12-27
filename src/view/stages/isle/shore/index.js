@@ -511,6 +511,13 @@ export const shoreView = {
     if (pose) out.push({ x: pose.x + LANTERN[0], y: pose.y + LANTERN[1], z: pose.z + LANTERN[2], r: 6, strength: 1.2, color: [1, .78, .45] });
     return out;
   },
+  /** While the flood carries the floater across, the eye offers it once from the tower's deck, eased; his hand wins. */
+  vista(run) {
+    const s = notesOf(run), h = run.hero, f = s?.floater;
+    if (run.part !== 'shore' || !f || f.floated || !(f.share > 0) || !f.pose || h.air) return null;
+    if (Math.abs(h.y - TOWER.deck) > .5 || Math.hypot(h.x - TOWER.x, h.z - TOWER.z) > 7) return null;
+    return { aim: Math.atan2(f.pose.x - h.x, f.pose.z - h.z) };
+  },
   /**
    * Off the floater's bow onto the ledge, the eye turns west once, eased, to where the way goes on (the slope down to
    * the reef and the hole's light), for 2.5 s; only while he walks and never against his hand (src/camera.js `steady`).

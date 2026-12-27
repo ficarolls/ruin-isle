@@ -99,6 +99,14 @@ test('the wave: a hero caught on the floor is set on the nearest refuge shorewar
   const t = tideOf(run);
   ring(t, 'low');
   play(run, {}, 10 * SECOND);
+  // While the sea lies out, a step off the gut's lip sets him back where he last stood, not on the tower; no heart.
+  put(run, 20, -398);
+  play(run, {}, 30);
+  const lipHearts = run.hero.hearts, slip = [...play(run, { x: 0, z: -1 }, SECOND), ...play(run, {}, 4 * SECOND)];
+  const set = slip.find(e => e.type === 'back');
+  assert.ok(slip.some(e => e.type === 'fell' && e.water) && set, 'off the lip and back');
+  assert.ok(Math.hypot(set.x - 20, set.z + 399) < 2.5, `back on the lip (${set.x.toFixed(1)}, ${set.z.toFixed(1)})`);
+  assert.equal(run.hero.hearts, lipHearts);
   // Down the reef stair onto the reef floor, and wait there for the wall.
   put(run, 10, -440);
   play(run, {}, 2);
@@ -124,19 +132,22 @@ test('the wave: a hero caught on the floor is set on the nearest refuge shorewar
   assert.equal(stage(t), 'still');
 });
 
-test('the floater: high floats it, the falling flood carries it into the gut, it lies there as a bridge for good; a reload mid-drift goes on', () => {
+test('the floater: the flood lifts it as it comes and carries it into the gut, it lies there as a bridge for good; a reload mid-drift goes on', () => {
   const run = onShore();
   const notes = notesOf(run);
   ring(notes.tide, 'high');
-  play(run, {}, 25 * SECOND);
+  play(run, {}, 5 * SECOND);
   const afloat = notes.floater.pose;
-  assert.ok(afloat.y > FLOATER_AT.bar.top + .5, `it floats (${afloat.y})`);
-  play(run, {}, 10 * SECOND);
+  assert.ok(afloat.y > FLOATER_AT.bar.top + .2, `it floats (${afloat.y})`);
+  play(run, {}, 2 * SECOND);
   // Saved half way along its drift, read back: it goes on from there.
   const saved = readShore(JSON.parse(JSON.stringify(keepShore(notes))));
   assert.ok(notes.floater.share > 0 && notes.floater.share < 1, `half way (${notes.floater.share})`);
-  play(run, {}, 12 * SECOND);
+  // It lies across before the flood falls (high water ends when it lies, about 14 s in all).
+  play(run, {}, 5 * SECOND);
   assert.equal(notes.floater.floated, true);
+  assert.notEqual(stage(notes.tide), 'drain');
+  play(run, {}, 14 * SECOND);
   assert.ok(saved.floater.share > 0 && !saved.floater.floated);
   // Across the gut: from the bar up its stern's slope, along its walk to the Crown ledge, at the middle level.
   put(run, FLOATER_AT.gut.x, FLOATER_AT.gut.z + 18);

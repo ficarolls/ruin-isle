@@ -2,7 +2,7 @@
 // the wrecks, the floater, the tide that covers and uncovers its floor, where one comes back to from the water.
 // The guardian, the foes, the cannons, the Dawn and the folk come in their own commits (plan.md, step B).
 import { BOUNDS, CROWN, FLOATER, FLOATER_AT, LEDGE, MAST, SPOTS, TOWER, WRECKS, land } from './land.js';
-import { LEVEL, front, readTide, keepTide, stage, surface } from './tide.js';
+import { LEVEL, SECOND, TIMES, WALL, front, readTide, keepTide, stage, surface } from './tide.js';
 import { CHESTS, contact, enter, leave, mistSolids, newStory, onChoose, setup, update } from './script.js';
 import { MIREL_HULL, shoreToys } from './toys.js';
 import { wreckEdges } from './wrecks.js';
@@ -154,6 +154,13 @@ const shore = {
     const notes = notesOf(run);
     if (!notes?.tide || run.part !== 'shore') return null;
     const t = notes.tide, wave = front(t) !== null;
+    // While the sea lies out, one wrong step off a lip costs no walk back: the last safe ground he stood on, if the
+    // wall stays off it 10 s more (the driver: the tower for one step was a punishment for looking round).
+    const safe = notes.lastDry;
+    if (t.phase === 'low' && stage(t) === 'out' && safe) {
+      const reaches = TIMES.wave + Math.max(0, safe.z - WALL.from) / WALL.speed;
+      if (reaches - t.t >= 10 * SECOND && surface(t, safe.x, safe.z) < safe.y - .05) return { x: safe.x, z: safe.z, y: safe.y };
+    }
     // Only refuges he has stood on himself (the beach and the tower always): the water is no ferry ahead past the bells
     // and the floater.
     const known = new Set(notes.visited ?? []);

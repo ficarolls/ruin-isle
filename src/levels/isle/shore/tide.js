@@ -4,8 +4,10 @@
 //          as a wall at 75 s, running south at 9 m/s until it has passed the beach
 //   middle the small bell: the sea as it always is (0). Rung in an ebb, the white line comes now and the wall 20 s
 //          later (the same warning); rung in a flood, the water falls at once
-//   high   the flood: +2.4 in 8 s, 22 s high, falling for 10 s; while it falls its current runs into the gut
-// A bell rung while the sea is on its way (falling, rising, warning, the wall) waits until the sea is still again.
+//   high   the flood: +2.4 in 8 s, high until 14 s (the floater lifts as it comes and lies across the gut by then),
+//          falling for 10 s; while it falls its current runs into the gut
+// A bell rung while the sea is on its way (falling, rising, warning, the wall) waits until the sea is still again; the
+// great bell rung in a flood begins its ebb as soon as the flood falls, from the height the water stands at.
 // The picture reads the same numbers (src/view/stages/isle/shore/water.js, TIDE): keep the two in step.
 
 export const SECOND = 60;
@@ -15,8 +17,10 @@ export const TIMES = {
   warn: 90 * SECOND,         // the white line far out (55 s first; the hands and the walker: too short, 27.12)
   wave: 110 * SECOND,        // the wall at the reef's teeth
   rise: 8 * SECOND,          // the flood's rise
-  hold: 30 * SECOND,         // the flood's end of high water
+  hold: 14 * SECOND,         // the flood's end of high water (30 s first: the dullest wait of the place, the driver)
   drain: 10 * SECOND,        // the flood's fall
+  drift: 3 * SECOND,         // the floater lifts off its bar this far into the rise, and drifts across in `float`
+  float: 8 * SECOND,
   late: 20 * SECOND          // the middle bell in an ebb: the wall this long after the white line
 };
 /** The wall: where it starts (z, north of the reef's teeth), how fast it runs south (m a tick), where it is done, its crest. */
@@ -24,7 +28,7 @@ export const WALL = { from: -470, speed: 9 / SECOND, done: -326, crest: 1.2, ste
 /** Where the tide is whole; at the box's sides it fades over `fade` metres to the open sea's 0, at the south edge over 8. */
 export const BOX = { x0: -240, x1: 240, z0: -500, z1: -334, fade: 24, south: 8 };
 
-export const newTide = () => ({ phase: 'middle', t: 0, queue: [], seen: null, free: true, rung: 0 });
+export const newTide = () => ({ phase: 'middle', t: 0, queue: [], seen: null, free: true, rung: 0, from: 0 });
 
 const smoothstep = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 const ease = x => smoothstep(0, 1, x);
@@ -49,7 +53,7 @@ export function front(tide) {
 export function levels(tide) {
   const { phase, t } = tide;
   if (phase === 'low') {
-    const ahead = LEVEL.low * ease(t / TIMES.fall), z = front(tide);
+    const from = tide.from ?? 0, ahead = from + (LEVEL.low - from) * ease(t / TIMES.fall), z = front(tide);
     return z === null ? { ahead, behind: ahead, front: -1e4, crest: 0 } : { ahead, behind: LEVEL.middle, front: z, crest: WALL.crest };
   }
   if (phase === 'high') {
@@ -86,7 +90,8 @@ export function stage(tide) {
 }
 
 function begin(tide, bell, events) {
-  if (bell === 'low') Object.assign(tide, { phase: 'low', t: 0 });
+  // The ebb falls from where the water stands (the flood's height, if it begins as the flood falls).
+  if (bell === 'low') Object.assign(tide, { phase: 'low', t: 0, from: tide.phase === 'high' ? levels(tide).ahead : 0 });
   else if (bell === 'high') Object.assign(tide, { phase: 'high', t: 0 });
   events.push({ type: 'tide', bell, stage: stage(tide) });
 }
@@ -141,6 +146,12 @@ export function step(tide, events = [], ticks = 1) {
     }
     const now = stage(tide);
     if (now !== before) events.push({ type: 'tide', bell: null, stage: now });
+    // The great bell rung in the flood: its ebb begins as the flood falls, from the flood's height.
+    if (tide.phase === 'high' && now === 'drain' && tide.queue.includes('low')) {
+      tide.queue.splice(tide.queue.indexOf('low'), 1);
+      begin(tide, 'low', events);
+      continue;
+    }
     // The small bell that waited for the sea to lie still acts once it does.
     if (!moving(tide) && tide.queue.includes('middle')) {
       tide.queue.splice(tide.queue.indexOf('middle'), 1);
@@ -151,9 +162,11 @@ export function step(tide, events = [], ticks = 1) {
 }
 
 /** A copy for the save, and a check of one read back: null if it is not a tide. */
-export const keepTide = tide => ({ phase: tide.phase, t: tide.t, queue: [...tide.queue], free: tide.free, rung: tide.rung });
+export const keepTide = tide => ({ phase: tide.phase, t: tide.t, queue: [...tide.queue], free: tide.free, rung: tide.rung, from: tide.from ?? 0 });
 export function readTide(value) {
   if (!value || !['low', 'middle', 'high'].includes(value.phase) || !Number.isInteger(value.t) || value.t < 0) return null;
   const queue = Array.isArray(value.queue) ? value.queue.filter(b => b in ORDER).slice(0, 3) : [];
-  return { ...newTide(), phase: value.phase, t: value.t, queue, free: value.free !== false, rung: Number.isInteger(value.rung) ? value.rung : 0 };
+  const from = Number(value.from);
+  return { ...newTide(), phase: value.phase, t: value.t, queue, free: value.free !== false, rung: Number.isInteger(value.rung) ? value.rung : 0,
+    from: Number.isFinite(from) ? Math.min(LEVEL.high, Math.max(0, from)) : 0 };
 }

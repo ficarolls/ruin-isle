@@ -6,7 +6,7 @@ import { distance, position, touches as reaches } from '../../../enemies.js';
 import { heal, offer } from '../../../script.js';
 import { MARKS, MIREL_HULL } from './toys.js';
 import { chains, wave } from './foes.js';
-import { SECOND, TIMES, newTide, ring, stage, step } from './tide.js';
+import { SECOND, TIMES, newTide, ring, stage, step, surface } from './tide.js';
 
 /** The Dawn's scene: how near, how long (at most 6 s), how long the power key is held to skip it. */
 export const DAWN_SCENE = { near: 1.8, ticks: 5 * SECOND, rise: 60, skip: 30 };
@@ -96,8 +96,10 @@ function groups(run, events) {
 /** The floater: lifted by the flood, carried into the gut by its fall, laid there for good. */
 function floaterStep(run, events, pose) {
   const s = run.story, t = s.tide, f = s.floater;
-  if (!f.floated && (t.phase === 'high' && stage(t) === 'drain' || f.share > 0)) {
-    f.share = Math.min(1, f.share + 1 / (TIMES.drain));
+  // The flood lifts it off its bar as it comes, and it drifts across the gut while the water stands high.
+  if (!f.floated && (t.phase === 'high' && t.t >= TIMES.drift || f.share > 0)) {
+    if (f.share === 0 && !s.hinted) { s.hinted = true; events.push({ type: 'say', line: 'floaterHint', always: true }); }
+    f.share = Math.min(1, f.share + 1 / TIMES.float);
     if (f.share >= 1) {
       f.floated = true;
       events.push({ type: 'floated' }, { type: 'save', why: 'floater' });
@@ -212,10 +214,6 @@ function tideWords(run, from, events) {
       s.warned = (s.warned ?? 0) + 1;
       events.push({ type: 'say', line: 'waveLine', always: true });
     }
-    if (ev.stage === 'still' && s.warned && !s.hinted && !s.floater.floated) {
-      s.hinted = true;
-      events.push({ type: 'say', line: 'floaterHint', always: true });
-    }
   }
 }
 
@@ -223,6 +221,8 @@ function tideWords(run, from, events) {
 function visit(run, refuges) {
   const s = run.story, { hero } = run;
   if (hero.air || hero.state === 'fallen') return;
+  // Where he last stood on dry ground while the sea lies out (index.js backAt: a step off a lip costs no walk back).
+  if (s.tide.phase === 'low' && hero.y > surface(s.tide, hero.x, hero.z) + .05) s.lastDry = { x: hero.x, z: hero.z, y: hero.y };
   s.visited ??= [];
   refuges.forEach((r, k) => {
     if (!s.visited.includes(k) && Math.hypot(hero.x - r.x, hero.z - r.z) < 3 && Math.abs(hero.y - r.y) < .6) s.visited.push(k);

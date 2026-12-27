@@ -92,6 +92,9 @@ function carve(x, z, bar = 0) {
   return Math.max(dip, hollow);
 }
 
+/** At the old bridge's stumps the lip is a low broken kerb (35 cm, a step one takes only on purpose, with a jump). */
+const stumpKerb = (x, z) => z > GUT.z1 && z < GUT.z1 + .7 && x > -14 && x < -6 ? .35 : 0;
+
 /** The gut's far lip west of the ledge: a broken ridge of rock 2 m over the reef, so its wall shows from the tower. */
 function gutLip(x, z) {
   const along = smooth(-64, -56, x) * (1 - smooth(18, 25, x)), across = smooth(-423, -419.6, z);
@@ -261,7 +264,7 @@ function floorAt(x, z) {
     // The wreck field: two metres down, its sand bars rising out of it in slopes one walks, the shallows' edge too.
     const field = -2.2 + swell(x, z) * 2, bar = 1 - smooth(BAR.half, BAR.half + 5, nearBar(x, z)), edge = smooth(-386, -378, z);
     const share = Math.max(bar, edge);
-    return { y: field + (BAR.y - field) * share, carve: carve(x, z, share) };
+    return { y: field + (BAR.y - field) * share + stumpKerb(x, z), carve: carve(x, z, share) };
   }
   if (z >= GUT.z0 && x >= GUT.x0 && x <= GUT.x1) return null;
   if (z >= REEF.z0) return { y: REEF.y + swell(x, z) + gutLip(x, z), carve: carve(x, z) };
