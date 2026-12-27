@@ -20,7 +20,7 @@ const DRIFT = 40, FAST = 120, HAND = 1.2;
 
 export function createCamera() {
   const camera = new THREE.PerspectiveCamera(48, 1, .1, 1400);
-  const pivot = new THREE.Vector3(), look = new THREE.Vector3(), offset = new THREE.Vector3(), shake = new THREE.Vector3();
+  const pivot = new THREE.Vector3(), look = new THREE.Vector3(), offset = new THREE.Vector3(), shake = new THREE.Vector3(), freeAt = new THREE.Vector3();
   let yaw = 0, pitch = 20 * RAD, hand = 0, length = 7.5, free = 7.5, spread = 0, trauma = 0, clock = 0, push = 0, foe = 0, squeeze = 0, vista = 0, fast = 0;
   // glide: an open cloak, the eye comes in close and a little above; aloft: the hero far over his floor, the eye goes
   // with him; rise: a wall behind a flier lifts the eye over him; roll: the eye leans with his turn; turnAt: his last way.
@@ -408,13 +408,18 @@ export function createCamera() {
       camera.position.add(shake);
       // The last test, each tick: the eye is never inside what is drawn; if it is (a shot, a shake, a stage's target),
       // it comes back toward the hero to the nearest free point.
+      // The point it comes back to must be free too: where the pivot is inside (under a low root), it goes down toward
+      // his chest until it is free.
       if (place.blocked?.(camera.position.x, camera.position.y, camera.position.z, run)) {
-        offset.subVectors(camera.position, pivot);
+        freeAt.copy(pivot);
+        for (let down = 0; down < EYE * tall - .9 * tall && place.blocked(freeAt.x, freeAt.y, freeAt.z, run); down += .1) freeAt.y = pivot.y - down - .1;
+        offset.subVectors(camera.position, freeAt);
         const far = offset.length();
         for (let s = far; s > .3; s -= .15) {
           const k = s / far;
-          if (!place.blocked(pivot.x + offset.x * k, pivot.y + offset.y * k, pivot.z + offset.z * k, run)) { camera.position.copy(pivot).addScaledVector(offset, k); break; }
+          if (!place.blocked(freeAt.x + offset.x * k, freeAt.y + offset.y * k, freeAt.z + offset.z * k, run)) { camera.position.copy(freeAt).addScaledVector(offset, k); break; }
         }
+        if (place.blocked(camera.position.x, camera.position.y, camera.position.z, run) && !place.blocked(freeAt.x, freeAt.y, freeAt.z, run)) camera.position.copy(freeAt).addScaledVector(offset, .3 / (far || 1));
       }
       if (Math.abs(camera.fov - lens) > .01) { camera.fov = lens; camera.updateProjectionMatrix(); }
       camera.lookAt(look);

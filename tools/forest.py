@@ -706,6 +706,15 @@ trunk('TrunkMid', 151, faces=2200)
 # The phone's giants by the road: the same giant on the lightest foot.
 trunk('TrunkLite', 151, faces=1100)
 crown('Lump', 301, r=11, n=3, detail=(1, 1))
+# The closed wood's first row (the rooms' rims): trunks that grow up out of the wall's slope, their feet buried in it,
+# so only a shaft of bark: round enough at arm's length (12 sides), a lean and a swell where they leave the slope.
+for i, seed in enumerate((401, 419)):
+    rng = random.Random(seed)
+    lx, lz = (rng.random() - .5) * 1.6, (rng.random() - .5) * 1.6
+    rim = Part(f'TrunkRim{i}', smooth=True)
+    rim.add(tube([[0, -.5, 0], [lx * .05, 3, lz * .05], [lx * .25, 9, lz * .25], [lx * .55, 18, lz * .55], [lx, 30, lz], [lx * 1.2, 41, lz * 1.2]],
+                 [1.35, 1.12, .98, .9, .8, .7], sides=12, rng=rng, wobble=.05, cap=False), bark((math.cos(seed), math.sin(seed))))
+    rim.finish()
 root_wall()
 great_tree()
 great_lamps()
