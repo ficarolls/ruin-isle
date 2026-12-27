@@ -415,11 +415,13 @@ void main() {
  */
 /** The tower's posts and the beam the bells hang from (their own mesh: cut round the line to the hero, CUT). */
 function frameGeometry() {
-  const bz = BELLS.low.z;
+  // A gallows: one post at the deck's east end, the beam reaching west over both bells, a brace under it; no post on
+  // the west, where the line from the deck to the ship and the hole runs.
+  const bz = BELLS.low.z, x0 = BELLS.high.x - .7, x1 = Math.min(TOWER.x + 4.2, BELLS.low.x + 1.1), top = TOWER.deck + 3.6;
   return mergeGeometries([
-    block(TOWER.x - 4.2, TOWER.x - 3.6, TOWER.deck, TOWER.deck + 4, bz - .3, bz + .3, TINT.deck),
-    block(TOWER.x + 3.6, TOWER.x + 4.2, TOWER.deck, TOWER.deck + 4, bz - .3, bz + .3, TINT.deck),
-    block(TOWER.x - 4.2, TOWER.x + 4.2, TOWER.deck + 3.6, TOWER.deck + 4, bz - .3, bz + .3, TINT.deck)]);
+    block(x1 - .3, x1 + .3, TOWER.deck, TOWER.deck + 4, bz - .3, bz + .3, TINT.deck),
+    block(x0, x1 + .3, top, top + .4, bz - .22, bz + .22, TINT.deck),
+    beam([x1 - .2, TOWER.deck + 2.2, bz], [x1 - 1.9, top, bz], .22, TINT.deck)]);
 }
 /**
  * The bell frame and the bells are cut where they stand between the eye and him (a dither round the line from the eye

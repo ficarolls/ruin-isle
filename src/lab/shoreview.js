@@ -5,6 +5,7 @@
 // Dawn's hole from its rim at low water), dawn (at its stone), rim-low and deck-low (the floor at low water to the hole).
 import { notesOf } from '../levels/isle/shore/index.js';
 import { HOLE, LEDGE, TOWER } from '../levels/isle/shore/land.js';
+import { BELLS } from '../levels/isle/shore/index.js';
 import { LEVEL, TIMES } from '../levels/isle/shore/tide.js';
 
 const VIEWS = {
@@ -34,6 +35,12 @@ const VIEWS = {
   'deck-ship': { at: { x: TOWER.x - 3, z: TOWER.z - 2.2 }, face: { fx: -.57, fz: -.82 }, level: 'low', floated: true },
   'berth-low': { at: { x: -6, z: -370 }, face: { fx: -.3, fz: -1 }, level: 'low', floated: false },
   'on-ship': { at: { x: -12, z: -398 }, face: { fx: 0, fz: -1 }, level: 'low', floated: true },
+  // Where he stands after each blow (the driver: these two frames decide the next blind player): before the small bell
+  // as the ship lifts and swims; before the great bell, the sea gone, the ship across and the gold behind her. And on
+  // the ship at the middle level, the sea in round it: the refuge halfway.
+  'small-struck': { at: { x: BELLS.high.x, z: BELLS.high.z + 1.3 }, face: { fx: 0, fz: -1 }, level: 'middle', tide: { phase: 'high', t: 7 * 60 }, share: .45 },
+  'great-struck': { at: { x: BELLS.low.x, z: BELLS.low.z + 1.3 }, face: { fx: 0, fz: -1 }, level: 'low', floated: true },
+  'ship-refuge': { at: { x: -12, z: -404 }, face: { fx: .3, fz: 1 }, level: 'middle', floated: true },
   // On the gut's lip where the straight line from the tower meets it, by the old bridge's stumps, at low water.
   lip: { at: { x: -10, z: -396.5 }, face: { fx: .55, fz: -1 }, level: 'low', floated: true },
   // From the bells at high water, the floater still lying afloat on its bar.
@@ -58,6 +65,8 @@ export function shoreAt(lab, game, { view = 'road' } = {}) {
   // The sea at the view's level, still (low: lying out; high: standing high).
   Object.assign(s.tide, v.level === 'low' ? { phase: 'low', t: TIMES.fall + 60 } : v.level === 'high' ? { phase: 'high', t: TIMES.rise + 60 } : { phase: 'middle', t: 0 });
   s.tide.queue = [];
+  if (v.tide) Object.assign(s.tide, v.tide);
+  if (v.share !== undefined) Object.assign(s.floater, { floated: false, share: v.share, pose: null, prev: null });
   if (v.floated) Object.assign(s.floater, { floated: true, share: 1, pose: null, prev: null });
   if (v.floated === false) Object.assign(s.floater, { floated: false, share: 0, pose: null, prev: null });
   if (view === 'ledge' || view === 'ledge-west') Object.assign(run.hero, { y: LEDGE.y });

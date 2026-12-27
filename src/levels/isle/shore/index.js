@@ -28,12 +28,11 @@ export const FIXED = [
 
 /** The three bells on the tower's beam, over its deck's sea side, struck from the deck. */
 export const BELLS = {
-  // 1.5 m inside the deck's edges, so a blow's lunge ends on the deck (found by hand: at the edge it carried him off).
-  // The flood's small bell nearest the causeway's top (the one a person strikes first: the ship lifts before his eyes),
-  // the great bell of the ebb at the far side toward the sea; two bells, plainly different (the middle one taught no
-  // player anything and cost both time: the driver).
-  high: { x: TOWER.x - 3, z: TOWER.z - 3.5, low: TOWER.deck + .9, high: TOWER.deck + 1.8, r: .4 },
-  low: { x: TOWER.x + 3, z: TOWER.z - 3.5, low: TOWER.deck + .3, high: TOWER.deck + 1.8, r: .8 }
+  // Both bells hang on the deck's east half, along its north side, so the picture from the causeway's top and from
+  // either bell is open toward the ship's resting place and the hole (north-west): the driver's line, not a post.
+  // The flood's small bell nearer the causeway, the great bell of the ebb at the corner toward the sea.
+  high: { x: TOWER.x - .5, z: TOWER.z - 4.1, low: TOWER.deck + .9, high: TOWER.deck + 1.8, r: .4 },
+  low: { x: TOWER.x + 3, z: TOWER.z - 4.1, low: TOWER.deck + .3, high: TOWER.deck + 1.8, r: .8 }
 };
 /** The bells are bodies one does not walk through (he walked through them), each with room to stand before it. */
 const bellEdges = Object.entries(BELLS).map(([name, b]) => ({ box: true, x: b.x, z: b.z, hx: b.r * .8, hz: b.r * .8, low: b.low - .2, high: b.high, name: `bell-${name}` }));
