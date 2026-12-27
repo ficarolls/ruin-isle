@@ -25,8 +25,8 @@ const at = (tick, shape) => ({ at: tick, shape });
 export const LISTENER = {
   name: 'listener', hp: 2400, keeps: 1, radius: 1.2, speed: 2, tall: 6, tire: 3, rest: 120, shift: 150, recover: 24,
   armor: .2, vulnerable: 1.5, leash: 13.5, shrug: 3, heavy: .12, stun: 150,
-  /** Her walk on a ring, m/s; how long she listens where she struck; open after a miss, at a smashed bell. */
-  walk: 2, listen: 120, forget: 600, missed: 90, bell: 120, missedFrom: 3, bellNear: 3.5,
+  /** Her walk on a ring and her hurry to a sound behind a column, m/s; how long she listens where she struck; open after a miss, at a smashed bell. */
+  walk: 2, hurry: 4.5, listen: 120, forget: 600, missed: 90, bell: 120, missedFrom: 3, bellNear: 3.5,
   /** The charge: her run from the end of the scrape to the hit, and how far it goes at most. */
   charge: { run: 32, far: 18 },
   parts: [
@@ -75,7 +75,9 @@ function walk(run, e) {
   const heard = e.goal, toward = heard ? Math.sign(Math.sin(Math.atan2(heard.z - HALL.z, heard.x - HALL.x) - a)) || -1 : -1;
   // A little ahead on her ring: off it, she comes back onto it on a slant.
   const to = ringPoint(a + toward * 1.2 / r, r), dx = to.x - e.x, dz = to.z - e.z, d = Math.hypot(dx, dz) || 1;
-  const pace = Math.min(d, LISTENER.walk / 60), point = { x: e.x + dx / d * pace, z: e.z + dz / d * pace };
+  // Called from behind a column she goes at once and fast (her head and ears already turned): the player must see that
+  // his blow called her.
+  const pace = Math.min(d, (heard ? LISTENER.hurry : LISTENER.walk) / 60), point = { x: e.x + dx / d * pace, z: e.z + dz / d * pace };
   // A column in the way (she was thrown off her ring by a move): round it at the radius she is at.
   const round = Math.hypot(e.x - HALL.x, e.z - HALL.z), aside = ringPoint(a + toward * pace / Math.max(1, round), round);
   if (!blocked(run, point, e.radius)) Object.assign(e, point, { fx: dx / d, fz: dz / d });
