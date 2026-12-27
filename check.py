@@ -1430,6 +1430,8 @@ def check_ground(browser, url, out):
     for area in ('meadow', 'hearth', 'forest', 'forest-blocked'):
         made = subprocess.run(['node', 'tools/ground-points.mjs', area], cwd=HERE, capture_output=True, text=True, timeout=120)
         assert made.returncode == 0, made.stderr[-400:]
+        if made.stderr.strip():
+            print(made.stderr.strip(), flush=True)
         places[area] = json.loads(made.stdout)
     sys.path.insert(0, str(HERE / 'tools'))
     from site_server import site
@@ -1453,6 +1455,9 @@ def check_ground(browser, url, out):
                 page.evaluate("() => __lab.forest('hall')")
                 page.evaluate('() => __lab.advance(120)')
                 page.wait_for_timeout(3000)
+                # GROUND_HIDE=name,... (the probe's own control): those drawings taken out, so it must find them missing.
+                for name in filter(None, os.environ.get('GROUND_HIDE', '').split(',')):
+                    print(f'ground: {name} taken out of the picture: {page.evaluate("n => __lab.unshow(n)", name)} objects', flush=True)
                 page.evaluate('() => __lab.advance(2)')
             if area == 'hearth':
                 # The Hearth's picture comes with the hero near it.
