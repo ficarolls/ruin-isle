@@ -224,17 +224,39 @@ test('the old woman stands in the gate a while before she goes, and the last pic
   assert.ok(over / 60 < 75);
 });
 
-test('three keepers stand by the gate at the start; each fall on the shield sends one, and Orrin asks no blow while he goes', () => {
+test('three keepers stand by the gate at the start; each fall on the shield sends one, every fall counts, and each going is seen', () => {
   const run = lit();
   for (let i = 0; i < 180 && run.part !== 'terrace'; i++) step(run, { x: 0, z: 0 });
   assert.equal(run.part, 'terrace');
   assert.equal(run.story.keepers.filter(k => !k.gone && keeperAt(run.story, run.story.keepers.indexOf(k))).length, 3, 'three stand there');
-  const sent = [];
-  for (let t = 0; t < 60 * 60 && run.story.phase === 'lesson'; t++) {
-    const before = run.story.keepers.map(k => k.go);
+  const sent = [], asked = [];
+  for (let t = 0; t < 60 * 60 && run.part === 'terrace' && !run.story.keepers[2].go; t++) {
+    const was = run.story.keepers.map(k => [k.go, k.asked]);
     step(run, player(run, ['air']));
-    run.story.keepers.forEach((k, i) => { if (k.go && !before[i]) sent.push({ i, hits: run.story.hits }); });
+    run.story.keepers.forEach((k, i) => {
+      if (k.go && !was[i][0]) sent.push(i);
+      if (k.asked && !was[i][1]) asked.push({ i, hits: run.story.hits });
+    });
   }
-  assert.deepEqual(sent.map(x => x.i), [0, 1, 2], 'in order');
-  assert.deepEqual(sent.map(x => x.hits), [1, 2, 3], 'one for each fall');
+  assert.deepEqual(sent, [0, 1, 2], 'in order');
+  assert.deepEqual(asked.map(x => x.hits), [1, 2, 3], 'each fall asks one to go');
+});
+
+test('back from memory 1 or 2, about 8 s of calm: no banter, story lines still said; then the calm is over', async () => {
+  const { hushOf, talePhase, CALM } = await import('../src/story.js');
+  // Memory 2, played to its end.
+  const run = lit();
+  play(run, ['air']);
+  assert.equal(run.part, 'forest');
+  assert.equal(hushOf(run), 'calm');
+  for (let i = 0; i < CALM + 2; i++) talePhase(run, []);
+  assert.equal(hushOf(run), null);
+  // Memory 1, ended as a skip.
+  const first = createRun({ level: 'isle', seed: 2 });
+  Object.assign(first.tale, { phase: 'isle', memory: 1 });
+  first.lit = ['meadow'];
+  first.powers.spear = true;
+  const { endMemory } = await import('../src/story.js');
+  endMemory(first, [], { skipped: true });
+  assert.equal(hushOf(first), 'calm');
 });

@@ -71,9 +71,11 @@ function walkKeepers(run, s) {
   const f = wintersFrame(), path = [f.hall, f.pass, f.gate, f.out];
   const legs = path.slice(1).map((p, i) => Math.hypot(p.x - path[i].x, p.z - path[i].z)), whole = legs.reduce((a, b) => a + b, 0);
   s.keepers.forEach((k, i) => {
-    // They stand waiting until a fall on the shield sends one, the next only once the one before is through the gate.
+    // They stand waiting until a fall on the shield sends one (every fall counts); the next goes only once the one before
+    // is through the gate, so each going is seen.
     const before = s.keepers[i - 1];
-    if (!k.go && k.asked && (!before || before.through)) k.go = true;
+    // (and never three on the way at once: the one two before must be gone).
+    if (!k.go && k.asked && (!before || before.through) && (i < 2 || s.keepers[i - 2].gone)) k.go = true;
     if (!k.go || k.gone) return;
     // The old woman waits in the gate while Halden and Orrin speak.
     const last = i === KEEPERS.length - 1, atGate = (legs[0] + legs[1]) / whole;
@@ -136,12 +138,9 @@ export const winters = {
       if (e.type === 'swing' && e.move === 'downcut') {
         const d = Math.hypot(e.x - orrin.x, e.z - orrin.z);
         const on = events.some(x => x.type === 'hit' && x.id === orrin.id && x.move === 'downcut') || s.misses >= WINTER.misses && d < WINTER.easy;
-        // While one goes, Orrin asks for no blow: the fall still bursts the snow, it is not counted.
-        if (on && run.tick < (s.restUntil ?? 0)) { events.push({ type: 'shield', x: orrin.x, z: orrin.z }); continue; }
         if (on) {
           s.hits++;
           s.keepers[s.hits - 1].asked = true;
-          s.restUntil = run.tick + WINTER.rest;
           events.push({ type: 'shield', hit: s.hits, x: orrin.x, z: orrin.z });
           if (s.hits === 1) say(run, events, 'm2Good');
         } else { s.misses++; say(run, events, 'm2Near'); }
@@ -190,7 +189,7 @@ export const winters = {
       if (d > reach) {
         const v = Math.min(d, 1.6 / 60);
         Object.assign(orrin, { x: orrin.x + dx / d * v, z: orrin.z + dz / d * v, fx: dx / d, fz: dz / d });
-      } else if (s.lit < 4 && (s.litAt ?? -99) + 30 <= run.tick) {
+      } else if (s.lit < 4 && (s.litAt ?? -99) + 50 <= run.tick) {
         s.lit++;
         s.litAt = run.tick;
         events.push({ type: 'bowl', state: 'lit', part: 'terrace', n: s.lit, x: bowl.x, z: bowl.z });

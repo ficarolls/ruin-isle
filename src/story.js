@@ -22,6 +22,8 @@ export const PHASES = ['shore', 'isle', 'bridge', 'temple', 'over'];
 export const HUNTS = ['none', 'pending', 'active', 'done'];
 /** Silence after M3 lasts at least this many ticks of play, and until all four powers are held. */
 export const QUIET = 90 * 60;
+/** After a memory, this many ticks of play with no banter: the memory's mood stays a moment. */
+export const CALM = 8 * 60;
 /**
  * Help after defeats: offered after the fourth defeat in a row at one guardian, refused: after three more. It is taken
  * by holding the power key for a second, like every choice of the story, so a tap for the Dawn never takes it.
@@ -45,13 +47,15 @@ export const memoriesDone = run => (run.lit?.length ?? 0) - (taleOf(run).memory 
 /**
  * The one filter of lines, by reason, strictest first: 'quiet' (from the end of M3 until the mend: nothing of Flick at
  * all; what was queued before stays), 'hunt' (the hand's hunt: banter dropped, story lines said), 'film' (a film or a
- * memory: banter dropped), or null. src/app/talk.js applies it where lines are queued and shown.
+ * memory: banter dropped), 'calm' (8 s after a memory: banter waits, then is said), or null. src/app/talk.js applies it where lines are queued and shown.
  */
 export function hushOf(run) {
   const tale = taleOf(run);
   if (tale.quietUntil !== null && !tale.mended) return 'quiet';
   if (tale.hunt === 'active') return 'hunt';
-  return run.film ? 'film' : null;
+  if (run.film) return 'film';
+  // Back from a memory: about 8 s with no banter (it waits; story lines and warnings are said).
+  return tale.backAt != null && tale.clock - tale.backAt < CALM ? 'calm' : null;
 }
 export const silent = run => hushOf(run) !== null;
 const allPowers = run => arsenal.TAVI_POWERS.every(name => run.powers?.[name]);
@@ -101,6 +105,7 @@ export function endMemory(run, events = [], { skipped = false } = {}) {
   const tale = taleOf(run), n = tale.memory;
   if (!n) return false;
   tale.memory = null;
+  tale.backAt = tale.clock;
   const art = MEMORY_ART[n];
   if (art) {
     run.arts[art] = true;

@@ -52,7 +52,10 @@ export function createIsle({ ui, storage, settings, cue = () => {}, report = () 
   const context = run => ({
     fight: fighting(run), hush: hushOf(run), memories: memoriesDone(run), mended: !!run.tale?.mended, over: !!run.tale?.over
   });
+  // Banter that came in the calm after a memory waits for its end (the last two, in order), then is said.
+  let waiting = [], held = [];
   function notice(name, run) {
+    if (hushOf(run) === 'calm') { waiting = [...waiting.filter(n => n !== name), name].slice(-2); return 'busy'; }
     const said = talk.notice(name, now(), context(run));
     // Silent, Flick's lantern trembles instead (fires-story: silence).
     if (said === 'quiet') ui.game?.style.setProperty('--tremble', String(now()));
@@ -124,7 +127,11 @@ export function createIsle({ ui, storage, settings, cue = () => {}, report = () 
         watch.event(e, run);
         switch (e.type) {
           case 'save': case 'card': case 'hunt': mark(); break;
-          case 'say': talk.say(e.line, now(), { quiet: !e.always && ['quiet', 'film'].includes(hushOf(run)), replace: !!e.replace, interrupt: !!e.interrupt }); mark(); break;
+          case 'say':
+            // In the calm after a memory a place's line waits (the last two) and is said after it; the memory's own lines
+            // (always) are said.
+            if (!e.always && hushOf(run) === 'calm') { held = [...held.filter(x => x.line !== e.line), e].slice(-2); break; }
+            talk.say(e.line, now(), { quiet: !e.always && ['quiet', 'film'].includes(hushOf(run)), replace: !!e.replace, interrupt: !!e.interrupt }); mark(); break;
           case 'down': {
             const id = watch.name(e, run, save.book);
             if (record(save.book, id, run)) cue({ type: 'page' });
@@ -194,7 +201,11 @@ export function createIsle({ ui, storage, settings, cue = () => {}, report = () 
       if (awakeIds.size > 1 && up.length === 0 && beaten && run.status === 'play') notice('clear', run);
       awakeIds = new Set(up.map(e => e.id));
       quiet = silent(run);
-      const line = talk.tick(t, { hush: hushOf(run), memories: memoriesDone(run) });
+      const hush = hushOf(run);
+      if (!hush && waiting.length) { const names = waiting; waiting = []; for (const name of names) notice(name, run); }
+      if (!hush && held.length) { const lines = held; held = []; for (const e of lines) talk.say(e.line, now(), {}); }
+      // The calm keeps what waits (it is said after); the other reasons drop banter.
+      const line = talk.tick(t, { hush: hush === 'calm' ? null : hush, memories: memoriesDone(run) });
       // The captions show the line (and Flick's face); here only its voice is heard, once per new line.
       const heard = line ? `${line.who}|${line.text}` : '';
       if (heard !== lastHeard) {
