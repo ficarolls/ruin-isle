@@ -48,12 +48,14 @@ export const forestView = {
   foes: { thornling: 4, pretender: 2, soldier: 2 },
   files: ['husk', 'forest', 'antler', 'thornling', 'mimic', 'pip', 'flick', 'whiteflame'],
   // The eye keeps out of what the wood draws (its grid) and of the things that stand, fall and break (thingBlock).
-  eyeBlock(x, y, z, run) { return eyeInTrunk(x, y, z) || !!(run && forestView.thingBlock?.(run, x, y, z)); },
+  // The hero's own space (1.6 m round him, up to over his head) is never solid to the grid: what he stands among (the
+  // Elder's foot roots, a fern) must not pull the eye into him; past it the grid holds as ever.
+  eyeBlock(x, y, z, run) {
+    const h = run?.hero, own = !!h && (x - h.x) ** 2 + (z - h.z) ** 2 < 1.6 * 1.6 && y > h.y - .5 && y < h.y + 2.6;
+    return !own && eyeInTrunk(x, y, z) || !!(run && forestView.thingBlock?.(run, x, y, z));
+  },
   // The land as drawn, for the lab's sight (src/lab/control.js): the lab page must not import the view's files twice.
   drawn: drawnLand,
-  // The eye's land in the wood is the drawn one (isle camera.js): flat in the wings behind the rims, where the rules'
-  // closed wood already rises and the hero never goes.
-  eyeLand: (x, z) => x >= BOUNDS.x0 && x <= BOUNDS.x1 && z >= BOUNDS.z0 && z <= -158 ? drawnLand(x, z) ?? undefined : undefined,
   // Its fire on Old Antler's back in his glade: the colour wave runs from there over the whole forest.
   fire: forestFire,
   foeBody,

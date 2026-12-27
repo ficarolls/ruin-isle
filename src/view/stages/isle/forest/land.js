@@ -9,7 +9,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { BANK, BED, BOUNDS, BROOK, ELDER, EMBER, FIXED, FLOOR, GIANTS, GLADE, HALL, POOL, RAMP, ROOTS as ROOTWORK, ROOT_MASS, SPIT, WATER, brookX, land as ruleLand, rampAt, rampTop }
   from '../../../../levels/isle/forest/land.js';
 import { FIELDS, MUSHROOMS, ROAD } from '../../../../levels/isle/forest/toys.js';
-import { RIM_TRUNKS, outside, wallAt } from '../../../../levels/isle/forest/rooms.js';
+import { RIM_TRUNKS, WINGS, outside, wallAt } from '../../../../levels/isle/forest/rooms.js';
 import { GATES, makeShafts } from './light.js';
 import { makeEyeGrid } from '../../../eyegrid.js';
 import { shared } from '../../../light.js';
@@ -18,30 +18,21 @@ const STEP = 2;
 /** The ground as drawn: the rules' land, but where the great tree's walk-up root lies (rampAt), the ground under it (read
  *  just inside and outside its band and blended): that root is drawn as a root (rampGeometry), not as a hill. */
 function land(x, z) {
-  if (rampAt(x, z) === null) return wings(x, z, ruleLand(x, z));
+  if (rampAt(x, z) === null) return ruleLand(x, z);
   const dx = x - RAMP.x, dz = z - RAMP.z, r = Math.hypot(dx, dz) || 1, ux = dx / r, uz = dz / r;
   const a = ruleLand(RAMP.x + ux * (RAMP.r0 - .05), RAMP.z + uz * (RAMP.r0 - .05));
   const b = ruleLand(RAMP.x + ux * (RAMP.r1 + .05), RAMP.z + uz * (RAMP.r1 + .05));
   if (a === null || b === null) return a ?? b;
   return a + (b - a) * (r - RAMP.r0) / (RAMP.r1 - RAMP.r0);
 }
-/** The WINGS (the driver: a room has no fourth wall): behind the rim's first row the drawn wood stays flat for WINGS
- *  more metres than the rules' wall, a dark floor where the eye may stand and look in over the hero; only then the
- *  closed wood's slope rises. The rules do not change: the hero stops at the rim. Rooms nearer than twice that share
- *  them (the depth is from the nearest room or way). */
-const WINGS = 7;
-/** A giant left out of the picture: one that is not the rules' (its middle in no room or way) and stands in the wings. */
-const inWings = (x, z, r) => { const d = outside(x, z); return d >= r + 1 && d - r < WINGS + 2.2; };
-function wings(x, z, y) {
-  if (y === null || y < 0 || x > -140 && z > -158) return y;
-  const d = outside(x, z);
-  return d > 0 ? y - wallAt(d) + wallAt(Math.max(0, d - WINGS)) : y;
-}
+/** A giant or root left out of the picture: one not in the rules (its middle in no room or way) that stands in a room's
+ *  wings (rooms.js WINGS: the empty floor behind the rim, which belongs to the eye). */
+const inWings = (x, z, r) => { const d = outside(x, z); return d >= r + 1 && d - r < WINGS; };
 /** The wood's own floor where the closed wood rises over it (rooms.js wallAt): the trees of the closed wood stand on
  *  it, so they grow up out of the wall's slope, packed, never perched on its top. */
 function floorAt(x, z) {
   const y = land(x, z), d = outside(x, z);
-  return y === null ? null : d > 0 ? Math.min(y, Math.max(FLOOR, y - wallAt(Math.max(0, d - WINGS)))) : y;
+  return y === null ? null : d > 0 ? Math.min(y, Math.max(FLOOR, y - wallAt(d))) : y;
 }
 const hash = (x, z) => { const v = Math.sin(x * 12.9898 + z * 78.233) * 43758.5453; return v - Math.floor(v); };
 const open = (x, z) => Math.hypot(x - GLADE.x, z - GLADE.z) < GLADE.r - 7 || x > -94;
@@ -105,7 +96,7 @@ function landColour(x, z) {
   if (d > 0) {
     // The wings: a dark floor of old moss going into shadow; then the wall of packed root and thorn.
     c = mix3(c, mix3(GROUND.mossDeep, GROUND.hollow, .45), smoothstepJs(0, 3, d));
-    const w = d - WINGS - 2.2, knot = smooth(x * .7 + 3, z * .7) * .6 + smooth(x * 1.9, z * 1.9 - 5) * .4;
+    const w = d - WINGS, knot = smooth(x * .7 + 3, z * .7) * .6 + smooth(x * 1.9, z * 1.9 - 5) * .4;
     const wall = mix3(GROUND.root, GROUND.thorn, smoothstepJs(.35, .7, knot));
     c = mix3(c, mix3(wall, GROUND.mossDeep, Math.max(0, knot - .62) * 1.6), smoothstepJs(-.5, 1.2, w));
     c = mix3(c, GROUND.hollow, smoothstepJs(4, 16, w) * .7);
