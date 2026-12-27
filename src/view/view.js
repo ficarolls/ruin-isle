@@ -808,6 +808,23 @@ export async function createView(canvas, rig, { quality = null, picture = 'auto'
       if (hero.world) hero.world.visible = was.world;
       scene.overrideMaterial = seeing.key; renderer.render(scene, cam);
       const seen = count();
+      // A great foe drawn see-through where she stands on the line (userData.seeThrough, the cave's Listener): the
+      // pixels of him hidden by her alone are counted apart (`foe`), as the player sees him through her.
+      const glass = [];
+      stage.group.traverse(o => { if (o.userData?.seeThrough && o.visible) glass.push(o); });
+      let foe = 0;
+      if (glass.length) {
+        renderer.clear(true, true, true);
+        for (const [o, v] of kept) o.visible = v;
+        for (const o of glass) o.visible = false;
+        hero.group.visible = false; if (hero.world) hero.world.visible = false;
+        scene.overrideMaterial = seeing.depth; renderer.render(scene, cam);
+        hero.group.visible = true; if (hero.world) hero.world.visible = was.world;
+        for (const [o] of kept) o.visible = mine.has(o);
+        scene.overrideMaterial = seeing.key; renderer.render(scene, cam);
+        foe = Math.max(0, count() - seen);
+        for (const o of glass) o.visible = true;
+      }
       renderer.clear(true, true, true); renderer.render(scene, cam);
       const whole = count();
       for (const [o, v] of kept) o.visible = v;
@@ -815,7 +832,7 @@ export async function createView(canvas, rig, { quality = null, picture = 'auto'
       hero.group.visible = was.hero; if (hero.world) hero.world.visible = was.world;
       scene.overrideMaterial = was.override; scene.background = was.background; renderer.autoClear = was.auto; renderer.shadowMap.autoUpdate = was.shadows;
       renderer.setClearColor(was.clear, was.alpha); renderer.setRenderTarget(was.target);
-      return { seen, whole };
+      return { seen, whole, foe };
     },
     /** Lab only: the first drawn mesh on the line from `a` to `b` ({x, y, z}), by name and distance from `a`, or null. */
     firstHit(a, b) {

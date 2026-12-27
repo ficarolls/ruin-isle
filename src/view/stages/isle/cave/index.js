@@ -317,6 +317,8 @@ diffuseColor.rgb = vec3(.25, .25, .29) * (.85 + .3 * vnoise(vAt.xz * 2. + vAt.y 
     door.position.y = HALL.y - 6.5;
     door.castShadow = door.receiveShadow = true;
     group.add(door);
+    // The lab's depth test counts him seen through her apart (view.js heroSeen `foe`).
+    if (listener) listener.group.userData.seeThrough = true;
     if (listener) { listener.blows = files.listener.scene.userData?.listener?.blows; listener.group.position.set(LISTENER_AT.x, HALL.y, LISTENER_AT.z); group.add(listener.group); }
     // The seal: a disc of crystal in the door, its charge filling it from below; open, it is gone.
     const sealMat = toon({ key: 'cave-seal', ash: false, albedo: 'diffuseColor.rgb = vec3(.34, .3, .5); glow = vec3(.32, .26, .7);' });

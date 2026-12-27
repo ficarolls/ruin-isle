@@ -2002,6 +2002,88 @@ def check_wander(browser, url, out):
         done(page, 'wander', **facts)
 
 
+# The Listener's duel watch (isle-cave): every SEEN_EVERY ticks the depth test, with her see-through counted apart:
+# ok, FOE (hidden by her alone: the player sees him through her dither), THROUGH (behind the world) or BLIND.
+LISTENER_WATCH = """(() => {
+  const w = window.__duel = { sampled: 0, ok: 0, foe: 0, through: 0, blind: 0, runs: { foe: 0, through: 0, blind: 0 }, longest: { foe: 0, through: 0, blind: 0 }, at: [] };
+  let sampleAt = -1e9;
+  const loop = () => {
+    requestAnimationFrame(loop);
+    const s = __lab.sight();
+    if (!s || s.state !== 'playing' || s.status !== 'play' || s.part !== 'cave') return;
+    if (s.tick - sampleAt < EVERY) return;
+    const step = Math.min(s.tick - sampleAt, EVERY);
+    sampleAt = s.tick;
+    const k = __lab.heroSeen();
+    if (!k) return;
+    w.sampled += step;
+    const kind = k.whole < PIXELS ? 'blind' : k.seen >= PIXELS ? 'ok' : k.seen + (k.foe ?? 0) >= PIXELS ? 'foe' : 'through';
+    w[kind] += step;
+    for (const n of ['foe', 'through', 'blind']) { w.runs[n] = kind === n ? w.runs[n] + step : 0; w.longest[n] = Math.max(w.longest[n], w.runs[n]); }
+    if (kind !== 'ok' && w.at.length < 20) w.at.push({ tick: s.tick, kind, eye: s.eye, hero: s.hero });
+  };
+  requestAnimationFrame(loop);
+})()""".replace('EVERY', str(SEEN_EVERY)).replace('PIXELS', str(SEEN_PIXELS))
+
+
+def check_listener(browser, url, out):
+    """The Listener's duel eye (isle-cave): the `skilled` bot plays her first part for LISTENER_SECONDS of game time (60)
+    from a quiet pocket of her hall. The depth test every SEEN_EVERY ticks (__lab.heroSeen, her see-through counted apart
+    as FOE); the driver's bar: blind at most 5 % and never over 1 s; FOE and THROUGH reported, their bar set by the strip.
+    A picture every second in --out's listener-duel (else .local/check/...), judged again by blindeye (second opinion)."""
+    built = subprocess.run(['node', 'build.mjs', '--lab'], cwd=HERE, capture_output=True, text=True, timeout=180)
+    assert built.returncode == 0, f'lab build failed: {(built.stderr or built.stdout)[-400:]}'
+    sys.path.insert(0, str(HERE / 'tools'))
+    from site_server import site
+    seconds = float(os.environ.get('LISTENER_SECONDS', '60'))
+    frames_dir = (out or HERE / '.local' / 'check') / 'listener-duel'
+    frames_dir.mkdir(parents=True, exist_ok=True)
+    for old in frames_dir.glob('duel-*.png'):
+        old.unlink()
+    with site(HERE / 'dist-lab') as lab:
+        page = open_page(browser, lab + '?lab=1&level=isle&seed=7', size=(1280, 720), states=('playing', 'menu', 'shore'))
+        for _ in range(60):
+            if page.evaluate('() => __game.state') not in ('water', 'shore'):
+                break
+            page.evaluate('() => __lab.advance(15, { draw: false })')
+        if page.evaluate('() => __game.state') == 'menu':
+            page.keyboard.press('Enter')
+            page.evaluate('() => __lab.advance(5)')
+        page.evaluate("() => __lab.cave('pocket')")
+        page.evaluate('() => __lab.advance(30)')
+        page.evaluate(LISTENER_WATCH)
+        page.evaluate('() => __lab.live(true)')
+        page.evaluate("() => __lab.drive('skilled')")
+        start = page.evaluate("() => __lab.state('tick')")
+        began, shot_at, depth = time.monotonic(), -1, {}
+        while time.monotonic() - began < 300:
+            tick = page.evaluate("() => __lab.state('tick')")
+            assert not page.problems, f'errors at tick {tick}: {page.problems[:5]}'
+            if tick - start > seconds * 60 or page.evaluate("() => __lab.state('status')") != 'play':
+                break
+            if tick // 60 > shot_at:
+                shot_at = tick // 60
+                name = f'duel-{tick:06d}.png'
+                page.screenshot(path=str(frames_dir / name))
+                k = page.evaluate('() => __lab.heroSeen()')
+                depth[name] = 'BLIND' if not k or k['whole'] < SEEN_PIXELS else 'ok' if k['seen'] >= SEEN_PIXELS else 'FOE' if k['seen'] + k.get('foe', 0) >= SEEN_PIXELS else 'THROUGH'
+            page.wait_for_timeout(200)
+        page.evaluate("() => __lab.drive(null)")
+        w = page.evaluate('() => window.__duel')
+        n = max(1, w['sampled'])
+        facts = {'sampled': w['sampled'], **{k: round(w[k] / n, 3) for k in ('ok', 'foe', 'through', 'blind')},
+                 **{f'{k}_longest_s': round(w['longest'][k] / 60, 2) for k in ('foe', 'through', 'blind')}, 'at': w['at'][:8]}
+        eye, _ = blind_strip(frames_dir)
+        norm = {'ok': 'ok', 'FOE': 'THROUGH', 'THROUGH': 'THROUGH', 'BLIND': 'BLIND'}
+        differ = disagree(frames_dir, {k: norm[v] for k, v in depth.items()})
+        (frames_dir / 'depth.json').write_text(json.dumps(depth), encoding='utf-8')
+        print(f'listener duel: depth test {facts}', flush=True)
+        print(f'listener duel: strip by depth {dict((v, list(depth.values()).count(v)) for v in ("ok", "FOE", "THROUGH", "BLIND"))}; blindeye (second opinion) {eye}; they disagree on {len(differ)}: {differ}', flush=True)
+        assert w['sampled'] > 60 * 30, f'too little played: {facts}'
+        assert w['blind'] <= .05 * n and w['longest']['blind'] <= 60, f'the hero unseen too often: {facts}'
+        done(page, 'listener', **facts, blindeye=eye)
+
+
 def check_lean(browser, url, out):
     """The eye when the hero LEANS on what stands in the forest: pressed against three giants, two roots and three rooms'
     rims (tools/lean-points.mjs), the eye turned all round in eight steps at each. Judged by the picture alone
