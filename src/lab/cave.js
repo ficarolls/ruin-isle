@@ -71,5 +71,16 @@ export function caveWalker(run, memory) {
     const { x = 0, z = 0, strike = false } = own;
     return { x, z, strike, dash: false, jump: false, run: false };
   }
-  return BOTS.careful(run, memory);
+  const fight = BOTS.careful(run, memory);
+  // The careful bot strikes only an opening. A blind foe kept from its blow (on a ford no blow of it leaves a way out)
+  // stands by him and never opens: when the bot has stood a second, he strikes the nearest in reach, as anyone would.
+  const idle = !fight.x && !fight.z && !fight.strike && !fight.dash && !fight.jump;
+  memory.idle = idle && run.hero.state === 'move' ? (memory.idle ?? 0) + 1 : 0;
+  const near = memory.idle > 60 && run.marks.every(m => m.done) && run.enemies
+    .filter(e => e.hp > 0 && !e.airy && e.impact == null && Math.hypot(e.x - run.hero.x, e.z - run.hero.z) < 2)
+    .sort((a, b) => Math.hypot(a.x - run.hero.x, a.z - run.hero.z) - Math.hypot(b.x - run.hero.x, b.z - run.hero.z))[0];
+  if (!near) return fight;
+  const face = toward(run.hero, [near.x, near.z]), free = run.tick - (memory.struck ?? -99) > 30;
+  if (free) memory.struck = run.tick;
+  return { ...fight, x: face.x * .05, z: face.z * .05, strike: free };
 }

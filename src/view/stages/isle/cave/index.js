@@ -7,6 +7,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { BOUNDS, CEILINGS, CRATER, DORN, NIB, SUN, inRoom, rock, DEEP, FORD_1, FORD_2, HALL, HAMMER, LAKE, LEDGE, ceilingAt, inMountain, land, roomAt } from '../../../../levels/isle/cave/land.js';
+import { BODY_GRID } from '../../../../levels/isle/body.js';
 import { BEAM, THINGS } from '../../../../levels/isle/cave/toys.js';
 import { HOURS } from '../mood.js';
 import { body } from '../meadow/full/folk.js';
@@ -35,7 +36,10 @@ function fieldGeometry() {
   }
   for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) {
     const cx = x0 + (i + .5) * step, cz = z0 + (j + .5) * step;
-    if (!drawnByCave(cx, cz)) continue;
+    // The Hearth leaves out its 4 m cells whose middle is the cave's: the cave draws exactly those, else a seam of
+    // quarter cells is drawn by neither.
+    const G = BODY_GRID, hx = G.x0 + (Math.floor((cx - G.x0) / G.step) + .5) * G.step, hz = G.z0 + (Math.floor((cz - G.z0) / G.step) + .5) * G.step;
+    if (!drawnByCave(hx, hz)) continue;
     // The crater's terraces are drawn as they are (craterGeometry): a grid over steps of half a metre would lean them.
     if (Math.hypot(cx - CRATER.x, cz - CRATER.z) < CRATER.r - .75) continue;
     const a = j * row + i;
