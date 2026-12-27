@@ -737,11 +737,11 @@ export async function createView(canvas, rig, { quality = null, picture = 'auto'
       });
     },
     /**
-     * Lab only: what is drawn at body height AT each point ([x, z, y]), by mesh name, or null: the point stands inside
-     * a drawn solid (its first hit, four ways round at `at` m over y, is a back face) or a drawn surface passes within
-     * `near` m of it. For the places the rules close: a downward ray from inside a trunk sees nothing, its faces look out.
+     * Lab only: what is drawn at body height AT each point ([x, z, y]): [mesh name, ways] or null. The point stands
+     * inside a drawn body (a way's first hit, four ways round at `at` m over y, is a back face; `ways` how many) or a
+     * drawn surface passes within `near` m of it (ways 4). For the places the rules close: a downward ray from inside a trunk sees nothing, its faces look out.
      */
-    drawnAt(points, { at = 1, near = .3 } = {}) {
+    drawnAt(points, { at = 1, near = .3, open = [] } = {}) {
       const NOT = /grass|water|sea|foam|flame|smoke|spark|fog|cloud|sky|life|effect|flower|bush|aura|glow|light|toys/i;
       const solid = [], sides = [];
       scene.updateMatrixWorld(true);
@@ -753,17 +753,25 @@ export async function createView(canvas, rig, { quality = null, picture = 'auto'
         if (!sides.some(([mm]) => mm === m)) { sides.push([m, m.side]); m.side = THREE.DoubleSide; }
       });
       const ray = new THREE.Raycaster(), start = new THREE.Vector3(), ways = [[1, 0], [-1, 0], [0, 1], [0, -1]].map(([x, z]) => new THREE.Vector3(x, 0, z));
-      ray.far = 40;
+      // The widest drawn body round a walked place is the Elder's foot, 14 m.
+      ray.far = 16;
       try {
+        // Inside: a way's first hit is a back face of a closed body. `open`: names of open shells (a sheet seen from
+        // behind is no body), asked only whether they pass within `near`. Each answer: [name, ways of four] or null;
+        // fewer than three of four ways is told, a closed mesh that may be open after all.
         return points.map(([x, z, y]) => {
+          let backs = 0, name = null;
           for (const dir of ways) {
             ray.set(start.set(x, y + at, z), dir);
             const hit = ray.intersectObjects(solid, false)[0];
             if (!hit) continue;
+            const what = hit.object.name || hit.object.parent?.name || 'mesh';
+            if (hit.distance <= near) return [what, 4];
+            if (open.includes(what)) continue;
             const n = hit.face?.normal.clone().transformDirection(hit.object.matrixWorld);
-            if (hit.distance <= near || n && n.dot(dir) > 0) return hit.object.name || hit.object.parent?.name || 'mesh';
+            if (n && n.dot(dir) > 0) { backs++; name ??= what; }
           }
-          return null;
+          return backs ? [name, backs] : null;
         });
       } finally {
         for (const [m, side] of sides) m.side = side;
@@ -840,8 +848,15 @@ export async function createView(canvas, rig, { quality = null, picture = 'auto'
       const from = new THREE.Vector3(a.x, a.y, a.z), way = new THREE.Vector3(b.x, b.y, b.z).sub(from), far = way.length();
       const ray = new THREE.Raycaster(from, way.normalize(), .05, far), meshes = [];
       stage.group.traverseVisible(o => { if (o.isMesh && !o.isSkinnedMesh && !/shaft|glow|spark|column|fog|smoke/i.test(o.name)) meshes.push(o); });
+      // both sides, so a face seen from behind counts (the materials' own side is put back at once)
+      const sides = meshes.map(o => { const m = Array.isArray(o.material) ? o.material[0] : o.material, was = m.side; m.side = THREE.DoubleSide; return [m, was]; });
       const hit = ray.intersectObjects(meshes, false)[0];
-      return hit ? { name: hit.object.name || hit.object.parent?.name || '?', at: Math.round(hit.distance * 100) / 100 } : null;
+      for (const [m, was] of sides) m.side = was;
+      if (!hit) return null;
+      // whether the first face met is a back face (its normal along the ray: the ray starts inside, or the face is flipped)
+      const n = hit.face ? hit.face.normal.clone().transformDirection(hit.object.matrixWorld) : null;
+      if (n && hit.instanceId !== undefined && hit.object.getMatrixAt) { const m = new THREE.Matrix4(); hit.object.getMatrixAt(hit.instanceId, m); n.copy(hit.face.normal).transformDirection(m.premultiply(hit.object.matrixWorld)); }
+      return { name: hit.object.name || hit.object.parent?.name || '?', at: Math.round(hit.distance * 100) / 100, back: !!n && n.dot(ray.ray.direction) > 0, instance: hit.instanceId ?? null, point: hit.point.toArray().map(v => Math.round(v * 10) / 10) };
     },
     find(name) {
       const out = [];

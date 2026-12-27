@@ -20,7 +20,7 @@ const DRIFT = 40, FAST = 120, HAND = 1.2;
 
 export function createCamera() {
   const camera = new THREE.PerspectiveCamera(48, 1, .1, 1400);
-  const lastTurn = { q: new THREE.Quaternion(), full: new THREE.Quaternion(), limited: new THREE.Quaternion(), chest: new THREE.Vector3(), ok: false }, pivot = new THREE.Vector3(), look = new THREE.Vector3(), offset = new THREE.Vector3(), shake = new THREE.Vector3(), freeAt = new THREE.Vector3(), seen = {};
+  const aheadAt = new THREE.Vector3(), lastTurn = { saves: 0, has: false, pos: new THREE.Vector3(), went: new THREE.Vector3(), q: new THREE.Quaternion(), full: new THREE.Quaternion(), limited: new THREE.Quaternion(), chest: new THREE.Vector3(), ok: false }, pivot = new THREE.Vector3(), look = new THREE.Vector3(), offset = new THREE.Vector3(), shake = new THREE.Vector3(), freeAt = new THREE.Vector3(), seen = {};
   let tightSide = 0, aside = 0, asideOn = false, asideFor = 0, yaw = 0, pitch = 20 * RAD, hand = 0, length = 7.5, free = 7.5, spread = 0, trauma = 0, clock = 0, push = 0, foe = 0, squeeze = 0, vista = 0, fast = 0;
   // glide: an open cloak, the eye comes in close and a little above; aloft: the hero far over his floor, the eye goes
   // with him; rise: a wall behind a flier lifts the eye over him; roll: the eye leans with his turn; turnAt: his last way.
@@ -51,7 +51,7 @@ export function createCamera() {
   function settle(run, x, y, z, boss) {
     pivot.set(x, y + EYE * tall, z);
     foot = y;
-    hand = keepSpeed = covered = squeeze = tightSide = aside = asideFor = 0; asideOn = keeping = coverSwing = lastTurn.ok = false;
+    hand = keepSpeed = covered = squeeze = tightSide = aside = asideFor = 0; asideOn = keeping = coverSwing = lastTurn.ok = lastTurn.has = false;
     // How far behind him the eye stands: the place's own duel eye (place.reach), else the rig's usual distance.
     const duel = place.reach?.(run, portrait);
     const back = duel ?? ((portrait ? place.portrait.length : place.length) + (boss ? 1.5 : 0)) * Math.cos(base() - (boss ? 9 * RAD : 0));
@@ -156,7 +156,7 @@ export function createCamera() {
     /** A scene that hides the play's eye sets the yaw it gives back with: the eye stands there at once (as settle). */
     settleTo(to) {
       yaw = wrap(to); pitch = base();
-      hand = keepSpeed = covered = squeeze = tightSide = aside = asideFor = 0; asideOn = keeping = coverSwing = manualCover = lastTurn.ok = false;
+      hand = keepSpeed = covered = squeeze = tightSide = aside = asideFor = 0; asideOn = keeping = coverSwing = manualCover = lastTurn.ok = lastTurn.has = false;
       settling = 6;
     },
     shake(amount) { trauma = Math.min(1, trauma + amount); },
@@ -363,9 +363,19 @@ export function createCamera() {
         limit = place.clip(pivot, offset, length, run);
       }
       offset.set(dx, dy, dz);
-      Object.assign(seen, { back, limit, above, lift, squeeze, high, length, aside });
-      free = limit < free ? ease(free, limit, 24, dt) : ease(free, limit, 3, dt);
-      if (free > limit + .25) free = limit + .25;
+      Object.assign(seen, { back, limit, above, lift, squeeze, high, length, aside, saves: lastTurn.saves });
+      if (place.swingTight?.(run) && !still) {
+        // In a place that asks (the forest's rooms) the eye never jumps in: it comes in at most .3 m a tick, and it
+        // starts early, from the room it will have where he is going (his place in .35 s), so its turn stays under the
+        // picture's own limit and he stays framed. For those few ticks it may stand in a trunk: from inside, single-sided
+        // bark is seen through.
+        aheadAt.set(pivot.x + h.vx * .35, pivot.y, pivot.z + h.vz * .35);
+        const ahead = Math.hypot(h.vx, h.vz) > .5 ? place.clip(aheadAt, offset, length, run) : limit, target = Math.min(limit, ahead + .4);
+        free = target < free ? Math.max(target, ease(free, target, 24, dt), free - 18 * dt) : ease(free, target, 3, dt);
+      } else {
+        free = limit < free ? ease(free, limit, 24, dt) : ease(free, limit, 3, dt);
+        if (free > limit + .25) free = limit + .25;
+      }
       trauma = Math.max(0, trauma - dt * 1.9);
       push = Math.max(0, push - dt * 5);
       const k = calm ? 0 : trauma * trauma;
@@ -379,9 +389,9 @@ export function createCamera() {
       // Squeezed close (a wall right behind him), the eye stands barely over his head: looking at a point above it, it
       // looked up into the sky (blind players by the Hearth's walls). Then it looks down at him, never up.
       if (free < 1.5) look.y = Math.min(look.y, camera.position.y - .25 * (1.5 - free));
-      // In a place that asks (swingTight, the forest's rooms) a near eye looks lower still, at his chest by 1 m: from
+      // In a place that asks (swingTight, the forest's rooms) a near eye (under 4 m) looks lower still, at his chest by 1.5 m: from
       // close over him a point above his head leaves his body under the frame.
-      if (free < 2.5 && place.swingTight?.(run)) look.y += (y + tall - look.y) * Math.min(1, (2.5 - free) / 1.5);
+      if (free < 4 && place.swingTight?.(run)) look.y += (y + tall - look.y) * Math.min(1, (4 - free) / 2.5);
       // In the duel: a little past the hero toward the foe, at the hero's height: the foe towers in the upper picture,
       // the hero's feet and the ground of the marks stay in its lower part (looking up at the head lost the feet).
       if (boss && near > .001) {
@@ -483,17 +493,35 @@ export function createCamera() {
       if (Math.abs(camera.fov - lens) > .01) { camera.fov = lens; camera.updateProjectionMatrix(); }
       camera.lookAt(look);
       if (roll) camera.rotateZ(roll);
-      // In a place that asks (swingTight, the forest's rooms) the picture never turns by itself faster than 4° a tick
+      // In a place that asks (swingTight, the forest's rooms) the picture never turns by itself faster than 3.8° a tick (the gate is 4°)
       // (an eye pressed close to him swings wildly with each small step): his hand and a shot's cut are free.
       if (place.swingTight?.(run) && !(shot.on > 0) && hand < 1.95 && lastTurn.ok && dt > 0) {
-        const most = 4 * RAD * dt * 60;
+        const most = 3.8 * RAD * dt * 60;
         if (camera.quaternion.angleTo(lastTurn.q) > most) {
           // ...but never at the cost of losing him: if his chest would leave the middle 80 % of the picture, it turns.
           lastTurn.full.copy(camera.quaternion);
-          camera.quaternion.copy(lastTurn.q.rotateTowards(camera.quaternion, most));
+          camera.quaternion.copy(lastTurn.q.clone().rotateTowards(camera.quaternion, most));
           // (then it turns only as far as needed to hold him at the frame's 80 %, found by halving)
           const out = () => { camera.updateMatrixWorld(); lastTurn.chest.set(x, y + tall, z).project(camera); return Math.abs(lastTurn.chest.x) > .8 || Math.abs(lastTurn.chest.y) > .8 || lastTurn.chest.z > 1; };
+          // First the eye's place is held back toward where it stood (the driver: keep him framed, slow the position);
+          // only if that is not enough does the picture turn further.
+          if (out() && lastTurn.has) {
+            lastTurn.went.copy(camera.position);
+            let lo = 0, hi = 1;
+            for (let k = 0; k < 6; k++) {
+              const mid = (lo + hi) / 2;
+              camera.position.lerpVectors(lastTurn.pos, lastTurn.went, mid);
+              camera.quaternion.copy(lastTurn.q);
+              camera.lookAt(look);
+              if (camera.quaternion.angleTo(lastTurn.q) > most) camera.quaternion.copy(lastTurn.q.clone().rotateTowards(camera.quaternion, most));
+              if (out()) hi = mid; else lo = mid;
+            }
+            camera.position.lerpVectors(lastTurn.pos, lastTurn.went, lo);
+            camera.lookAt(look);
+            if (camera.quaternion.angleTo(lastTurn.q) > most) camera.quaternion.copy(lastTurn.q.clone().rotateTowards(camera.quaternion, most));
+          }
           if (out()) {
+            lastTurn.saves++;
             lastTurn.limited.copy(camera.quaternion);
             let lo = 0, hi = 1;
             for (let k = 0; k < 6; k++) { const mid = (lo + hi) / 2; camera.quaternion.slerpQuaternions(lastTurn.limited, lastTurn.full, mid); if (out()) lo = mid; else hi = mid; }
@@ -501,8 +529,11 @@ export function createCamera() {
           }
         }
       }
+      seen.turned = lastTurn.ok ? camera.quaternion.angleTo(lastTurn.q) : 0;
+      seen.limited = place.swingTight?.(run) && !(shot.on > 0) && hand < 1.95 && lastTurn.ok && dt > 0;
       lastTurn.q.copy(camera.quaternion);
-      lastTurn.ok = true;
+      lastTurn.pos.copy(camera.position);
+      lastTurn.ok = lastTurn.has = true;
       camera.updateMatrixWorld();
     }
   };

@@ -606,6 +606,8 @@ export function createLab(game) {
       out.push(['up', game.view.firstHit({ x, y, z }, { x, y: y + reach, z })]);
       return out;
     },
+    /** The first drawn mesh on the line a → b ({x, y, z}), both sides, and whether its face is met from behind. */
+    hit: (a, b) => game.view.firstHit(a, b),
     /** The picture's way along the ground (from the camera itself) and the count of the hand's turns: the wander's jump gate. */
     viewWay() { const d = game.rig.camera.getWorldDirection(game.rig.camera.position.clone()); return { way: Math.atan2(d.x, d.z), d: [d.x, d.y, d.z], turns: game.rig.turns, settle: !!game.run?.settle, yaw: game.rig.yaw, shot: game.rig.shot?.on ?? 0, seen: { ...game.rig.seen } }; },
     /** The hero's hearts full again (the wanderer's walk is not a fight). */

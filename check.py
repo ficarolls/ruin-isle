@@ -1487,15 +1487,19 @@ def check_ground(browser, url, out):
                 # height (the third blind player met open-looking ground that was rock).
                 # Inside a trunk a ray from above sees nothing (its faces look out): there the point must stand inside
                 # a drawn solid, or one must pass within .3 m (__lab.drawnAt).
-                inside = page.evaluate('p => __lab.drawnAt(p)', points)
+                inside = drawn_at(page, points, open=list(OPEN))
                 phantom = [(x, z, y, 0) for (x, z, y), d, held in zip(points, body, inside) if (d is None or d <= y + .6) and not held]
                 found[area] = (len(points), [], [], phantom)
                 continue
             air = [(x, z, y, d) for (x, z, y), d in zip(points, under) if d is None or d < y - .15]
             stone = [(x, z, y, d) for (x, z, y), d in zip(points, body) if d is not None and d > y + .6]
             # Inside a drawn trunk a ray from above sees nothing: a walked point inside a drawn solid is stone too.
-            inside = page.evaluate('p => __lab.drawnAt(p, { near: 0 })', points) if area.startswith('forest') else [None] * len(points)
-            walled = [(x, z, y, y + 1, name) for (x, z, y), name in zip(points, inside) if name and name not in SOFT]
+            inside = drawn_at(page, points, near=0, open=list(OPEN)) if area.startswith('forest') else [None] * len(points)
+            walled = [(x, z, y, y + 1, held[0]) for (x, z, y), held in zip(points, inside) if held and held[0] not in SOFT]
+            # Inside by fewer than three of the four ways: a mesh meant to be closed that may be open (isle-wood's).
+            doubt = sorted({held[0] for held in inside if held and held[1] < 3 and held[0] not in SOFT})
+            if doubt:
+                print(f'ground {area}: inside by fewer than three ways (closed meshes that may be open): {doubt}', flush=True)
             if stone:
                 # What the picture draws there, by mesh name, so a fault says where to look.
                 named = page.evaluate('p => __lab.surfaces(p, { from: 1.8, far: 1.2, names: true })', [[x, z, y] for x, z, y, _ in stone])
@@ -1589,6 +1593,27 @@ def check_cave(browser, url, out):
           hero: [h.x, h.y, h.z].map(n => Math.round(n * 10) / 10), hearts: h.hearts, hammer: s?.hammer, seal: s?.seal }; }""")
         assert reached, f'the hall not reached after {played} s: {end}; trail {[(t, p, h) for _, t, p, h in trail]}'
         done(page, 'cave', played_s=played, tick=last_tick, still_s=round(longest_still, 2), frames=len(shots), end=end)
+def drawn_at(page, points, **options):
+    """__lab.drawnAt in pieces of 400 points (one call over thousands of rays through the merged forest ran the page
+    out)."""
+    out = []
+    for k in range(0, len(points), 400):
+        out += page.evaluate('([p, o]) => __lab.drawnAt(p, o)', [points[k:k + 400], options])
+    return out
+
+
+# Drawn meshes that are open shells, by name with the reason: never asked "am I inside you?" (__lab.drawnAt), only
+# whether they pass within .3 m. Seen from behind, a sheet is no body.
+OPEN = {
+    # isle-wood's list (27 Dec). Every other forest mesh is closed round, open only where it is sunk into the moss.
+    'forest-land': 'one sheet',
+    'forest-water': 'one sheet',
+    'forest-hill': 'one sheet, drawn only from outside',
+    'forest-small': 'cards and open blades (its stones are closed and under .6 m)',
+    'forest-gold': 'leaf cards are open planes (its gold puffs hang 4.7 m and more up)',
+    'forest-shafts': 'light, not solid',
+    'forest-glowing': 'light, not solid',
+}
 
 # Drawn things a body walks through by design, by mesh name, each with its reason: never counted as stone.
 SOFT = {
@@ -1875,7 +1900,7 @@ def check_antler(browser, url, out):
 SEEN_EVERY = 6
 SEEN_PIXELS = 6
 WANDER_WATCH = """(() => {
-  const w = window.__wander = { frames: 0, ticks: 0, hidden: 0, near: 0, turnMax: 0, turnsOver: 0, shotCuts: 0, turnAt: [],
+  const w = window.__wander = { frames: 0, ticks: 0, hidden: 0, near: 0, turnMax: 0, turnsOver: 0, shotCuts: 0, frameSaves: 0, turnAt: [],
     sampled: 0, blind: 0, through: 0, blindRun: 0, throughRun: 0, blindLongest: 0, throughLongest: 0, blindAt: [], throughAt: [] };
   let wayWas = null, last = null, seenAt = 0, sampleAt = -1e9;
   const loop = () => {
@@ -1895,6 +1920,7 @@ WANDER_WATCH = """(() => {
       else w.turnMax = Math.max(w.turnMax, t);
       if (t > 4 && !(v.shot > 0 || wayWas.shot > 0)) { w.turnsOver++; if (w.turnAt.length < 40) w.turnAt.push({ tick: s.tick, deg: Math.round(t * 10) / 10, eye: s.eye, hero: s.hero, yaw: Math.round(v.yaw * 100) / 100, was: Math.round(wayWas.yaw * 100) / 100, shot: v.shot, aside: Math.round((v.seen.aside ?? 0) * 100) / 100, limit: Math.round((v.seen.limit ?? 0) * 100) / 100, lift: Math.round((v.seen.lift ?? 0) * 100) / 100 }); }
     }
+    w.frameSaves = Math.max(w.frameSaves, v.seen.saves ?? 0);
     wayWas = v;
     w.ticks += dt;
     if (s.hidden) w.hidden += dt;
@@ -1987,13 +2013,13 @@ def check_wander(browser, url, out):
         page.evaluate("() => __lab.drive(null)")
         w = page.evaluate('() => window.__wander')
         seen, fine = seen_bar(w)
-        facts = {'seed': seed, 'ticks': w['ticks'], 'hidden': w['hidden'], 'near': w['near'], 'turnMax': round(w['turnMax'], 1), 'turnsOver': w['turnsOver'], 'shotCuts': w['shotCuts'], **seen}
+        facts = {'seed': seed, 'ticks': w['ticks'], 'hidden': w['hidden'], 'near': w['near'], 'turnMax': round(w['turnMax'], 1), 'turnsOver': w['turnsOver'], 'shotCuts': w['shotCuts'], 'frameSaves': w['frameSaves'], **seen}
         facts['blindAt'], facts['throughAt'], facts['turnAt'] = w['blindAt'], w['throughAt'], w['turnAt']
         eye, _ = blind_strip(frames_dir)
         differ = disagree(frames_dir, depth)
         facts['blindeye'], facts['disagree'] = eye, differ
         (frames_dir / 'depth.json').write_text(json.dumps(depth), encoding='utf-8')
-        print(f'forest wander seed {seed}: {w["ticks"]} ticks; depth test {seen}; picture turned at most {w["turnMax"]:.1f}° in a tick by itself, {w["turnsOver"]} ticks over 4° (and {w["shotCuts"]} in the shots of a scene, not gated): {json.dumps(w["turnAt"])}', flush=True)
+        print(f'forest wander seed {seed}: {w["ticks"]} ticks; depth test {seen}; picture turned at most {w["turnMax"]:.1f}° in a tick by itself, {w["turnsOver"]} ticks over 4° (and {w["shotCuts"]} in the shots of a scene, not gated); the frame rule turned past the limit {w["frameSaves"]} times: {json.dumps(w["turnAt"])}', flush=True)
         print(f'forest wander seed {seed}: blindeye (second opinion) {eye}; strip by depth {sum(v != "ok" for v in depth.values())} of {len(depth)} not ok; they disagree on {len(differ)}: {differ}', flush=True)
         print(f'forest wander seed {seed}: blind first at {w["blindAt"][:4]}; THROUGH first at {w["throughAt"][:4]}', flush=True)
         assert w['ticks'] > 60 * 200, f'too little wandered: {facts}'

@@ -139,3 +139,24 @@ test('a new press of forward beside a giant walks him into the picture, within 2
   const went = Math.atan2(run.hero.x - from[0], run.hero.z - from[1]);
   assert.ok(Math.abs(turn(went, view(r))) < 20 * Math.PI / 180, `forward went ${(turn(went, view(r)) * 180 / Math.PI).toFixed(1)}° off the picture's middle`);
 });
+
+// The places of isle-forest's wander (seed 7 on b2cc2c8a) where the picture turned 6-33° in a tick by itself: the eye
+// jumped in as the room behind him shut. Walked there in eight ways, the picture turns under 4° every tick after the
+// settle, and he stays framed.
+for (const [x, z, y] of [[-169.95, -176.9], [-156.3, -198.8], [-155.2, -190.9], [-137.9, -183.0], [-126.3, -203.3], [-125.2, -210.05, 30]]) {
+  test(`walking about (${x}, ${z}) the picture never jumps in`, () => {
+    const run = forestRun(), r = rig(run), at = floor(run, x, z, (y ?? 100) + .5).y;
+    Object.assign(run.hero, { x, z, y: at, px: x, pz: z, py: at, vx: 0, vz: 0, vy: 0, air: 0, top: at, state: 'move', stateTick: 0 });
+    r.reset(run.hero);
+    const dirs = [];
+    let lost = 0;
+    for (let i = 0; i < 30; i++) tick(run, r);
+    for (let k = 0; k < 8; k++) {
+      const a = k / 8 * 2 * Math.PI;
+      for (let i = 0; i < 40; i++) { tick(run, r, { x: Math.sin(a), z: Math.cos(a) }); dirs.push(dir(r)); if (!framed(r, run.hero)) lost++; }
+    }
+    assert.ok(most(dirs) < 4 * Math.PI / 180, `the picture turned ${(most(dirs) * 180 / Math.PI).toFixed(1)}° in one tick`);
+    assert.equal(r.seen.saves, 0, 'the frame rule had to turn the picture past its limit');
+    assert.equal(lost, 0, `he left the middle of the picture in ${lost} ticks`);
+  });
+}
