@@ -222,6 +222,21 @@ function meadowBlow(name) {
 const CAVE_BEFORE = [null, ['meadow'], ['meadow', 'forest'], ['meadow', 'forest', 'shore']];
 const CAVE_ROOMS = { gallery: { x: 156, z: -214, fx: 0, fz: -1 }, shore: { x: 146, z: -259, fx: 1, fz: 0 }, ante: { x: 136, z: -292, fx: 0, fz: -1 } };
 const CAVE_FOES = { ringer: ['dive', 'cry'], digger: ['swipe', 'slam', 'rise'] };
+/** The Listener, the cave second (`fires` 1) or later: the hero steps into her hall, the door shuts behind him, she
+ *  wakes on her far ring. `listener-1` is her first part alone (won at its border), `listener` the whole fight. */
+const LISTENER_MOVES = ['guardian:snap', 'guardian:sweep', 'guardian:charge'];
+function listenerFight(upTo) {
+  return { setup(options) {
+    const run = caveGroup('ante', 1).setup(options);
+    run.story.groups.ante.state = 'cleared';
+    run.enemies = [];
+    const at = { x: 134, z: -305.5 }, y = LEVELS.isle.land(at.x, at.z);
+    Object.assign(run.hero, { x: at.x, z: at.z, y, px: at.x, pz: at.z, py: y, top: y, fx: -.5, fz: -.87, safe: { x: at.x, z: at.z, y, support: 0 } });
+    step(run, {});
+    return run;
+  }, win: run => run.enemies.some(e => e.guard === 'listener' && (upTo === 1 ? e.part >= 1 : woken(e))),
+  limit: (upTo === 1 ? 4 : 10) * 60 * 60, guardian: true, seen: LISTENER_MOVES, ...upTo === 1 ? {} : { wide: true } };
+}
 function caveGroup(group, fires) {
   return { setup(options) {
     const run = createRun({ ...options, level: 'isle' });
@@ -333,6 +348,7 @@ export const FIGHTS = {
   'isle-wave-1': meadowWave(['blot', 'blot', 'blot', 'slasher']), 'isle-wave-2': meadowWave(['blot', 'slasher', 'tusk']),
   watcher: watcherFight(),
   ...Object.fromEntries(['gallery', 'shore', 'ante'].flatMap(g => [1, 2, 3].map(n => [`cave-${g}-${n}`, caveGroup(g, n)]))),
+  'listener-1': listenerFight(1), listener: listenerFight(3),
   'isle-bite': meadowBlow('bite'), 'watcher-charge': meadowBlow('charge'),
   ...Object.fromEntries(POWER_SETS.map(set => [set.length === 1 ? 'trial' : `trial-${set.slice(1).join('-')}`, trial(set, set.length > 1)])),
   blob: single('blob'), raider: single('raider'), tusker: single('tusker'), warden: single('warden'),

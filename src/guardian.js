@@ -7,7 +7,11 @@
 // its violet wind-ups from a count of fires (see `begin`).
 // A guardian that is more than a body (Old Antler, whose back is a board) may give `walk(run, e)` (its own way of going
 // when no move fits: true if it went), `drive(run, e, move)` (its own going during a move: true if it went),
-// `mark(run, e, shape, hit)` (where and how high a hit lands: `{ x, z, y, fx, fz }`) and `immune(run, e, hit)`.
+// `mark(run, e, shape, hit)` (where and how high a hit lands: `{ x, z, y, fx, fz }`, and a line's `length`) and
+// `immune(run, e, hit)`. A guardian that does not see (the Listener) gives `target(run, e)`: the point it aims at
+// instead of the hero, or null for none (then no move fits and it goes its own way). A move takes its aim when it
+// begins (`e.aim`), and all of it goes by that. `opening(run, e, move, cast, events)` may give ticks it stands open
+// after a move (a miss, a smashed bell); `e.landed` is the cast of the last of its blows that met the hero.
 // It picks a move that fits the distance, never the same twice running when another fits; every `tire` moves it stands
 // open. Hurt stops at the border of each part; the next part begins with its `enter` (the place's scene). At zero
 // it does not die: it wakes. A falling thing is one heavy hit that brings it to its knee. Rules only, plain data in
@@ -62,11 +66,15 @@ export function borderOf(run, e) {
   return next ? next.below * e.maxHp : 0;
 }
 
+/** Where a guardian aims: the hero, or the point its place's `target` gives (null: nothing). */
+export const aimOf = (run, e) => { const own = guardianSpec(e).target; return own ? own(run, e) : run.hero; };
+const gapTo = (e, aim) => aim ? distance(e, aim) : Infinity;
+
 const set = (e, state, ticks = 0) => Object.assign(e, { state, stateTick: 0, stateTicks: ticks });
 const random = (run, e) => seeded(run.seed, PICK_SALT + e.id * 977 + e.picks++)();
 
 /** The moves of the current part that fit the hero's distance; the last one only if nothing else fits. */
-export function movesFor(run, e, gap = distance(e, run.hero)) {
+export function movesFor(run, e, gap = gapTo(e, aimOf(run, e))) {
   const spec = guardianSpec(e), part = spec.parts[e.part];
   const names = [...part.moves, ...arsenal.stage(run) >= 3 && part.extra ? [part.extra] : []];
   const fit = names.filter(name => gap >= (spec.moves[name].near ?? 0) && gap <= spec.moves[name].far);
@@ -86,8 +94,9 @@ export function hitTicks(run, spec, move) {
 
 /** Starts move `name`: its marks are fixed now, each landing on its own `at`. */
 function begin(run, e, name, events) {
-  const spec = guardianSpec(e), move = spec.moves[name], { hero } = run;
-  Object.assign(e, facingToward(e, hero));
+  const spec = guardianSpec(e), move = spec.moves[name], aim = aimOf(run, e) ?? run.hero;
+  e.aim = position(aim);
+  Object.assign(e, facingToward(e, aim));
   const cast = run.nextId++;
   Object.assign(e, { move: name, last: name, moveTick: run.tick, cast, countered: false, from: position(e) });
   const ats = hitTicks(run, spec, move), atOf = hit => ats[move.hits.indexOf(hit)];
@@ -103,14 +112,15 @@ function begin(run, e, name, events) {
 
 /** Where a hit of a move lands: round the body, in front of it, on the hero, or along a line ahead. */
 function markOf(run, e, shape, move, hit) {
-  const { hero } = run, own = guardianSpec(e).mark?.(run, e, shape, hit), face = own ? { fx: own.fx, fz: own.fz } : facing(e), ahead = shape.ahead ?? 0;
-  const at = own ? { x: own.x, z: own.z } : shape.on === 'hero' ? position(hero) : { x: e.x + face.fx * ahead, z: e.z + face.fz * ahead };
+  const own = guardianSpec(e).mark?.(run, e, shape, hit), face = own ? { fx: own.fx, fz: own.fz } : facing(e), ahead = shape.ahead ?? 0;
+  // `on: 'hero'` lands where the move aimed when it began (the hero then, unless the place aims elsewhere).
+  const at = own ? { x: own.x, z: own.z } : shape.on === 'hero' ? (e.aim ?? position(run.hero)) : { x: e.x + face.fx * ahead, z: e.z + face.fz * ahead };
   // A low sweep reaches no higher than a jump clears.
   const y = own?.y ?? e.y;
   const heights = shape.low ? { low: y - 1, high: y + run.tuning.jump.low, jump: true } : blowSpan(y);
   const base = { ...at, ...face, r: 0, half: 0, length: 0, width: 0, ...heights };
   if (shape.kind === 'sector') return { ...base, kind: 'sector', r: shape.r, half: radians(shape.arc / 2) };
-  if (shape.kind === 'line') return { ...base, kind: 'line', length: shape.length, width: shape.width };
+  if (shape.kind === 'line') return { ...base, kind: 'line', length: own?.length ?? shape.length, width: shape.width };
   return { ...base, kind: 'circle', r: shape.r };
 }
 
@@ -121,7 +131,7 @@ export function moveGuardians(run, events) {
     Object.assign(e, { px: e.x, pz: e.z });
     e.stateTick++;
     e.flash++;
-    const spec = guardianSpec(e), { hero } = run, gap = distance(e, hero);
+    const spec = guardianSpec(e);
     if (e.state === 'sleep' || e.state === 'awake') continue;
     if (e.state === 'shift' && e.stateTick >= e.stateTicks) {
       e.part++;
@@ -135,9 +145,10 @@ export function moveGuardians(run, events) {
       continue;
     }
     if (e.state !== 'move') continue;
-    Object.assign(e, facingToward(e, hero));
+    const now = aimOf(run, e), gapNow = gapTo(e, now);
+    if (now) Object.assign(e, facingToward(e, now));
     // Just risen (`calm`, a tick set by the place that wakes him): he comes on but begins no blow yet.
-    const fit = e.calm > run.tick ? [] : movesFor(run, e, gap);
+    const fit = e.calm > run.tick ? [] : movesFor(run, e, gapNow);
     if (fit.length) {
       const weights = fit.map(name => spec.moves[name].weight ?? 1);
       let left = random(run, e) * weights.reduce((a, b) => a + b, 0);
@@ -147,7 +158,7 @@ export function moveGuardians(run, events) {
     // Nothing fits: its own way of going, or it closes in, or backs off from a hero too near for every move.
     if (spec.walk?.(run, e)) continue;
     const near = Math.min(...spec.parts[e.part].moves.map(name => spec.moves[name].near ?? 0));
-    const way = gap < near ? -1 : 1, pace = spec.speed / 60;
+    const way = gapNow < near ? -1 : 1, pace = spec.speed / 60;
     walk(run, e, e.fx * way * pace, e.fz * way * pace);
   }
 }
@@ -182,10 +193,10 @@ function walk(run, e, dx, dz) {
  * after `tire` moves, the next move at once (from the second fire), or a pause.
  */
 function after(run, e, spec, events) {
-  const move = spec.moves[e.move];
+  const move = spec.moves[e.move], cast = e.cast;
   e.moves++;
   e.cast = null;
-  const gap = distance(e, run.hero);
+  const gap = gapTo(e, aimOf(run, e));
   const tired = e.moves % spec.tire === 0;
   // The promised rest comes first: no move leads past it.
   const part = spec.parts[e.part], own = [...part.moves, ...arsenal.stage(run) >= 3 && part.extra ? [part.extra] : []];
@@ -195,12 +206,14 @@ function after(run, e, spec, events) {
     begin(run, e, next, events);
     return;
   }
+  const opened = spec.opening?.(run, e, move, cast, events) ?? 0;
   if (tired) {
-    set(e, 'open', spec.rest);
+    set(e, 'open', Math.max(spec.rest, opened));
     // An opening won: one of the giant's great moments, the only stops of the world in his fight (arsenal.greatMoment).
     arsenal.greatMoment(run, 6);
     events.push({ type: 'tired', id: e.id, enemyType: 'guardian' });
-  } else if (move.open) set(e, 'open', move.open);
+  } else if (opened) set(e, 'open', opened);
+  else if (move.open) set(e, 'open', move.open);
   else if (arsenal.stage(run) >= 2 && random(run, e) < spec.link) set(e, 'move');
   else set(e, 'recover', spec.recover);
 }
@@ -217,7 +230,7 @@ export function guardianImpacts(run, meet, events) {
       mark.done = true;
       events.push({ type: 'strike', id: e.id, enemyType: 'guardian', guard: e.guard, move: e.move, ...position(mark), r: mark.r, cast: mark.cast });
       // A low sweep fills only the heights near the ground: a jump goes over it.
-      if (touches(mark, hero, tuning.hero.radius)) meet(e, mark);
+      if (touches(mark, hero, tuning.hero.radius)) { e.landed = mark.cast; meet(e, mark); }
       // A counter ends the whole move: its other hits never land.
       if (e.countered) break;
     }

@@ -1,7 +1,7 @@
 // The cave's things (rules in src/toys.js): crystals that ring with a note, the two prisms and the dull crystal of the
 // beam, the cracked stone and the column by the hammer, the singing wall, the seesaw to the upper mine. Data only.
 // Ids 3000-3999 (IDS); ids are kept for good: never reuse one.
-import { CRATER, DEEP, LAKE, ROAD_LINES, SHELF, SONG, land } from './land.js';
+import { CRATER, DEEP, HALL, LAKE, ROAD_LINES, SHELF, SONG, land } from './land.js';
 
 const on = (x, z) => land(x, z) ?? LAKE.y;
 const at = (id, kind, x, z, extra = {}) => ({ id, kind, x, z, y: extra.y ?? on(x, z), ...extra });
@@ -91,9 +91,20 @@ const LAKE_MORE = [
 export const ECHO = [[110.6, -261, 0, 'star'], [112.6, -256.9, 2, 'wave'], [114.6, -261, 4, 'drop'], [116.2, -256.9, 5, 'ring'], [109.9, -259, 7, 'moon']]
   .map(([x, z, note, sign], i) => ({ ...aside(3120 + i, x, z, note, 1.5), sign }));
 
+/**
+ * The Listener's hall: six columns between her two rings (r 7 and 12), each with a bell crystal grown round it a metre
+ * over the floor, heard across the whole hall. Struck in the side, a bell calls her there (listener.js);
+ * she smashes it. The angles (atan2 of z and x from the middle) keep the antechamber's mouth (about 56°) between two
+ * columns.
+ */
+export const BELLS = [26, 86, 146, 206, 266, 326].map((deg, i) => {
+  const a = deg * Math.PI / 180, column = { x: HALL.x + Math.cos(a) * 9.5, z: HALL.z + Math.sin(a) * 9.5, r: .8 };
+  return crystal(3210 + i, column.x, column.z, [1, 3, 5, 2, 4, 6][i], { y: HALL.y + 1, size: 1.6, call: 30, column, fight: 'listener' });
+});
+
 export const THINGS = [
   ...ROW, DOOR_CRYSTAL, ...ASIDE, ...GALLERY_ROSE, ...CRATER_DOOR, ...GALLERY_BLUE, ...TUNNEL_ROSE, ...LAKE_MORE, ...ECHO, BEAM.a, BEAM.b, BEAM.d, HAMMER_TRY.stone, HAMMER_TRY.column, SONG_WALL, SHORE_CRYSTAL,
-  SWING.seesaw, SWING.load, SWING.rope
+  SWING.seesaw, SWING.load, SWING.rope, ...BELLS
 ];
 
 /** The road of the story (land.js ROAD_LINES): what falls on it crumbles into rubble. */

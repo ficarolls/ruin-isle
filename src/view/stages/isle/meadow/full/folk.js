@@ -12,7 +12,7 @@ const STILL = /* glsl */`diffuseColor.rgb = mix(diffuseColor.rgb, vec3(dot(diffu
 
 /** A model of the cast, skinned and posed by clip: `play(name, rate)` cross-fades to it; `still` turns it to stone. */
 export function body(toon, gltf, name, glow = null) {
-  const tall = gltf.scene.userData?.[name]?.tall ?? 1, uniforms = { uStill: { value: 0 } };
+  const tall = gltf.scene.userData?.[name]?.tall ?? 1, uniforms = { uStill: { value: 0 }, ...glow?.uniforms };
   const model = clone(gltf.scene), group = new THREE.Group(), turn = new THREE.Group();
   model.traverse(o => {
     if (!o.isMesh) return;
@@ -35,7 +35,7 @@ export function body(toon, gltf, name, glow = null) {
   const mixer = new THREE.AnimationMixer(model), clips = Object.fromEntries(gltf.animations.map(c => [c.name, c]));
   let now = null;
   return {
-    group, uniforms,
+    group, uniforms, clips,
     play(clip, rate = 1, once = false) {
       const c = clips[clip];
       if (!c) return;

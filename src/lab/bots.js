@@ -6,6 +6,7 @@ import { groundOf } from '../levels/ground.js';
 import { PLACES, SECRET_CHESTS, STONES, TOWER, TOWER_WAY, ground } from '../levels/meadow/land.js';
 import { goalOf } from './places.js';
 import { aside, forestOrder } from './forest.js';
+import { listenerOrder } from './cave.js';
 import { edgeAt } from '../blows.js';
 import { levelOf } from '../levels/index.js';
 import { directions, REACTION } from './dodge.js';
@@ -497,7 +498,8 @@ function player(style, walks, explorer = false) {
     memory.calls++;
     let order = {};
     // The forest's riddle, torches, roots and bowl (lab/forest.js); its fights are the bot's own.
-    const own = style !== 'idle' ? forestOrder(run, memory, style, walks) : null;
+    // The cave's Listener, who only hears (lab/cave.js): a person who has learnt her.
+    const own = style !== 'idle' ? forestOrder(run, memory, style, walks) ?? listenerOrder(run, memory, style) : null;
     if (own) {
       const { x = 0, z = 0, strike = false, dash = false, jump = false, power = false, powerHeld = false, run: running = false } = own;
       return { x, z, strike, dash, jump, run: running, power, powerHeld };

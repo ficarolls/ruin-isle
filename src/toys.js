@@ -497,7 +497,8 @@ export function apply(run, thing, tool, ctx, events) {
       break;
     case 'ring':
       events.push({ type: 'ring', id: thing.id, kind: thing.kind, x: at.x, z: at.z, ...thing.note !== undefined ? { note: thing.note } : {} });
-      events.push({ type: 'noise', id: thing.id, x: at.x, z: at.z, y: at.y, r: thing.call ?? tuning.ring });
+      // Rung by a foe's blow, the sound is that foe's own: it does not call it (cave/noise.js `heard`).
+      events.push({ type: 'noise', id: thing.id, x: at.x, z: at.z, y: at.y, r: thing.call ?? tuning.ring, ...ctx.foe ? { by: ctx.foe.id } : {} });
       // A crystal of the cave that has a note shines a moment when it rings (isle-cave).
       if (thing.note !== undefined && kind.matter === 'crystal') st.chime = run.tick + tuning.crystal.chime;
       break;

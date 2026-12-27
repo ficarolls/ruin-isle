@@ -3,11 +3,12 @@
 // foes by the count of fires, the three chests. Steps of the part: dark, hammer, seal, listener, free.
 // The Listener herself comes after the forest's hooks (plan §15): until then the hall stands empty behind the seal.
 import { distance, position } from '../../../enemies.js';
-import { indexOf, whole, worldOf } from '../../../toys.js';
+import { indexOf, standAgain, whole, worldOf } from '../../../toys.js';
 import { changeStep, heal, offer } from '../../../script.js';
 import { doors } from '../make.js';
 import { groundOf } from '../../ground.js';
-import { ANTE, BOWL, CRATER, HAMMER, ISLE_C, LAKE, SONG, SPOTS, land, roomAt } from './land.js';
+import { ANTE, BOWL, CRATER, HALL, HAMMER, ISLE_C, LAKE, LISTENER_AT, SONG, SPOTS, land, roomAt } from './land.js';
+import { COLUMNS, RINGS, SPEC, fightOf } from './listener.js';
 import { BEAM } from './toys.js';
 import { gather } from './noise.js';
 import { groundRinger, throwDigger } from './foes.js';
@@ -63,7 +64,8 @@ function story() {
     entered: false, hammer: 'lying', hammerTick: 0, skipHeld: 0,
     seal: { charge: 0, open: false }, beam: null,
     groups: Object.fromEntries(Object.keys(GROUPS).map(name => [name, { state: 'idle', ids: [] }])),
-    found: [], chests: {}, ears: { noise: [], pulse: 0 }, folk: newFolk()
+    found: [], chests: {}, ears: { noise: [], pulse: 0 }, folk: newFolk(),
+    listener: { mode: 'sleep', shut: false, reached: 0, won: false }
   };
 }
 
@@ -128,8 +130,54 @@ function beamStep(run, events) {
 
 /** The seal shut is a door of crystal across the antechamber's mouth, at every height a body has there. */
 function solids(run) {
-  if (run.gates?.seal) return [];
-  return [{ box: true, x: (ANTE.x0 + ANTE.x1) / 2, z: ANTE.z1, hx: (ANTE.x1 - ANTE.x0) / 2 + 1.2, hz: .5, low: LAKE.y - 1, high: LAKE.y + 6, name: 'seal' }];
+  const list = COLUMNS.map(c => ({ ...c }));
+  if (run.story?.listener?.shut) list.push(HALL_DOOR);
+  if (run.gates?.seal) return list;
+  return [...list, { box: true, x: (ANTE.x0 + ANTE.x1) / 2, z: ANTE.z1, hx: (ANTE.x1 - ANTE.x0) / 2 + 1.2, hz: .5, low: LAKE.y - 1, high: LAKE.y + 6, name: 'seal' }];
+}
+
+// ---------------------------------------------------------------- the Listener
+
+/** The door of her hall: shut behind the hero once he is in, until her fight ends. A step up the antechamber from its
+ *  mouth, so her outer ring passes clear of it. */
+const HALL_DOOR = { box: true, x: (ANTE.x0 + ANTE.x1) / 2, z: ANTE.z0 + 1.5, hx: (ANTE.x1 - ANTE.x0) / 2 + 1, hz: .5, low: HALL.y - 3, high: HALL.y + 6, name: 'hallDoor' };
+/** Far enough in that the door shuts behind him, clear of it. */
+const IN_HALL = HALL.r - 2;
+const inHall = run => Math.hypot(run.hero.x - HALL.x, run.hero.z - HALL.z) < IN_HALL && Math.abs(run.hero.y - HALL.y) < 3;
+
+/** No foe stands where the door would shut. */
+const doorClear = run => !run.enemies.some(e => e.hp > 0 && !e.guardian && Math.abs(e.x - HALL_DOOR.x) < HALL_DOOR.hx + e.radius + .3 && Math.abs(e.z - HALL_DOOR.z) < HALL_DOOR.hz + e.radius + .3);
+
+/** She wakes (or, after a defeat, stands awake on her ring): from the start of her fight, or of a part kept (`keeps`). */
+function wakeListener(run, events, part = 0) {
+  const L = run.story.listener;
+  // Her bells stand again whenever her fight starts (build.md 15).
+  standAgain(run, 'listener');
+  const e = doors.addGuardian(run, 'listener', LISTENER_AT, events);
+  const fx = HALL.x - e.x, fz = HALL.z - e.z, d = Math.hypot(fx, fz) || 1;
+  Object.assign(e, { home: { x: HALL.x, z: HALL.z }, calm: run.tick + 120, ring: RINGS[0], fx: -fz / d, fz: fx / d });
+  if (part) Object.assign(e, { part, hp: SPEC.parts[part].below * e.maxHp });
+  Object.assign(L, { mode: 'fight', since: run.tick });
+  return e;
+}
+
+function listenerStep(run, events) {
+  const L = run.story.listener;
+  if (L.won || !run.gates?.seal) return;
+  if (L.mode === 'sleep') {
+    if (!inHall(run)) return;
+    wakeListener(run, events);
+    L.shut = doorClear(run);
+    if (!reached(run.stepName, 'listener')) changeStep(run, 'listener', events);
+    events.push({ type: 'listenerWake', ...position(LISTENER_AT) }, { type: 'save', why: 'listener' });
+    return;
+  }
+  // Back after a defeat, or a foe of the antechamber in the doorway: the door shuts once he is in and it is clear.
+  if (!L.shut && inHall(run) && doorClear(run)) L.shut = true;
+  const e = fightOf(run);
+  if (!e) return;
+  L.reached = Math.max(L.reached, e.part);
+  if (e.state === 'awake') Object.assign(L, { won: true, mode: 'healed', shut: false });
 }
 
 // ---------------------------------------------------------------- the hammer
@@ -262,6 +310,7 @@ function update(run, events) {
   beamStep(run, events);
   chests(run, events);
   folkStep(run, events);
+  listenerStep(run, events);
   // A bell listening at his face: the sound of the cave holds its breath (sound/score.js caveHeld).
   s.held = run.enemies.some(e => e.listening > 0 && Math.hypot(e.x - run.hero.x, e.z - run.hero.z) < 1.9);
 }
@@ -272,15 +321,26 @@ function leave(run) {
   if (!s) return;
   for (const g of Object.values(s.groups)) if (g.state === 'awake') Object.assign(g, { state: 'idle', ids: [] });
   s.ears = { noise: [], pulse: 0 };
+  // Her fight not finished is forgotten (build.md 3): she sleeps again, the door open.
+  if (s.listener && !s.listener.won) Object.assign(s.listener, { mode: 'sleep', shut: false, reached: 0 });
+  run.enemies = run.enemies.filter(e => e.guard !== 'listener' || s.listener?.won);
   if (s.hammer === 'scene') s.hammer = run.powers?.hammer ? 'taken' : 'lying';
 }
 
 /** A start or a retry in the cave: the gates as won; the scene of the hammer never left half played. */
-function setup(run) {
+function setup(run, events = []) {
   const s = run.story;
   if (!s) return;
   if (s.seal.open) run.gates.seal = true;
   if (s.hammer === 'scene') s.hammer = run.powers?.hammer ? 'taken' : 'lying';
+  // After a defeat in her fight: she stands awake on her ring, the bells whole again (build.md 15); the hero by the
+  // door, which stands open until he is in. Her first part once won is not played again (SPEC.keeps).
+  const L = s.listener ??= { mode: 'sleep', shut: false, reached: 0, won: false };
+  run.enemies = run.enemies.filter(e => e.guard !== 'listener');
+  if (L.mode === 'fight' && !L.won) {
+    L.shut = false;
+    wakeListener(run, events, L.reached >= SPEC.keeps ? SPEC.keeps : 0);
+  }
 }
 
 export { BOWL };

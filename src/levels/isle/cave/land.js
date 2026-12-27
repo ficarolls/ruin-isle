@@ -61,12 +61,16 @@ export const ISLE_C = { x: 166, z: -276, r: 3, y: 10 };
 export const JUT = { x0: 164, x1: 168, z0: -268, z1: -262, y: 10 };
 export const FORD_1 = { x0: 148, x1: 152, z0: -273, z1: -262, y: 9.6 };
 export const FORD_2 = { x0: 148, x1: 152, z0: -284, z1: -279, y: 9.6 };
+/** On one of the two fords. */
+export const onFord = (x, z) => [FORD_1, FORD_2].some(f => x >= f.x0 && x <= f.x1 && z >= f.z0 && z <= f.z1);
 /** The Listener's ledge on the east wall: she walks there behind the water; nobody else reaches it. */
 export const LEDGE = { id: 3901, x0: 171, x1: 176, z0: -284, z1: -264, top: 16, low: 9 };
 /** The antechamber behind the seal, and the Listener's hall. */
 export const ANTE = { x0: 132, x1: 140, z0: -302, z1: -290, y0: 10, y1: 12 };
 export const HALL = { x: 128, z: -314, r: 15, y: 12, vault: 42, hole: 7, roof: 46 };
 export const SUN = { x: 128, z: -314, r: 6 };
+/** Where the Listener sleeps, and wakes: on her outer ring (r 12) across the hall from its door (236°). */
+export const LISTENER_AT = { x: HALL.x + Math.cos(236 * Math.PI / 180) * 12, z: HALL.z + Math.sin(236 * Math.PI / 180) * 12, y: HALL.y };
 /** The warm air of the lit fire (build.md 9): a column under the vault's hole, 40 m up from the hall's floor. */
 export const WARM = { x: 128, z: -314, r: 4.5, y0: 12, top: 52, rise: 6 };
 export const BOWL = { x: 128, z: -321 };

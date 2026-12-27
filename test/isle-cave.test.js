@@ -292,3 +292,19 @@ test('a reload keeps what the cave gave for good: the hammer, the stone and the 
   // The road from the shore to the hall's door holds after the reload.
   assert.deepEqual(roadHolds(back, ROAD, ROAD.bounds).missing, []);
 });
+
+test('no foe walks onto a ford: the walker crosses both with the shore\'s groups awake, none of them on one', async () => {
+  const { LAB_BOTS, newMemory } = await import('../src/lab/bots.js');
+  const { onFord } = await import('../src/levels/isle/cave/land.js');
+  for (const seed of [2]) {
+    const run = caveRun(SPOTS.mouth, { seed }), memory = newMemory(seed);
+    let crossed = 0;
+    for (let t = 0; t < 60 * 240 && run.hero.z > -300; t++) {
+      step(run, LAB_BOTS.cave(run, memory));
+      if (onFord(run.hero.x, run.hero.z)) crossed++;
+      // The ringers fly over (and one knocked down lies where it fell): the walkers are the diggers and soldiers.
+      for (const e of run.enemies) if (e.hp > 0 && e.type !== 'ringer' && !e.airy) assert.ok(!onFord(e.x, e.z), `seed ${seed}: ${e.type} ${e.id} on a ford at tick ${run.tick}`);
+    }
+    assert.ok(crossed > 0 && run.hero.z <= -300, `seed ${seed}: crossed and reached the antechamber (${run.hero.x.toFixed(1)}, ${run.hero.z.toFixed(1)})`);
+  }
+});

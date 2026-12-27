@@ -6,9 +6,9 @@
 // the rings, the beam and the seal stay.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { BOUNDS, CEILINGS, CRATER, DORN, NIB, SUN, inRoom, rock, DEEP, FORD_1, FORD_2, HALL, HAMMER, LAKE, LEDGE, ceilingAt, inMountain, land, roomAt } from '../../../../levels/isle/cave/land.js';
+import { BOUNDS, CEILINGS, CRATER, DORN, LISTENER_AT, NIB, SUN, inRoom, rock, DEEP, FORD_1, FORD_2, HALL, HAMMER, LAKE, LEDGE, ceilingAt, inMountain, land, roomAt } from '../../../../levels/isle/cave/land.js';
 import { BODY_GRID } from '../../../../levels/isle/body.js';
-import { BEAM, THINGS } from '../../../../levels/isle/cave/toys.js';
+import { BEAM, BELLS, THINGS } from '../../../../levels/isle/cave/toys.js';
 import { HOURS } from '../mood.js';
 import { body } from '../meadow/full/folk.js';
 
@@ -19,7 +19,8 @@ export function drawnByCave(x, z) {
   if (x < BOUNDS.x0 || x > BOUNDS.x1 || z < BOUNDS.z0 || z > BOUNDS.z1) return false;
   if (inMountain(x, z)) return true;
   // The trail, cut into the hill: where the cave's land is not the body's.
-  return x < 116 && z > -222 && z < -194;
+  // Up to the bore's first metres, which the mountain's oval does not reach.
+  return x < 120 && z > -222 && z < -194;
 }
 
 const TINT = { floor: [.27, .27, .3], rock: [.24, .24, .27], ground: [.35, .34, .32], bed: [.18, .2, .23], ceiling: [.16, .16, .2] };
@@ -36,12 +37,14 @@ function fieldGeometry() {
   }
   for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) {
     const cx = x0 + (i + .5) * step, cz = z0 + (j + .5) * step;
-    // The Hearth leaves out its 4 m cells whose middle is the cave's: the cave draws exactly those, else a seam of
-    // quarter cells is drawn by neither.
+    // The Hearth leaves out its 4 m cells whose middle is the cave's: the cave draws those too, else a seam of quarter
+    // cells is drawn by neither.
     const G = BODY_GRID, hx = G.x0 + (Math.floor((cx - G.x0) / G.step) + .5) * G.step, hz = G.z0 + (Math.floor((cz - G.z0) / G.step) + .5) * G.step;
-    if (!drawnByCave(hx, hz)) continue;
+    if (!drawnByCave(cx, cz) && !drawnByCave(hx, hz)) continue;
     // The crater's terraces are drawn as they are (craterGeometry): a grid over steps of half a metre would lean them.
-    if (Math.hypot(cx - CRATER.x, cz - CRATER.z) < CRATER.r - .75) continue;
+    // Not where something stands over a terrace (the stair up to the shelf): the grid draws that.
+    const cr = Math.hypot(cx - CRATER.x, cz - CRATER.z), terrace = cr <= CRATER.flat ? CRATER.floor : Math.min(CRATER.rim, CRATER.floor + .5 * Math.ceil((cr - CRATER.flat) / .5));
+    if (cr < CRATER.r - .75 && Math.abs((land(cx, cz) ?? terrace) - terrace) < .01) continue;
     const a = j * row + i;
     index.push(a, a + row, a + 1, a + 1, a + row, a + row + 1);
   }
@@ -122,13 +125,42 @@ const shaftColour = run => {
   return night ? [.55, .7, 1.1] : hour.sunlight.map(v => v / Math.max(...hour.sunlight) * 1.6);
 };
 
+/** The clip of the Listener's state, and the rate that lands a blow's frame on the rules' hit (`blows` of her file). */
+const LISTENER_CLIP = { snap: 'Snap', sweep: 'Sweep', charge: 'Charge' };
+function poseListener(run, s, L, dt) {
+  const e = run.part === 'cave' ? run.enemies.find(f => f.guard === 'listener') : null, st = s?.listener;
+  L.group.visible = run.part === 'cave';
+  if (!L.group.visible) return;
+  let clip = 'Sleep', rate = 1, once = false, ears = .25;
+  if (e) {
+    L.group.position.set(e.x, e.y ?? HALL.y, e.z);
+    L.group.rotation.y = Math.atan2(e.fx, e.fz);
+    if (e.state === 'tell') {
+      clip = LISTENER_CLIP[e.move] ?? 'Snap';
+      const blow = L.blows?.[clip], c = L.clips[clip], hit = run.marks.find(m => m.enemyId === e.id)?.total;
+      if (blow && c && hit) rate = c.duration * blow.hit / (hit / 60);
+      once = clip !== 'Charge';
+      ears = 1.2;
+    } else if (e.state === 'open') { clip = 'Tired'; ears = .15; }
+    else if (e.state === 'stun') { clip = 'Knee'; ears = .1; }
+    else if (e.state === 'shift') { clip = 'Hurt'; once = true; ears = 1.4; }
+    else if (e.state === 'awake') { clip = 'Healed'; once = true; ears = .3; }
+    else if (e.calm > run.tick) { clip = 'Wake'; once = true; ears = .9; }
+    else if (e.listenUntil > run.tick || e.state === 'recover') { clip = 'Listen'; ears = 1; }
+    else { clip = 'WalkSoft'; rate = .9; ears = .5; }
+  } else if (st?.won) clip = 'Rest';
+  L.uniforms.uEars.value += (ears - L.uniforms.uEars.value) * Math.min(1, dt * 6);
+  L.play(clip, rate, once);
+  L.update(dt);
+}
+
 export const caveView = {
   name: 'cave',
   // The pillar of light of its fire, before the hall's bowl is lit: the fire's place over the vault.
   pillar: { x: HALL.x, y: HALL.y, z: HALL.z - 7 },
   fire: { x: HALL.x, y: HALL.y + 3, z: HALL.z - 7, reach: 170, box: { x0: BOUNDS.x0, z0: BOUNDS.z0, x1: BOUNDS.x1, z1: -158 } },
   // The most that stand at once (one group awake at a time); the soldier is the crowd's (horde.js: the husk's file).
-  foes: { ringer: 5, digger: 2, soldier: 1 }, files: ['husk', 'ringer', 'digger', 'nib', 'dorn'],
+  foes: { ringer: 5, digger: 2, soldier: 1 }, files: ['husk', 'ringer', 'digger', 'nib', 'dorn', 'listener'],
   shapes: () => [
     { geometry: fieldOnce() },
     { geometry: ceilingsOnce() },
@@ -225,6 +257,24 @@ export const caveView = {
     if (nib) { nib.group.position.set(NIB.x, land(NIB.x, NIB.z) ?? 12, NIB.z); nib.group.rotation.y = 0; group.add(nib.group); }
     if (dorn) { dorn.group.position.set(DORN.x, land(DORN.x, DORN.z) ?? LAKE.y, DORN.z); dorn.group.rotation.y = Math.PI / 2; group.add(dorn.group); }
     let nibWave = -1, dornLaugh = -1;
+    // The Listener (isle-cast-2's model): slate and moss, her glass ears lit pale blue while she listens, violet veins
+    // of the sickness pulsing in her cracks. Asleep on her far ring until the hero comes in.
+    const listener = files.listener && body(toon, files.listener, 'listener', {
+      uniforms: { uEars: { value: .4 } },
+      head: 'varying float vGlass; varying float vSick; uniform float uEars;\n',
+      vertexHead: 'attribute float _glass; attribute float _sick;\n', vertex: 'vGlass = _glass; vSick = _sick;\n',
+      albedo: 'glow += vGlass * vec3(.5, .78, 1.5) * uEars; glow += vSick * vec3(.75, .25, 1.15) * .4 * (.6 + .4 * sin(uTime * 2.1));'
+    });
+    // Her hall: six slim columns of slate between her two gold rings, inlaid in the floor (she walks them blind); each
+    // bell crystal grows round its column's foot, wider than it, so it shows.
+    const slate = toon({ key: 'cave-column', ash: false, albedo: 'diffuseColor.rgb = vec3(.25, .25, .29) * (.85 + .3 * vnoise(vAt.xz * 2. + vAt.y * .7));' });
+    const columns = new THREE.Mesh(mergeGeometries(BELLS.map(b => new THREE.CylinderGeometry(b.column.r * .55, b.column.r * .7, HALL.vault - HALL.y, 9, 1)
+      .translate(b.column.x, (HALL.vault + HALL.y) / 2, b.column.z))), slate);
+    columns.castShadow = columns.receiveShadow = true;
+    const gold = toon({ key: 'cave-rings', ash: false, albedo: 'diffuseColor.rgb = vec3(.42, .33, .16); glow = vec3(.55, .38, .1) * (.5 + .25 * sin(uTime * .6 + vAt.x));' });
+    const goldRings = new THREE.Mesh(mergeGeometries([12, 7].map(r => new THREE.RingGeometry(r - .14, r + .14, 96).rotateX(-Math.PI / 2).translate(HALL.x, HALL.y + .03, HALL.z))), gold);
+    group.add(columns, goldRings);
+    if (listener) { listener.blows = files.listener.scene.userData?.listener?.blows; listener.group.position.set(LISTENER_AT.x, HALL.y, LISTENER_AT.z); group.add(listener.group); }
     // The seal: a disc of crystal in the door, its charge filling it from below; open, it is gone.
     const sealMat = toon({ key: 'cave-seal', ash: false, albedo: 'diffuseColor.rgb = vec3(.34, .3, .5); glow = vec3(.32, .26, .7);' });
     const seal = new THREE.Mesh(new THREE.BoxGeometry(8, 4, .4), sealMat);
@@ -320,6 +370,7 @@ export const caveView = {
           else dorn.play(state === 'helped' ? 'Idle' : s?.folk?.dorn?.asked ? 'Talk' : 'Idle');
           dorn.update(dt);
         }
+        if (listener) poseListener(run, s, listener, dt);
         const beam = s?.beam;
         legs.forEach((leg, i) => {
           const a = beam?.path?.[i], b = beam?.path?.[i + 1];

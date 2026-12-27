@@ -10,7 +10,7 @@
 import { distance, facingToward, ownWay, position } from '../../../enemies.js';
 import { groundOf } from '../../ground.js';
 import { listen, NOISE } from './noise.js';
-import { roomAt } from './land.js';
+import { onFord, roomAt } from './land.js';
 
 /** Its feet's floor: footing.js keeps every foe's `y` on its floor; flying and burrowing are its `lift` (space.js). */
 const floorAt = (run, e) => e.y ?? groundOf(run).floor(e.x, e.z, 99, run)?.y ?? 0;
@@ -129,6 +129,8 @@ function ringer(run, e, events) {
   }
   const combing = search(run, e, events);
   e.lift = ringerLift(run, e);
+  // Walked into while it searches or listens: it starts up over his head, out of his way.
+  if (combing && Math.hypot(e.x - run.hero.x, e.z - run.hero.z) < e.radius + run.tuning.hero.radius + .1) e.lift = Math.max(e.lift, 2.3);
   // High in flight it is in nobody's way (enemies.js body); at head height, searching, it is a body one may strike.
   e.airy = e.lift > 2.2 && e.state !== 'tell' && e.state !== 'strike';
   if (combing) return true;
@@ -212,7 +214,7 @@ function burrow(run, e, point, speed) {
   if (gap < .3) return true;
   const fx = (point.x - e.x) / gap, fz = (point.z - e.z) / gap, x = e.x + fx * step, z = e.z + fz * step;
   const under = groundOf(run).floor(x, z, e.base + .5, run);
-  if (!under || Math.abs(under.y - e.base) > .6) return true;
+  if (!under || Math.abs(under.y - e.base) > .6 || onFord(x, z)) return true;
   // Not under a crystal or a stone that stands there: it rises before it, as a body standing beside it.
   if ((run.solids ?? []).some(c => !c.box && c.r !== undefined && Math.hypot(c.x - x, c.z - z) < c.r + e.radius)) return true;
   Object.assign(e, { x, z, fx, fz });
