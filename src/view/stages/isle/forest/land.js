@@ -9,8 +9,8 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { BANK, BED, BOUNDS, BROOK, ELDER, EMBER, FIXED, FLOOR, GIANTS, GLADE, HALL, POOL, RAMP, ROOTS as ROOTWORK, ROOT_MASS, SPIT, WATER, brookX, land as ruleLand, rampAt, rampTop }
   from '../../../../levels/isle/forest/land.js';
 import { FIELDS, ROAD } from '../../../../levels/isle/forest/toys.js';
-import { ROOMS, WAYS, outside, wallAt } from '../../../../levels/isle/forest/rooms.js';
-import { makeFireColumn, makeShafts } from './light.js';
+import { RIM_TRUNKS, ROOMS, WAYS, outside, wallAt } from '../../../../levels/isle/forest/rooms.js';
+import { makeShafts } from './light.js';
 import { makeEyeGrid } from '../../../eyegrid.js';
 
 const STEP = 2;
@@ -418,6 +418,8 @@ const GREAT = GIANTS.findIndex(([x, z]) => Math.hypot(x + 132, z + 214) < 1);
 
 /** Where each way leaves a room (rooms.js): the point on its line where it crosses a room's rim outward, its direction
  *  (out of the room) and its kind and half width. The fork's way above and the decks need none. */
+/** The gates' bows (tools/forest.py root_arch): from the middle to a foot, and the top over the ground, in metres. */
+const GATE = { road: [5.1, 7.2], above: [3.4, 6.2], secret: [2.8, 4.4] };
 function gates() {
   const rim = (x, z) => Math.min(...Object.values(ROOMS).map(r => Math.hypot(x - r.x, z - r.z) - r.r));
   const found = [];
@@ -440,7 +442,7 @@ function gates() {
 }
 
 function placements() {
-  const trunks = [[], [], []], mid = [], far = [], edge = [], tufts = [], low = [], crowns = [[], [], []], lumps = [], walls = [], rims = [[], []], lamps = [], coldLamps = [], reeds = [], leaves = [], vines = [], stones = [];
+  const trunks = [[], [], []], mid = [], far = [], edge = [], tufts = [], low = [], crowns = [[], [], []], lumps = [], walls = [], rims = [[], []], arches = { road: [], above: [], secret: [] }, lamps = [], coldLamps = [], reeds = [], leaves = [], vines = [], stones = [];
   GIANTS.forEach(([x, z, r], i) => {
     const y = (floorAt(x, z) ?? FLOOR) - .3, tall = knee(x, z) ? .09 : .95 + hash(x, z) * .2;
     const matrix = m4(x, y, z, r, tall, r, hash(z, x) * 6.28);
@@ -471,37 +473,30 @@ function placements() {
       vines.push(m4(vx, top, vz, 1, Math.min(.75, (top - ground - 2.6) / 6) * (.7 + hash(vx, vz) * .3), 1, hash(vz, vx) * 6.28));
     }
   }
-  // The closed wood's first row round every room: trunks packed along its rim, growing up out of the wall's slope
-  // (their feet buried in it), and roots humped over the wall's lip between them, so the wall reads as wood, not hill.
-  // None in the meadow's arm (the rules' wall is not there) or where a giant already stands.
-  const meadowArm = (x, z) => x > -140 && z > -158 || z > -160;
-  for (const room of Object.values(ROOMS)) {
-    const ring = (R, step, each) => { const n = Math.ceil(2 * Math.PI * R / step); for (let i = 0; i < n; i++) {
-      const a = (i + hash(room.x, R) ) / n * 2 * Math.PI; each(room.x + Math.cos(a) * R, room.z + Math.sin(a) * R, a); } };
-    ring(room.r + 2.4, 4.4, (x, z) => {
-      const k = 1 + hash(x, z) * .7, d = outside(x, z);
-      if (meadowArm(x, z) || d < 1 + 1.2 * k || GIANTS.some(([gx, gz, gr]) => Math.hypot(gx - x, gz - z) < gr + 1.2 * k + .6)) return;
-      const y = floorAt(x, z);
-      if (y !== null) rims[(hash(z, x) * 2) | 0].push(m4(x, y - .3, z, k, .95 + hash(x * 3, z) * .2, k, hash(x, z * 3) * 6.28));
-    });
-    ring(room.r + .7, 4.2, (x, z, a) => {
-      const d = outside(x, z), y = land(x, z);
-      if (meadowArm(x, z) || d < .35 || y === null) return;
-      const len = 1.8 + hash(x, z) * .9, high = 1.1 + hash(z, x) * 1.1;
-      walls.push(m4(x, y - .35 - d * .6, z, len, high, .9 + hash(x * 2, z) * .5, -a - Math.PI / 2 + (hash(x, z * 5) - .5) * .5));
-    });
-  }
+  // The closed wood's first row round every room (rooms.js RIM_TRUNKS, walls in the rules): a trunk at each, and a
+  // root humped between each two neighbours, so at eye height one meets wood and roots, never the slope behind.
+  const rimRow = RIM_TRUNKS.filter(([x, z]) => rampAt(x, z) === null);
+  rimRow.forEach(([x, z, r], i) => {
+    const y = land(x, z) ?? FLOOR, k = r / .75 * (.62 + hash(x, z) * .1);
+    rims[(hash(z, x) * 2) | 0].push(m4(x, y - .3, z, k, .9 + hash(x * 3, z) * .25, k, hash(x, z * 3) * 6.28));
+    const next = rimRow[i + 1];
+    if (!next) return;
+    const [nx, nz] = next, gap = Math.hypot(nx - x, nz - z);
+    if (gap > 6) return;
+    const mx = (x + nx) / 2, mz = (z + nz) / 2, my = land(mx, mz) ?? y;
+    walls.push(m4(mx, my - .3, mz, gap / 2 + .5, .8 + hash(mx, mz) * .7, .75 + hash(mz, mx) * .35, Math.atan2(-(nz - z), nx - x)));
+  });
   // A gate at every way out of a room (the chain of rooms, rooms.js): a bow of root over the way where it leaves the
   // room, its lamps telling the way: warm gold on the road, cold blue on the way above, a small dim pair on a secret.
   for (const g of gates()) {
-    const cx = -g.dz, cz = g.dx, span = g.half + 1.1, ground = land(g.x, g.z) ?? FLOOR, tall = g.kind === 'secret' ? 3.4 : 5;
-    walls.push(m4(g.x, ground + tall * .9, g.z, span, tall, 1.3, Math.atan2(-cz, cx)));
-    const size = g.kind === 'road' ? 1 : g.kind === 'above' ? .8 : .42;
+    const cx = -g.dz, cz = g.dx, ground = land(g.x, g.z) ?? FLOOR, [span, high] = GATE[g.kind];
+    arches[g.kind].push(m4(g.x, ground, g.z, 1, 1, 1, Math.atan2(-cz, cx)));
+    const size = g.kind === 'road' ? 1 : g.kind === 'above' ? .8 : .42, list = g.kind === 'above' ? coldLamps : lamps;
     for (const side of [-1, 1]) {
-      const lx = g.x + cx * (span - .5) * side - g.dx * .8, lz = g.z + cz * (span - .5) * side - g.dz * .8, ly = land(lx, lz);
-      if (ly !== null) (g.kind === 'above' ? coldLamps : lamps).push(m4(lx, ly - .05, lz, size, size, size, hash(lx, lz) * 6.28));
+      const lx = g.x + cx * (span - 1.1) * side - g.dx * 1.2, lz = g.z + cz * (span - 1.1) * side - g.dz * 1.2, ly = land(lx, lz);
+      if (ly !== null) list.push(m4(lx, ly - .05, lz, size, size, size, hash(lx, lz) * 6.28));
     }
-    if (g.kind !== 'secret') (g.kind === 'above' ? coldLamps : lamps).push(m4(g.x, ground + tall * 1.82, g.z, size * .6, size * .6, size * .6, hash(g.x, g.z) * 6.28));
+    if (g.kind !== 'secret') list.push(m4(g.x, ground + high - .25, g.z, size * .6, size * .6, size * .6, hash(g.x, g.z) * 6.28));
   }
   // Vines down the giants beside the road, on the side that faces it.
   GIANTS.forEach(([x, z, r]) => {
@@ -613,7 +608,7 @@ function placements() {
   // The way in: its first pair of lamps before the gate, and one gold crown high over a hole in the roof past it.
   for (const side of [-1, 1]) lamps.push(m4(-88, (land(-88, -215.5 + side * 2.4) ?? FLOOR) - .05, -215.5 + side * 2.4, .8, .8, .8, side));
   crowns[0].push(m4(-108, FLOOR + 30, -219, 1.6, 1.3, 1.6, .7));
-  return { trunks, mid, far, edge, tufts, low, crowns, lumps, walls, rims, lamps, coldLamps, reeds, leaves, vines, stones };
+  return { trunks, mid, far, edge, tufts, low, crowns, lumps, walls, rims, arches, lamps, coldLamps, reeds, leaves, vines, stones };
 }
 
 // ---------------------------------------------------------------- the eye against what is drawn
@@ -817,7 +812,13 @@ export async function buildLand(group, toon, files, phone = false) {
   }
   group.add(gold);
   instanced(geo('RootWall', true), bark, at.walls, 'forest-roots');
-  at.rims.forEach((list, k) => instanced(geo(`TrunkRim${k}`, true), bark, list, `forest-rim-trunks-${k}`, false));
+  // The rooms' first row and their gates in one still draw (their places never change).
+  const closed = new THREE.Mesh(mergeGeometries([...at.rims.flatMap((list, k) => list.map(m => geo(`TrunkRim${k}`, true).applyMatrix4(m))),
+    ...at.arches.road.map(m => geo('ArchRoad', true).applyMatrix4(m)), ...at.arches.above.map(m => geo('ArchAbove', true).applyMatrix4(m)),
+    ...at.arches.secret.map(m => geo('ArchSecret', true).applyMatrix4(m))]), bark);
+  closed.castShadow = closed.receiveShadow = true;
+  closed.name = 'forest-rims';
+  group.add(closed);
   // The small things of the floor in one draw (still: their places never change): reeds, leaves, vines, stones.
   const baked = (name, list) => list.map(mat => geo(name).applyMatrix4(mat));
   const smallParts = [...baked('Reed', at.reeds), ...baked('Leaves', at.leaves), ...baked('Vine', at.vines), ...baked('Stone', at.stones), ...baked('Tuft', at.tufts)];
@@ -862,8 +863,6 @@ export async function buildLand(group, toon, files, phone = false) {
   glowing.name = 'forest-glowing';
   group.add(glowing);
   group.add(makeShafts());
-  const column = makeFireColumn();
-  group.add(column);
   // The eye's grid from what is drawn solid: trunks, feet, roots, the ramp, decks, crowns and roof masses (not the
   // leaf cards or the glade's far wall; the floor's leaves and stones are in: the eye keeps in front of them).
   grid = makeEyeGrid({ x0: BOUNDS.x0, x1: BOUNDS.x1, y0: 0, y1: 84, z0: BOUNDS.z0, z1: -158 }, .5);
@@ -878,7 +877,7 @@ export async function buildLand(group, toon, files, phone = false) {
   hill.visible = false;
   group.add(hill);
   // What only the inside shows: everything of the wood but its ground, water and the Elder with his crown.
-  const keep = new Set(['forest-land', 'forest-water', 'forest-great', 'forest-elder', 'forest-hill', 'forest-fire-column']);
+  const keep = new Set(['forest-land', 'forest-water', 'forest-great', 'forest-elder', 'forest-hill']);
   const insideOnly = group.children.filter(o => !keep.has(o.name));
   let wasOut = null;
   return {
@@ -890,10 +889,6 @@ export async function buildLand(group, toon, files, phone = false) {
         hill.visible = out;
         for (const o of insideOnly) o.visible = !out;
       }
-      // The burning tree's column, seen from the meadow over the hill too, fades once its flame is taken.
-      const lit = (run.lit ?? []).includes('forest') || run.part === 'forest' && run.story?.flame === 'taken' ? 0 : 1, on = column.userData.on;
-      on.value += (lit - on.value) * .03;
-      column.visible = on.value > .01;
       if (out) return;
       // Under the roof the far giants are teal silhouettes.
       const inside = run.part === 'forest';

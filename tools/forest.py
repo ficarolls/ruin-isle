@@ -687,6 +687,32 @@ def ember_trunk():
     return part.finish()
 
 
+def root_arch(name, span, high, seed):
+    """A gate of root over a way where it leaves a room (the chain of rooms): one root bowed from foot to foot, `span` m
+    from the middle to each foot and its top `high` m over the ground, a thinner root wound round it, and each foot
+    spread into the moss as short roots. In metres, drawn unscaled: the way's x across, its middle at x = 0."""
+    rng, part = random.Random(seed), Part(name, smooth=True)
+    n = 13
+    bow = []
+    for i in range(n):
+        t = i / (n - 1) * 2 - 1
+        bow.append([t * span * (1 + .06 * (1 - t * t)), high * (1 - abs(t) ** 2.4) - .5, (rng.random() - .5) * .25])
+    radii = [.85 - .45 * (1 - abs(i / (n - 1) * 2 - 1) ** 1.5) for i in range(n)]
+    tint = bark((0, 1))
+    part.add(tube(bow, radii, sides=14, rng=rng, wobble=.06), tint)
+    wound = [[p[0] + math.sin(i * 1.3) * .1, p[1] + math.cos(i * 1.1) * .28 * (1 - abs(i / (n - 1) * 2 - 1)), p[2] + math.sin(i * 1.1 + 1) * .5 * r]
+             for i, (p, r) in enumerate(zip(bow, radii))]
+    part.add(tube(wound, [r * .38 for r in radii], sides=8, rng=rng, wobble=.08), tint)
+    for side in (-1, 1):
+        for k in range(3):
+            a = (k - 1) * .9 + (rng.random() - .5) * .4
+            dx, dz = side * math.cos(a), math.sin(a)
+            ln = 1.4 + rng.random() * .9
+            part.add(tube([[side * span, .3, 0], [side * span + dx * ln * .5, -.05, dz * ln * .5], [side * span + dx * ln, -.45, dz * ln]],
+                          [.42, .26, .1], sides=8, rng=rng, wobble=.05), tint)
+    return part.finish()
+
+
 # ---------------------------------------------------------------- build
 bpy.ops.wm.read_factory_settings(use_empty=True)
 for i in range(3):
@@ -716,6 +742,9 @@ for i, seed in enumerate((401, 419)):
                  [1.35, 1.12, .98, .9, .8, .7], sides=12, rng=rng, wobble=.05, cap=False), bark((math.cos(seed), math.sin(seed))))
     rim.finish()
 root_wall()
+root_arch('ArchRoad', 5.1, 7.2, 501)
+root_arch('ArchAbove', 3.4, 6.2, 517)
+root_arch('ArchSecret', 2.8, 4.4, 533)
 great_tree()
 great_lamps()
 elder()
