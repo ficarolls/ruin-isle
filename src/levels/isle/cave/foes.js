@@ -86,7 +86,7 @@ function search(run, e, events) {
   let x = ears.search.x + Math.cos(a) * r, z = ears.search.z + Math.sin(a) * r;
   // It hangs before his face, never in it: its way keeps a metre off him.
   const hx = x - hero.x, hz = z - hero.z, hd = Math.hypot(hx, hz);
-  if (hd < 1.2) { x = hero.x + (hd > 1e-6 ? hx / hd : 1) * 1.2; z = hero.z + (hd > 1e-6 ? hz / hd : 0) * 1.2; }
+  if (hd < 1.1) { x = hero.x + (hd > 1e-6 ? hx / hd : 1) * 1.1; z = hero.z + (hd > 1e-6 ? hz / hd : 0) * 1.1; }
   // Its own kind keeps apart: a little off the others of the flock that search beside it.
   for (const o of run.enemies) {
     if (o === e || o.type !== 'ringer' || !o.searching) continue;
@@ -112,7 +112,7 @@ function ringer(run, e, events) {
   if (e.state !== 'move') { e.lift = ringerLift(run, e); return false; }
   // Come down out of a dive onto him, it rises off him first: a bell is never in his face, only before it.
   const near = Math.hypot(e.x - run.hero.x, e.z - run.hero.z);
-  if (near < 1.1 && !(e.grounded > run.tick)) {
+  if (near < .95 && !e.searching && !(e.grounded > run.tick)) {
     const fx = near > 1e-6 ? (e.x - run.hero.x) / near : 1, fz = near > 1e-6 ? (e.z - run.hero.z) / near : 0;
     goTo(run, e, run.hero.x + fx * 1.4, run.hero.z + fz * 1.4, ringerSpec(run).speed);
     e.lift = Math.max(ringerLift(run, e), 2.3);
