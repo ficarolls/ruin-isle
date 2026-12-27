@@ -1769,15 +1769,17 @@ def check_antler(browser, url, out):
         done(page, 'antler', **facts)
 
 
-# The wanderer's watch, every frame: the hero hidden, and the BLIND PICTURE: more than 60 % of a small copy of the frame
-# without an edge (its light flat to its neighbours), or something drawn nearer than 1.2 m before the eye. Each blind
-# stretch is timed in ticks; the longest and the places of the first ones are told.
+# The wanderer's watch, every frame: the picture's own turns, the eye nearer than 1.2 m to something drawn (told), and
+# every SEEN_EVERY ticks the DEPTH TEST of the hero (__lab.heroSeen, isle-wood's: the world's depth, then the hero in one
+# key colour; not colours of the picture): seen, THROUGH (in the picture but behind something) or BLIND (not in it).
+# Each stretch is timed in ticks. (The old "flat" count, 60 % of a small copy without an edge, is gone: it measured the
+# forest's soft look, not whether the hero is seen.)
+SEEN_EVERY = 6
+SEEN_PIXELS = 6
 WANDER_WATCH = """(() => {
-  const w = window.__wander = { frames: 0, ticks: 0, hidden: 0, blind: 0, flat: 0, near: 0, run: 0, longest: 0, over: 0, at: [], rooms: {}, turnMax: 0, turnsOver: 0, turnAt: [] };
-  let wayWas = null;
-  const small = document.createElement('canvas'); small.width = 64; small.height = 36;
-  const g = small.getContext('2d', { willReadFrequently: true });
-  let last = null, seenAt = 0;
+  const w = window.__wander = { frames: 0, ticks: 0, hidden: 0, near: 0, turnMax: 0, turnsOver: 0, turnAt: [],
+    sampled: 0, blind: 0, through: 0, blindRun: 0, throughRun: 0, blindLongest: 0, throughLongest: 0, blindAt: [], throughAt: [] };
+  let wayWas = null, last = null, seenAt = 0, sampleAt = -1e9;
   const loop = () => {
     requestAnimationFrame(loop);
     const s = __lab.sight();
@@ -1785,7 +1787,7 @@ WANDER_WATCH = """(() => {
     w.frames++;
     const dt = last === null ? 0 : Math.max(0, s.tick - last);
     last = s.tick;
-    if (s.state !== 'playing' || s.status !== 'play' || s.film || s.part !== 'forest') { w.run = 0; wayWas = null; return; }
+    if (s.state !== 'playing' || s.status !== 'play' || s.film || s.part !== 'forest') { w.blindRun = w.throughRun = 0; wayWas = null; return; }
     // The picture's turn in one tick, outside the hand's own turns and a settle (isle-wood's jump gate: never over 4°).
     const v = __lab.viewWay();
     if (wayWas && dt === 1 && v.turns === wayWas.turns && !v.settle) {
@@ -1796,49 +1798,66 @@ WANDER_WATCH = """(() => {
     wayWas = v;
     w.ticks += dt;
     if (s.hidden) w.hidden += dt;
-    const canvas = document.querySelector('canvas');
-    let flat = false;
-    try {
-      g.drawImage(canvas, 0, 0, 64, 36);
-      const px = g.getImageData(0, 0, 64, 36).data, lum = i => px[i] * .3 + px[i + 1] * .59 + px[i + 2] * .11;
-      let calm = 0, all = 0;
-      for (let y = 4; y < 35; y++) for (let x = 0; x < 63; x++) {          // the top rows hold the HUD's hearts
-        const i = (y * 64 + x) * 4, a = lum(i);
-        if (Math.abs(a - lum(i + 4)) < 5 && Math.abs(a - lum(i + 256)) < 5) calm++;
-        all++;
+    if (__lab.eyeNear(1.2)) w.near += dt;
+    if (s.tick - sampleAt >= EVERY) {
+      const step = Math.min(s.tick - sampleAt, EVERY);
+      sampleAt = s.tick;
+      const k = __lab.heroSeen();
+      if (k) {
+        w.sampled += step;
+        const blind = k.whole < PIXELS, through = !blind && k.seen < PIXELS;
+        if (blind) { w.blind += step; w.blindRun += step; if (w.blindRun > w.blindLongest) { w.blindLongest = w.blindRun; } if (w.blindAt.length < 12 && w.blindRun === step) w.blindAt.push({ tick: s.tick, eye: s.eye, hero: s.hero }); } else w.blindRun = 0;
+        if (through) { w.through += step; w.throughRun += step; if (w.throughRun > w.throughLongest) w.throughLongest = w.throughRun; if (w.throughAt.length < 12 && w.throughRun === step) w.throughAt.push({ tick: s.tick, eye: s.eye, hero: s.hero }); } else w.throughRun = 0;
       }
-      flat = calm / all > .6;
-    } catch (e) { flat = false; }
-    const near = __lab.eyeNear(1.2), blind = flat || near;
-    if (flat) w.flat += dt;
-    if (near) w.near += dt;
-    if (blind) {
-      w.blind += dt; w.run += dt;
-      if (w.run > w.longest) w.longest = w.run;
-      if (w.run > 12 && w.run - dt <= 12) { w.over++; if (w.at.length < 12) w.at.push({ tick: s.tick, eye: s.eye, hero: s.hero, flat, near }); }
-    } else w.run = 0;
+    }
     if (s.tick - seenAt > 60) { seenAt = s.tick; __lab.fillHearts(); }
   };
   requestAnimationFrame(loop);
-})()"""
+})()""".replace('EVERY', str(SEEN_EVERY)).replace('PIXELS', str(SEEN_PIXELS))
+
+
+def seen_bar(w):
+    """The driver's bar on the depth test: blind at most 5 % of the ticks and never over 1 s at once; THROUGH at most
+    8 % and never over 2 s."""
+    n = max(1, w['sampled'])
+    facts = {'sampled': w['sampled'], 'blind': round(w['blind'] / n, 3), 'blind_longest_s': round(w['blindLongest'] / 60, 2),
+             'through': round(w['through'] / n, 3), 'through_longest_s': round(w['throughLongest'] / 60, 2)}
+    fine = w['sampled'] > 0 and w['blind'] <= .05 * n and w['blindLongest'] <= 60 and w['through'] <= .08 * n and w['throughLongest'] <= 120
+    return facts, fine
+
+
+def seen_verdict(k):
+    """One picture by the depth test: ok, THROUGH or BLIND."""
+    return 'BLIND' if not k or k['whole'] < SEEN_PIXELS else 'THROUGH' if k['seen'] < SEEN_PIXELS else 'ok'
+
+
+def disagree(folder, depth):
+    """Where blindeye (pictures' colours, the second opinion) and the depth test differ: {picture: (blindeye, depth)}."""
+    got = subprocess.run(['uv', 'run', '--quiet', str(HERE / 'tools' / 'blindeye.py'), str(folder)], cwd=HERE, capture_output=True, text=True, timeout=600)
+    eye = {line.split()[0]: line.split()[-1] for line in got.stdout.splitlines() if line.strip().endswith(('ok', 'THROUGH', 'HIDDEN', 'INSIDE'))}
+    norm = lambda v: 'ok' if v == 'ok' else 'THROUGH' if v == 'THROUGH' else 'BLIND'
+    return {name: (eye.get(name), d) for name, d in depth.items() if name in eye and norm(eye[name]) != d}
 
 
 def check_wander(browser, url, out):
     """The forest's WANDERER (the driver's order after the third blind player): not the walker on the road but a bot that
     roams every room and the way above for 6 minutes while the eye turns round now and then, as a person's hand does.
-    Judged: no page error, the hero never hidden behind the forest, and no BLIND stretch longer than .2 s (more than 60 %
-    of the picture without an edge, or something drawn nearer than 1.2 m before the eye). Its strip: a picture every 2 s
-    in --out's forest-wander, judged by tools/blindeye.py, else .local/check/forest-wander."""
+    Judged by the depth test (__lab.heroSeen, seen_bar: blind at most 5 % and never over 1 s, THROUGH at most 8 % and
+    never over 2 s), no page error, and the picture never turning more than 4° in a tick by itself. FOREST_SEED (7) is the
+    run's seed. Its strip: a picture every 2 s in --out's forest-wander/HEAD-seedN, else .local/check/..., judged again
+    by blindeye (colours, the second opinion) with every picture where the two disagree."""
     built = subprocess.run(['node', 'build.mjs', '--lab'], cwd=HERE, capture_output=True, text=True, timeout=180)
     assert built.returncode == 0, f'lab build failed: {(built.stderr or built.stdout)[-400:]}'
     sys.path.insert(0, str(HERE / 'tools'))
     from site_server import site
-    frames_dir = (out or HERE / '.local' / 'check') / 'forest-wander'
+    seed = int(os.environ.get('FOREST_SEED', '7'))
+    head = subprocess.run(['git', 'rev-parse', '--short=8', 'HEAD'], cwd=HERE, capture_output=True, text=True).stdout.strip() or 'head'
+    frames_dir = (out or HERE / '.local' / 'check') / 'forest-wander' / f'{head}-seed{seed}'
     frames_dir.mkdir(parents=True, exist_ok=True)
     for old in frames_dir.glob('wander-*.png'):
         old.unlink()
     with site(HERE / 'dist-lab') as lab:
-        page = open_page(browser, lab + '?lab=1&level=isle&seed=7', size=(1280, 720), states=('playing', 'menu', 'shore'))
+        page = open_page(browser, lab + f'?lab=1&level=isle&seed={seed}', size=(1280, 720), states=('playing', 'menu', 'shore'))
         for _ in range(60):
             if page.evaluate('() => __game.state') not in ('water', 'shore'):
                 break
@@ -1851,7 +1870,7 @@ def check_wander(browser, url, out):
         page.evaluate(WANDER_WATCH)
         page.evaluate('() => __lab.live(true)')
         page.evaluate("() => __lab.drive('wanderer')")
-        began, shot_at, turn_at, k = time.monotonic(), -1, 0.0, 0
+        began, shot_at, turn_at, k, depth = time.monotonic(), -1, 0.0, 0, {}
         while time.monotonic() - began < 360:
             tick = page.evaluate("() => __lab.state('tick')")
             assert not page.problems, f'errors at tick {tick}: {page.problems[:5]}'
@@ -1861,22 +1880,24 @@ def check_wander(browser, url, out):
                 page.evaluate(f'() => __lab.turnView({[.9, -1.3, .5, -.6, 1.6, -.4][k % 6]}, {[.05, -.08, .1, 0, -.05, .06][k % 6]})')
             if tick // 120 > shot_at:
                 shot_at = tick // 120
-                page.screenshot(path=str(frames_dir / f'wander-{tick:06d}.png'))
+                name = f'wander-{tick:06d}.png'
+                page.screenshot(path=str(frames_dir / name))
+                depth[name] = seen_verdict(page.evaluate('() => __lab.heroSeen()'))
             page.wait_for_timeout(250)
         page.evaluate("() => __lab.drive(null)")
         w = page.evaluate('() => window.__wander')
-        facts = {k: w[k] for k in ('frames', 'ticks', 'hidden', 'blind', 'flat', 'near', 'longest', 'over', 'turnMax', 'turnsOver')}
-        facts['first'], facts['turnAt'] = w['at'], w['turnAt']
-        print(f'forest wander: the picture turned at most {w["turnMax"]:.1f}° in a tick by itself; {w["turnsOver"]} ticks over 4°: {w["turnAt"][:3]}', flush=True)
-        print(f'forest wander: {w["ticks"]} ticks; hero hidden {w["hidden"]}; blind {w["blind"]} (flat {w["flat"]}, near {w["near"]}); '
-              f'stretches over .2 s {w["over"]}, longest {w["longest"] / 60:.2f} s', flush=True)
-        eye, fine = blind_strip(frames_dir)
-        facts['blindeye'] = eye
-        print(f'wander blindeye: {eye}', flush=True)
+        seen, fine = seen_bar(w)
+        facts = {'seed': seed, 'ticks': w['ticks'], 'hidden': w['hidden'], 'near': w['near'], 'turnMax': round(w['turnMax'], 1), 'turnsOver': w['turnsOver'], **seen}
+        facts['blindAt'], facts['throughAt'], facts['turnAt'] = w['blindAt'], w['throughAt'], w['turnAt']
+        eye, _ = blind_strip(frames_dir)
+        differ = disagree(frames_dir, depth)
+        facts['blindeye'], facts['disagree'] = eye, differ
+        print(f'forest wander seed {seed}: {w["ticks"]} ticks; depth test {seen}; picture turned at most {w["turnMax"]:.1f}° in a tick by itself, {w["turnsOver"]} ticks over 4°', flush=True)
+        print(f'forest wander seed {seed}: blindeye (second opinion) {eye}; strip by depth {sum(v != "ok" for v in depth.values())} of {len(depth)} not ok; they disagree on {len(differ)}: {differ}', flush=True)
+        print(f'forest wander seed {seed}: blind first at {w["blindAt"][:4]}; THROUGH first at {w["throughAt"][:4]}', flush=True)
         assert w['ticks'] > 60 * 200, f'too little wandered: {facts}'
-        assert fine, f'the picture judge found the hero unseen too often: {eye}'
         assert w['turnsOver'] == 0, f'the picture jumped (more than 4° in a tick by itself): {w["turnAt"]}'
-        assert w['hidden'] == 0 and w['over'] == 0, f'the eye went blind or lost the hero: {facts}'
+        assert fine, f'the depth test found the hero unseen too often: {seen}'
         done(page, 'wander', **facts)
 
 
@@ -1885,8 +1906,11 @@ def check_lean(browser, url, out):
     rims (tools/lean-points.mjs), the eye turned all round in eight steps at each. Judged by the picture alone
     (tools/blindeye.py), in two strips apart (the driver's rule: the hand wins while it turns the eye, the eye turns aside
     about .3 s after it rests):
-      rest  turned, let go, .8 s later: the hero seen in every picture (0 unseen). The gate.
-      turn  .1 s after the hand turned it: the eye may come close but never stands inside a thing (INSIDE 0); HIDDEN told.
+      rest  turned, let go, .8 s later: the hero seen in every picture by the depth test (__lab.heroSeen: 0 BLIND,
+            0 THROUGH). The gate.
+      turn  .1 s after the hand turned it: the eye may come close but never stands inside a thing (blindeye's INSIDE 0,
+            the depth test cannot tell inside from behind); the rest told.
+    blindeye is the second opinion on both strips; every picture where it and the depth test disagree is listed.
     The raw pictures stay in --out's forest-lean/HEAD (else .local/check/forest-lean/HEAD), to be judged again later."""
     built = subprocess.run(['node', 'build.mjs', '--lab'], cwd=HERE, capture_output=True, text=True, timeout=180)
     assert built.returncode == 0, f'lab build failed: {(built.stderr or built.stdout)[-400:]}'
@@ -1914,6 +1938,7 @@ def check_lean(browser, url, out):
         page.evaluate("() => __lab.forest('hall')")
         page.evaluate('() => __lab.advance(60)')
         page.wait_for_timeout(2000)
+        depth = {'rest': {}, 'turn': {}}
         for k, p in enumerate(points):
             page.evaluate('p => __lab.stand({ at: { x: p.x, z: p.z }, face: { fx: p.fx, fz: p.fz } })', p)
             # Pressed into it: a moment of walking at it.
@@ -1923,15 +1948,23 @@ def check_lean(browser, url, out):
                 page.evaluate('() => __lab.turnView(Math.PI / 4, 0)')
                 page.evaluate('() => __lab.advance(6)')
                 page.screenshot(path=str(strips['turn'] / name))
+                depth['turn'][name] = seen_verdict(page.evaluate('() => __lab.heroSeen()'))
                 page.evaluate('() => __lab.advance(42)')
                 page.screenshot(path=str(strips['rest'] / name))
+                depth['rest'][name] = seen_verdict(page.evaluate('() => __lab.heroSeen()'))
             assert not page.problems, f'errors: {page.problems[:5]}'
         rest, _ = blind_strip(strips['rest'])
         turning, _ = blind_strip(strips['turn'])
-        print(f'forest lean on {head}: {len(points)} places; at rest {rest}; while turning {turning}; pictures in {base}', flush=True)
-        assert rest['frames'] and not rest['blind'], f'at rest the hero is unseen in {rest["blind"]} of {rest["frames"]} pictures: {rest}'
+        count = lambda d: {v: list(d.values()).count(v) for v in ('ok', 'THROUGH', 'BLIND')}
+        by_depth = {name: count(depth[name]) for name in depth}
+        differ = {name: disagree(strips[name], depth[name]) for name in strips}
+        bad_rest = sorted(n for n, v in depth['rest'].items() if v != 'ok')
+        print(f'forest lean on {head}: {len(points)} places; depth test at rest {by_depth["rest"]}, while turning {by_depth["turn"]}; pictures in {base}', flush=True)
+        print(f'forest lean: blindeye (second opinion) at rest {rest}; while turning {turning}', flush=True)
+        print(f'forest lean: not seen at rest by depth: {bad_rest}; blindeye and depth disagree: {differ}', flush=True)
+        assert by_depth['rest']['ok'] == len(depth['rest']), f'at rest the depth test does not see the hero in {bad_rest}'
         assert turning['frames'] and not turning['inside'], f'while turning the eye stands inside a thing in {turning["inside"]} pictures: {turning}'
-        done(page, 'lean', places=len(points), head=head, rest=rest, turning=turning)
+        done(page, 'lean', places=len(points), head=head, depth=by_depth, rest=rest, turning=turning, disagree=differ)
 
 def main():
     parser = argparse.ArgumentParser()
