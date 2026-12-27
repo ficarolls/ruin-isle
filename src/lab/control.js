@@ -230,6 +230,7 @@ export function createLab(game) {
     find: name => game.view.find(name),
     /** How much of the hero the eye truly sees (the depth test): { seen, whole } pixels of a 160x90 picture. */
     heroSeen: () => game.view.heroSeen(),
+    drawnAt: (points, options) => game.view.drawnAt(points, options),
     /** Lab only: every object of the stage with this name taken out of the picture (check.py ground's control). */
     unshow(name) { let n = 0; game.view?.stage?.group?.traverse(o => { if (o.name === name) { o.visible = false; n++; } }); return n; },
     /** Leaves the draws whose path contains `part` (or `#materialId`) out of the picture, to find what is what; '' ends it. */

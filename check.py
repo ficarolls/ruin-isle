@@ -1481,15 +1481,23 @@ def check_ground(browser, url, out):
             if area == 'forest-blocked':
                 # The other way round: where the rules close a room (a trunk, a root), something must be drawn at body
                 # height (the third blind player met open-looking ground that was rock).
-                phantom = [(x, z, y, 0) for (x, z, y), d in zip(points, body) if d is None or d <= y + .6]
+                # Inside a trunk a ray from above sees nothing (its faces look out): there the point must stand inside
+                # a drawn solid, or one must pass within .3 m (__lab.drawnAt).
+                inside = page.evaluate('p => __lab.drawnAt(p)', points)
+                phantom = [(x, z, y, 0) for (x, z, y), d, held in zip(points, body, inside) if (d is None or d <= y + .6) and not held]
                 found[area] = (len(points), [], [], phantom)
                 continue
             air = [(x, z, y, d) for (x, z, y), d in zip(points, under) if d is None or d < y - .15]
             stone = [(x, z, y, d) for (x, z, y), d in zip(points, body) if d is not None and d > y + .6]
+            # Inside a drawn trunk a ray from above sees nothing: a walked point inside a drawn solid is stone too.
+            inside = page.evaluate('p => __lab.drawnAt(p, { near: 0 })', points) if area.startswith('forest') else [None] * len(points)
+            walled = [(x, z, y, y + 1, name) for (x, z, y), name in zip(points, inside) if name and name not in SOFT]
             if stone:
                 # What the picture draws there, by mesh name, so a fault says where to look.
                 named = page.evaluate('p => __lab.surfaces(p, { from: 1.8, far: 1.2, names: true })', [[x, z, y] for x, z, y, _ in stone])
                 stone = [(x, z, y, d, n[1]) for (x, z, y, d), n in zip(stone, named) if n[1] not in SOFT]
+            seen_at = {(x, z) for x, z, *_ in stone}
+            stone += [p for p in walled if (p[0], p[1]) not in seen_at]
             found[area] = (len(points), air, stone, [])
     def report(places, what):
         where = {}

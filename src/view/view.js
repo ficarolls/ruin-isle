@@ -736,6 +736,39 @@ export async function createView(canvas, rig, { quality = null, picture = 'auto'
         return names ? [found, what, hit?.uv ? [+hit.uv.x.toFixed(3), +hit.uv.y.toFixed(3)] : null] : found;
       });
     },
+    /**
+     * Lab only: what is drawn at body height AT each point ([x, z, y]), by mesh name, or null: the point stands inside
+     * a drawn solid (its first hit, four ways round at `at` m over y, is a back face) or a drawn surface passes within
+     * `near` m of it. For the places the rules close: a downward ray from inside a trunk sees nothing, its faces look out.
+     */
+    drawnAt(points, { at = 1, near = .3 } = {}) {
+      const NOT = /grass|water|sea|foam|flame|smoke|spark|fog|cloud|sky|life|effect|flower|bush|aura|glow|light|toys/i;
+      const solid = [], sides = [];
+      scene.updateMatrixWorld(true);
+      stage.group.traverseVisible(o => {
+        if (!o.isMesh || o.isSkinnedMesh || o.userData.isShadowTwin || NOT.test(o.name) || NOT.test(o.parent?.name ?? '')) return;
+        const m = Array.isArray(o.material) ? o.material[0] : o.material;
+        if (!m || m.transparent || m.depthWrite === false) return;
+        solid.push(o);
+        if (!sides.some(([mm]) => mm === m)) { sides.push([m, m.side]); m.side = THREE.DoubleSide; }
+      });
+      const ray = new THREE.Raycaster(), start = new THREE.Vector3(), ways = [[1, 0], [-1, 0], [0, 1], [0, -1]].map(([x, z]) => new THREE.Vector3(x, 0, z));
+      ray.far = 40;
+      try {
+        return points.map(([x, z, y]) => {
+          for (const dir of ways) {
+            ray.set(start.set(x, y + at, z), dir);
+            const hit = ray.intersectObjects(solid, false)[0];
+            if (!hit) continue;
+            const n = hit.face?.normal.clone().transformDirection(hit.object.matrixWorld);
+            if (hit.distance <= near || n && n.dot(dir) > 0) return hit.object.name || hit.object.parent?.name || 'mesh';
+          }
+          return null;
+        });
+      } finally {
+        for (const [m, side] of sides) m.side = side;
+      }
+    },
     /** A film that wants the wide shadow box (`metres`, half its side), or 0 for play's own. */
     filmShadow(metres) {
       if (metres === filmReach) return;
