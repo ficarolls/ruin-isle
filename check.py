@@ -1530,7 +1530,7 @@ def drawn_at(page, points, **options):
     out)."""
     out = []
     for k in range(0, len(points), 400):
-        out += page.evaluate('([p, o]) => __lab.drawnAt(p, o)', [points[k:k + 400], options])
+        out += page.evaluate('([p, o]) => __lab.drawnAt(p, o)', [points[k:k + 400], {**options, 'fresh': k == 0}])
     return out
 
 
