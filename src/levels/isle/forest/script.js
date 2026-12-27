@@ -143,7 +143,7 @@ function antlerDrive(run, e, move) {
     const before = position(e);
     const point = { x: e.x, z: e.z };
     // By his own will: the charge stops at the glade's edge, as his walk does (before, it ran him out over the cliff).
-    groundOf(run).slide(point, e.fx * per, e.fz * per, e.radius, run.gates, run.solids, true);
+    groundOf(run).slide(point, e.fx * per, e.fz * per, e.radius, run.gates, [...run.solids, ...RIM_WALLS], true);
     // Against a wall (the rim on the cliff, a fallen trunk) he stops where he stands: his body never goes into it.
     if (!point.hit) Object.assign(e, point);
     if (distance(before, e) < per * .4 && e.stateTick > 4 && GIANTS.some(([x, z, r]) => Math.hypot(e.x - x, e.z - z) < r + e.radius + 1)) {
@@ -188,7 +188,10 @@ function antlerMark(run, e, shape, hit) {
 const antlerImmune = (run, e, hit) => e.part === 0 && hit.way !== 'root';
 
 /** Old Antler as the engine knows him: his table and his place's sense. The part gives him (make.js `guardians`). */
-export const SPEC = { ...ANTLER, walk: antlerWalk, drive: antlerDrive, mark: antlerMark, immune: antlerImmune };
+// His own walls: the rooms' rims stop him always (the hero's stand only while he is inside: from the wings he slides
+// through them); a charge after a hero in the wings once took him into the glade's rim.
+const antlerSolids = () => RIM_WALLS;
+export const SPEC = { ...ANTLER, walk: antlerWalk, drive: antlerDrive, mark: antlerMark, immune: antlerImmune, solids: antlerSolids };
 
 // ---------------------------------------------------------------- setup, entering, leaving
 

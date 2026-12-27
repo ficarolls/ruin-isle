@@ -650,7 +650,10 @@ export function separateHero(run) {
     settle(hero, radius, run.gates, extra);
     // The point keeps the hero's height: on the isle a solid stops only what shares its height.
     const staticPoint = settle({ ...position(hero), y: hero.y }, radius, run.gates, run.solids);
-    const pressed = discs.find(disc => distance(staticPoint, disc) < disc.r + radius - 1e-6);
+    // Pushed out of a body into a wall of land (a big foe walking him against a rise): that is pressed too, so he goes to
+    // the nearest clear shoulder instead of back inside the body.
+    const pressed = discs.find(disc => distance(staticPoint, disc) < disc.r + radius - 1e-6) ??
+      (walled(staticPoint) ? discs.find(disc => distance(start, disc) < disc.r + radius - 1e-6) : undefined);
     if (!pressed && !walled(staticPoint)) Object.assign(hero, position(staticPoint));
     else if (!pressed) Object.assign(hero, start);
     else {
