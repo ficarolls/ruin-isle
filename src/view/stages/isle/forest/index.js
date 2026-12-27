@@ -56,6 +56,10 @@ export const forestView = {
   },
   // The land as drawn, for the lab's sight (src/lab/control.js): the lab page must not import the view's files twice.
   drawn: drawnLand,
+  // In the wood's small rooms a trunk or the Elder at his back turns the eye aside (src/camera.js swingTight).
+  swingTight: run => run.part === 'forest',
+  // Its land is drawn on the rules' own grid: the eye needs no margin off it (isle camera.js exactLand).
+  exactLand: (x, z) => x >= BOUNDS.x0 && x <= BOUNDS.x1 && z >= BOUNDS.z0 && z <= -158,
   // Its fire on Old Antler's back in his glade: the colour wave runs from there over the whole forest.
   fire: forestFire,
   foeBody,

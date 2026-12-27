@@ -6,7 +6,7 @@
 // its goal. Before its fire the stage's ash pales it all; its fire's wave brings the colours.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { BANK, BED, BOUNDS, BROOK, ELDER, EMBER, FIXED, FLOOR, GIANTS, GLADE, GRID, HALL, POOL, RAMP, ROOTS as ROOTWORK, ROOT_MASS, SPIT, WATER, brookX, fineAt, land as ruleLand, rampAt, rampTop, rawLand }
+import { BANK, BED, BOUNDS, BROOK, ELDER, EMBER, FIXED, FLOOR, GIANTS, GLADE, GLADE_RIM, GRID, HALL, POOL, RAMP, ROOTS as ROOTWORK, ROOT_MASS, SPIT, WATER, brookX, fineAt, land as ruleLand, rampAt, rampTop, rawLand, trunkRadius }
   from '../../../../levels/isle/forest/land.js';
 import { FIELDS, MUSHROOMS, ROAD } from '../../../../levels/isle/forest/toys.js';
 import { RIM_TRUNKS, WINGS, outside, wallAt } from '../../../../levels/isle/forest/rooms.js';
@@ -441,10 +441,16 @@ function placements() {
     if (y === null || open(jx, jz) || hash(jx * .3, jz * .7) < .1) continue;
     lumps.push(m4(jx, Math.max(y, FLOOR) + 40 + hash(jx, jz * 2) * 5, jz, 1, 1, 1, hash(jz, jx) * 6.28));
   }
+  // The glade's low rim of root along its cliff to the sea (land.js GLADE_RIM, 1.1 m): one root along each piece.
+  for (const r of GLADE_RIM) {
+    const mx = (r.x0 + r.x1) / 2, mz = (r.z0 + r.z1) / 2, len = Math.hypot(r.x1 - r.x0, r.z1 - r.z0), ground = land(mx, mz) ?? FLOOR;
+    walls.push(m4(mx, ground - .25, mz, len / 2 + .45, (r.top - ground + .25) / 1.55, r.w * 1.25, Math.atan2(-(r.z1 - r.z0), r.x1 - r.x0)));
+  }
   for (const w of ROOTWORK.walls) {
     if (inWings(w.x, w.z, 0)) continue;
     const h = w.high - w.low;
-    walls.push(m4(w.x, w.low + .4 * h / 1.4, w.z, w.hx, h / 1.4, Math.max(.9, w.hz * 1.6), w.turn));
+    // A root's hump sinks into the moss at its ends: drawn a quarter longer, it stands at body height over the rules' whole wall.
+    walls.push(m4(w.x, w.low + .4 * h / 1.4, w.z, w.hx * 1.25, h / 1.4, Math.max(.9, w.hz * 1.6), w.turn));
   }
   // Arches of root over the ways (picture only: walked under): a wall-root stood up into a bow between two giants;
   // vines hang from them, short enough to pass under.
@@ -629,9 +635,6 @@ function placements() {
 
 /** The drawn land: the rules' land itself (one grid, land.js GRID), the great tree's root on it; null over the sea. */
 export const drawnLand = (x, z) => ruleLand(x, z);
-/** A drawn giant's solid radius at a height over its foot (tools/forest.py trunk: 1 at the foot to .68 at 40 m); its
- *  sculpted foot swells it to about 1.6 at the moss: the roots beyond are arches with room between them. */
-const trunkRadius = h => h < 0 || h > 44 ? 0 : (1 - .32 * Math.min(1, h / 40) ** .7) + Math.max(0, .6 * (1 - h / 4));
 const EYE_TRUNKS = [...GIANTS.map(([x, z, r]) => ({ x, z, r, y: (land(x, z) ?? FLOOR) - .3, tall: knee(x, z) ? .09 : 1.15 })),
   { x: ROOT_MASS.x, z: ROOT_MASS.z, r: MASS_SCALE, y: (land(ROOT_MASS.x, ROOT_MASS.z) ?? FLOOR) - .4, tall: 1.75 },
   { x: ELDER.x, z: ELDER.z, r: ELDER.r, y: (land(ELDER.x + ELDER.r + 2, ELDER.z) ?? FLOOR) - .3, tall: 1.5 }];
@@ -859,9 +862,21 @@ export async function buildLand(group, toon, files, phone = false) {
   small.receiveShadow = true;
   small.name = 'forest-small';
   group.add(small);
+  // The Elder's foot (the sculpt spreads its roots to 28 m, over the floor of his room): past 13 m from his middle the
+  // roots sink to low ridges in the moss (a sixth of their height), so the floor one walks round him is the rules' (ELDER
+  // r 12) and no root stands at body height where one walks.
+  const elderFoot = g => {
+    const p = g.attributes.position;
+    for (let i = 0; i < p.count; i++) {
+      const r = Math.hypot(p.getX(i), p.getZ(i)), y = p.getY(i);
+      if (y < 4 && r > 13 / ELDER.r) p.setY(i, y * Math.max(.16, 1 - (r - 13 / ELDER.r) / (2 / ELDER.r)));
+    }
+    g.computeVertexNormals();
+    return g;
+  };
   // The great things, one each: the root mass, the Elder with its shelves and crown, the burning tree.
   // The Elder, and the gold limbs' wood in the same bark as the trunks they leave (one draw).
-  const elder = new THREE.Mesh(mergeGeometries([geo('Elder', true).applyMatrix4(m4(ELDER.x, (land(ELDER.x + ELDER.r + 2, ELDER.z) ?? FLOOR) - .3, ELDER.z, ELDER.r, 1, ELDER.r)),
+  const elder = new THREE.Mesh(mergeGeometries([elderFoot(geo('Elder', true)).applyMatrix4(m4(ELDER.x, (land(ELDER.x + ELDER.r + 2, ELDER.z) ?? FLOOR) - .3, ELDER.z, ELDER.r, 1, ELDER.r)),
     ...at.low.map(m => geo('LowCrown', true).applyMatrix4(m))]), bark);
   elder.castShadow = elder.receiveShadow = true;
   elder.name = 'forest-elder';
