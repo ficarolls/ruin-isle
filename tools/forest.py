@@ -575,8 +575,8 @@ def leaf_blade(bm, base, yaw, lift, length, width, rng, cols=(0, 4)):
     and down at its tip. A strip of 10 rows across 4 columns."""
     c, s = math.cos(yaw), math.sin(yaw)
     rows = []
-    for i in range(7):
-        t = i / 6
+    for i in range(5):
+        t = i / 4
         out = length * t
         up = lift * math.sin(min(1, t * 1.5) * math.pi * .5) - length * .7 * max(0, t - .4) ** 2
         w = width * math.sin(math.pi * min(1, .08 + t * .95)) ** .55
@@ -639,7 +639,7 @@ def stone():
 def tuft():
     """A tuft of short grass (about 0.5 m), a dozen soft blades leaning out, green at the root, lighter at the tip."""
     rng, part = random.Random(15), Part('Tuft')
-    for k in range(12):
+    for k in range(7):
         a, d = rng.random() * math.tau, rng.random() * .18
         x, z, h = math.cos(a) * d, math.sin(a) * d, .35 + rng.random() * .25
         lean = .12 + rng.random() * .15
@@ -703,7 +703,9 @@ low.add(tube([[0, 0, 0], [2.5, 2.2, .3], [5.5, 3.4, -.2], [8, 3.8, .4]], [.55, .
 low.finish()
 # The giants near the road that are not whole: the same giant on a light foot.
 trunk('TrunkMid', 151, faces=2200)
-crown('Lump', 301, r=11, n=3, detail=(2, 1))
+# The phone's giants by the road: the same giant on the lightest foot.
+trunk('TrunkLite', 151, faces=1100)
+crown('Lump', 301, r=11, n=3, detail=(1, 1))
 root_wall()
 great_tree()
 great_lamps()

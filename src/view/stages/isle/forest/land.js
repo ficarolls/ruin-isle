@@ -272,7 +272,7 @@ function fallenLeaves(itemSize) {
       parts.push(g);
     }
   }
-  for (let k = 0; k < 260; k++) {
+  for (let k = 0; k < 130; k++) {
     const a = hash(k, 31) * Math.PI * 2, rr = Math.sqrt(hash(k, 33)) * (GLADE.r - 3), x = GLADE.x + Math.cos(a) * rr, z = GLADE.z + Math.sin(a) * rr;
     const y = land(x, z);
     if (y === null) continue;
@@ -344,9 +344,9 @@ const m4 = (x, y, z, sx, sy, sz, yaw = 0) => new THREE.Matrix4().compose(new THR
  *  The rest of the rules' giants are drawn as flat teal silhouettes the air finishes. */
 // Each place along the road has its few: the gate at the way in (its two giants and their arch), the riddle's bank, the hall of lanterns, the burning tree, the glade's edge, the
 // brook under the Elder.
-const PLACES = [[-96, -218, 2], [-140, -205, 9], [-122, -222, 6], [-158, -193.5, 3], [-176, -226, 3], [-140, -258, 3]];
+const PLACES = [[-96, -218, 2], [-140, -205, 7], [-122, -222, 4], [-158, -193.5, 2], [-176, -226, 2], [-140, -258, 2]];
 const RIM = GIANTS.map(([x, z], i) => [i, Math.hypot(x - GLADE.x, z - GLADE.z) - GLADE.r, x])
-  .filter(([, d, x]) => d > -1 && d < 10 && x > GLADE.x - 19).sort((a, b) => a[1] - b[1]).slice(0, 10).map(([i]) => i);
+  .filter(([, d, x]) => d > -1 && d < 10 && x > GLADE.x - 19).sort((a, b) => a[1] - b[1]).slice(0, 7).map(([i]) => i);
 const REAL = new Set([...RIM, ...PLACES.flatMap(([px, pz, n]) => GIANTS.map(([x, z, r], i) => [i, toRoad(x, z) - r, Math.hypot(x - px, z - pz)])
   .filter(([, d, far]) => d < 16 && far < 30).sort((a, b) => a[2] - b[2]).slice(0, n).map(([i]) => i))]);
 /** Where the gold limbs by the bank reach toward: the middle of the riddle's frame. */
@@ -369,7 +369,7 @@ function placements() {
     const matrix = m4(x, y, z, r, tall, r, hash(z, x) * 6.28);
     if (i === GREAT) return;
     if (REAL.has(i)) trunks[i % 3].push(matrix);
-    else if (toRoad(x, z) - r < 18 || Math.hypot(x - GLADE.x, z - GLADE.z) < GLADE.r + 30) mid.push(matrix);
+    else if (toRoad(x, z) - r < 18) mid.push(matrix);
     else far.push(matrix);
     if (!REAL.has(i) && !open(x, z) && !knee(x, z)) lumps.push(m4(x, y + 40 * tall + 2 + hash(z, x) * 3, z, .6 + r * .12, .6 + r * .1, .6 + r * .12, hash(x, z) * 6.28));
     if (REAL.has(i) && !open(x, z) && !knee(x, z)) crowns[0].push(m4(x, y + 40 * tall + 3, z, .9 + r * .25, .9 + r * .2, .9 + r * .25, hash(x, z) * 6.28));
@@ -424,7 +424,7 @@ function placements() {
     const [px, pz] = line[i - 1], dx = x - px, dz = z - pz, d = Math.hypot(dx, dz) || 1;
     for (let t = 0; t < d; t += 2.6) for (const side of [-1, 1]) {
       const k = hash(px + t * 3.1, pz + side * 7.7), off = 2.8 + k * 2.4;
-      if (k < .35) continue;
+      if (k < .5) continue;
       const lx = px + dx / d * t - dz / d * off * side, lz = pz + dz / d * t + dx / d * off * side, ly = land(lx, lz);
       if (ly === null || clear(lx, lz) || toRoad(lx, lz) < 2.4 || Math.abs(lx - brookX(lz)) < BROOK.half + 1 && lz > BROOK.z0 && lz < BROOK.z1) continue;
       const size = .5 + hash(lz, lx) * .4;
@@ -470,7 +470,7 @@ function placements() {
     stones.push(m4(edge - .6 - k, Math.min(y, 1.5) - sz * .5, z + (k - .5), sz * 1.3, sz, sz * 1.2, k * 6));
     if (k > .55) walls.push(m4(edge + .8, y - .9, z, 1.6, .7, .55, Math.PI / 2 + (k - .5)));
   }
-  for (let k = 0; k < 220; k++) {
+  for (let k = 0; k < 110; k++) {
     const a = hash(k, 51) * Math.PI * 2, rr = Math.sqrt(hash(k, 53)) * (GLADE.r - 2), x = GLADE.x + Math.cos(a) * rr, z = GLADE.z + Math.sin(a) * rr;
     if (smooth(x * .12, z * .12) < .5) continue;
     const y = land(x, z), sz = .7 + hash(k, 55) * .6;
@@ -665,7 +665,7 @@ export async function buildLand(group, toon, files, phone = false) {
   const far = instanced(geo('TrunkFar'), silhouette, at.far, 'forest-trunks-far', false);
   // Behind the glade's rings a dense dark teal wall of the far wood (no white sky between trunks but at the sea gap):
   // a band round the glade, open to the sea, in the silhouette look.
-  const wallGeo = new THREE.CylinderGeometry(GLADE.r + 44, GLADE.r + 44, 130, 56, 1, true, Math.PI * 1.625, Math.PI * 1.75)
+  const wallGeo = new THREE.CylinderGeometry(GLADE.r + 34, GLADE.r + 34, 130, 56, 1, true, Math.PI * 1.625, Math.PI * 1.75)
     .translate(GLADE.x, FLOOR + 50, GLADE.z);
   {
     const n = wallGeo.attributes.position.count, c = new Float32Array(n * 3);
@@ -677,13 +677,18 @@ export async function buildLand(group, toon, files, phone = false) {
   // stand as a stockade), so they show only while the hero is in the forest.
   const edgeGeo = mergeGeometries(at.edge.map(m => geo('TrunkFar').applyMatrix4(m)));
   wallGeo.setAttribute('color', new THREE.BufferAttribute(new Float32Array(wallGeo.attributes.position.count * edgeGeo.attributes.color.itemSize).map((_, i) => [.05, .13, .14, 1][i % edgeGeo.attributes.color.itemSize]), edgeGeo.attributes.color.itemSize));
-  const wall = new THREE.Mesh(mergeGeometries([wallGeo.index ? wallGeo.toNonIndexed() : wallGeo, edgeGeo.index ? edgeGeo.toNonIndexed() : edgeGeo]),
-    toon({ key: 'forest-inner-walls', vertexColors: true, side: THREE.DoubleSide, albedo: 'diffuseColor.rgb = vStone.rgb; ao = 1.;' }));
-  wall.name = 'forest-inner-walls';
+  const innerLook = toon({ key: 'forest-inner-walls', vertexColors: true, side: THREE.DoubleSide, albedo: 'diffuseColor.rgb = vStone.rgb; ao = 1.;' });
+  const wall = new THREE.Mesh(edgeGeo, innerLook);
+  wall.name = 'forest-edge-wall';
   wall.visible = false;
-  group.add(wall);
+  // The glade's wall only while one is in or by the glade (from elsewhere in the wood it would stand across the view).
+  const gladeWall = new THREE.Mesh(wallGeo, innerLook);
+  gladeWall.name = 'forest-glade-wall';
+  gladeWall.visible = false;
+  group.add(wall, gladeWall);
   if (far) far.receiveShadow = false;
-  instanced(geo('TrunkMid', true), bark, at.mid, 'forest-trunks-mid', false);
+  // A phone draws the giants by the road on the lightest foot.
+  instanced(geo(phone ? 'TrunkLite' : 'TrunkMid', true), bark, at.mid, 'forest-trunks-mid', false);
   // The gold: the low limbs, the crowns over the whole giants and the roof's masses, still, in one draw.
   // The hall's roof is a draw of its own (the hunt's hand tears it open on the way back: forest-hall-roof can go).
   const overHall = m => { const e = m.elements; return e[12] > HALL.x - HALL.r && e[12] < HALL.x + HALL.r && e[14] > HALL.z - HALL.r && e[14] < HALL.z + HALL.r; };
@@ -748,6 +753,7 @@ export async function buildLand(group, toon, files, phone = false) {
       // Under the roof the far giants are teal silhouettes; from outside they are bark, lit as trunks.
       const inside = run.part === 'forest';
       wall.visible = inside;
+      gladeWall.visible = inside && Math.hypot(run.hero.x - GLADE.x, run.hero.z - GLADE.z) < GLADE.r + 8;
       if (far) far.material = inside ? silhouette : bark;
     }
   };
