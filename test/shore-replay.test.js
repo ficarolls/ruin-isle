@@ -26,6 +26,8 @@ function* orders() {
 function start() {
   const run = createRun({ level: 'isle', seed: 11 });
   run.enemies = [];
+  // The water's game meets no foes: the shore's groups count as met.
+  for (const g of Object.values(run.parts.shore.story.groups)) g.state = 'cleared';
   // The meadow's fire lit as a save has it: its power, its part done, its memory's art.
   run.lit = ['meadow'];
   run.powers.spear = true;

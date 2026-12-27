@@ -5,6 +5,7 @@ import { BOUNDS, CROWN, FLOATER, FLOATER_AT, LEDGE, MAST, SPOTS, TOWER, land } f
 import { LEVEL, front, readTide, keepTide, stage, surface } from './tide.js';
 import { contact, enter, leave, mistSolids, newStory, setup, update } from './script.js';
 import { MIREL_HULL, shoreToys } from './toys.js';
+import './foes.js';
 
 /** Water deeper than this over the ground (m) and one goes under; less, one wades. */
 export const WADE = .9;

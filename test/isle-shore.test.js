@@ -16,13 +16,18 @@ function put(run, x, z, y = floor(run, x, z, 99)?.y, facing = [0, -1]) {
   return run.hero;
 }
 /** An isle run with the meadow lit, standing in the shore. */
-function onShore(x = SPOTS.beach.x, z = SPOTS.beach.z, seed = 7) {
+function onShore(x = SPOTS.beach.x, z = SPOTS.beach.z, seed = 7, { foes = false } = {}) {
   const run = createRun({ level: 'isle', seed });
   run.enemies = [];
   run.lit = ['meadow'];
   put(run, x, z);
   play(run, {}, 2);
   assert.equal(run.part, 'shore');
+  // The water's own tests meet no foes: the shore's groups count as met.
+  if (!foes) {
+    for (const g of Object.values(notesOf(run).groups)) g.state = 'cleared';
+    run.enemies = [];
+  }
   return run;
 }
 const tideOf = run => notesOf(run).tide;

@@ -32,6 +32,18 @@ export const TUNING = {
     dive: { near: 0, far: 14, times: [56], kind: 'circle', reach: 1.3, leap: 22, harm: 'light', glint: 'white', body: true },
     cry: { near: 0, far: 2.6, times: [54], kind: 'circle', reach: 3, around: true, harm: 'light', glint: 'violet', rest: 300 }
   } },
+  // The shore's foes (isle-shore; ways of their own in src/levels/isle/shore/foes.js). The crab's shield takes blows
+  // from in front (none land until it burns, from behind or above); a wall of water lays it on its back (flipped
+  // ticks, blows count `open` times). The Drowned's chain pulls the hero `pull` m/s to `pullTo` m of it for at most
+  // `pullTicks`, unless he strikes: then it stands `unarmed` ticks.
+  crab: { hp: 60, radius: .8, speed: 2.4, recover: 52, crowd: true, ring: [2.4, 3.8], flipped: 180, open: 1.5, attacks: {
+    shove: { near: 0, far: 2.6, times: [48], kind: 'line', reach: 3, width: 2.2, step: .6, harm: 'medium', glint: 'white' },
+    snap: { near: 0, far: 2.2, times: [40], kind: 'sector', reach: 2.2, arc: 120, turns: [70], harm: 'light', glint: 'white' }
+  } },
+  drowned: { hp: 40, radius: .45, speed: 2.8, recover: 48, crowd: true, ring: [3, 7], pull: 6, pullTo: 1.5, pullTicks: 60, unarmed: 240, attacks: {
+    hook: { near: 3, far: 9, times: [54], kind: 'line', reach: 9, width: 1, harm: 'light', glint: 'violet', rest: 240 },
+    chop: { near: 0, far: 2.4, times: [36], kind: 'sector', reach: 2.4, arc: 100, harm: 'medium', glint: 'white' }
+  } },
   digger: { hp: 48, radius: .7, speed: 2.6, recover: 50, crowd: true, ring: [1.5, 2.2], dig: 6, under: 4, rise: { swell: 40, total: 46, r: 2 }, thrown: 90, stagger: .25, attacks: {
     swipe: { near: 0, far: 2.4, times: [38], kind: 'sector', reach: 2.6, arc: 140, harm: 'light', glint: 'white' },
     slam: { near: 0, far: 2.4, times: [44], kind: 'circle', reach: 2.8, around: true, harm: 'heavy', glint: 'violet', rest: 150 },

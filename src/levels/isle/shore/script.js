@@ -3,6 +3,7 @@
 import { touches } from '../../../enemies.js';
 import { doors } from '../make.js';
 import { HOLE } from './land.js';
+import { chains, wave } from './foes.js';
 import { SECOND, TIMES, newTide, ring, stage, step } from './tide.js';
 
 /** The Dawn's scene: how near, how long (at most 6 s), how long the power key is held to skip it. */
@@ -15,7 +16,53 @@ export const BREATH = 60 * SECOND;
 export const MIST = { x: HOLE.x + 6.45, z: HOLE.z + 2.7, hx: 1.6, hz: 1.6, low: HOLE.rim - 3, high: HOLE.rim + 4, shades: 3 };
 
 export const newStory = () => ({ tide: newTide(), floater: { share: 0, floated: false, pose: null, prev: null },
-  dawn: 'lying', dawnTick: 0, skipHeld: 0, mist: 'none', shades: [] });
+  dawn: 'lying', dawnTick: 0, skipHeld: 0, mist: 'none', shades: [],
+  groups: Object.fromEntries(Object.keys(GROUPS).map(name => [name, { state: 'idle', ids: [] }])) });
+
+/**
+ * The groups by the count of fires lit before the shore (1 to 3: the shore second, third or fourth): where they wake,
+ * their places, who. The bar's group stands on the sand bars by the Kettle; the reef's rises out of the reef's sand
+ * only when the sea has gone (its stage `out`). At most eight foes awake at once.
+ */
+export const GROUPS = {
+  bar: { box: { x0: -20, x1: 60, z0: -398, z1: -376 }, when: () => true,
+    spots: [[16, -386], [24, -392], [30, -396], [8, -384], [20, -389]],
+    roster: [['crab', 'crab'], ['crab', 'crab', 'drowned'], ['crab', 'crab', 'drowned', 'soldier']] },
+  reef: { box: { x0: -110, x1: 30, z0: -458, z1: -420 }, when: t => stage(t) === 'out',
+    spots: [[-6, -428], [-20, -432], [-14, -446], [-48, -436], [-60, -446], [4, -440]],
+    roster: [['drowned', 'drowned', 'crab'], ['drowned', 'drowned', 'crab', 'crab'], ['drowned', 'drowned', 'crab', 'crab', 'soldier']] }
+};
+const AWAKE = 8, AWAY = 10 * SECOND;
+/** Fires lit before this shore: 1 to 3. */
+const firesBefore = run => Math.max(1, Math.min(3, (run.lit?.length ?? 1) - (run.lit?.includes('shore') ? 1 : 0)));
+
+function groups(run, events) {
+  const s = run.story, { hero } = run, n = firesBefore(run);
+  const inside = b => hero.x >= b.x0 && hero.x <= b.x1 && hero.z >= b.z0 && hero.z <= b.z1;
+  const awake = () => run.enemies.filter(e => !e.guardian && e.hp > 0).length;
+  for (const [name, g] of Object.entries(GROUPS)) {
+    const st = s.groups[name] ??= { state: 'idle', ids: [] };
+    if (st.state === 'idle' && inside(g.box) && g.when(s.tide)) {
+      const roster = g.roster[n - 1];
+      if (awake() + roster.length > AWAKE) continue;
+      st.ids = roster.map((type, i) => {
+        const [x, z] = g.spots[i % g.spots.length];
+        const y = run.level && doors.floorAt ? doors.floorAt(run, x, z) : undefined;
+        return doors.addEnemy(run, type, { x, z, ...(y !== undefined ? { y } : {}) }, 'spawn', events).id;
+      });
+      Object.assign(st, { state: 'awake', seen: run.tick });
+    } else if (st.state === 'awake') {
+      if (inside(g.box)) st.seen = run.tick;
+      const alive = run.enemies.filter(e => st.ids.includes(e.id) && e.hp > 0);
+      if (!alive.length) st.state = 'cleared';
+      else if (!inside(g.box) && run.tick - st.seen > AWAY) {
+        run.enemies = run.enemies.filter(e => !st.ids.includes(e.id));
+        run.marks = run.marks.filter(m => !st.ids.includes(m.enemyId));
+        Object.assign(st, { state: 'idle', ids: [] });
+      }
+    }
+  }
+}
 
 /** The floater: lifted by the flood, carried into the gut by its fall, laid there for good. */
 function floaterStep(run, events, pose) {
@@ -98,6 +145,9 @@ export function update(run, events, pose) {
   if (run.status !== 'play' && run.status !== undefined) return;
   dawnStep(run, events);
   mistStep(run, events);
+  groups(run, events);
+  chains(run, events);
+  wave(run, s.tide, events);
 }
 
 /** The bells, struck from the tower's deck. */
@@ -126,4 +176,5 @@ export function leave(run) {
   if (!s) return;
   if (s.dawn === 'scene') s.dawn = run.powers?.dawn ? 'taken' : 'lying';
   s.shades = [];
+  for (const g of Object.values(s.groups ?? {})) if (g.state === 'awake') Object.assign(g, { state: 'idle', ids: [] });
 }
