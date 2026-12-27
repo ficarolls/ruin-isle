@@ -75,7 +75,7 @@ async function build(game) {
   }
   fg.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
   fg.computeVertexNormals();
-  const floor = new THREE.Mesh(fg, toon({ key: 'walls-lab-floor', vertexColors: true }));
+  const floor = new THREE.Mesh(fg, toon({ key: 'walls-lab-floor', vertexColors: true, ash: false }));
   floor.name = 'walls-lab-floor';
   floor.receiveShadow = true;
   group.add(floor);
@@ -95,7 +95,8 @@ async function build(game) {
   serpent.scale.setScalar(tall);
   serpent.traverse(o => {
     if (!o.isMesh) return;
-    o.material = toon({ key: `walls-lab-tide-${o.name}`, map: o.material.map, color: o.material.map ? 0xffffff : o.material.color, uniforms, ...SERPENT_CLIP });
+    // ash: false: the lab shows her in her own colours (the shore's fire, which wakes them in play, is not built yet).
+    o.material = toon({ key: `walls-lab-tide-${o.name}`, map: o.material.map, color: o.material.map ? 0xffffff : o.material.color, uniforms, ash: false, ...SERPENT_CLIP });
     o.castShadow = o.receiveShadow = true;
     o.frustumCulled = false;
   });
@@ -136,7 +137,7 @@ async function build(game) {
 }
 
 /** Her path: a loop in the water round the corridor, `out` metres behind the face, at height y; or across it (burst). */
-function pathAt(s, mode, c) {
+function pathAt(s, mode, c, out = 8) {
   if (mode === 'burst') {
     // From the east wall across the corridor and back into the west one: a low arc over the floor.
     const t = s / 70;
@@ -144,10 +145,10 @@ function pathAt(s, mode, c) {
     const inside = x > c.x0 - 2 && x < c.x1 + 2;
     return new THREE.Vector3(x, inside ? FLOOR + 3.2 : FLOOR + 4.5, z);
   }
-  const out = 8, x0 = c.x0 - out, x1 = c.x1 + out, z0 = c.z0 - out, z1 = c.z1 + 10;
+  const x0 = c.x0 - out, x1 = c.x1 + out, z0 = c.z0 - out, z1 = c.z1 + 10;
   const w = x1 - x0, d = z1 - z0, per = 2 * (w + d);
   let u = ((s % per) + per) % per;
-  const y = FLOOR + 4.2;
+  const y = FLOOR + (out < 5 ? 3.6 : 2.6);
   if (u < d) return new THREE.Vector3(x1, y, z1 - u);
   u -= d;
   if (u < w) return new THREE.Vector3(x1 - u, y, z0);
@@ -158,12 +159,12 @@ function pathAt(s, mode, c) {
 }
 
 /** Lays her along the path: the head at arc `s`, each spine bone pointing to the path behind it. */
-function lay(b, s, mode, c, time) {
+function lay(b, s, mode, c, time, out) {
   const { mixer, clips, bones, holder, serpent, uniforms } = b;
   mixer.stopAllAction();
   const clip = clips[mode === 'burst' ? 'Bite' : 'Swim'];
   if (clip) { const a = mixer.clipAction(clip); a.play(); mixer.setTime(time % clip.duration); }
-  const ahead = pathAt(s, mode, c), behind = pathAt(s - 2, mode, c);
+  const ahead = pathAt(s, mode, c, out), behind = pathAt(s - 2, mode, c, out);
   holder.position.copy(ahead);
   holder.rotation.set(0, Math.atan2(-(ahead.z - behind.z), ahead.x - behind.x), 0);
   holder.updateMatrixWorld(true);
@@ -183,7 +184,7 @@ function lay(b, s, mode, c, time) {
     const len = v.distanceTo(w);
     arc += len;
     // The point on the path this far behind the root, found by walking the path in small steps.
-    const target = pathAt(s - 4 - arc, mode, c);
+    const target = pathAt(s - 4 - arc, mode, c, out);
     const from = w.clone().sub(v).normalize(), to = target.clone().sub(v).normalize();
     q.setFromUnitVectors(from, to);
     bone.getWorldQuaternion(wq);
@@ -193,13 +194,18 @@ function lay(b, s, mode, c, time) {
   }
   // Her capsules for the walls: the head and every second spine bone, radius by her girth.
   const list = uniforms.uSerpent.value, lo = new THREE.Vector3(1e4, 1e4, 1e4), hi = new THREE.Vector3(-1e4, -1e4, -1e4);
-  const points = [bones.Head ?? root, ...Array.from({ length: CAPSULES - 1 }, (_, k) => bones[`Spine${k * 2 + 1}`])];
-  points.forEach((bone, k) => {
-    if (!bone) { list[k].set(0, -100, 0, 0); return; }
-    bone.getWorldPosition(v);
-    const t = k / (CAPSULES - 1), r = k === 0 ? 2.6 : 2.3 * (1 - .75 * t * t) + .3;
+  // The snout, 5 m ahead of the head along its own look, then the head, then every second spine bone.
+  const headAt = new THREE.Vector3(), neckAt = new THREE.Vector3();
+  (bones.Head ?? root).getWorldPosition(headAt);
+  (bones.Neck2 ?? root).getWorldPosition(neckAt);
+  const snout = headAt.clone().add(headAt.clone().sub(neckAt).normalize().multiplyScalar(5));
+  const points = [snout, headAt, ...Array.from({ length: CAPSULES - 2 }, (_, k) => bones[`Spine${k * 2 + 1}`])];
+  points.forEach((p, k) => {
+    if (!p) { list[k].set(0, -100, 0, 0); return; }
+    if (p.isObject3D) p.getWorldPosition(v); else v.copy(p);
+    const t = Math.max(0, k - 1) / (CAPSULES - 2), r = k === 0 ? 1.7 : k === 1 ? 2.7 : 2.4 * (1 - .75 * t * t) + .35;
     list[k].set(v.x, v.y, v.z, r);
-    lo.min(v.clone().subScalar(r)); hi.max(v.clone().addScalar(r));
+    lo.min(v.clone().subScalar(r)); hi.max(v.clone().addScalar(r + 1));
   });
   uniforms.uSerpentBox.value[0].copy(lo);
   uniforms.uSerpentBox.value[1].copy(hi);
@@ -208,14 +214,15 @@ function lay(b, s, mode, c, time) {
 
 /** The eye and the hero for each view: [eye, target, hero]; null: the game's own eye from the Hearth's north rim. */
 const VIEWS = {
-  rim: [[6, 16, -322], [22, -6, -410], [-4, 4, -326]], ebb: [[6, 16, -322], [10, -8, -420], [-4, 4, -326]], wave: [[6, 16, -322], [10, -6, -400], [-4, 4, -326]],
-  corridor: [[48, -6.4, -432.5], [48, -5.5, -452], [48, FLOOR, -436.5]],
+  rim: [[6, 16, -322], [22, -6, -410], [-4, 4, -326]], ebb: [[22, 9.5, -350], [-10, -5, -432], [20, 1, -344]], wave: [[22, 9.5, -350], [-4, -3, -430], [20, 1, -344]],
+  corridor: [[47, -7.4, -432.8], [49, -1.5, -458], [48.5, FLOOR, -437]],
   oblique: [[39, -5.5, -435], [62, -4, -449], [44, FLOOR, -440]],
   end: [[48, 5, -472], [48, -5, -440], [48, FLOOR, -446]],
   over: [[48, 32, -452], [48, FLOOR, -444.5], [48, FLOOR, -444]],
   close: [[57.6, -7.2, -444], [62, -6.6, -444.6], [55.6, FLOOR, -444]],
   fall: [[48, -6.4, -432.5], [48, -5.5, -452], [48, FLOOR, -436.5]],
   burst: [[38, -5.5, -432], [56, -4.5, -448], [41, FLOOR, -436]],
+  shadow: [[48.5, -7.6, -431.5], [62, -5, -447], [52, FLOOR, -436]],
   narrow: [[48, -6.4, -432.5], [48, -5.5, -452], [48, FLOOR, -436.5]]
 };
 
@@ -223,8 +230,10 @@ const VIEWS = {
  * Sets the picture to one step and view and measures it. `{ step: 0..3, view, t, s, card }`: t her clip's time, s
  * where on her path; card: also measure what the card spends on one picture (ms, ten pictures after a warm one).
  */
-export async function showWalls(game, { step = 2, view = 'corridor', t = 1.2, s = 40, card = true, keep = false } = {}) {
+export async function showWalls(game, { step = 2, view = 'corridor', t = 1.2, s = 40, card = true, keep = false, lit = false } = {}) {
   state.built ??= await build(game);
+  // lit: the place in its own colours, as after its fire (the shore has no fire of its own yet to wake it).
+  if (lit) shared.uAsh.value.x = 0;
   const b = state.built, u = b.uniforms, c = { ...CORRIDOR };
   if (view === 'narrow') Object.assign(c, NARROW);
   u.uCorridor.value.set(c.x0, c.z0, c.x1, c.z1);
@@ -244,9 +253,9 @@ export async function showWalls(game, { step = 2, view = 'corridor', t = 1.2, s 
   // The tide: in the fight the sea stands at 0 round the walls; the ebb at -6 with the wall far out; the wave mid-bay.
   const T = tide.uTide.value;
   if (view === 'ebb') T.set(-6, 0, -505, 0);
-  else if (view === 'wave') T.set(-6, 0, -392, 1.2);
+  else if (view === 'wave') T.set(-6, 0, -418, 1.2);
   else T.set(0, 0, -1e4, 0);
-  if (fight) lay(b, s, view === 'narrow' || view === 'burst' ? 'burst' : 'swim', c, t);
+  if (fight) lay(b, s, view === 'narrow' || view === 'burst' ? 'burst' : 'swim', c, t, view === 'shadow' ? 3 : 8);
   const run = game.run, place = VIEWS[view];
   if (place) {
     const [eye, target, hero] = place;

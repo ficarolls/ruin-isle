@@ -267,7 +267,10 @@ float segments(vec3 p0, vec3 p1, vec3 q0, vec3 q1, out float s) {
   s = clamp((b * t - c) / max(a, 1e-6), 0., 1.);
   return length(p0 + d1 * s - q0 - d2 * t);
 }
-// Her body against the ray's piece in the water: how near (metres past her radius, negative inside) and how deep.
+// Her body against the ray's piece in the water: how near (metres past her surface, negative inside) and how deep.
+// Her capsules: [0] the snout, [1] the head, then down the spine. The tube between them blends smoothly (no sausages),
+// her crest of fronds rides on its back as a thin ridge.
+float smin(float a, float b, float k) { float h = clamp(.5 + .5 * (b - a) / k, 0., 1.); return mix(b, a, h) - k * h * (1. - h); }
 vec2 serpentNear(vec3 o, vec3 e) {
   vec3 lo = min(o, e), hi = max(o, e);
   if (any(lessThan(hi, uSerpentBox[0] - 3.)) || any(greaterThan(lo, uSerpentBox[1] + 3.))) return vec2(1e3, 0.);
@@ -275,8 +278,13 @@ vec2 serpentNear(vec3 o, vec3 e) {
   for (int i = 0; i < ${CAPSULES - 1}; i++) {
     vec4 a = uSerpent[i], b = uSerpent[i + 1];
     if (a.w <= 0. || b.w <= 0.) continue;
-    float s; float d = segments(o, e, a.xyz, b.xyz, s) - (a.w + b.w) * .5;
-    if (d < best) { best = d; deep = s * length(e - o); }
+    float s; float r = (a.w + b.w) * .5;
+    float d = segments(o, e, a.xyz, b.xyz, s) - r;
+    // The crest: a ridge along her back, a little more than her radius above her middle.
+    float sc; float c = segments(o, e, a.xyz + vec3(0., a.w * .95, 0.), b.xyz + vec3(0., b.w * .95, 0.), sc) - .55;
+    d = smin(d, c, .6);
+    if (d < best) deep = s * length(e - o);
+    best = smin(best, d, 1.2);
   }
   return vec2(best, deep);
 }
@@ -331,7 +339,7 @@ export function makeWalls(uniforms, { rows = 14, along = .7, back = 6 } = {}) {
     vertexShader: /* glsl */`${NOISE}${WALL_VOLUME}
 uniform float uTime;
 attribute vec3 kind;
-varying vec3 vAt; varying float vFace;
+varying vec3 vAt; varying float vFace; varying vec2 vOut;
 void main() {
   float top = wallTop(), ground = uWallY.x - .5, share = kind.x < .5 ? position.y : 1.;
   vec3 p = vec3(position.x, ground + (top - ground) * share, position.z);
@@ -352,13 +360,16 @@ void main() {
   // Falling: the face leans into the corridor as the top drops.
   p.xz -= out_ * uFall * (p.y - ground) * .6;
   vFace = kind.x;
+  vOut = out_;
   vAt = p;
   gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.);
 }`,
     fragmentShader: /* glsl */`${NOISE}${AIR}${WALL_VOLUME}
 uniform float uTime; uniform vec2 uWallDetail;
 uniform vec3 uSeaDeep, uSeaShoal, uSeaClear, uSeaFoam, uSeaGlint;
-varying vec3 vAt; varying float vFace;
+varying vec3 vAt; varying float vFace; varying vec2 vOut;
+// The walls' own glass: her sea's turquoise, a little of the hour's water in it.
+const vec3 WALL_DEEP = vec3(.015, .24, .30), WALL_CLEAR = vec3(.28, .86, .80);
 float shoal(vec3 q) {
   // A shoal of small fish: cells moving along the wall, an ellipse and a tail in some of them.
   vec2 g = vec2(q.z * .8 + uTime * .9, q.y * 1.6 + q.x * .2);
@@ -370,34 +381,38 @@ float shoal(vec3 q) {
   return 1. - smoothstep(0., .06, min(body, tail));
 }
 void main() {
-  vec3 n = normalize(cross(dFdx(vAt), dFdy(vAt)));
+  // The face looks into the corridor, the lip up: smooth normals, no facets of the grid.
+  vec3 n = normalize(mix(vec3(-vOut.x, 0., -vOut.y), vec3(-vOut.x * .3, 1., -vOut.y * .3), step(.5, vFace)));
   vec3 v = normalize(vAt - cameraPosition);
-  if (dot(n, v) > 0.) n = -n;
+  vec3 seaDeep = mix(WALL_DEEP, uSeaDeep, .3), seaClear = mix(WALL_CLEAR, uSeaClear, .25), seaShoal = mix(WALL_CLEAR * .75, uSeaShoal, .3);
   // Into the water: the ray from this point on, as far as the water goes.
   float t = wallExit(vAt + v * .02, v);
   vec3 exitAt = vAt + v * t;
   float top = wallTop(), up = clamp((vAt.y - uWallY.x) / max(top - uWallY.x, .1), 0., 1.);
   // What lies at the far end: the sky through the top, sand through the floor, the deep sea elsewhere.
-  vec3 far = uSeaDeep * .55;
-  if (abs(exitAt.y - top) < .05) far = mix(skyColor(normalize(v + vec3(0., .4, 0.))), uSeaClear, .5) * 1.1;
-  else if (abs(exitAt.y - uWallY.x) < .05) far = mix(vec3(.62, .55, .42), uSeaShoal, .45);
+  vec3 far = seaDeep * .55;
+  if (abs(exitAt.y - top) < .05) far = mix(skyColor(normalize(v + vec3(0., .4, 0.))), seaClear, .5) * 1.1;
+  else if (abs(exitAt.y - uWallY.x) < .05) far = mix(vec3(.62, .55, .42), seaShoal, .45);
   float thick = 1. - exp(-t * .085);
-  vec3 lit = mix(uSeaShoal * 1.25 + uSeaClear * .25, uSeaClear, up * .5);
-  vec3 c = mix(far, mix(lit, uSeaDeep, .35 + .4 * (1. - up)), thick);
-  // Light falls into the wall from the top: brighter high, darker at its foot.
-  c *= .62 + .55 * up;
+  // Glass lit from above: clear aqua high in the wall, deep teal at its foot.
+  vec3 lit = mix(seaShoal * 1.1 + seaClear * .35, seaClear * 1.25 + vec3(.04, .08, .07), smoothstep(.35, 1., up));
+  vec3 c = mix(far, mix(lit, seaDeep * .9, (.25 + .55 * (1. - up)) * (1. - .35 * up)), thick);
+  c *= .55 + .65 * pow(up, .8);
+  // Shafts of light falling slantwise through it.
+  float shaft = smoothstep(.62, .95, vnoise(vec2(dot(vAt.xz, vec2(.7, .7)) * .18 + vAt.y * .05, uTime * .05)));
+  c += seaClear * shaft * .18 * up;
   if (uWallDetail.y > 0.) {
     float caustic = smoothstep(.55, .9, vnoise(vAt.xz * .5 + vec2(vAt.y * .3, uTime * .35)) * .6 + vnoise(vAt.xz * 1.4 - uTime * .5) * .4);
     c += uSeaGlint * caustic * .12 * up;
     float fish = max(shoal(vAt + v * 3.), shoal(vAt + v * 7.5 + vec3(0., 1.3, 4.)) * .6);
-    c = mix(c, uSeaDeep * .45, fish * .55 * (1. - up * .3));
+    c = mix(c, seaDeep * .45, fish * .55 * (1. - up * .3));
   }
   // Her shadow in the water: dark where the ray passes her, softer and fainter the deeper she swims.
   if (uWallDetail.x > 0. && vFace < .5) {
     vec2 s = serpentNear(vAt, exitAt);
-    float soft = .6 + s.y * .35, fade = exp(-s.y * .09);
+    float soft = .5 + s.y * .3, fade = exp(-s.y * .05);
     float shade = (1. - smoothstep(-soft * .5, soft, s.x)) * fade;
-    c = mix(c, uSeaDeep * .25, shade * .8);
+    c = mix(c, seaDeep * .22, shade * .92);
     // Where she breaks through the face: a ring of foam round her.
     for (int i = 0; i < ${CAPSULES}; i++) {
       vec4 q = uSerpent[i];
@@ -411,8 +426,10 @@ void main() {
   c = mix(c, skyColor(reflect(v, n)), fres * (vFace < .5 ? 1. : .6));
   // Foam: down the face from the lip in torn streaks, and white at its foot on the sand; the lip itself white.
   float along = dot(vAt.xz, vec2(1., 1.)) * .9;
-  float streak = vnoise(vec2(along * 1.3, vAt.y * .35 + uTime * 1.6));
-  float fallFoam = smoothstep(.75, 1., up) * smoothstep(.45, .7, streak) + smoothstep(.93, .99, up) * .8;
+  // Curtains of foam pour from the lip: torn, long, thinning as they fall.
+  float streak = vnoise(vec2(along * 1.1, vAt.y * .22 + uTime * 1.4)) * .7 + vnoise(vec2(along * 3.3, vAt.y * .5 + uTime * 2.)) * .3;
+  float curtain = smoothstep(.58, .78, streak) * smoothstep(.25, .95, up) * (.35 + .65 * up);
+  float fallFoam = curtain * .85 + smoothstep(.93, .99, up) * .85;
   float foot = (1. - smoothstep(0., .7, vAt.y - uWallY.x)) * smoothstep(.35, .6, vnoise(vAt.xz * 2.2 + uTime));
   float foam = max(max(fallFoam, foot), vFace > .5 ? smoothstep(.3, .65, vnoise(vAt.xz * 1.5 + uTime * .4)) * .8 : 0.);
   foam = max(foam, uFall * smoothstep(.4, .7, vnoise(vAt.xz * .9 + vAt.y * .5 - uTime * 2.)));
