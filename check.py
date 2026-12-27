@@ -400,8 +400,28 @@ def open_page(browser, url, size=(1440, 900), touch=False, pad=False, second=Fal
         page.add_init_script(f"sessionStorage.setItem('ruin-isle.resume', {json.dumps(resume)})")
     if trace:
         page.add_init_script(STATE_TRACE)
+    # What a page that never opens was doing (the driver, 27 Dec: three forest runs died on a 40 s load): every console
+    # line with its time, the files still loading, and when loading last moved.
+    page.log, page.pending, page.moved = [], {}, [time.monotonic()]
+    began = time.monotonic()
+    page.on('console', lambda m: page.log.append(f'{time.monotonic() - began:6.1f}s {m.type}: {m.text[:200]}'))
+    page.on('request', lambda r: (page.pending.__setitem__(r.url, time.monotonic() - began), page.moved.__setitem__(0, time.monotonic())))
+    def finished(r):
+        page.pending.pop(r.url, None)
+        page.moved[0] = time.monotonic()
+    page.on('requestfinished', finished)
+    page.on('requestfailed', lambda r: (page.log.append(f'{time.monotonic() - began:6.1f}s failed: {r.url} {r.failure}'), finished(r)))
     page.goto(url)
-    wait_state(page, *states)
+    try:
+        wait_state(page, *states)
+    except Exception:
+        state = page.evaluate('() => ({ state: window.__game?.state ?? null, ready: document.readyState, step: window.__game?.loading ?? null })')
+        print(f'LOAD TIMEOUT after {time.monotonic() - began:.1f} s: {state}; last file movement {time.monotonic() - page.moved[0]:.1f} s ago; '
+              f'still loading {[(u.split("/")[-1], round(t, 1)) for u, t in page.pending.items()][:12]}; problems {page.problems[:8]}', flush=True)
+        print('LOAD console:\n  ' + '\n  '.join(page.log[-25:]), flush=True)
+        raise
+    page.load_seconds = round(time.monotonic() - began, 1)
+    print(f'page open in {page.load_seconds} s ({url.split("/")[-1][:60]})', flush=True)
     page.wait_for_timeout(1000)
     return page
 
