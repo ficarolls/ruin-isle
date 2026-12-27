@@ -4,6 +4,10 @@
 // gold light through it while it is open; it shuts, the gold goes, and Orrin lights the four bowls alone, his own short
 // tracks from bowl to bowl. A fall on the shield bursts its snow in a ring; breath smokes in the cold.
 import * as THREE from 'three';
+import { lighter } from '../../../lighter.js';
+
+/** About how many triangles a keeper who leaves is drawn with. */
+const FOLK_TRIANGLES = 3600;
 import { clone } from 'three/addons/utils/SkeletonUtils.js';
 import { TERRACE } from '../../../../levels/isle/terrace/index.js';
 import { KEEPERS, wintersFrame } from '../../../../levels/isle/terrace/winters.js';
@@ -242,6 +246,11 @@ function makeFolk(gltf, name, gait, toon) {
   geometry.setAttribute('skinWeight', new THREE.BufferAttribute(skinWeight, 4));
   geometry.setAttribute('aPaint', new THREE.BufferAttribute(paint, 4));
   geometry.setIndex(index);
+  // Seen from behind at a few metres, a keeper needs no more than about 3 600 triangles (keeper.glb's body has 33 000):
+  // the index list is made lighter once loaded (meshoptimizer keeps every vertex, so the skin stays as it is).
+  lighter(position, Uint32Array.from(index), FOLK_TRIANGLES * 3 / index.length, .03).then(({ indices }) => {
+    if (indices.length >= 3) geometry.setIndex(new THREE.BufferAttribute(indices, 1));
+  });
   // The hood's own normals (the rest have theirs).
   const hoodNormals = new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(position.slice(base * 3), 3));
   hoodNormals.setIndex(extra.index);
