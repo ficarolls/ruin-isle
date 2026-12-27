@@ -29,35 +29,51 @@ export const emptyHearth = (HEARTH, GROUND) => ({
   }
 });
 
-// From the first fire on, the bakery's chimney smokes: from the glide the waiting village shows a breath of life.
-// Its cap in public/hearth.glb (tools/hearth.py places the stacks): the highest point of house 5.
-const BAKERY_CHIMNEY = { x: -11.92, y: 9.45, z: -163.91 };
-function bakerySmoke() {
+// Chimneys smoke as the village wakes: the bakery's from the first fire (from the glide the waiting village shows a
+// breath of life), from two fires the two stacks ahead of who comes in by the south gap. Each cap is the highest point
+// of its house in public/hearth.glb (tools/hearth.py places the stacks). One mesh, one draw.
+const CHIMNEYS = [
+  { x: -11.92, y: 9.59, z: -163.91, from: 1 },   // house 5, the bakery
+  { x: 9.42, y: 13.48, z: -197.40, from: 2 },    // house 0, the tall one north-east
+  { x: -13.22, y: 10.56, z: -194.97, from: 2 }   // house 8, the long one north-west
+];
+function chimneySmoke() {
   const plane = () => new THREE.PlaneGeometry(1.3, 9, 1, 12).translate(0, 4.5, 0);
-  const geometry = mergeGeometries([plane(), plane().rotateY(Math.PI / 2)]);
-  const uTime = { value: 0 };
+  const plume = ({ x, y, z, from }, i) => {
+    const g = mergeGeometries([plane(), plane().rotateY(Math.PI / 2)]), n = g.attributes.position.count;
+    g.translate(x, y, z);
+    g.setAttribute('aBase', new THREE.Float32BufferAttribute(Array.from({ length: n }, () => [x, y, z, from + i * 10]).flat(), 4));
+    return g;
+  };
+  const geometry = mergeGeometries(CHIMNEYS.map(plume));
+  const uTime = { value: 0 }, uLook = { value: 0 };
   const mesh = new THREE.Mesh(geometry, new THREE.ShaderMaterial({
-    uniforms: { uTime }, transparent: true, depthWrite: false, side: THREE.DoubleSide,
+    uniforms: { uTime, uLook }, transparent: true, depthWrite: false, side: THREE.DoubleSide,
     vertexShader: /* glsl */`
-uniform float uTime; varying vec2 vUv;
+uniform float uTime, uLook; attribute vec4 aBase; varying vec2 vUv; varying float vPhase;
 void main() {
-  vUv = uv; vec3 p = position;
+  vUv = uv;
+  // aBase.w: the look it smokes from, plus ten times its index (each plume its own sway).
+  float from = mod(aBase.w, 10.), seed = floor(aBase.w / 10.);
+  vPhase = seed * 2.1;
+  vec3 p = position - aBase.xyz;
   float up = p.y / 9.;
-  p.x += sin(up * 4. - uTime * .7) * .7 * up + up * up * 2.2;
-  p.z += cos(up * 3. - uTime * .5) * .5 * up;
+  p.x += sin(up * 4. - uTime * .7 + vPhase) * .7 * up + up * up * 2.2;
+  p.z += cos(up * 3. - uTime * .5 + vPhase) * .5 * up;
   p.xz *= 1. + up * 1.6;
-  gl_Position = projectionMatrix * modelViewMatrix * vec4(p, 1.);
+  p *= step(from - .5, uLook);
+  gl_Position = projectionMatrix * modelViewMatrix * vec4(p + aBase.xyz, 1.);
 }`,
-    fragmentShader: 'uniform float uTime; varying vec2 vUv; void main() { float a = (1. - abs(vUv.x - .5) * 2.) * smoothstep(0., .1, vUv.y) * (1. - smoothstep(.45, 1., vUv.y)) * (.75 + .25 * sin(vUv.y * 9. - uTime * 1.3)); gl_FragColor = vec4(vec3(.80, .78, .75), a * .42); }'
+    fragmentShader: 'uniform float uTime; varying vec2 vUv; varying float vPhase; void main() { float a = (1. - abs(vUv.x - .5) * 2.) * smoothstep(0., .1, vUv.y) * (1. - smoothstep(.45, 1., vUv.y)) * (.75 + .25 * sin(vUv.y * 9. - uTime * 1.3 + vPhase)); gl_FragColor = vec4(vec3(.80, .78, .75), a * .42); }'
   }));
-  mesh.position.set(BAKERY_CHIMNEY.x, BAKERY_CHIMNEY.y, BAKERY_CHIMNEY.z);
   mesh.name = 'HearthChimneySmoke';
   mesh.renderOrder = 4;
   mesh.frustumCulled = false;
   return {
     mesh,
     update(run, dt) {
-      mesh.visible = (run.lit?.length ?? 0) > 0 && run.part !== 'terrace';
+      uLook.value = Math.min(4, run.lit?.length ?? 0);
+      mesh.visible = uLook.value > 0 && run.part !== 'terrace';
       if (dt > 0) uTime.value += dt;
     }
   };
@@ -217,7 +233,7 @@ export const hearthView = {
   build({ toon, cue }) {
     const pools = poolUniforms();
     const land = makeBodyLand(toon, pools);
-    const smoke = bakerySmoke();
+    const smoke = chimneySmoke();
     land.group.add(smoke.mesh);
     const greeted = new Set();
     let bellIn = 9, gullsIn = 14, seed = 3;

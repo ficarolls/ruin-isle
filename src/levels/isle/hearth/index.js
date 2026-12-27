@@ -3,7 +3,7 @@
 // with every fire lit (its look, by run.lit); plinths, stairs, roofs and the belfry are walked; three doors open (two to
 // the power key, one to a blow of fire on its window lamp); a lectern holds the Book of Falls; two chests; no foe.
 import { BOX, GROUND, SPOT, WARM, land } from './land.js';
-import { BENCH, FIGURES, FIRE_PLACE, HOUSES, SQUARE, WAKES } from './village.js';
+import { BENCH, CHILD, CHILD_PERIOD, FIGURES, FIRE_PLACE, HOUSES, SQUARE, WAKES, childOnLoop, folkNow } from './village.js';
 import { BOARDS, CHESTS, DOORS, LAMP, LECTERN, SHELLS, into, out } from './shell.js';
 import { villageColliders } from './solids.js';
 import { SECRET_CHESTS } from '../meadow/land.js';
@@ -43,15 +43,24 @@ function actionAt(run) {
     if (flat(hero, at) < NEAR_DOOR && Math.abs(hero.y - at.y) < .6) return { door: d.name };
   }
   if (flat(hero, LECTERN) < LECTERN.r && Math.abs(hero.y - LECTERN.y) < .6) return { lectern: true };
-  // The people by the fire: the warmer once awake answers, a stone one only knocks.
-  // The nearest of them (the child stands between the two women).
-  const near = FIGURES.filter(f => flat(hero, f) < f.r + NEAR_FOLK && Math.abs(hero.y - GROUND) < 1)
+  // The people: awake they answer, a stone one only knocks. The nearest of them, where each is now (the child runs).
+  const near = folkNow(run).filter(f => flat(hero, f) < f.r + NEAR_FOLK && Math.abs(hero.y - GROUND) < 1)
     .sort((a, b) => flat(hero, a) - flat(hero, b))[0];
-  if (near) return lookOf(run) >= WAKES[near.name] ? (near.name === 'warmer' ? { talk: near.name } : null) : { stone: near.name };
+  if (near) return near.awake ? { talk: near.name } : { stone: near.name };
   return null;
 }
 const NEAR_FOLK = 1.6;
-const WARMER_LINES = ['warmer1', 'warmer2', 'warmer3'];
+// Each says her lines in turn. The tall one says the first ("He went out with the boats...") only once the child's
+// second ("She's waiting for Papa...") has been heard: he laughs at the lunch first and understands after.
+const LINES = { warmer: ['warmer1', 'warmer2', 'warmer3'], child: ['child1', 'child2', 'child3'], heart: ['heart1', 'heart2', 'heart3'] };
+const COUNT = { warmer: 'talks', child: 'childTalks', heart: 'heartTalks' };
+function lineOf(story, name) {
+  const n = story[COUNT[name]] ?? 0, lines = name === 'heart' && (story.childTalks ?? 0) < 2 ? LINES.heart.slice(1) : LINES[name];
+  story[COUNT[name]] = n + 1;
+  return lines[n % lines.length];
+}
+// At three fires the tall one's stone breaks when he first comes up to her, not before: within this of her.
+const HEART_NEAR = 9;
 /** Where one stands to open a door: before it, on its plinth. */
 function doorPlace(d) {
   const h = SHELLS[d.house].door;
@@ -158,6 +167,19 @@ const script = {
       else if (story.quiet > 0) { if (--story.quiet === 0) kindleFire(run, events); }
       else if (d < 6 && facing > .4 && !hero.air) story.quiet = QUIET;
     }
+    // The child's run round the well at two and three fires: on while he is not by her; her place by the fire is free
+    // meanwhile (its solid a gate).
+    const running = look >= WAKES.child && look < 4;
+    run.gates['figure-child'] = running ? 'open' : 'shut';
+    if (running && (hero.air || flat(hero, childOnLoop(story.childRun ?? 0)) > CHILD.near)) story.childRun = ((story.childRun ?? 0) + 1) % CHILD_PERIOD;
+    // At three fires the tall one wakes as he comes up to her, in his sight: her stone breaks.
+    if (look === 3 && !story.heartUp && !hero.air) {
+      const heart = FIGURES.find(f => f.name === 'heart');
+      if (flat(hero, heart) < HEART_NEAR) {
+        story.heartUp = true;
+        events.push({ type: 'heartWakes', x: heart.x, y: GROUND + heart.tall * .6, z: heart.z }, { type: 'save', why: 'wake' });
+      }
+    }
     // The bench by the fire: sit a moment, and the day is kept; once a visit, again after walking away. The first rest
     // after the meadow's fire lights the camp fire from Flick's lantern.
     const d = flat(hero, BENCH);
@@ -180,11 +202,9 @@ const script = {
         if (!story.book) { story.book = true; events.push({ type: 'say', line: 'hearthBook' }); }
       } else if (act?.talk) {
         // She turns to him and says one short line, the next each time.
-        const n = story.talks ?? 0;
-        story.talks = n + 1;
-        events.push({ type: 'folkTalk', name: act.talk, x: hero.x, z: hero.z }, { type: 'say', line: WARMER_LINES[n % WARMER_LINES.length], always: true });
+        events.push({ type: 'folkTalk', name: act.talk, x: hero.x, z: hero.z }, { type: 'say', line: lineOf(story, act.talk), always: true });
       } else if (act?.stone) {
-        const f = FIGURES.find(g => g.name === act.stone);
+        const f = folkNow(run).find(g => g.name === act.stone);
         events.push({ type: 'stoneKnock', name: act.stone, x: f.x, y: GROUND + f.tall * .6, z: f.z });
         if (!story.knocked) { story.knocked = true; events.push({ type: 'say', line: 'stoneNotYet' }); }
       }
@@ -223,8 +243,8 @@ const script = {
     }
     if (run.story.kindled && reachesRing(shape, fireTarget)) kindle(run, events);
     // A blow by a living villager: she only startles (no line).
-    for (const f of FIGURES) {
-      if (lookOf(run) >= WAKES[f.name] && flat(hero, f) < f.r + 2.4) { events.push({ type: 'folkStartle', name: f.name }); break; }
+    for (const f of folkNow(run)) {
+      if (f.awake && flat(hero, f) < f.r + 2.4) { events.push({ type: 'folkStartle', name: f.name }); break; }
     }
   },
   onChoose(run, id, events, chest) {

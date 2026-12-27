@@ -20,11 +20,12 @@ export const FIRE_PLACE = { x: X, z: Z, r: 2.6, high: GROUND + .55 };
 const benchAt = at(.78, 8.4);
 export const BENCH = { ...benchAt, w: 2.4, d: .6, yaw: toFire(benchAt.x, benchAt.z) };
 /** Three villagers round the ashes. The baked Hearth atlas keeps its original mesh slots. */
-// One small family met first by who lands from the south: the child between the two women and a step ahead, toward the
-// fire; the way from the landing passes round them with 2 m free on either side.
+// One small family round the fire, faces to it and so to who comes in by the south gap: the warmer on its west side,
+// the child north-west of it, the tall one east. The south stays open for the landing and the eye; the guests of the
+// other places stand on the same ring between them (FOLK_SPOTS), so at four fires it closes to a circle.
 /** The look (fires lit) at which each villager wakes from stone. */
 export const WAKES = { warmer: 1, child: 2, heart: 3 };
-export const FIGURES = [['warmer', .47, 9.6, 1.82, 0], ['child', .503, 8.4, 1.08, 2], ['heart', .535, 9.8, 1.62, 3]]
+export const FIGURES = [['warmer', .79, 5.3, 1.82, 0], ['child', .87, 4.7, 1.08, 2], ['heart', .14, 5.4, 1.62, 3]]
   .map(([name, turn, dist, tall, slot]) => {
     const p = at(turn, dist);
     // The body with its arms reaches .62 m out.
@@ -110,10 +111,11 @@ export const HUNT = {
  * the figure. Shown by membership of its part in run.lit, never by the count of fires.
  */
 export const FOLK_SPOTS = [
-  { id: 'odd', when: 'meadow', owner: 'isle-meadow', ...at(.58, 12.5), y: GROUND },
-  { id: 'pip', when: 'forest', owner: 'isle-forest', ...at(.7, 12.5), y: GROUND },
-  { id: 'dorn', when: 'cave', owner: 'isle-cave', ...at(.3, 12.5), y: GROUND },
-  { id: 'mirel', when: 'shore', owner: 'isle-shore', ...at(.12, 12.5), y: GROUND }
+  // On the family's ring round the fire, between them; the south (turns .3 to .7) stays open.
+  { id: 'odd', when: 'meadow', owner: 'isle-meadow', ...at(.7, 5.8), y: GROUND },
+  { id: 'pip', when: 'forest', owner: 'isle-forest', ...at(.05, 5.8), y: GROUND },
+  { id: 'dorn', when: 'cave', owner: 'isle-cave', ...at(.25, 5.8), y: GROUND },
+  { id: 'mirel', when: 'shore', owner: 'isle-shore', ...at(.95, 5.8), y: GROUND }
 ].map(s => ({ ...s, yaw: toFire(s.x, s.z) }));
 
 /**
@@ -139,3 +141,38 @@ export const GARDEN_BEDS = [
   { x: 10.7, z: -163.21, yaw: -.67, w: 1.84, d: .86 },
   { x: -16.7, z: -163.95, yaw: .57, w: 1.73, d: .86 }
 ].map(onGround);
+
+/**
+ * At two and three fires the child runs her loop round the well (at four she is back with the family by the fire): a
+ * ring `r` round it at `speed` m/s, half a lap from the side toward the fire to the far side, a breath there (`rest`
+ * seconds), and back. `CHILD.near`: within this he has her attention; she stops and turns to him. Its phase, in ticks,
+ * is the Hearth's story's `childRun` (the rules move it; the picture reads it).
+ */
+export const CHILD = { x: WELL.x, z: WELL.z, r: WELL.r + 1.35, speed: 2.4, rest: 1.4, near: 4 };
+const HALF = Math.round(Math.PI * CHILD.r / CHILD.speed * 60), REST = Math.round(CHILD.rest * 60);
+export const CHILD_PERIOD = 2 * (HALF + REST);
+const FROM = Math.atan2(Z - CHILD.z, X - CHILD.x);
+/** Where the child is on her loop at `phase` ticks: { x, z, yaw, running }. */
+export function childOnLoop(phase) {
+  const t = ((phase % CHILD_PERIOD) + CHILD_PERIOD) % CHILD_PERIOD;
+  // Out half a lap, a breath at the far side, on round the other half, a breath at the near side.
+  const run = t < HALF ? t : t < HALF + REST ? HALF : t < 2 * HALF + REST ? t - REST : 2 * HALF;
+  const running = t < HALF || (t >= HALF + REST && t < 2 * HALF + REST);
+  const a = FROM + Math.PI * run / HALF, x = CHILD.x + Math.cos(a) * CHILD.r, z = CHILD.z + Math.sin(a) * CHILD.r;
+  // Running she looks along the ring; at a breath, to the fire and her family.
+  const yaw = running ? Math.atan2(-Math.sin(a), Math.cos(a)) : toFire(x, z);
+  return { x, z, yaw, running };
+}
+
+/** The Hearth's story, from its own part or another's run (the view draws the village from the meadow too). */
+const storyOf = run => (run.part === 'hearth' ? run.story : run.parts?.hearth?.story) ?? {};
+/** Whether a villager is awake: from her fire on; the tall one at three fires only once he came up to her (or at four). */
+export function awakeOf(run, name) {
+  const look = Math.min(4, run.lit?.length ?? 0);
+  return name === 'heart' ? look >= 4 || (look >= WAKES.heart && !!storyOf(run).heartUp) : look >= WAKES[name];
+}
+/** The family where each is now, awake or stone: the child on her loop at two and three fires. */
+export function folkNow(run) {
+  const look = Math.min(4, run.lit?.length ?? 0), phase = storyOf(run).childRun ?? 0;
+  return FIGURES.map(f => ({ ...f, ...(f.name === 'child' && look >= WAKES.child && look < 4 ? childOnLoop(phase) : {}), awake: awakeOf(run, f.name) }));
+}

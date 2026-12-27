@@ -31,6 +31,8 @@ export const MATTER = {
   crystal: { sword: 'ring', spear: 'ring', fire: 'warm', hammer: 'break', dawn: 'glow', fall: 'break' },
   smoke: { fire: 'recede', dawn: 'vanish' },
   gourd: { sword: 'fuse', spear: 'fuse', fire: 'fuse', hammer: 'fuse', fall: 'fuse' },
+  // Bread on a stall: any blow or fall crumbles it; fire only darkens the crust (nothing).
+  bread: { sword: 'break', spear: 'break', hammer: 'break', fall: 'break' },
   iron: { sword: 'spark', spear: 'spark', hammer: 'spark', fire: 'fuse' },
   flame: { sword: 'kindle', spear: 'kindle', hammer: 'kindle' },
   fixed: {}
@@ -62,6 +64,7 @@ export const KINDS = {
   crystal: { matter: 'crystal', r: .4, h: 1.2, solid: 'circle' },
   smoke: { matter: 'smoke', r: 2, h: 4, solid: 'box', lasting: true },
   gourd: { matter: 'gourd', r: .45, h: .8, solid: 'circle' },
+  loaf: { matter: 'bread', r: .2, h: .22 },
   cannon: { matter: 'iron', r: 1.2, h: 1.1, solid: 'box', top: 1.1 },
   brazier: { matter: 'flame', r: .35, h: .9, solid: 'circle' },
   post: { matter: 'fixed', r: .2, h: 9, solid: 'circle' },

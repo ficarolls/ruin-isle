@@ -1,6 +1,7 @@
 import { AnimationMixer, Group, LoopOnce, Quaternion, Vector3 } from 'three';
 import { land } from '../../../../levels/isle/hearth/land.js';
 import { WAKES } from './blocks.js';
+import { CHILD, awakeOf, folkNow } from '../../../../levels/isle/hearth/village.js';
 import { WARM_LIGHTS } from '../../../light.js';
 
 const IDLE = { warmer: 'warm', heart: 'wait', child: 'look' };
@@ -88,10 +89,11 @@ export function makePeople(group, villagers, optionalModel, disposeModel, greete
   function play(rig, key, once = false) {
     const action = rig.clips.get(key);
     if (!action || rig.action === action && !once) return;
-    rig.action?.stop();
     action.reset();
     if (once) action.setLoop(LoopOnce, 1);
     action.play();
+    // The child goes from her run to a stand and back many times: a quarter second of both, not a jump.
+    if (rig.action && rig.action !== action) action.crossFadeFrom(rig.action, .25, false);
     rig.action = action;
   }
 
@@ -130,6 +132,25 @@ export function makePeople(group, villagers, optionalModel, disposeModel, greete
     head.quaternion.premultiply(turnQ.setFromAxisAngle(across, -GLANCE.up * w));
   }
 
+  // At two and three fires the child runs her loop round the well (village.js CHILD: the rules move her); within
+  // CHILD.near of him she stops and turns to him. Back home by the fire at four.
+  function runRound(rig, now, run, look, dt) {
+    const { model, figure } = rig, onLoop = look >= WAKES.child && look < 4;
+    if (!onLoop) {
+      if (rig.running !== undefined) { rig.running = undefined; atHome(model, figure); }
+      return;
+    }
+    // On her loop she turns to him herself (the talk's turn would send her back to her place by the fire).
+    rig.facing = null;
+    const hero = run.hero, near = hero && Math.hypot(hero.x - now.x, hero.z - now.z) <= CHILD.near;
+    model.position.set(now.x, land(now.x, now.z), now.z);
+    const want = near ? Math.atan2(hero.x - now.x, hero.z - now.z) : now.yaw;
+    const d = Math.atan2(Math.sin(want - model.rotation.y), Math.cos(want - model.rotation.y));
+    model.rotation.y += d * Math.min(1, dt * (near ? 6 : 12));
+    rig.running = now.running && !near;
+    if (!rig.gesture) play(rig, rig.running ? 'run' : IDLE.child);
+  }
+
   return {
     start() {
       if (started || !optionalModel) return;
@@ -137,8 +158,10 @@ export function makePeople(group, villagers, optionalModel, disposeModel, greete
       for (const { figure, stand } of villagers) void replace(figure, stand);
     },
     update(run, look, dt = 0) {
+      const now = folkNow(run);
       for (const rig of rigs) {
-        const { figure, model, clips } = rig, awake = look >= WAKES[figure.name];
+        const { figure, model, clips } = rig, awake = awakeOf(run, figure.name);
+        if (figure.name === 'child') runRound(rig, now.find(f => f.name === 'child'), run, look, dt);
         if (!awake) rig.gesture = null;
         if (awake && run.part === 'hearth' && run.hero && !rig.gesture && clips.has('greet') &&
             !greeted.has(figure.name) && gap(model.position, run.hero.x, run.hero.z) <= 4) {
@@ -146,14 +169,15 @@ export function makePeople(group, villagers, optionalModel, disposeModel, greete
           rig.gesture = 'greet';
           play(rig, 'greet', true);
         }
-        if (!rig.gesture) play(rig, awake ? IDLE[figure.name] : 'stone');
-        // Stone before its fire, its colours back (over a second) after.
-        rig.uniforms.uStill.value += ((awake ? 0 : 1) - rig.uniforms.uStill.value) * Math.min(1, dt * 1.5);
+        if (!rig.gesture && !rig.running) play(rig, awake ? IDLE[figure.name] : 'stone');
+        // Stone before its fire, its colours back (over a second) after; the tall one's stone breaks quicker, in his sight.
+        rig.uniforms.uStill.value += ((awake ? 0 : 1) - rig.uniforms.uStill.value) * Math.min(1, dt * (figure.name === 'heart' ? 4 : 1.5));
         // The glance bends the head after the clip: give the clip back its own head first (a clip that keys no head
         // would keep last frame's bend and add to it).
         if (rig.headSaved) { rig.head.quaternion.copy(rig.headSaved); rig.headSaved = null; }
         rig.mixer.update(dt);
-        if (figure.name === 'child') glance(rig, look >= ALL_AWAKE && !rig.gesture, dt);
+        // Home by the fire (not on her loop) the child glances up at the tall one now and then.
+        if (figure.name === 'child' && rig.running === undefined) glance(rig, look >= ALL_AWAKE && !rig.gesture, dt);
         if (rig.lift > 0) lift(rig, dt);
         // Turned to him while spoken to, then back to the fire.
         if (rig.facing) {

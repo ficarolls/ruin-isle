@@ -12,7 +12,7 @@ import { CELL, KINDS, dirOf, indexOf, placeOf, whole } from '../toys.js';
 // ---------------------------------------------------------------- colours: grey world, warm wood, gold fire
 
 const WOOD = [.36, .22, .12], WOOD_DARK = [.21, .13, .08], WOOD_PALE = [.48, .33, .2];
-const CLAY = [.64, .47, .36], CLAY_DARK = [.48, .33, .25];
+const CLAY = [.64, .47, .36], CLAY_DARK = [.48, .33, .25], CRUST = [.66, .41, .19], CRUMB = [.86, .72, .5];
 const STONE = [.36, .36, .38], STONE_DARK = [.3, .3, .33], PALE_STONE = [.62, .61, .58];
 const IRON = [.17, .17, .19], ROPE = [.62, .54, .38], LEAF = [.36, .45, .31], LEAF_DARK = [.26, .34, .24], BARK = [.33, .25, .2];
 const CRYSTAL = [.52, .72, .92], GOURD = [.3, .33, .2], GOURD_DARK = [.2, .22, .14], GRASS = [.26, .34, .19];
@@ -82,6 +82,8 @@ function shapeOf(thing) {
       // Hoops round the body: made upright with it, then both laid down together.
       return [shaped(lying(body), WOOD, CHAR), ...[-.33, 0, .33].map(y => shaped(lying(new THREE.TorusGeometry(y ? .445 : .47, .03, 5, 18).rotateX(Math.PI / 2).translate(0, y, 0)), IRON))];
     }
+    // A round loaf: a low dome of crust, a little long.
+    case 'loaf': return [shaped(lathe([[0, 0], [.17, .005], [.2, .06], [.17, .15], [.09, .2], [0, .215]], 10).scale(1.15, 1, .85), CRUST)];
     case 'pot': return [shaped(lathe([[.0, 0], [.18, .02], [.3, .22], [.27, .48], [.15, .62], [.17, .7], [.13, .7]], 12), CLAY), shaped(cyl(.17, .17, .03, 12, .66), CLAY_DARK)];
     case 'bush': return [0, 1, 2, 3].map(i => shaped(wobble(blob(.45 + (i % 2) * .15, Math.cos(i * 2.1 + s) * .35, .45 + (i % 3) * .18, Math.sin(i * 2.1 + s) * .35), s + i, .18), i % 2 ? LEAF : LEAF_DARK, CHAR));
     case 'tree': {
@@ -801,6 +803,9 @@ export function makeToys(kit, level, ground) {
         splinters(e.x, y + .2, e.z, 16, 5.5); chips(e.x, y + .2, e.z, 6, WOOD_DARK, 4, .2);
         effects.dust(e.x, y, e.z, 10, 2.2, .7);
         rig.shake(.25 * near(run, e));
+        break;
+      case 'loaf':
+        chips(e.x, y + .15, e.z, 9, CRUST, 2.6, .07, .25); chips(e.x, y + .15, e.z, 7, CRUMB, 2.2, .05, .2);
         break;
       case 'pot':
         chips(e.x, y + .3, e.z, 11, CLAY, 4.2, .11, .3);

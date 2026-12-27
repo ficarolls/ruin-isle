@@ -303,15 +303,29 @@ test('the cracked garden stone uses the turned shape of its drawn block', () => 
     ['figure-warmer', 'figure-child', 'figure-heart']);
 });
 
-test('the family stands first before who lands: the child between the women, a step nearer the fire, 2 m free beside them', async () => {
-  const { FIGURES, WELL, STALL } = await import('../src/levels/isle/hearth/village.js');
+test('the family stands round the fire, faces to it and to who comes in by the south gap; the guests close the ring', async () => {
+  const { FIGURES, FOLK_SPOTS, WELL, STALL, BENCH, FIRE_PLACE } = await import('../src/levels/isle/hearth/village.js');
   const { HEARTH } = await import('../src/levels/isle/hearth/base.js');
-  const f = Object.fromEntries(FIGURES.map(x => [x.name, x])), toFire = p => Math.hypot(p.x - HEARTH.x, p.z - HEARTH.z);
-  assert.ok(f.child.x < f.warmer.x && f.child.x > f.heart.x, 'the child stands between the two');
-  assert.ok(toFire(f.child) < toFire(f.warmer) - .8 && toFire(f.child) < toFire(f.heart) - .8, 'a step ahead, toward the fire');
-  const gap = (a, b, rb) => Math.hypot(a.x - b.x, a.z - b.z) - a.r - rb;
-  assert.ok(gap(f.warmer, WELL, WELL.r) >= 2, 'east of the warmer the way is 2 m wide');
-  assert.ok(gap(f.heart, STALL, Math.hypot(STALL.w, STALL.d) / 2) >= 2, 'west of the heart the way is 2 m wide');
+  const { tuning } = createRun({ level: 'isle' });
+  const eye = { x: -1, z: -158.5 }, all = [...FIGURES, ...FOLK_SPOTS.map(s => ({ ...s, name: s.id, r: .5 }))];
+  for (const f of FIGURES) {
+    // Seen from the gap from the front or in profile, never from behind.
+    const fx = HEARTH.x - f.x, fz = HEARTH.z - f.z, ex = eye.x - f.x, ez = eye.z - f.z;
+    const angle = Math.acos((fx * ex + fz * ez) / Math.hypot(fx, fz) / Math.hypot(ex, ez)) * 180 / Math.PI;
+    assert.ok(angle < 95, `${f.name} turns ${angle.toFixed(0)}° from the gap`);
+  }
+  // The south stays open: the first flight's landing and the way in from the gap.
+  const landing = LEVELS.isle.firstLanding;
+  for (const p of all) {
+    const turn = ((Math.atan2(p.z - HEARTH.z, p.x - HEARTH.x) + Math.PI / 2) / (Math.PI * 2) + 1) % 1;
+    assert.ok(turn <= .3 + 1e-9 || turn >= .7 - 1e-9, `${p.name} stands in the open south (turn ${turn.toFixed(2)})`);
+    assert.ok(Math.hypot(p.x - landing.x, p.z - landing.z) > 4, `${p.name} by the landing`);
+    assert.ok(Math.hypot(p.x - HEARTH.x, p.z - HEARTH.z) - (p.r ?? .5) > FIRE_PLACE.r + 1.2, `${p.name} in the fire`);
+    // He walks between any two of them.
+    for (const q of all) if (q !== p) assert.ok(Math.hypot(p.x - q.x, p.z - q.z) - p.r - q.r > 2 * tuning.hero.radius + .2, `${p.name} and ${q.name} too close`);
+    for (const [name, o, r] of [['well', WELL, WELL.r], ['stall', STALL, Math.hypot(STALL.w, STALL.d) / 2], ['bench', BENCH, Math.hypot(BENCH.w, BENCH.d) / 2]])
+      assert.ok(Math.hypot(p.x - o.x, p.z - o.z) - p.r - r > 1.2, `${p.name} by the ${name}`);
+  }
 });
 
 test('a pot by a plinth does not shove the hero into the plinth, where he sank to the sea (house 9)', () => {
@@ -443,4 +457,80 @@ test('walking north to the shore he goes down the bank and stands on land at the
     assert.ok(run.hero.y >= 1.2 && lowest >= 1.2, `from ${from.x},${from.z}: down to ${lowest}, stands at ${run.hero.y}`);
     assert.ok(run.status !== 'down', `from ${from.x},${from.z} he fell`);
   }
+});
+
+test('at two fires the child runs round the well and waits while he is by her; her place by the fire is free meanwhile', async () => {
+  const { FIGURES, CHILD, childOnLoop } = await import('../src/levels/isle/hearth/village.js');
+  const run = hearth({ x: -10, z: -165 });
+  keepMeadowFire(run);
+  run.lit = ['meadow', 'forest'];
+  for (let t = 0; t < 120; t++) step(run, {});
+  const phase = run.story.childRun;
+  assert.ok(phase >= 119, `she ran ${phase} ticks`);
+  assert.equal(run.gates['figure-child'], 'open');
+  // He walks through her place by the fire.
+  const home = FIGURES.find(f => f.name === 'child'), from = { x: home.x, z: home.z + 2 };
+  Object.assign(run.hero, { ...from, px: from.x, pz: from.z });
+  assert.ok(walk(run, { x: home.x, z: home.z - 1.5 }), 'her place is free while she runs');
+  // By her she waits, and answers the power key.
+  const at = childOnLoop(run.story.childRun), by = { x: at.x + 1.2, z: at.z };
+  Object.assign(run.hero, { ...by, y: level.land(by.x, by.z), px: by.x, pz: by.z });
+  const still = run.story.childRun;
+  for (let t = 0; t < 60; t++) step(run, {});
+  assert.equal(run.story.childRun, still, 'she waits for him');
+  const said = [...step(run, { power: true }), ...step(run, {})].filter(e => e.type === 'say').map(e => e.line);
+  assert.deepEqual(said, ['child1']);
+  // Four fires: she is home, her place a solid again.
+  run.lit = ['meadow', 'forest', 'cave', 'shore'];
+  step(run, {});
+  assert.equal(run.gates['figure-child'], 'shut');
+  assert.ok(CHILD.near > 1.2);
+});
+
+test('at three fires the tall one wakes when he comes up to her, not before; her first line waits for the child\'s second', async () => {
+  const { FIGURES, awakeOf } = await import('../src/levels/isle/hearth/village.js');
+  const heart = FIGURES.find(f => f.name === 'heart');
+  const run = hearth({ x: -10, z: -162 });
+  keepMeadowFire(run);
+  run.lit = ['meadow', 'forest', 'cave'];
+  const events = [];
+  for (let t = 0; t < 60; t++) events.push(...step(run, {}));
+  assert.ok(!awakeOf(run, 'heart') && !events.some(e => e.type === 'heartWakes'), 'still stone far off');
+  const near = { x: heart.x, z: heart.z + 3 };
+  Object.assign(run.hero, { ...near, y: level.land(near.x, near.z), px: near.x, pz: near.z });
+  for (let t = 0; t < 3; t++) events.push(...step(run, {}));
+  assert.equal(events.filter(e => e.type === 'heartWakes').length, 1);
+  assert.ok(awakeOf(run, 'heart'));
+  // Up to her: the child's second line not heard yet, so she begins with her second.
+  const by = { x: heart.x, z: heart.z + heart.r + .9 };
+  Object.assign(run.hero, { ...by, px: by.x, pz: by.z });
+  const lines = [];
+  for (let i = 0; i < 3; i++) {
+    lines.push(...[...step(run, { power: true }), ...step(run, {})].filter(e => e.type === 'say').map(e => e.line));
+    for (let t = 0; t < 30; t++) step(run, {});
+  }
+  assert.deepEqual(lines.filter(l => l.startsWith('heart')), ['heart2', 'heart3', 'heart2']);
+  run.story.childTalks = 2;
+  const after = [...step(run, { power: true }), ...step(run, {})].filter(e => e.type === 'say').map(e => e.line);
+  assert.equal(after.length, 1);
+  assert.ok(after[0].startsWith('heart'));
+});
+
+test('the three loaves on the market stall crumble at a blow of the sword', async () => {
+  const { STALL } = await import('../src/levels/isle/hearth/village.js');
+  const { THINGS } = await import('../src/levels/isle/hearth/toys.js');
+  const loaves = THINGS.filter(t => t.kind === 'loaf');
+  assert.equal(loaves.length, 3);
+  const broken = new Set();
+  for (const loaf of loaves) {
+    // Before the stall on its open side, facing the loaf.
+    const fx = Math.sin(STALL.yaw), fz = Math.cos(STALL.yaw), at = { x: loaf.x + fx * 1.2, z: loaf.z + fz * 1.2 };
+    const run = hearth(at);
+    keepMeadowFire(run);
+    Object.assign(run.hero, { fx: -fx, fz: -fz });
+    const events = [...step(run, { strike: true })];
+    for (let t = 0; t < 40; t++) events.push(...step(run, {}));
+    for (const e of events) if (e.type === 'break') broken.add(e.id);
+  }
+  for (const loaf of loaves) assert.ok(broken.has(loaf.id), `loaf ${loaf.id} still whole`);
 });
