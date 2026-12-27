@@ -324,7 +324,14 @@ function hillGeometry() {
   g.setAttribute('aDown', new THREE.Float32BufferAttribute(downs, 1));
   g.setIndex(index);
   g.computeVertexNormals();
-  return g.toNonIndexed();
+  // The way in from the village, seen from outside: the dark of the wood behind its gate (two big trunks stand either
+  // side, forest-out-trunks), a card facing the village, the road's own ground running in under it.
+  const card = new THREE.PlaneGeometry(13, 11).rotateY(Math.PI / 2).translate(-99, (floorAt(-99, -217) ?? FLOOR) + 5.4, -217).toNonIndexed();
+  const n = card.attributes.position.count;
+  card.setAttribute('color', new THREE.Float32BufferAttribute(new Float32Array(n * 3).fill(.012), 3));
+  card.setAttribute('aDown', new THREE.Float32BufferAttribute(new Float32Array(n).fill(0), 1));
+  card.deleteAttribute('uv');
+  return mergeGeometries([g.toNonIndexed(), card]);
 }
 /** The crowns seen from outside: round low-faceted heads in three sizes (as the Hearth's road trees), overlapping like
  *  scales on the dark sheet, dark green with a few gold; fewer and smaller toward the edge, none over the glade's sky or
@@ -542,7 +549,11 @@ function placements() {
     const k = .8 + hash(x, z) * .5;
     outRow.push(m4(x, y - .4, z, k * .7, .22 + hash(z, x) * .06, k * .7, hash(x * 3, z) * 6.28));
   };
-  // (none for now: the heads at the edge stand on the dark sheet's skirt; bare poles under them read as a fence)
+  // (no row: bare poles under the edge's heads read as a fence) — only the way in's gate: two big trunks either side.
+  for (const side of [-1, 1]) {
+    const x = -93, z = -217 + side * 6.8, y = floorAt(x, z) ?? FLOOR;
+    outRow.push(m4(x, y - .4, z, 1.5, .42, 1.5, hash(side, 3) * 6.28));
+  }
   void row;
   // A gate at every way out of a room (the chain of rooms, rooms.js): a bow of root over the way where it leaves the
   // room, its lamps telling the way: warm gold on the road, cold blue on the way above, a small dim pair on a secret.
@@ -732,7 +743,9 @@ float warm = 1. - clamp(uAsh.x, 0., 1.);
 glow += diffuseColor.rgb * vec3(.95, .58, .26) * pow(max(dot(n, vec3(-.33, .9, -.26)), 0.), 1.6) * .45 * warm;`;
 const WOOD = `diffuseColor.rgb = vStone.rgb * (.86 + .28 * vnoise(vAt.xz * .35 + vAt.y * .25));
 float warm = 1. - clamp(uAsh.x, 0., 1.);
-glow += diffuseColor.rgb * vec3(.95, .58, .26) * (pow(max(dot(n, vec3(-.33, .9, -.26)), 0.), 1.6) * .45 + pow(1. - max(dot(n, v), 0.), 3.) * .35) * warm;`;
+glow += diffuseColor.rgb * vec3(.95, .58, .26) * (pow(max(dot(n, vec3(-.33, .9, -.26)), 0.), 1.6) * .45 + pow(1. - max(dot(n, v), 0.), 3.) * .35) * warm;
+// In the ash only the Elder's crown (the one thing over 60 m) keeps a little warmth at its edge, as if it remembered.
+glow += vec3(.30, .17, .05) * pow(1. - max(dot(n, v), 0.), 2.5) * smoothstep(58., 64., vAt.y) * (1. - warm) * .8;`;
 // Crowns glow from within (06): gold cushions lit through, a little more where they face the sky, amber undersides
 // never dark.
 const CROWN = `diffuseColor.rgb = vStone.rgb;
@@ -828,7 +841,10 @@ export async function buildLand(group, toon, files, phone = false) {
   barkMap.colorSpace = THREE.SRGBColorSpace;
   barkMap.flipY = false;
   barkMap.anisotropy = 4;
-  const bark = toon({ key: 'forest-bark', vertexColors: true, map: barkMap, albedo: BARK });
+  // From outside (uOut) the parts of the wood's bark that only the inside wants (the low gold limbs, aHide 1) drop out
+  // of sight; the rest (the Elder) stays. A mesh without aHide reads 0.
+  const outside = { value: 0 };
+  const bark = toon({ key: 'forest-bark', vertexColors: true, map: barkMap, albedo: BARK, vertexHead: 'attribute float aHide; uniform float uOut;', vertex: 'transformed *= 1. - aHide * uOut;', uniforms: { uOut: outside } });
   // The rims' trunks, roots and gates are SOFT (a room has no fourth wall): what of them stands within 1.4 m of the line
   // from the eye to the hero, or 1.5 m of the eye, is not drawn, with a clean edge of 20 cm. The eye may stand among them.
   const softBark = toon({ key: 'forest-soft-bark', vertexColors: true, map: barkMap, albedo: SOFT + BARK, head: 'uniform vec4 uSee;', uniforms: { uSee: shared.uSee } });
@@ -843,7 +859,6 @@ export async function buildLand(group, toon, files, phone = false) {
     group.add(m);
     return m;
   };
-  const outside = { value: 0 };
   const ground = new THREE.Mesh(landGeometry(), toon({ key: 'forest-ground', vertexColors: true, albedo: GROUND_LOOK, vertexHead: 'attribute float aWall; uniform float uOut;', vertex: 'transformed.y -= aWall * uOut;', uniforms: { uOut: outside } }));
   ground.receiveShadow = true;
   ground.name = 'forest-land';
@@ -939,8 +954,9 @@ export async function buildLand(group, toon, files, phone = false) {
   };
   // The great things, one each: the root mass, the Elder with its shelves and crown, the burning tree.
   // The Elder, and the gold limbs' wood in the same bark as the trunks they leave (one draw).
-  const elder = new THREE.Mesh(mergeGeometries([elderFoot(geo('Elder', true)).applyMatrix4(m4(ELDER.x, (land(ELDER.x + ELDER.r + 2, ELDER.z) ?? FLOOR) - .3, ELDER.z, ELDER.r, 1, ELDER.r)),
-    ...at.low.map(m => geo('LowCrown', true).applyMatrix4(m))]), bark);
+  const hide = (g, k) => { g.setAttribute('aHide', new THREE.BufferAttribute(new Float32Array(g.attributes.position.count).fill(k), 1)); return g; };
+  const elder = new THREE.Mesh(mergeGeometries([hide(elderFoot(geo('Elder', true)).applyMatrix4(m4(ELDER.x, (land(ELDER.x + ELDER.r + 2, ELDER.z) ?? FLOOR) - .3, ELDER.z, ELDER.r, 1, ELDER.r)), 0),
+    ...at.low.map(m => hide(geo('LowCrown', true).applyMatrix4(m), 1))]), bark);
   elder.castShadow = elder.receiveShadow = true;
   elder.name = 'forest-elder';
   group.add(elder);
