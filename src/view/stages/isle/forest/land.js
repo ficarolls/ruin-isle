@@ -985,7 +985,7 @@ export async function buildLand(group, toon, files, phone = false) {
   const outTrunks = instanced(geo('TrunkFar', true), bark, at.outRow, 'forest-out-trunks', false);
   // The outside's crowns: one instanced draw of a faceted head, each its own colour.
   // (a phone's heads have 20 faces, not 80: from the meadow they are far, and the meadow's walk is the phone's dearest)
-  const heads = outsideCrowns(), headGeo = new THREE.IcosahedronGeometry(1, phone ? 0 : 1).toNonIndexed();
+  const heads = outsideCrowns(), headGeo = new THREE.IcosahedronGeometry(1, phone ? 0 : 1);  // already non-indexed (a polyhedron)
   headGeo.computeVertexNormals();
   const outCrowns = new THREE.InstancedMesh(headGeo, toon({ key: 'forest-out-crowns', albedo: 'diffuseColor.rgb *= .85 + .3 * vnoise(vAt.xz * .3 + vAt.y * .4);' }), heads.length);
   heads.forEach(([m, c], i) => { outCrowns.setMatrixAt(i, m); outCrowns.setColorAt(i, new THREE.Color(...c)); });
