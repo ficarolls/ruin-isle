@@ -48,15 +48,16 @@ const tick = (run, r, order = {}) => { step(run, order); const h = run.hero; r.u
 /** The picture's way along the ground (its real direction, from the camera itself), radians as yaw counts. */
 const view = r => { const d = r.camera.getWorldDirection(new THREE.Vector3()); return Math.atan2(d.x, d.z); };
 const turn = (a, b) => Math.atan2(Math.sin(a - b), Math.cos(a - b));
-/** The most the picture's way turned in one tick over `views`. */
-const most = views => Math.max(0, ...views.slice(1).map((v, i) => Math.abs(turn(v, views[i]))));
+/** The most the picture's direction (the camera's own) turned in one tick over `dirs`. */
+const most = dirs => Math.max(0, ...dirs.slice(1).map((v, i) => v.angleTo(dirs[i])));
+const dir = r => r.camera.getWorldDirection(new THREE.Vector3());
 
 test('pressed against a giant the forest eye turns aside to a free line and keeps its side: no rocking', () => {
   const run = forestRun(), r = rig(run);
   againstGiant(run);
   r.reset(run.hero);
   const yaws = [], views = [];
-  for (let i = 0; i < 180; i++) { tick(run, r); yaws.push(r.yaw); views.push(view(r)); }
+  for (let i = 0; i < 180; i++) { tick(run, r); yaws.push(r.yaw); views.push(dir(r)); }
   assert.ok(most(views.slice(2)) < 4 * Math.PI / 180, `the picture turned ${(most(views.slice(2)) * 180 / Math.PI).toFixed(1)}° in one tick`);
   let turns = 0, last = 0;
   for (let i = 1; i < yaws.length; i++) {
@@ -109,7 +110,7 @@ test('stepping to and fro at a giant for 5 s: the picture never jumps and its si
   for (let i = 0; i < 300; i++) {
     const out = Math.floor(i / 30) % 2 ? 1 : -1;
     tick(run, r, { x: Math.cos(a) * out, z: Math.sin(a) * out });
-    views.push(view(r)); sides.push(Math.abs(r.seen.aside) > .05 ? Math.sign(r.seen.aside) : 0);
+    views.push(dir(r)); sides.push(Math.abs(r.seen.aside) > .05 ? Math.sign(r.seen.aside) : 0);
   }
   assert.ok(most(views.slice(2)) < 4 * Math.PI / 180, `the picture turned ${(most(views.slice(2)) * 180 / Math.PI).toFixed(1)}° in one tick`);
   let changes = 0;

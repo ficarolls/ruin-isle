@@ -1545,6 +1545,20 @@ def check_isle(browser, url, out):
     done(page, 'isle', card=name, back_s=back, book=count)
 
 
+def depth_strip(depth):
+    """isle-wood's judge by the depth test (__lab.heroSeen at each picture: the world's depth, then the hero in one key
+    colour over it; no colour can lie): seen (6 pixels of 160x90 or more), through (drawn, but behind something), off
+    (not in the picture at all); the unseen share and the longest run of them."""
+    kinds = ['seen' if d and d['seen'] >= 6 else 'through' if d and d['whole'] >= 6 else 'off' for _, d in depth]
+    run = longest = 0
+    for k in kinds:
+        run = run + 1 if k != 'seen' else 0
+        longest = max(longest, run)
+    total = len(kinds)
+    return {'frames': total, 'seen': kinds.count('seen'), 'through': kinds.count('through'), 'off': kinds.count('off'),
+            'unseen_share': round((total - kinds.count('seen')) / max(1, total), 3), 'in_a_row': longest}
+
+
 def blind_strip(folder, limit=.02):
     """isle-wood's picture judge (tools/blindeye.py, pictures only) over a strip: the frames where the hero is not seen
     (HIDDEN, INSIDE; THROUGH, his silhouette drawn through a body, counts as seen), their share, and the longest run of
@@ -1577,9 +1591,11 @@ SIGHT_WATCH = """(() => {
     // The picture's turn in one tick, outside the hand's own turns and a settle (isle-wood's jump gate: never over 4°).
     const v = __lab.viewWay();
     if (wayWas && dt === 1 && v.turns === wayWas.turns && !v.settle) {
-      const t = Math.abs(Math.atan2(Math.sin(v.way - wayWas.way), Math.cos(v.way - wayWas.way))) * 180 / Math.PI;
-      w.turnMax = Math.max(w.turnMax, t);
-      if (t > 4) { w.turnsOver++; if (w.turnAt.length < 8) w.turnAt.push({ tick: s.tick, deg: Math.round(t * 10) / 10, eye: s.eye, hero: s.hero }); }
+      const dot = v.d[0] * wayWas.d[0] + v.d[1] * wayWas.d[1] + v.d[2] * wayWas.d[2], t = Math.acos(Math.min(1, Math.max(-1, dot))) * 180 / Math.PI;
+      // A scene's own shot may cut (the scene of the power): told apart, not gated here.
+      if (v.shot > 0 || wayWas.shot > 0) { if (t > 4) w.shotCuts++; }
+      else w.turnMax = Math.max(w.turnMax, t);
+      if (t > 4 && !(v.shot > 0 || wayWas.shot > 0)) { w.turnsOver++; if (w.turnAt.length < 40) w.turnAt.push({ tick: s.tick, deg: Math.round(t * 10) / 10, eye: s.eye, hero: s.hero, yaw: Math.round(v.yaw * 100) / 100, was: Math.round(wayWas.yaw * 100) / 100, shot: v.shot, aside: Math.round((v.seen.aside ?? 0) * 100) / 100, limit: Math.round((v.seen.limit ?? 0) * 100) / 100, lift: Math.round((v.seen.lift ?? 0) * 100) / 100 }); }
     }
     wayWas = v;
     w.ticks += dt;
@@ -1773,7 +1789,7 @@ def check_antler(browser, url, out):
 # without an edge (its light flat to its neighbours), or something drawn nearer than 1.2 m before the eye. Each blind
 # stretch is timed in ticks; the longest and the places of the first ones are told.
 WANDER_WATCH = """(() => {
-  const w = window.__wander = { frames: 0, ticks: 0, hidden: 0, blind: 0, flat: 0, near: 0, run: 0, longest: 0, over: 0, at: [], rooms: {}, turnMax: 0, turnsOver: 0, turnAt: [] };
+  const w = window.__wander = { frames: 0, ticks: 0, hidden: 0, blind: 0, flat: 0, near: 0, run: 0, longest: 0, over: 0, at: [], rooms: {}, turnMax: 0, turnsOver: 0, shotCuts: 0, turnAt: [] };
   let wayWas = null;
   const small = document.createElement('canvas'); small.width = 64; small.height = 36;
   const g = small.getContext('2d', { willReadFrequently: true });
@@ -1789,9 +1805,11 @@ WANDER_WATCH = """(() => {
     // The picture's turn in one tick, outside the hand's own turns and a settle (isle-wood's jump gate: never over 4°).
     const v = __lab.viewWay();
     if (wayWas && dt === 1 && v.turns === wayWas.turns && !v.settle) {
-      const t = Math.abs(Math.atan2(Math.sin(v.way - wayWas.way), Math.cos(v.way - wayWas.way))) * 180 / Math.PI;
-      w.turnMax = Math.max(w.turnMax, t);
-      if (t > 4) { w.turnsOver++; if (w.turnAt.length < 8) w.turnAt.push({ tick: s.tick, deg: Math.round(t * 10) / 10, eye: s.eye, hero: s.hero }); }
+      const dot = v.d[0] * wayWas.d[0] + v.d[1] * wayWas.d[1] + v.d[2] * wayWas.d[2], t = Math.acos(Math.min(1, Math.max(-1, dot))) * 180 / Math.PI;
+      // A scene's own shot may cut (the scene of the power): told apart, not gated here.
+      if (v.shot > 0 || wayWas.shot > 0) { if (t > 4) w.shotCuts++; }
+      else w.turnMax = Math.max(w.turnMax, t);
+      if (t > 4 && !(v.shot > 0 || wayWas.shot > 0)) { w.turnsOver++; if (w.turnAt.length < 40) w.turnAt.push({ tick: s.tick, deg: Math.round(t * 10) / 10, eye: s.eye, hero: s.hero, yaw: Math.round(v.yaw * 100) / 100, was: Math.round(wayWas.yaw * 100) / 100, shot: v.shot, aside: Math.round((v.seen.aside ?? 0) * 100) / 100, limit: Math.round((v.seen.limit ?? 0) * 100) / 100, lift: Math.round((v.seen.lift ?? 0) * 100) / 100 }); }
     }
     wayWas = v;
     w.ticks += dt;
@@ -1851,7 +1869,7 @@ def check_wander(browser, url, out):
         page.evaluate(WANDER_WATCH)
         page.evaluate('() => __lab.live(true)')
         page.evaluate("() => __lab.drive('wanderer')")
-        began, shot_at, turn_at, k = time.monotonic(), -1, 0.0, 0
+        began, shot_at, turn_at, k, depth = time.monotonic(), -1, 0.0, 0, []
         while time.monotonic() - began < 360:
             tick = page.evaluate("() => __lab.state('tick')")
             assert not page.problems, f'errors at tick {tick}: {page.problems[:5]}'
@@ -1862,12 +1880,17 @@ def check_wander(browser, url, out):
             if tick // 120 > shot_at:
                 shot_at = tick // 120
                 page.screenshot(path=str(frames_dir / f'wander-{tick:06d}.png'))
+                depth.append((tick, page.evaluate('() => __lab.heroSeen()')))
             page.wait_for_timeout(250)
         page.evaluate("() => __lab.drive(null)")
         w = page.evaluate('() => window.__wander')
-        facts = {k: w[k] for k in ('frames', 'ticks', 'hidden', 'blind', 'flat', 'near', 'longest', 'over', 'turnMax', 'turnsOver')}
+        seen_by_depth = depth_strip(depth)
+        (frames_dir / 'depth.json').write_text(json.dumps(depth), encoding='utf-8')
+        print(f'wander depth: {seen_by_depth}', flush=True)
+        facts = {k: w[k] for k in ('frames', 'ticks', 'hidden', 'blind', 'flat', 'near', 'longest', 'over', 'turnMax', 'turnsOver', 'shotCuts')}
         facts['first'], facts['turnAt'] = w['at'], w['turnAt']
-        print(f'forest wander: the picture turned at most {w["turnMax"]:.1f}° in a tick by itself; {w["turnsOver"]} ticks over 4°: {w["turnAt"][:3]}', flush=True)
+        print(f'forest wander: the picture turned at most {w["turnMax"]:.1f}° in a tick by itself; {w["turnsOver"]} ticks over 4° '
+              f'(and {w["shotCuts"]} in the shots of a scene, not gated): {json.dumps(w["turnAt"])}', flush=True)
         print(f'forest wander: {w["ticks"]} ticks; hero hidden {w["hidden"]}; blind {w["blind"]} (flat {w["flat"]}, near {w["near"]}); '
               f'stretches over .2 s {w["over"]}, longest {w["longest"] / 60:.2f} s', flush=True)
         eye, fine = blind_strip(frames_dir)

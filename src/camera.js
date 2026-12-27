@@ -20,7 +20,7 @@ const DRIFT = 40, FAST = 120, HAND = 1.2;
 
 export function createCamera() {
   const camera = new THREE.PerspectiveCamera(48, 1, .1, 1400);
-  const pivot = new THREE.Vector3(), look = new THREE.Vector3(), offset = new THREE.Vector3(), shake = new THREE.Vector3(), freeAt = new THREE.Vector3(), seen = {};
+  const lastTurn = { q: new THREE.Quaternion(), ok: false }, pivot = new THREE.Vector3(), look = new THREE.Vector3(), offset = new THREE.Vector3(), shake = new THREE.Vector3(), freeAt = new THREE.Vector3(), seen = {};
   let tightSide = 0, aside = 0, asideOn = false, asideFor = 0, yaw = 0, pitch = 20 * RAD, hand = 0, length = 7.5, free = 7.5, spread = 0, trauma = 0, clock = 0, push = 0, foe = 0, squeeze = 0, vista = 0, fast = 0;
   // glide: an open cloak, the eye comes in close and a little above; aloft: the hero far over his floor, the eye goes
   // with him; rise: a wall behind a flier lifts the eye over him; roll: the eye leans with his turn; turnAt: his last way.
@@ -49,7 +49,7 @@ export function createCamera() {
   function settle(run, x, y, z, boss) {
     pivot.set(x, y + EYE * tall, z);
     foot = y;
-    hand = keepSpeed = covered = squeeze = tightSide = aside = asideFor = 0; asideOn = keeping = coverSwing = false;
+    hand = keepSpeed = covered = squeeze = tightSide = aside = asideFor = 0; asideOn = keeping = coverSwing = lastTurn.ok = false;
     // How far behind him the eye stands: the place's own duel eye (place.reach), else the rig's usual distance.
     const duel = place.reach?.(run, portrait);
     const back = duel ?? ((portrait ? place.portrait.length : place.length) + (boss ? 1.5 : 0)) * Math.cos(base() - (boss ? 9 * RAD : 0));
@@ -151,7 +151,7 @@ export function createCamera() {
     /** A scene that hides the play's eye sets the yaw it gives back with: the eye stands there at once (as settle). */
     settleTo(to) {
       yaw = wrap(to); pitch = base();
-      hand = keepSpeed = covered = squeeze = tightSide = aside = asideFor = 0; asideOn = keeping = coverSwing = manualCover = false;
+      hand = keepSpeed = covered = squeeze = tightSide = aside = asideFor = 0; asideOn = keeping = coverSwing = manualCover = lastTurn.ok = false;
       settling = 6;
     },
     shake(amount) { trauma = Math.min(1, trauma + amount); },
@@ -466,6 +466,14 @@ export function createCamera() {
       if (Math.abs(camera.fov - lens) > .01) { camera.fov = lens; camera.updateProjectionMatrix(); }
       camera.lookAt(look);
       if (roll) camera.rotateZ(roll);
+      // In a place that asks (swingTight, the forest's rooms) the picture never turns by itself faster than 4° a tick
+      // (an eye pressed close to him swings wildly with each small step): his hand and a shot's cut are free.
+      if (place.swingTight?.(run) && !(shot.on > 0) && hand < 1.95 && lastTurn.ok && dt > 0) {
+        const most = 4 * RAD * dt * 60;
+        if (camera.quaternion.angleTo(lastTurn.q) > most) camera.quaternion.copy(lastTurn.q.rotateTowards(camera.quaternion, most));
+      }
+      lastTurn.q.copy(camera.quaternion);
+      lastTurn.ok = true;
       camera.updateMatrixWorld();
     }
   };
