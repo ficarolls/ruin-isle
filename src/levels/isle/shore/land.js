@@ -78,8 +78,50 @@ function rigging(x, z) {
   return REEF.y + (MAST.nest - REEF.y) * share;
 }
 
-/** The height of the shore's land at (x, z): every point of its box has one (the sea floor under the sea). */
+/**
+ * The land as it is drawn and as it is walked, from ONE grid (the driver: rules and picture from one list; the forest's
+ * GRID): the heights at the grid's corners (`rawLand`), between them the triangle the point lies in, split as the mesh
+ * is: 2 m cells, half a metre where edges must stay sharp (the tower's rock, the ledge, its ramps and the Crown, the
+ * Dawn's hole, the mast's rigging). The shore's picture builds its floor on GRID, so the drawn floor and this are one;
+ * the water over it, at every level, is tide.js.
+ */
+export const GRID = { step: 2, fine: [
+  { x0: 16, x1: 40, z0: -362, z1: -338, step: .5 },        // the tower's rock
+  { x0: 26, x1: 64, z0: -436, z1: -414, step: .5 },        // the ledge, its stair and ramp, the Crown's foot
+  { x0: -44, x1: -24, z0: -450, z1: -430, step: .5 },      // the Dawn's hole and its spiral
+  { x0: -100, x1: -92, z0: -454, z1: -430, step: .5 }      // the mast's nest and rigging
+] };
+const corners = new Map();
+const corner = (x, z) => {
+  const k = Math.round((x - BOUNDS.x0) * 2) * 8192 + Math.round((z - BOUNDS.z0) * 2);
+  let h = corners.get(k);
+  if (h === undefined) { h = rawLand(x, z); corners.set(k, h); }
+  return h;
+};
+const triangle = (h00, h10, h01, h11, fu, fv) => [h00, h10, h01, h11].includes(null) ? null
+  : fu + fv <= 1 ? h00 + (h10 - h00) * fu + (h01 - h00) * fv : h11 + (h01 - h11) * (1 - fu) + (h10 - h11) * (1 - fv);
+function coarseLand(x, z) {
+  const S = GRID.step, u = (x - BOUNDS.x0) / S, v = (z - BOUNDS.z0) / S, i = Math.floor(u), j = Math.floor(v);
+  const at = (a, b) => corner(BOUNDS.x0 + a * S, BOUNDS.z0 + b * S);
+  return triangle(at(i, j), at(i + 1, j), at(i, j + 1), at(i + 1, j + 1), u - i, v - j);
+}
+/** The fine box (GRID.fine) a point lies in, or null. */
+export const fineAt = (x, z) => GRID.fine.find(F => x >= F.x0 && x <= F.x1 && z >= F.z0 && z <= F.z1) ?? null;
+
+/** The height of the shore's land at (x, z), as drawn: every point of its box has one (the sea floor under the sea). */
 export function land(x, z) {
+  if (!inBox(BOUNDS, x, z)) return null;
+  const F = fineAt(x, z);
+  if (!F) return coarseLand(x, z);
+  // A fine box's edge takes the coarse surface, so the two meet without a crack (as the mesh does).
+  const n = Math.round((F.x1 - F.x0) / F.step), m = Math.round((F.z1 - F.z0) / F.step);
+  const at = (a, b) => { const cx = F.x0 + a * F.step, cz = F.z0 + b * F.step; return a === 0 || b === 0 || a === n || b === m ? coarseLand(cx, cz) : corner(cx, cz); };
+  const u = (x - F.x0) / F.step, v = (z - F.z0) / F.step, i = Math.min(Math.floor(u), n - 1), j = Math.min(Math.floor(v), m - 1);
+  return triangle(at(i, j), at(i + 1, j), at(i, j + 1), at(i + 1, j + 1), u - i, v - j);
+}
+
+/** The land's own height at a point: what the grid's corners take. */
+export function rawLand(x, z) {
   if (!inBox(BOUNDS, x, z)) return null;
   const head = headland(x, z);
   if (head !== null) return head;
