@@ -10,7 +10,8 @@ import { inBoxFrame } from '../../../geometry.js';
 const NEAR = [[.5, 0], [-.5, 0], [0, .5], [0, -.5]];
 
 /** The eye of a level, with the part pictures that may give a vista: `vista(run) -> { aim } | null`. */
-export function eyeFor(level, views = []) {
+/** `options.grace` false: no margin grace in clip (the tests that prove the grace needed use it). */
+export function eyeFor(level, views = [], options = {}) {
   const rocks = level.colliders.filter(c => c.box && c.name !== 'closed' && !c.name?.startsWith('platform-') && c.high !== undefined);
   // The Hearth's houses and its people, round solids with a height: the eye stays out of them too.
   const discs = level.colliders.filter(c => !c.box && c.r && c.high !== undefined && /^(house|figure)-/.test(c.name ?? ''));
@@ -102,7 +103,7 @@ export function eyeFor(level, views = []) {
       // Where a part asks (swingTight, the forest), a line that begins inside the drawn grid's margin (he leans on the
       // bark, his pivot within its .8 m) may leave it: up to 1.3 m out, a sample refused only by the margin, not by the
       // drawing itself (the core test), lets the line go on, until the first wholly free one.
-      const grace = !globalThis.NO_GRACE && !!views.some(view => view.swingTight?.(run));
+      const grace = options.grace !== false && !!views.some(view => view.swingTight?.(run));
       let free = !grace;
       for (let s = .4; s < length; s += .3) {
         const x = pivot.x + direction.x * s, y = pivot.y + direction.y * s, z = pivot.z + direction.z * s;
