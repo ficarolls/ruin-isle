@@ -136,7 +136,11 @@ const shore = {
     }
     // The water rose at his feet since the tick before: it came to him; else he came to it.
     const was = t.t > 0 ? surface({ ...t, t: t.t - 1 }, hero.x, hero.z) : surface(t, hero.x, hero.z);
-    return !hero.air && surface(t, hero.x, hero.z) > was + 1e-9 ? 'rise' : 'deep';
+    if (!hero.air && surface(t, hero.x, hero.z) > was + 1e-9) return 'rise';
+    // Walked or jumped in of his own will, the shore throws him back on a refuge without a heart (the sea is all round
+    // and the beach is where one first plays: nothing there may kill a stroller, the driver). Thrown in by a blow, it
+    // costs as the sea does anywhere.
+    return hero.cause?.way === 'blow' || hero.cause?.way === 'shove' ? 'deep' : 'wade';
   },
 
   /** Ground the water will cover before it is still: no safe place there. */

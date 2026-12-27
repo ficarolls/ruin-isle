@@ -65,13 +65,14 @@ export const THINGS = [...CANNONS, ...BRAZIERS,
 export const ROAD = {
   width: 3,
   lines: [
-    [[-4, -338], [20, -346], [TOWER.x - 2, TOWER.z + 3]],
+    // The Hearth's road goes straight on from its end on the rim (18,-332), in its last direction (from (6,-300)).
+    [[18, -332], [22.5, -344], [TOWER.x - 2, TOWER.z + 3]],
     [[-4, -340], [-4, -370], [-10, -378], [10, -386], [22, -386]],
     [[14, -386], [24, -394], [40, -398], [44, -396], [44, LEDGE.z1 + .5]],
     [[LEDGE.x0, -421], [30, -421], [-27, -437]],
     [[LEDGE.x1 + 2, LEDGE.z1 - .5], [60, CROWN.z0]]
   ],
-  from: { x: -4, z: -338 },
+  from: { x: 18, z: -332 },
   to: [{ name: 'tower', x: TOWER.x - 2, z: TOWER.z + 3 }, { name: 'ledge', x: 46, z: -421 }, { name: 'hole', x: -27, z: -437 }]
 };
 

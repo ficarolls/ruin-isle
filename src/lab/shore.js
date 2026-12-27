@@ -17,7 +17,7 @@ const spiral = Array.from({ length: 13 }, (_, k) => {
 
 /** The legs of the road, each a list of points and what to do at its end. */
 export const LEGS = [
-  { name: 'tower', points: [p(18, -336), p(18, -346), p(TOWER.x - 3, TOWER.z + .2), p(TOWER.x + 2.6, TOWER.z + .2), p(BELLS.high.x, TOWER.z - 2), p(BELLS.high.x, BELLS.high.z + 1.3)], then: 'flood' },
+  { name: 'tower', points: [p(18, -332), p(22.5, -344), p(TOWER.x - 3, TOWER.z + .2), p(TOWER.x + 2.6, TOWER.z + .2), p(BELLS.high.x, TOWER.z - 2), p(BELLS.high.x, BELLS.high.z + 1.3)], then: 'flood' },
   { name: 'wait', points: [], then: 'floated' },
   { name: 'great bell', points: [p(BELLS.low.x, BELLS.low.z + 1.3)], then: 'ebb' },
   { name: 'bars', points: [p(TOWER.x - 1, TOWER.z - 2), p(TOWER.x - 2.6, TOWER.z + .2), p(TOWER.x + 2.6, TOWER.z + .2), p(TOWER.x + 3.5, TOWER.z + 1),

@@ -64,7 +64,7 @@ test('a bell struck from the tower deck rings; struck from below it does not', (
   assert.ok(!below.some(e => e.type === 'bell'));
 });
 
-test('deep and wading: under .9 m he wades; deeper he goes under and comes back near, one heart; water rising round him costs none', () => {
+test('deep and wading: under .9 m he wades; deeper he goes under and comes back near, without a heart; water rising round him costs none', () => {
   // Wading: the shallows at the middle level are half a metre deep.
   const run = onShore(0, -366);
   const hearts = run.hero.hearts;
@@ -77,11 +77,11 @@ test('deep and wading: under .9 m he wades; deeper he goes under and comes back 
   const events = play(deep, { x: 0, z: -1 }, 40).concat(play(deep, {}, 120));
   const fell = events.find(e => e.type === 'fell' && e.water);
   assert.ok(fell, 'he went under');
-  assert.equal(fell.tide, 'deep');
+  assert.equal(fell.tide, 'wade', 'walked in by his own will');
   const back = events.find(e => e.type === 'back');
   assert.ok(back && REFUGES.some(r => Math.hypot(r.x - back.x, r.z - back.z) < 1e-6), 'back on a refuge');
   assert.ok(Math.hypot(back.x - fell.x, back.z - fell.z) < 60, 'near where he went in');
-  assert.equal(deep.hero.hearts, h0 - 1);
+  assert.equal(deep.hero.hearts, h0, 'the shore throws a stroller back without a heart');
   // Rising: he stands on the beach and the flood rises over him: he is set on a refuge, no heart lost.
   const flood = onShore(-20, -352);
   const h1 = flood.hero.hearts;

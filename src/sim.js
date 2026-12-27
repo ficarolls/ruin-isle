@@ -1292,8 +1292,9 @@ function isleVertical(run, at) {
 
 /**
  * Deep water over the ground he stands on (a part's tide, src/levels/isle/shore/): he goes under as over the sea. The
- * part says how: 'deep' (he walked in), 'wave' (a wall of water took him), 'rise' (the water rose round him, gently)
- * or 'free' (a wave forgiven); a gentle one costs no heart on the way back.
+ * part says how: 'deep' (he went in), 'wave' (a wall of water took him), 'rise' (the water rose round him), 'free' (a
+ * wave forgiven) or 'wade' (he walked in by his own will where the sea is everywhere: the shore throws him back); all
+ * but 'deep' and 'wave' cost no heart on the way back.
  */
 function drown(run, level, events) {
   const { hero } = run;
@@ -1301,7 +1302,7 @@ function drown(run, level, events) {
   const how = level.drowns(run, hero);
   if (!how) return;
   Object.assign(hero, { state: 'fallen', stateTick: 0, haste: 0, cloak: 0 });
-  if (how === 'rise' || how === 'free') hero.gentle = true;
+  if (how === 'rise' || how === 'free' || how === 'wade') hero.gentle = true;
   events.push({ type: 'fell', ...position(hero), water: true, tide: how });
 }
 
