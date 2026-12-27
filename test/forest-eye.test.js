@@ -15,6 +15,7 @@ import { LEVELS } from '../src/levels/index.js';
 import { GIANTS, trunkWall } from '../src/levels/isle/forest/land.js';
 import { outside } from '../src/levels/isle/forest/rooms.js';
 import { layForestGrid } from './forest-grid.mjs';
+import { LAB_BOTS, newMemory } from '../src/lab/bots.js';
 
 // The wood's bark in the eye's grid, as live (else the eye here walks a wood the player never sees).
 layForestGrid();
@@ -196,5 +197,31 @@ for (const [x, z] of [[-161.22, -281.88], [-156.84, -268.4], [-161.76, -282.23],
       prev = now;
     }
     assert.ok(worst < 4 * Math.PI / 180, `the picture turned ${(worst * 180 / Math.PI).toFixed(1)}° in one tick by itself`);
+  });
+}
+
+// The lab's wanderer as isle-forest's wander runs it (7: 16 ticks over 4°, up to 73°, most at the Elder's east foot):
+// the hand turns the eye every 2.5 s. The tick after a hand turn was the worst: the eye then caught up a tick late.
+for (const [x, z] of [[-150, -268], [-138, -236]]) {
+  test(`the wanderer from (${x}, ${z}) for 4000 ticks with the hand turning: the picture never jumps by itself`, () => {
+    const run = forestRun(), at = floor(run, x, z, 16.5).y;
+    Object.assign(run.hero, { x, z, y: at, px: x, pz: z, py: at, vx: 0, vz: 0, vy: 0, air: 0, top: at, state: 'move', stateTick: 0 });
+    const r = rig(run), mem = newMemory(7), turns = [.9, -1.3, .5, -.6, 1.6, -.4];
+    let prev = null, lastTurns = r.turns, worst = 0, at1 = null;
+    for (let t = 0, k = 0; t < 4000; t++) {
+      if (t % 150 === 0) r.turn(turns[++k % turns.length], 0);
+      const was = [run.hero.x, run.hero.z];
+      tick(run, r, LAB_BOTS.wanderer(run, mem));
+      const now = dir(r);
+      // the rules put him elsewhere (the way back in): the game cuts the picture there
+      if (Math.hypot(run.hero.x - was[0], run.hero.z - was[1]) > 2) { r.reset(run.hero); prev = null; }
+      if (prev && r.turns === lastTurns && run.part === 'forest') {
+        const a = now.angleTo(prev);
+        if (a > worst) { worst = a; at1 = [t, run.hero.x.toFixed(1), run.hero.z.toFixed(1)]; }
+      }
+      lastTurns = r.turns;
+      prev = dir(r);
+    }
+    assert.ok(worst < 4 * Math.PI / 180, `the picture turned ${(worst * 180 / Math.PI).toFixed(1)}° in one tick (tick ${at1})`);
   });
 }
