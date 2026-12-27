@@ -351,6 +351,10 @@ function fight(run, enemy, memory, style) {
     gap > enemy.radius + tuning.keeper.throw.near + .7 && gap < tuning.keeper.throw.range && clearRay(run, hero, enemy)) {
     return heldStrike(run, enemy);
   }
+  // A guardian whose place names where to stand while it is not open (`stand`, plain data its place keeps: Mother Tide
+  // in her walls, the trench's middle where she lands open), a careful person goes there instead of at its body.
+  const stand = enemy.guardian && !opening ? enemy.stand : null;
+  if (stand) return Math.hypot(stand.x - hero.x, stand.z - hero.z) < .8 ? {} : toward(hero, stand);
   let approach = marks.some(mark => !lowBlow(mark) && touches(mark, enemy, .4)) ? {} : toward(hero, enemy);
   if (enemy.type === 'colossus' && hero.hit && !clearRay(run, hero, enemy)) {
     const direct = toward(hero, enemy);

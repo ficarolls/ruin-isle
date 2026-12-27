@@ -1,7 +1,7 @@
 // The wreck coast as a part of the isle (see make.js for what a part gives): its land, the tower of bells, the decks of
 // the wrecks, the floater, the tide that covers and uncovers its floor, where one comes back to from the water.
 // The guardian, the foes, the cannons, the Dawn and the folk come in their own commits (plan.md, step B).
-import { BOUNDS, CROWN, FLOATER, FLOATER_AT, LEDGE, MAST, SPOTS, TOWER, WRECKS, land } from './land.js';
+import { BOUNDS, CROWN, FLOATER, FLOATER_AT, LEDGE, MAST, SPOTS, TOWER, TRENCH, WRECKS, land } from './land.js';
 import { LEVEL, SECOND, TIMES, WALL, front, readTide, keepTide, stage, surface } from './tide.js';
 import { CHESTS, contact, enter, leave, mistSolids, newStory, onChoose, setup, update } from './script.js';
 import { MIREL_HULL, shoreToys } from './toys.js';
@@ -111,6 +111,9 @@ function floaterSolids(run) {
 
 // ---------------------------------------------------------------- the water and the hero
 
+/** Mother Tide holds the sea out of the trench in two walls until she is healed: there no water stands (plan 6). */
+export const held = (run, x, z) => x >= TRENCH.x0 && x <= TRENCH.x1 && z >= TRENCH.z0 && z <= TRENCH.z1 && notesOf(run)?.fight?.state !== 'won';
+
 /** The highest the water will stand at (x, z) before the sea is still again, the bells that wait included. */
 function highest(tide, x, z) {
   let level = surface(tide, x, z);
@@ -140,7 +143,7 @@ const shore = {
     const notes = notesOf(run);
     if (!notes?.tide) return null;
     const t = notes.tide, depth = surface(t, hero.x, hero.z) - hero.y;
-    if (depth <= WADE) return null;
+    if (depth <= WADE || held(run, hero.x, hero.z)) return null;
     const at = front(t);
     if (at !== null && hero.z <= at + 3 && hero.z >= at - 6) {
       if (t.free) { t.free = false; return 'free'; }
@@ -159,7 +162,7 @@ const shore = {
   /** Ground the water will cover before it is still: no safe place there. */
   wetAt(run, x, z, y) {
     const notes = notesOf(run);
-    return notes?.tide ? highest(notes.tide, x, z) - y > WADE : false;
+    return notes?.tide && !held(run, x, z) ? highest(notes.tide, x, z) - y > WADE : false;
   },
 
   /** Back from the water: the nearest refuge it will not cover; after a wall, the nearest on the shore's side of it. */

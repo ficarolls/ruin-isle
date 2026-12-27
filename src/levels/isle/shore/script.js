@@ -6,6 +6,7 @@ import { distance, position, touches as reaches } from '../../../enemies.js';
 import { heal, offer } from '../../../script.js';
 import { MARKS, MIREL_HULL } from './toys.js';
 import { chains, wave } from './foes.js';
+import { fightStep } from './fight.js';
 import { SECOND, TIMES, newTide, ring, stage, step, surface } from './tide.js';
 
 /** The Dawn's scene: how near, how long (at most 6 s), how long the power key is held to skip it. */
@@ -243,6 +244,7 @@ export function update(run, events, pose, refuges = []) {
   floaterStep(run, events, pose);
   if (run.status !== 'play' && run.status !== undefined) return;
   dawnStep(run, events);
+  fightStep(run, events);
   mistStep(run, events);
   groups(run, events);
   chests(run, events);
@@ -295,4 +297,6 @@ export function leave(run) {
   if (s.dawn === 'scene') s.dawn = run.powers?.dawn ? 'taken' : 'lying';
   s.shades = [];
   for (const g of Object.values(s.groups ?? {})) if (g.state === 'awake' || g.state === 'sunk') Object.assign(g, { state: 'idle', ids: [], sunk: null });
+  // Mother Tide's fight unwon is forgotten whole when he leaves the shore (rule 3).
+  if (s.fight?.state === 'on') Object.assign(s.fight, { state: 'idle', id: null });
 }

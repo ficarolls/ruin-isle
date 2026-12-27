@@ -372,6 +372,28 @@ function shoreGroup(group, fires) {
   seen: [...new Set(SHORE_GROUPS[group].roster[fires - 1])].filter(t => t !== 'soldier').flatMap(t => SHORE_FOES[t].map(m => `${t}:${m}`)) };
 }
 
+/**
+ * Mother Tide, part 1 "In the walls" (isle-shore): he comes down the ledge's ramp into the trench with the spear, the
+ * Dawn taken; the fight begins as he stands on its floor (shore/fight.js). Won when she wakes (part 1 alone for now).
+ */
+function tideFight(fires = 1) {
+  return { setup(options) {
+    const run = createRun({ ...options, level: 'isle' });
+    run.tale.phase = 'isle';
+    run.lit = [...SHORE_BEFORE[fires]];
+    ARTS.forEach((art, i) => { run.arts[art] = run.lit.length > i; });
+    LEVELS.isle.goTo(run, 'shore', []);
+    run.enemies = [];
+    Object.assign(run.powers, { spear: true, dawn: true });
+    for (const g of Object.values(run.story.groups)) g.state = 'cleared';
+    const x = 56, z = -436, y = LEVELS.isle.floor(x, z, 0, run)?.y ?? -9;
+    Object.assign(run.hero, { x, z, y, px: x, pz: z, py: y, top: y, fx: 0, fz: -1, safe: { x, z, y, support: 0 } });
+    step(run, {});
+    return run;
+  }, win: run => run.story.fight?.state === 'won', limit: 6 * 60 * 60, guardian: true, wide: true,
+  seen: ['guardian:burst', 'guardian:snap', 'guardian:tail'] };
+}
+
 export const FIGHTS = {
   ...Object.fromEntries(['felling', 'thicket', 'rim'].flatMap(name => [1, 2, 3].map(n => [`forest-${name}-${n}`, forestWake(name, n)]))),
   antler: antlerFight(), 'antler-flame': antlerFight(['spear', 'flame']),
@@ -386,6 +408,7 @@ export const FIGHTS = {
   ...Object.fromEntries(['gallery', 'shore', 'ante'].flatMap(g => [1, 2, 3].map(n => [`cave-${g}-${n}`, caveGroup(g, n)]))),
   'listener-1': listenerFight(1), listener: listenerFight(3),
   ...Object.fromEntries(['bar', 'reef'].flatMap(g => [1, 2, 3].map(n => [`shore-${g}-${n}`, shoreGroup(g, n)]))),
+  'tide-1': tideFight(),
   'isle-bite': meadowBlow('bite'), 'watcher-charge': meadowBlow('charge'),
   ...Object.fromEntries(POWER_SETS.map(set => [set.length === 1 ? 'trial' : `trial-${set.slice(1).join('-')}`, trial(set, set.length > 1)])),
   blob: single('blob'), raider: single('raider'), tusker: single('tusker'), warden: single('warden'),

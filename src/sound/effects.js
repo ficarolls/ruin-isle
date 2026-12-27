@@ -726,6 +726,8 @@ export const SOUNDS = {
   tide: null,
   // The floater settles across the gut: its creak and thump come with the shore's own sounds (shore stage).
   floated: null,
+  // Mother Tide's fight (isle-shore): her sounds come with her picture (step C); a wall's splash is the splash.
+  tideFight: null,
   // The Dawn at the bottom of its hole: its scene and its rising light; the black mist burned away by it.
   dawnLight: sound(e => e.state === 'rise' ? 'fireTake' : 'fireBreath', 1),
   mist: fixed('waveClear', 1),
