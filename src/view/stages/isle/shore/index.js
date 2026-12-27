@@ -128,15 +128,15 @@ function wreckParts() {
     for (const v of [0, 1]) {
       parts.push(beam(at(0, v, 0), at(1, v, 0), .16, TINT.deck));
       const posts = Math.max(2, Math.round(len / 1.8) + 1);
-      for (let k = 0; k < posts; k++) { const u = k / (posts - 1), f = at(u, v, 0); parts.push(beam(f, [f[0], f[1] + 1, f[2]], .12, TINT.deck)); }
-      parts.push(beam(at(0, v, .95), at(1, v, .95), .05, TINT.rope));
+      for (let k = 0; k < posts; k++) { const u = k / (posts - 1), f = at(u, v, 0); parts.push(beam(f, [f[0], f[1] + .8, f[2]], .12, TINT.deck)); }
+      parts.push(beam(at(0, v, .75), at(1, v, .75), .05, TINT.rope));
     }
   }
   // The rails round the tower's deck (wrecks.js RAILS: walls in the rules), posts and a rope at the deck's height.
   for (const [x0, z0, x1, z1] of RAILS.slice(0, 4)) {
     const len = Math.hypot(x1 - x0, z1 - z0), n = Math.max(2, Math.round(len / 1.8) + 1), y = TOWER.deck;
-    for (let k = 0; k < n; k++) { const u = k / (n - 1), x = x0 + (x1 - x0) * u, z = z0 + (z1 - z0) * u; parts.push(beam([x, y - .05, z], [x, y + 1, z], .12, TINT.deck)); }
-    parts.push(beam([x0, y + .95, z0], [x1, y + .95, z1], .05, TINT.rope));
+    for (let k = 0; k < n; k++) { const u = k / (n - 1), x = x0 + (x1 - x0) * u, z = z0 + (z1 - z0) * u; parts.push(beam([x, y - .05, z], [x, y + .8, z], .12, TINT.deck)); }
+    parts.push(beam([x0, y + .75, z0], [x1, y + .75, z1], .05, TINT.rope));
   }
   for (const st of STUMPS) {
     const y0 = (land(st.x, st.z) ?? -2) - .4, y1 = y0 + .4 + st.tall;
@@ -161,9 +161,10 @@ function thingsGeometry() {
   const parts = FIXED.flatMap(p => p.name && WRECK_NAMES.has(p.name) ? hullParts(p) : [block(p.x0, p.x1, Math.max(p.low, -6), p.top, p.z0, p.z1, TINT.deck)]);
   parts.push(...wreckParts());
   // The tower's posts and beam over its deck, the three bells hanging under it.
-  parts.push(block(TOWER.x - 4.2, TOWER.x - 3.6, TOWER.deck, TOWER.deck + 4, TOWER.z - 4.9, TOWER.z - 4.3, TINT.deck));
-  parts.push(block(TOWER.x + 3.6, TOWER.x + 4.2, TOWER.deck, TOWER.deck + 4, TOWER.z - 4.9, TOWER.z - 4.3, TINT.deck));
-  parts.push(block(TOWER.x - 4.2, TOWER.x + 4.2, TOWER.deck + 3.6, TOWER.deck + 4, TOWER.z - 4.9, TOWER.z - 4.3, TINT.deck));
+  const bz = BELLS.middle.z;
+  parts.push(block(TOWER.x - 4.2, TOWER.x - 3.6, TOWER.deck, TOWER.deck + 4, bz - .3, bz + .3, TINT.deck));
+  parts.push(block(TOWER.x + 3.6, TOWER.x + 4.2, TOWER.deck, TOWER.deck + 4, bz - .3, bz + .3, TINT.deck));
+  parts.push(block(TOWER.x - 4.2, TOWER.x + 4.2, TOWER.deck + 3.6, TOWER.deck + 4, bz - .3, bz + .3, TINT.deck));
   for (const b of Object.values(BELLS)) {
     const g = new THREE.CylinderGeometry(b.r * .55, b.r * 1.05, b.high - b.low, 12).translate(b.x, (b.low + b.high) / 2, b.z).toNonIndexed();
     const n = g.attributes.position.count, t = new Float32Array(n * 3);

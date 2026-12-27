@@ -28,9 +28,10 @@ export const FIXED = [
 
 /** The three bells on the tower's beam, over its deck's sea side, struck from the deck. */
 export const BELLS = {
-  low: { x: TOWER.x - 3.5, z: TOWER.z - 4.5, low: TOWER.deck + .4, high: TOWER.deck + 1.7, r: .6 },
-  middle: { x: TOWER.x, z: TOWER.z - 4.6, low: TOWER.deck + .7, high: TOWER.deck + 1.7, r: .45 },
-  high: { x: TOWER.x + 3.5, z: TOWER.z - 4.5, low: TOWER.deck + .4, high: TOWER.deck + 1.7, r: .6 }
+  // 1.5 m inside the deck's edges, so a blow's lunge ends on the deck (found by hand: at the edge it carried him off).
+  low: { x: TOWER.x - 3, z: TOWER.z - 3.5, low: TOWER.deck + .4, high: TOWER.deck + 1.7, r: .6 },
+  middle: { x: TOWER.x, z: TOWER.z - 3.5, low: TOWER.deck + .7, high: TOWER.deck + 1.7, r: .45 },
+  high: { x: TOWER.x + 3, z: TOWER.z - 3.5, low: TOWER.deck + .4, high: TOWER.deck + 1.7, r: .6 }
 };
 
 /** The beach and the tower on its rock (reached from the road on foot, before any bell): always refuges. */

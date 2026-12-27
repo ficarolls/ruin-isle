@@ -42,8 +42,22 @@ export const RAILS = [
   [D.x0, D.z0, D.x1, D.z0], [D.x1, D.z0, D.x1, D.z1], [D.x0, D.z0, D.x0, D.z1], [C.x1, D.z1, D.x1, D.z1],
   [C.x0, D.z1, C.x0, -337.5], [C.x1, D.z1, C.x1, -337.5]
 ];
-const rail = ([x0, z0, x1, z1]) => ({ box: true, x: (x0 + x1) / 2, z: (z0 + z1) / 2, hx: Math.max(.08, Math.abs(x1 - x0) / 2), hz: Math.max(.08, Math.abs(z1 - z0) / 2),
-  low: -6, high: TOWER.deck + 1, name: 'tower-rail' });
+/** Rails stand 0.8 m over what they guard, so a jump (its apex 1.25 m) clears them: one may still dive on purpose. */
+const RAIL = .8;
+function rails(floor) {
+  const out = [];
+  RAILS.forEach(([x0, z0, x1, z1], k) => {
+    // In pieces of 2 m, each as high as the walk beside it: the deck, or the causeway rising along its rails.
+    const len = Math.hypot(x1 - x0, z1 - z0), n = Math.max(1, Math.ceil(len / 2));
+    for (let i = 0; i < n; i++) {
+      const xa = x0 + (x1 - x0) * i / n, xb = x0 + (x1 - x0) * (i + 1) / n, za = z0 + (z1 - z0) * i / n, zb = z0 + (z1 - z0) * (i + 1) / n;
+      const top = k < 4 ? TOWER.deck : Math.max(floor(xa, za) ?? 0, floor(xb, zb) ?? 0);
+      out.push({ box: true, x: (xa + xb) / 2, z: (za + zb) / 2, hx: Math.max(.08, Math.abs(xb - xa) / 2), hz: Math.max(.08, Math.abs(zb - za) / 2),
+        low: -6, high: top + RAIL, name: 'tower-rail' });
+    }
+  });
+  return out;
+}
 
 const post = (x, z, h, name) => ({ box: true, x, z, hx: .16, hz: .16, low: -14, high: h, name });
 
@@ -54,6 +68,6 @@ export function wreckEdges(floor) {
   for (const m of MASTS) edges.push(post(m.x, m.z, m.y + 2, 'wreck-mast'));
   for (const st of STUMPS) edges.push(post(st.x, st.z, (floor(st.x, st.z) ?? -2) + st.tall, 'bridge-stump'));
   for (const c of CHAINS) edges.push(post(c.anchor.x, c.anchor.z, (floor(c.anchor.x, c.anchor.z) ?? -2) + 1.6, 'wreck-anchor'));
-  edges.push(...RAILS.map(rail));
+  edges.push(...rails(floor));
   return edges;
 }
