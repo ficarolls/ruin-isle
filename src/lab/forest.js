@@ -13,13 +13,15 @@ import { BACK } from '../levels/isle/forest/script.js';
 import { BED, EMBER, GLADE, inBed } from '../levels/isle/forest/land.js';
 import { ROOTS, STATIONS, TORCHES, onBoard, points } from '../levels/isle/forest/antler.js';
 import { PLACES, sample } from '../levels/isle/forest/antlerPath.js';
-import { ROOMS } from '../levels/isle/forest/rooms.js';
+import { ROAD_LINES, ROOMS } from '../levels/isle/forest/rooms.js';
 
 const HEARTH_WAY = [[-20, -176], [-46, -200], [-72, -214]];
-const ROAD = [[-90, -217], [-108, -220], [-122, -222], [-112, -213], [-114, -204], [-117, -201.5], [-124, -202.5]];
-// Across the water where its west bank can be climbed: north of z -184 (from -212 to -184 it is a wall of 1-2 m).
-const OVER = [[-131, -190], [-137, -184], [-141, -178], [-148, -178], [-152, -184]];
-const TO_GLADE = [[-164, -195], [-167, -188], [-167, -198], [-165, -207], [-165, -218], [-170, -224], [-182, -232]];
+// The road of the story itself (rooms.js ROAD_LINES, one list): from the way in to the bank, over the brook north of
+// the pool, and from the burning tree on to the glade.
+const ROAD_IN_LINE = ROAD_LINES[0], AT_BANK = ROAD_IN_LINE.findIndex(([x, z]) => x === -128 && z === -203.5);
+const ROAD = ROAD_IN_LINE.slice(1, AT_BANK + 1);
+const OVER = ROAD_IN_LINE.slice(AT_BANK + 2, -1);
+const TO_GLADE = ROAD_LINES[1];
 
 /** The next point of a way not yet reached (within `near`), kept in memory under `key`. */
 function along(memory, key, way, hero, near = 1.4) {
