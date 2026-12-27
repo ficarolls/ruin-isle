@@ -5,7 +5,7 @@ import { floor } from '../src/levels/ground.js';
 import { LEVELS } from '../src/levels/index.js';
 import { BELLS, REFUGES, WADE, keepShore, notesOf, readShore } from '../src/levels/isle/shore/index.js';
 import { FLOATER_AT, LEDGE, MAST, SPOTS, TOWER } from '../src/levels/isle/shore/land.js';
-import { BOX, SECOND, ring, stage } from '../src/levels/isle/shore/tide.js';
+import { BOX, LEVEL, SECOND, ring, stage } from '../src/levels/isle/shore/tide.js';
 import { TIDE_BOX } from '../src/view/stages/isle/shore/water.js';
 
 const play = (run, order, ticks) => { const events = []; for (let i = 0; i < ticks; i++) events.push(...step(run, order)); return events; };
@@ -182,7 +182,7 @@ test('no level strands the hero: what he reaches at low, middle or high has a wa
   const run = onShore();
   const anchors = LEVELS.isle.anchors('shore');
   const middle = grid(run, 0), sources = anchors.map(a => middle.at(a.x, a.z)), home = spread(middle, sources, true);
-  for (const [name, level] of [['low', -6], ['middle', 0], ['high', 2.4]]) {
+  for (const [name, level] of [['low', LEVEL.low], ['middle', 0], ['high', LEVEL.high]]) {
     const g = grid(run, level), reached = spread(g, anchors.map(a => g.at(a.x, a.z)).concat(REFUGES.map(r => g.at(r.x, r.z))));
     const stranded = [];
     // The mast's nest and rigging: its way home at the middle level is cannon C4 (task 7.2), not built yet.
@@ -191,4 +191,49 @@ test('no level strands the hero: what he reaches at low, middle or high has a wa
     assert.equal(stranded.length, 0, `${name}: ${stranded.length} cells reached with no way home at the middle level, first at ${stranded.slice(0, 3).map(k => `${g.x0 + k % g.nx},${g.z0 + Math.floor(k / g.nx)}`).join(' ')}`);
   }
   for (const r of REFUGES) assert.ok(home[middle.at(r.x, r.z)] < Infinity, `the refuge at ${r.x},${r.z} has no way home`);
+});
+
+test('the Dawn: its scene under 6 s holds the sea a minute; skip gives it at once; its light burns the mist and the shades; kept after a reload', async () => {
+  const { DAWN, DAWN_SCENE, MIST } = await import('../src/levels/isle/shore/script.js');
+  const { keepIsle } = await import('../src/story.js');
+  const { SPOTS: S } = await import('../src/levels/isle/shore/land.js');
+  const run = onShore(S.ledge.x, S.ledge.z);
+  Object.assign(run.powers, { spear: true });
+  run.parts.meadow.done = true;
+  run.arts.counter = true;
+  run.tale.phase = 'isle';
+  const t = tideOf(run);
+  ring(t, 'low');
+  play(run, {}, 50 * SECOND);
+  assert.equal(stage(t), 'out');
+  put(run, DAWN.x + 1, DAWN.z);
+  const scene = play(run, {}, 2);
+  assert.ok(scene.some(e => e.type === 'scene' && e.name === 'dawn' && e.on));
+  assert.ok(t.t <= 15 * SECOND + 3, 'the sea holds its breath: a minute of the ebb left');
+  const during = play(run, { x: 1, z: 0 }, DAWN_SCENE.ticks - 10);
+  assert.ok(Math.hypot(run.hero.x - DAWN.x - 1, run.hero.z - DAWN.z) < .1, 'he stands while the scene plays');
+  during.push(...play(run, {}, 14));
+  assert.equal(run.powers.dawn, true);
+  assert.ok(during.some(e => e.type === 'power' && e.name === 'dawn'));
+  assert.ok(during.some(e => e.type === 'dawnReady'), 'full at once for its first trial');
+  // The mist closes the ramp with its shades; one burst near it burns both.
+  const notes = notesOf(run);
+  assert.equal(notes.mist, 'standing');
+  assert.equal(run.enemies.filter(e => notes.shades.includes(e.id)).length, MIST.shades);
+  put(run, MIST.x - 2, MIST.z + 2.5, floor(run, MIST.x - 2, MIST.z + 2.5, 0)?.y);
+  const burst = play(run, { power: true }, 1).concat(play(run, {}, 90));
+  assert.ok(burst.some(e => e.type === 'mist' && e.state === 'gone'), 'the mist burned');
+  assert.equal(run.enemies.filter(e => notes.shades.includes(e.id) && e.hp > 0).length, 0, 'the shades burned');
+  // Kept: a reload has the power and no mist; the scene never comes again.
+  const loaded = createRun({ checkpoint: JSON.parse(JSON.stringify(keepIsle(run))), gifts: run.gifts });
+  assert.equal(loaded.powers.dawn, true);
+  assert.equal(notesOf(loaded).mist, 'gone');
+  // Skip: a second game, the power held 30 ticks into the scene.
+  const quick = onShore(S.ledge.x, S.ledge.z);
+  ring(tideOf(quick), 'low');
+  play(quick, {}, 10 * SECOND);
+  put(quick, DAWN.x + 1, DAWN.z);
+  play(quick, {}, 2);
+  play(quick, { powerHeld: true }, DAWN_SCENE.skip + 1);
+  assert.equal(quick.powers.dawn, true, 'skipped: the power at once');
 });

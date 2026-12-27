@@ -1,9 +1,9 @@
 // The wreck coast as a part of the isle (see make.js for what a part gives): its land, the tower of bells, the decks of
 // the wrecks, the floater, the tide that covers and uncovers its floor, where one comes back to from the water.
 // The guardian, the foes, the cannons, the Dawn and the folk come in their own commits (plan.md, step B).
-import { touches } from '../../../enemies.js';
 import { BOUNDS, CROWN, FLOATER, FLOATER_AT, LEDGE, MAST, SPOTS, TOWER, land } from './land.js';
-import { LEVEL, front, newTide, readTide, keepTide, ring, stage, step, surface } from './tide.js';
+import { LEVEL, front, readTide, keepTide, stage, surface } from './tide.js';
+import { contact, enter, leave, mistSolids, newStory, setup, update } from './script.js';
 
 /** Water deeper than this over the ground (m) and one goes under; less, one wades. */
 export const WADE = .9;
@@ -154,34 +154,13 @@ const shore = {
 
   script: {
     steps: ['play'],
-    story: () => ({ tide: newTide(), floater: { share: 0, floated: false, pose: null, prev: null } }),
-    solids: floaterSolids,
-    enter(run) {
-      // The tide went on while he was away: it never waits for him.
-      const t = run.story.tide;
-      if (t && t.seen !== null && run.tick > t.seen) step(t, [], Math.min(run.tick - t.seen, 200 * 60));
-    },
-    update(run, events) {
-      const notes = run.story, t = notes.tide;
-      step(t, events);
-      t.seen = run.tick;
-      // The floater: lifted by the flood, carried into the gut by its fall, laid there for good.
-      const f = notes.floater;
-      if (!f.floated && (t.phase === 'high' && stage(t) === 'drain' || f.share > 0)) {
-        f.share = Math.min(1, f.share + 1 / (10 * 60));
-        if (f.share >= 1) {
-          f.floated = true;
-          events.push({ type: 'floated' }, { type: 'save', why: 'floater' });
-        }
-      }
-      f.prev = f.pose ?? floaterPose(notes);
-      f.pose = floaterPose(notes);
-    },
-    contact(run, shape, events) {
-      const { hero } = run;
-      if (Math.abs(hero.y - TOWER.deck) > .6) return;
-      for (const [bell, at] of Object.entries(BELLS)) if (touches(shape, at, at.r)) ring(run.story.tide, bell, events);
-    }
+    story: () => newStory(),
+    solids: run => [...floaterSolids(run), ...mistSolids(run)],
+    enter,
+    setup,
+    leave,
+    update: (run, events) => update(run, events, floaterPose),
+    contact: (run, shape, events) => contact(run, shape, events, BELLS, TOWER.deck)
   }
 };
 
@@ -191,6 +170,6 @@ export function readShore(value) {
   const tide = readTide(value?.tide);
   if (!tide) return null;
   const share = Number(value.floater?.share);
-  return { tide, floater: { share: Number.isFinite(share) ? Math.min(1, Math.max(0, share)) : 0, floated: !!value.floater?.floated, pose: null, prev: null } };
+  return { ...newStory(), tide, floater: { share: Number.isFinite(share) ? Math.min(1, Math.max(0, share)) : 0, floated: !!value.floater?.floated, pose: null, prev: null } };
 }
 export { CROWN, MAST };

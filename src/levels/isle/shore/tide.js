@@ -1,6 +1,6 @@
 // The tide of the shore: three bells on one tower and the sea that obeys them. Rules only, plain data, counted in
 // ticks (60 a second), so a recording plays the same and a save in the middle of an ebb goes on from its tick.
-//   low    the great bell: the sea draws back to -6 in 6 s, stays, shows a white line far out at 55 s and comes back
+//   low    the great bell: the sea draws back to -12 in 6 s (all but the gut runs dry), stays, shows a white line far out at 55 s and comes back
 //          as a wall at 75 s, running south at 9 m/s until it has passed the beach
 //   middle the small bell: the sea as it always is (0). Rung in an ebb, the white line comes now and the wall 20 s
 //          later (the same warning); rung in a flood, the water falls at once
@@ -9,7 +9,7 @@
 // The picture reads the same numbers (src/view/stages/isle/shore/water.js, TIDE): keep the two in step.
 
 export const SECOND = 60;
-export const LEVEL = { low: -6, middle: 0, high: 2.4 };
+export const LEVEL = { low: -12, middle: 0, high: 2.4 };
 export const TIMES = {
   fall: 6 * SECOND,          // the ebb's breath
   warn: 55 * SECOND,         // the white line far out
@@ -108,7 +108,8 @@ export function ring(tide, bell, events = []) {
     calm(tide, events);
     return true;
   }
-  if (tide.phase === bell) return false;
+  // The same bell while its sea still lies there does nothing; once the sea is coming back it waits for the next.
+  if (tide.phase === bell && !['warn', 'wave', 'drain'].includes(stage(tide))) return false;
   if (tide.phase !== 'middle') return wait();
   begin(tide, bell, events);
   return true;

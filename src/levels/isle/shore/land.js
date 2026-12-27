@@ -10,7 +10,7 @@ export const BOUNDS = { x0: -240, x1: 240, z0: -460, z1: -334 };
 // Places of the plan, metres.
 export const TOWER = { x: 28, z: -350, rock: 3, r: 8, deck: 6.5 };                   // the bell tower on its rock
 export const BEACH = { z0: -356, z1: -334, top: 1.2, low: -.4 };
-export const GUT = { z0: -418, z1: -400, x0: -150, x1: 150, y: -12 };
+export const GUT = { z0: -418, z1: -400, x0: -150, x1: 150, y: -18 };
 export const LEDGE = { x0: 40, x1: 58, z0: -424, z1: -418, y: 3.5 };                 // the Crown ledge: the fight's door
 export const CROWN = { x0: 38, x1: 58, z0: -432, z1: -424, y: 26 };                  // the Crown Rock and its bowl
 export const TRENCH = { x0: 34, x1: 62, z0: -458, z1: -432, y: -9 };                 // where the walls stand

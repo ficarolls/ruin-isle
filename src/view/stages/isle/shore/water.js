@@ -10,8 +10,8 @@ import { AIR, NOISE, shared } from '../../../light.js';
 export const BAND = { x0: -264, x1: 264, z0: -540, z1: -290 };
 /** Where the tide is whole: the bay and its fan to the north, which ends at the Summit's box (driver, 27.12). */
 export const TIDE_BOX = { x0: -240, x1: 240, z0: -500, z1: -334, fade: 24 };
-/** The shore's own depth texture covers its box: heights of the floor, one byte from -14 m to +10 m. */
-export const DEPTH = { x0: -240, z0: -500, w: 480, d: 166, low: -14, high: 10 };
+/** The shore's own depth texture covers its box: heights of the floor, one byte from -20 m to +10 m. */
+export const DEPTH = { x0: -240, z0: -500, w: 480, d: 166, low: -20, high: 10 };
 
 /** The tide's uniforms, shared by the sea, the crest, the floor and the walls. */
 export const tide = {

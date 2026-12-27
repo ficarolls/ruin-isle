@@ -726,6 +726,9 @@ export const SOUNDS = {
   tide: null,
   // The floater settles across the gut: its creak and thump come with the shore's own sounds (shore stage).
   floated: null,
+  // The Dawn at the bottom of its hole: its scene and its rising light; the black mist burned away by it.
+  dawnLight: sound(e => e.state === 'rise' ? 'fireTake' : 'fireBreath', 1),
+  mist: fixed('waveClear', 1),
   bench: null, // Resting at the Hearth's bench: the save's own soft sound and the hearts filling say it.
   // The Hearth wakes (isle-hearth): its camp fire takes from the lantern, a door opens (wood, as a chest's lid), the
   // window lamp takes fire, the lectern's book opens a page.
