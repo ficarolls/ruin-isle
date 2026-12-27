@@ -21,15 +21,13 @@ const DRIFT = 40, FAST = 120, HAND = 1.2;
 export function createCamera() {
   const camera = new THREE.PerspectiveCamera(48, 1, .1, 1400);
   const aheadAt = new THREE.Vector3(), lastTurn = { saves: 0, has: false, pos: new THREE.Vector3(), went: new THREE.Vector3(), q: new THREE.Quaternion(), full: new THREE.Quaternion(), limited: new THREE.Quaternion(), chest: new THREE.Vector3(), ok: false }, pivot = new THREE.Vector3(), look = new THREE.Vector3(), offset = new THREE.Vector3(), shake = new THREE.Vector3(), freeAt = new THREE.Vector3(), seen = {};
-  let tightSide = 0, aside = 0, asideOn = false, asideFor = 0, yaw = 0, pitch = 20 * RAD, hand = 0, length = 7.5, free = 7.5, spread = 0, trauma = 0, clock = 0, push = 0, foe = 0, squeeze = 0, vista = 0, fast = 0;
+  let handTick = false, steepCap = 80 * RAD, tightSide = 0, aside = 0, asideOn = false, asideFor = 0, yaw = 0, pitch = 20 * RAD, hand = 0, length = 7.5, free = 7.5, spread = 0, trauma = 0, clock = 0, push = 0, foe = 0, squeeze = 0, vista = 0, fast = 0;
   // glide: an open cloak, the eye comes in close and a little above; aloft: the hero far over his floor, the eye goes
   // with him; rise: a wall behind a flier lifts the eye over him; roll: the eye leans with his turn; turnAt: his last way.
   let glide = 0, aloft = 0, rise = 0, risen = false, roll = 0, turnAt = null, rush = 0, lift = 0;
   // near: the hero within NEAR m of a great foe's body (tall GREAT m or more): the eye goes up and back until the foe's
   // feet, the hero and the ground before him are in the picture; what of the foe stands between is drawn faded.
-  let near = 0, close = false, under = 0, see = 0;
-  // shell: a place's duel room (place.duelShell): metres farther back and degrees higher on the duel line, eased in.
-  let shellBack = 0, shellUp = 0;
+  let near = 0, close = false, under = 0;
   const shot = { on: 0, at: new THREE.Vector3(), to: new THREE.Vector3(), lens: 48, free: false };
   // A glance: the eye turns and widens to show a place for a moment (the isle's first look at its mountain), through
   // the shot, so the walk keeps its own yaw: the player's keys mean what they meant. It eases in, holds, eases out.
@@ -85,9 +83,6 @@ export function createCamera() {
     get near() { return near; },
     /** 0-1: the hero right by a great foe's body, where it may stand between: what of it does is seen through. */
     get under() { return under; },
-    /** 0-1: in a duel with a great foe, whatever of it stands between the eye and the hero's chest is seen through (the
-     *  picture dithers only what is on that line, so the foe is never lost): the duel's own measure, under or not. */
-    get see() { return Math.max(under, see); },
     /** A stage's own shot may turn it: the walk then goes where that shot looks (the isle's memory, main.js). */
     set yaw(value) { yaw = wrap(value); },
     get pitch() { return pitch; },
@@ -109,7 +104,7 @@ export function createCamera() {
       hand = 0;
       foot = hero.y;
       pivot.set(hero.x, hero.y + EYE * tall, hero.z);
-      spread = foe = squeeze = vista = glide = aloft = rise = roll = rush = fast = lift = near = under = see = shellBack = shellUp = 0;
+      spread = foe = squeeze = vista = glide = aloft = rise = roll = rush = fast = lift = near = under = 0;
       close = false;
       risen = false;
       turnAt = null;
@@ -148,6 +143,7 @@ export function createCamera() {
       yaw = wrap(yaw - dx);
       pitch = clamp(pitch + dy, -6 * RAD, 62 * RAD);
       hand = 2;
+      handTick = true;
       // A stage that keeps the hand's view (place.still) holds it until that much plain running has passed.
       rest = place?.still?.hold ?? 0;
       untouched = 0; keepSpeed = 0; keeping = false;
@@ -172,6 +168,9 @@ export function createCamera() {
       if (settling > 0) settling--;
       clock += dt;
       hand = Math.max(0, hand - dt);
+      // (the update right after the hand turned the eye: the forest's eye settles at once there, never after)
+      const handNow = handTick;
+      handTick = false;
       // place.still: the eye never turns by itself. What the hand set (yaw and pitch) stays while he fights or stands;
       // only plain running wears it off, and then the eye swings slowly behind his run.
       const still = place.still, pace0 = Math.hypot(h.vx, h.vz), walking = pace0 > 1 && h.state === 'move';
@@ -233,11 +232,6 @@ export function createCamera() {
       close = gap < (close ? NEAR + 2 : NEAR) && !aimOnly;
       near = ease(near, close ? 1 : 0, 1.6, dt);
       under = ease(under, gap < UNDER ? 1 : 0, 8, dt);
-      see = ease(see, close ? 1 : 0, 4, dt);
-      // A place whose room lets the eye stand back in a duel (the cave's hall: its rock round it is soft) gives how much.
-      const shell = close ? place.duelShell?.(run, portrait) : null;
-      shellBack = ease(shellBack, shell?.back ?? 0, 1.6, dt);
-      shellUp = ease(shellUp, shell?.up ?? 0, 1.6, dt);
       pivot.x = ease(pivot.x, x + h.vx * .10, 11, dt);
       pivot.z = ease(pivot.z, z + h.vz * .10, 11, dt);
       // The land leads the eye: of a jump it takes a small part, down a hole it goes with him, but not under the stage's water.
@@ -281,14 +275,14 @@ export function createCamera() {
           const side = wrap(Math.atan2(boss.x - x, boss.z - z) - yaw), off = Math.max(0, Math.abs(side) - edge);
           yaw = wrap(yaw + Math.sign(side) * Math.min(off, 1.2 + near) * dt * (1.7 + near * 1.8));
         }
-        const duel = base() - foe * 9 * RAD + near * (NEAR_PITCH + shellUp) * RAD, low = LOW * RAD;
+        const duel = base() - foe * 9 * RAD + near * NEAR_PITCH * RAD, low = LOW * RAD;
         pitch = ease(pitch, duel + (low - duel) * under + (spread * 13 + vista * 6 + glide * 7) * RAD, .9 + glide * 2 + near * 1.5 + under * 2, dt);
       }
       // In the glide the hero with his open wing fills about a third of a wide picture and half of a tall one; a stage may
       // open the lens and draw the eye back a little at the full run (place.sprint); never with reduced motion.
       fast = ease(fast, place.sprint && !calm && h.state === 'move' && !h.air ? h.haste : 0, 3, dt);
       const resting = portrait ? place.portrait.length : place.length, flying = portrait ? 8 : 3.6;
-      const want = resting + (flying - resting) * glide + spread * 2.1 + foe * 1.5 + near * ((portrait ? BACK.tall : BACK.wide) + shellBack) + under * (portrait ? LOW_BACK.tall : LOW_BACK.wide) + vista * (portrait ? 9 : 7) - rush * .5 + fast * (place.sprint?.back ?? 0);
+      const want = resting + (flying - resting) * glide + spread * 2.1 + foe * 1.5 + near * (portrait ? BACK.tall : BACK.wide) + under * (portrait ? LOW_BACK.tall : LOW_BACK.wide) + vista * (portrait ? 9 : 7) - rush * .5 + fast * (place.sprint?.back ?? 0);
       length = ease(length, want, 2, dt);
       // With a wall at your back the camera climbs and looks down instead of creeping into your hood.
       const back = place.room(pivot.x, pivot.z, -Math.sin(yaw), -Math.cos(yaw), length + .4, run) - .45;
@@ -324,7 +318,25 @@ export function createCamera() {
       offset.set(-Math.sin(yaw) * cpo, Math.sin(over), -Math.cos(yaw) * cpo);
       // On a narrow way the eye keeps about 3 m from him: closer than that it rises over him instead.
       const above = limit < (steady ? Math.min(3, length * .6) : Math.min(2.4, length * .45)) ? place.clip(pivot, offset, length, run) : 0;
-      lift = ease(lift, above > limit + 1.2 ? 1 : 0, 4, dt);
+      // (not where swingTight asks: in the forest's rooms the eye never climbs over his head, where a hair of his motion
+      // turns a picture that looks straight down; it goes aside and stays low instead)
+      lift = ease(lift, above > limit + 1.2 && !place.swingTight?.(run) ? 1 : 0, 4, dt);
+      // ...and there it never stands steeper than keeps 1 m between it and the upright through him
+      // (the cap itself eases, at most 1.2 rad/s, so lowering the eye never jumps the picture)
+      if (place.swingTight?.(run) && !still) {
+        // (by where the eye truly stands: its eased distance, not only the room behind; a short `free` easing back out
+        //  stood it over his head with all the room in the world)
+        const reach = Math.min(limit, free), steepest = reach > 1.2 ? Math.max(30 * RAD, Math.acos(Math.min(1, 1 / reach))) : 30 * RAD;
+        // (on the hand's own tick it settles at once: the hand's turn is a cut the player made, the ticks after it calm)
+        const capTo = Math.max(steepest, Math.min(high, 80 * RAD));
+        steepCap = handNow ? capTo : steepCap + clamp(capTo - steepCap, -1.2 * dt, 1.2 * dt);
+        if (high > steepCap) {
+          high = steepCap;
+          cp = Math.cos(high); dx = -Math.sin(yaw) * cp; dy = Math.sin(high); dz = -Math.cos(yaw) * cp;
+          offset.set(dx, dy, dz);
+          limit = place.clip(pivot, offset, length, run);
+        }
+      }
       if (lift > .005) {
         high += (over - high) * lift;
         cp = Math.cos(high); dx = -Math.sin(yaw) * cp; dy = Math.sin(high); dz = -Math.cos(yaw) * cp;
@@ -354,7 +366,7 @@ export function createCamera() {
           wantAside = tightSide * most;
           for (let t = .25; t <= most + 1e-6; t += .25) if (tryTurn(tightSide * t) >= Math.min(3, length * .5)) { wantAside = tightSide * t; break; }
         }
-        aside += clamp(wantAside - aside, -1.8 * dt, 1.8 * dt);
+        aside = handNow ? wantAside : aside + clamp(wantAside - aside, -1.8 * dt, 1.8 * dt);
       } else aside += clamp(-aside, -1.8 * dt, 1.8 * dt);
       if (Math.abs(aside) > 1e-4) {
         const a = yaw + aside;
@@ -371,7 +383,7 @@ export function createCamera() {
         // bark is seen through.
         aheadAt.set(pivot.x + h.vx * .35, pivot.y, pivot.z + h.vz * .35);
         const ahead = Math.hypot(h.vx, h.vz) > .5 ? place.clip(aheadAt, offset, length, run) : limit, target = Math.min(limit, ahead + .4);
-        free = target < free ? Math.max(target, ease(free, target, 24, dt), free - 18 * dt) : ease(free, target, 3, dt);
+        free = handNow ? target : target < free ? Math.max(target, ease(free, target, 24, dt), free - 18 * dt) : ease(free, target, 3, dt);
       } else {
         free = limit < free ? ease(free, limit, 24, dt) : ease(free, limit, 3, dt);
         if (free > limit + .25) free = limit + .25;
@@ -495,7 +507,7 @@ export function createCamera() {
       if (roll) camera.rotateZ(roll);
       // In a place that asks (swingTight, the forest's rooms) the picture never turns by itself faster than 3.8° a tick (the gate is 4°)
       // (an eye pressed close to him swings wildly with each small step): his hand and a shot's cut are free.
-      if (place.swingTight?.(run) && !(shot.on > 0) && hand < 1.95 && lastTurn.ok && dt > 0) {
+      if (place.swingTight?.(run) && !(shot.on > 0) && !handNow && lastTurn.ok && dt > 0) {
         const most = 3.8 * RAD * dt * 60;
         if (camera.quaternion.angleTo(lastTurn.q) > most) {
           // ...but never at the cost of losing him: if his chest would leave the middle 80 % of the picture, it turns.
@@ -505,7 +517,7 @@ export function createCamera() {
           const out = () => { camera.updateMatrixWorld(); lastTurn.chest.set(x, y + tall, z).project(camera); return Math.abs(lastTurn.chest.x) > .8 || Math.abs(lastTurn.chest.y) > .8 || lastTurn.chest.z > 1; };
           // First the eye's place is held back toward where it stood (the driver: keep him framed, slow the position);
           // only if that is not enough does the picture turn further.
-          if (out() && lastTurn.has) {
+          if (free >= 1.5 && out() && lastTurn.has) {
             lastTurn.went.copy(camera.position);
             let lo = 0, hi = 1;
             for (let k = 0; k < 6; k++) {
@@ -520,7 +532,9 @@ export function createCamera() {
             camera.lookAt(look);
             if (camera.quaternion.angleTo(lastTurn.q) > most) camera.quaternion.copy(lastTurn.q.clone().rotateTowards(camera.quaternion, most));
           }
-          if (out()) {
+          // (not when the eye is shut in at his head, under 1.5 m: there no turn can frame him, and turning only spins
+          //  the picture; a short bad view is better than a jumping one)
+          if (free >= 1.5 && out()) {
             lastTurn.saves++;
             lastTurn.limited.copy(camera.quaternion);
             let lo = 0, hi = 1;
@@ -530,7 +544,8 @@ export function createCamera() {
         }
       }
       seen.turned = lastTurn.ok ? camera.quaternion.angleTo(lastTurn.q) : 0;
-      seen.limited = place.swingTight?.(run) && !(shot.on > 0) && hand < 1.95 && lastTurn.ok && dt > 0;
+      seen.saves = lastTurn.saves;
+      seen.limited = place.swingTight?.(run) && !(shot.on > 0) && !handNow && lastTurn.ok && dt > 0;
       lastTurn.q.copy(camera.quaternion);
       lastTurn.pos.copy(camera.position);
       lastTurn.ok = lastTurn.has = true;
