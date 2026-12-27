@@ -943,6 +943,63 @@ export function pressFoot(g) {
   return g;
 }
 
+/** A pressed foot's outline as a body meets it: per 5°, counter-clockwise from +x as atan2(z, x) in the mesh's own frame,
+ *  the widest it stands between .45 and 2.2 m over its moss, in units of r, read along every face edge (tools/forest-feet.mjs). */
+export function footOutline(g, bins = 72) {
+  const p = g.attributes.position, idx = g.index, radii = new Float32Array(bins), lo = .3 + .45, hi = .3 + 2.2;
+  const take = (x, y, z) => {
+    if (y < lo || y > hi) return;
+    const k = Math.floor(((Math.atan2(z, x) / (2 * Math.PI)) + 1) % 1 * bins) % bins;
+    radii[k] = Math.max(radii[k], Math.hypot(x, z));
+  };
+  for (let t = 0; t < idx.count; t += 3) for (let e = 0; e < 3; e++) {
+    const a = idx.getX(t + e), b = idx.getX(t + (e + 1) % 3), ax = p.getX(a), ay = p.getY(a), az = p.getZ(a), dx = p.getX(b) - ax, dy = p.getY(b) - ay, dz = p.getZ(b) - az;
+    const n = Math.max(1, Math.ceil(Math.hypot(dx, dy, dz) / .02));
+    for (let s = 0; s <= n; s++) take(ax + dx * s / n, ay + dy * s / n, az + dz * s / n);
+  }
+  return radii;
+}
+
+/** The giants whose roots leave room for him between them however they are turned (ground and the driver, 28 Dec):
+ *  GIANTS' indices. */
+const BANKED = [0, 1, 23];
+const soft = (a, b) => (Math.sin(a * 1.7 + b * .31) + Math.sin(a * .63 - b * .17 + 1.3)) * .25 + .5;
+/**
+ * A mossy bank between a giant's roots: earth and moss rising from the rules' wall (trunkWall) inward to about 1.2 m at
+ * the bark, full and soft, the roots coming out of it; one closed body (the ground judge finds it), drawn with the small
+ * things of the floor (no draw more). `outline`: the foot's footOutline in the mesh's frame; the giant is turned by yaw
+ * (a mesh angle a stands at the world's a - yaw).
+ */
+function mossBank(x, z, r, yaw, outline, itemSize) {
+  const A = 72, R = 7, wall = r * trunkRadius(TRUNK_BODY / 1.15), pos = [], col = [], index = [];
+  const moss = [.16, .25, .09], earth = [.23, .15, .08];
+  for (let i = 0; i < A; i++) {
+    const w = i / A * 2 * Math.PI, f = (((w + yaw) / (2 * Math.PI)) % 1 + 1) % 1 * A, k = Math.floor(f), u = f - k;
+    const out = wall - .02 - .06 * hash(i, x), bark = Math.min((outline[k % A] * (1 - u) + outline[(k + 1) % A] * u) * r, out - .3);
+    // (soft, never a band: its crest wanders a little round the tree, and its foot never stands past the wall)
+    const top = 1.2 * (.88 + .24 * (soft(w * 2.3, x) * .6 + soft(w * 5.1, z) * .4));
+    for (let j = 0; j <= R; j++) {
+      // from the wall's foot (j 0, a little under the moss) up the bank's round shoulder to the bark (j R - 1), then in under it
+      const t = Math.min(1, j / (R - 1)), rad = j === R ? bark * .8 : out + (bark - out) * t;
+      const lift = j === R ? -.4 : j === 0 ? -.12 : top * (1 - (1 - t) ** 2.4);
+      const px = x + Math.cos(w) * rad, pz = z + Math.sin(w) * rad, ground = land(px, pz) ?? FLOOR;
+      pos.push(px, ground + lift, pz);
+      const c = moss.map((m, q) => m + (earth[q] - m) * (1 - t) ** 3), tone = .85 + .3 * hash(px * 2.1, pz * 1.7);
+      col.push(...c.map(v => v * tone), ...(itemSize === 4 ? [1] : []));
+    }
+  }
+  const at = (i, j) => (i % A) * (R + 1) + j;
+  for (let i = 0; i < A; i++) for (let j = 0; j < R; j++) index.push(at(i, j), at(i, j + 1), at(i + 1, j), at(i + 1, j), at(i, j + 1), at(i + 1, j + 1));
+  // (closed underneath: the inner foot to the wall's foot, under the moss)
+  for (let i = 0; i < A; i++) index.push(at(i, R), at(i, 0), at(i + 1, R), at(i + 1, R), at(i, 0), at(i + 1, 0));
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('color', new THREE.Float32BufferAttribute(col, itemSize));
+  g.setIndex(index);
+  g.computeVertexNormals();
+  return g;
+}
+
 /** The Elder's foot (the sculpt's roots spread to 28 m) flattened where one walks round him (see buildLand). */
 export const elderFoot = g => {
   const p = g.attributes.position;
@@ -1080,6 +1137,10 @@ export async function buildLand(group, toon, files, phone = false) {
   const baked = (name, list) => list.map(mat => geo(name).applyMatrix4(mat));
   const smallParts = [...baked('Reed', at.reeds), ...baked('Leaves', at.leaves), ...baked('Vine', at.vines), ...baked('Stone', at.stones), ...baked('Tuft', at.tufts)];
   smallParts.push(fallenLeaves(smallParts[0].attributes.color.itemSize));
+  for (const i of BANKED) {
+    const name = giantMeshOf(i, phone), [x, z, r] = GIANTS[i];
+    if (name) smallParts.push(mossBank(x, z, r, giantLook(x, z).yaw, footOutline(geo(name)), smallParts[0].attributes.color.itemSize));
+  }
   const small = new THREE.Mesh(mergeGeometries(smallParts), wood);
   small.receiveShadow = true;
   small.name = 'forest-small';
