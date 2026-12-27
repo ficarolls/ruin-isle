@@ -244,9 +244,13 @@ export function makeIsle({ name, parts, first, lab = false, kept, extra = {} }) 
       const ahead = (mx, mz) => blocked(p, p.x + mx * (1 + reach), p.z + mz * (1 + reach), run, willful) ||
         blocked(p, p.x + mx, p.z + mz, run, willful);
       const go = [[sx, sz], [sx, 0], [0, sz]].find(([mx, mz]) => (mx || mz) && !ahead(mx, mz));
+      const x0 = p.x, z0 = p.z, y0 = p.y ?? land(p.x, p.z) ?? SEA;
       if (go) { p.x += go[0]; p.z += go[1]; }
       if (!go || go[0] !== sx || go[1] !== sz) hit = true;
       settle(p, radius, gates, more);
+      // A solid's push (a pot by a plinth) may shove the body into a wall of land, where it would sink and fall to the
+      // sea: then this step is not taken.
+      if (inWall(p, y0)) { p.x = x0; p.z = z0; hit = true; }
       hit ||= p.hit;
     }
     p.hit = hit;

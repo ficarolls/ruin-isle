@@ -310,3 +310,20 @@ test('the family stands first before who lands: the child between the women, a s
   assert.ok(gap(f.warmer, WELL, WELL.r) >= 2, 'east of the warmer the way is 2 m wide');
   assert.ok(gap(f.heart, STALL, Math.hypot(STALL.w, STALL.d) / 2) >= 2, 'west of the heart the way is 2 m wide');
 });
+
+test('a pot by a plinth does not shove the hero into the plinth, where he sank to the sea (house 9)', () => {
+  const level = LEVELS.isle, at = { x: -7.72, z: -201.79 };
+  const run = createRun({ level: 'isle' });
+  level.goTo(run, 'hearth', []);
+  level.setup(run, 'play');
+  run.tale.phase = 'isle';
+  run.lit = ['meadow'];
+  const y = level.land(at.x, at.z);
+  Object.assign(run.hero, { ...at, y, px: at.x, pz: at.z, py: y, safe: { ...at, y, support: 0 } });
+  const b = Math.atan2(-8.13 - at.x, -198.79 - at.z), dir = { x: Math.sin(b), z: Math.cos(b) };
+  for (let t = 0; t < 90; t++) {
+    const events = step(run, dir);
+    assert.ok(!events.some(e => e.type === 'fell'), `fell at tick ${t}`);
+    assert.ok(run.hero.y > 1.5, `sank to ${run.hero.y} at tick ${t}`);
+  }
+});
