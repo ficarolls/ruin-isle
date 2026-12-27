@@ -96,7 +96,8 @@ export const elderFoot = a => ELDER.feet[Math.round(((a * 180 / Math.PI) % 360 +
 export const ELDER_RISE = 2.6;
 export function elderRise(x, z) {
   const dx = x - ELDER.x, dz = z - ELDER.z, r = Math.hypot(dx, dz);
-  if (r > ELDER.foot) return null;
+  // (Inside his bark, r 12, the trunk itself is the wall: no slope there to stand a body on in the rules' sums.)
+  if (r > ELDER.foot || r < ELDER.r) return null;
   const t = elderFoot(Math.atan2(dz, dx)) - r;
   return t > 0 ? Math.min(6, t * ELDER_RISE) : null;
 }
