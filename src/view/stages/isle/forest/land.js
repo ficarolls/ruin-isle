@@ -8,7 +8,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { BANK, BED, BOUNDS, BROOK, ELDER, EMBER, FIXED, FLOOR, GIANTS, GLADE, HALL, POOL, RAMP, ROOTS as ROOTWORK, ROOT_MASS, SPIT, WATER, brookX, land as ruleLand, rampAt, rampTop }
   from '../../../../levels/isle/forest/land.js';
-import { FIELDS, ROAD } from '../../../../levels/isle/forest/toys.js';
+import { FIELDS, MUSHROOMS, ROAD } from '../../../../levels/isle/forest/toys.js';
 import { RIM_TRUNKS, outside, wallAt } from '../../../../levels/isle/forest/rooms.js';
 import { GATES, makeShafts } from './light.js';
 import { makeEyeGrid } from '../../../eyegrid.js';
@@ -575,10 +575,27 @@ function placements() {
     const alongX = p.x1 - p.x0 > p.z1 - p.z0;
     for (const [x, z] of alongX ? [[p.x0 + .2, p.z1], [p.x1 - .2, p.z0]] : [[p.x0, p.z0 + .2], [p.x1, p.z1 - .2]]) lamps.push(m4(x, p.top + 1.25, z, .32, .32, .32, 0));
   }
-  // A banister of small lamp mushrooms along the walk-up root's outer lip: it reads as a way up.
-  if (RAMP) for (let deg = RAMP.a0 * 180 / Math.PI + 6; deg < RAMP.a1 * 180 / Math.PI - 4; deg += 11) {
-    const a = deg * Math.PI / 180, top = rampTop(deg);
-    if (top !== null) lamps.push(m4(RAMP.x + Math.cos(a) * (RAMP.r1 - .25), top - .05, RAMP.z + Math.sin(a) * (RAMP.r1 - .25), .38, .38, .38, a));
+  // A banister of small lamp mushrooms along the walk-up root's outer lip: it reads as a way up, the way above, so in
+  // its cold blue; at its foot by the bank a pair of bigger ones, one each side of where one steps on.
+  if (RAMP) {
+    for (let deg = RAMP.a0 * 180 / Math.PI + 6; deg < RAMP.a1 * 180 / Math.PI - 4; deg += 11) {
+      const a = deg * Math.PI / 180, top = rampTop(deg);
+      if (top !== null) coldLamps.push(m4(RAMP.x + Math.cos(a) * (RAMP.r1 - .25), top - .05, RAMP.z + Math.sin(a) * (RAMP.r1 - .25), .38, .38, .38, a));
+    }
+    const d0 = RAMP.a0 * 180 / Math.PI + 1, d1 = RAMP.a1 * 180 / Math.PI - 1, foot = (rampTop(d0) ?? Infinity) < (rampTop(d1) ?? Infinity) ? d0 : d1;
+    const a = foot * Math.PI / 180, step = foot === d0 ? -1 : 1;
+    for (const r of [RAMP.r0 - .2, RAMP.r1 + .35]) {
+      const fx = RAMP.x + Math.cos(a + step * .05) * r, fz = RAMP.z + Math.sin(a + step * .05) * r, fy = land(fx, fz);
+      if (fy !== null) coldLamps.push(m4(fx, fy - .05, fz, .75, .75, .75, hash(fx, fz) * 6.28));
+    }
+  }
+  // The fork mushroom by the hall (toys.js MUSHROOMS.hall) is an invitation: a ring of small gold lamps round it.
+  {
+    const { x, z } = MUSHROOMS.hall;
+    for (let i = 0; i < 9; i++) {
+      const a = i / 9 * 2 * Math.PI + .2, lx = x + Math.cos(a) * 2.3, lz = z + Math.sin(a) * 2.3, ly = land(lx, lz);
+      if (ly !== null) lamps.push(m4(lx, ly - .05, lz, .34 + hash(i, x) * .1, .34 + hash(i, x) * .1, .34 + hash(i, x) * .1, a));
+    }
   }
   // Gold just over eye level at every place (06): a low limb with cushions from two of its whole giants, toward the
   // road, 1.5 m over the eye's walking height so it never climbs into them.
