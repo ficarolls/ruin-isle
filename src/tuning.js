@@ -29,14 +29,14 @@ export const TUNING = {
   // `close` m of him it stops and listens `listen` ticks: a step then is heard. It gives up `giveUp` ticks after the sound.
   ringer: { hp: 14, radius: .4, speed: 4.2, recover: 40, crowd: true, ring: [2.4, 4], hover: 2.8, grounded: 90, cry: 14,
     search: { lift: 1.6, speed: 1.6, spread: .55, close: 1.6, listen: 45, giveUp: 480, heard: 3 }, attacks: {
-    dive: { near: 0, far: 14, times: [56], kind: 'circle', reach: 1.3, leap: 22, harm: 'light', glint: 'white' },
+    dive: { near: 0, far: 14, times: [56], kind: 'circle', reach: 1.3, leap: 22, harm: 'light', glint: 'white', body: true },
     cry: { near: 0, far: 2.6, times: [54], kind: 'circle', reach: 3, around: true, harm: 'light', glint: 'violet', rest: 300 }
   } },
   digger: { hp: 48, radius: .7, speed: 2.6, recover: 50, crowd: true, ring: [2.2, 3.6], dig: 6, under: 4, rise: { swell: 40, total: 46, r: 2 }, thrown: 90, stagger: .25, attacks: {
     swipe: { near: 0, far: 2.4, times: [38], kind: 'sector', reach: 2.6, arc: 140, harm: 'light', glint: 'white' },
     slam: { near: 0, far: 2.4, times: [44], kind: 'circle', reach: 2.8, around: true, harm: 'heavy', glint: 'violet', rest: 150 },
     // Its rise from under the ground: never chosen by the crowd (no distance fits), begun by its own way (foes.js).
-    rise: { near: 99, far: -1, times: [46], kind: 'circle', reach: 2, around: true, harm: 'heavy', glint: 'violet' }
+    rise: { near: 99, far: -1, times: [46], kind: 'circle', reach: 2, around: true, harm: 'heavy', glint: 'violet', body: true }
   } },
   soldier: { hp: 70, big: true, radius: .55, speed: 3.4, recover: 50, crowd: true, ring: [3.4, 5], attacks: {
     cleave: { near: 0, far: 2.3, times: [58], kind: 'sector', reach: 2.3, arc: 120, harm: 'heavy' },

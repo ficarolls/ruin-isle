@@ -99,6 +99,8 @@ export const RECIPES = {
   heal: chime([2, 4, 6], .07),
   heartDrop: effect(.25, function* (_, s) { yield* s.ring(760, 0, .085, .23); }, 16000),
   heartTake: effect(.20, function* (_, s) { s.tone('sine', 530, 990, 0, .11, .18, .012); }, 16000),
+  // A bell listening under his nose (the cave): his heart, twice.
+  heartbeat: effect(.8, function* (_, s) { s.tone('sine', 72, 44, 0, .5, .2, .008); s.tone('sine', 68, 42, .3, .38, .19, .008); }, 16000),
   tellWarden: low(.72, function* (_, s) {
     s.tone('sine', 62, 88, 0, .30, .7, .2);
     yield* s.grind(0, .5, .10);
@@ -838,7 +840,7 @@ Object.assign(SOUNDS, {
 Object.assign(SOUNDS, {
   turn: fixed('toyChime', 2), heard: null, roostWake: null, roost: null, grounded: fixed('toyThud', 2), lurkWake: null,
   dig: fixed('toyRoll', 1), surface: fixed('toyThud', 2), swell: fixed('toyGroan', 2), thrownOut: fixed('toyThud', 3),
-  echo: fixed('toyBoom', 3), hammer: null, seal: fixed('toyGlow', 3), listen: null, giveUp: null, dorn: null, whistle: null,
+  echo: fixed('toyBoom', 3), hammer: null, seal: fixed('toyGlow', 3), listen: fixed('heartbeat', 3), giveUp: null, dorn: null, whistle: null,
   echoNote: fixed('toyChime', 2), echoFlat: fixed('toyClang', 1), echoBack: fixed('toyGlow', 3)
 });
 

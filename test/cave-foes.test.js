@@ -8,6 +8,7 @@ import { GALLERY, LAKE } from '../src/levels/isle/cave/land.js';
 import { GROUPS } from '../src/levels/isle/cave/script.js';
 import { groundRinger, throwDigger } from '../src/levels/isle/cave/foes.js';
 import { damage } from '../src/enemies.js';
+import { facingFoe } from '../src/blows.js';
 import { caveRun } from './cave-run.js';
 
 const loud = (run, x, z, r = 10) => run.story.ears.noise.push({ id: 0, x, z, y: run.hero.y, r, by: 'hero', room: 'gallery', tick: run.tick });
@@ -124,4 +125,24 @@ test('groups by fires: sizes, a soldier from two fires, at most 8 awake, at most
   }
   assert.ok(most <= 8, `${most} awake`);
   assert.ok(attacking <= 2, `${attacking} attacking`);
+});
+
+test('a dive is the ringer\'s body: killed before it lands, it does not land; a counter faces a flier where it comes down', () => {
+  const run = caveRun({ x: 156, z: -214 });
+  step(run, {});
+  loud(run, 156, -214, 14);
+  let diver = null;
+  for (let t = 0; t < 200 && !diver; t++) { step(run, {}); diver = run.enemies.find(e => e.type === 'ringer' && e.state === 'tell' && e.move === 'dive'); }
+  assert.ok(diver, 'a ringer dives');
+  // A flier coming down within 1.2 m of him is faced whichever way he looks.
+  if (diver.to && Math.hypot(diver.to.x - run.hero.x, diver.to.z - run.hero.z) <= 1.2) {
+    Object.assign(run.hero, { fx: -(diver.to.x - run.hero.x) || 1, fz: 0 });
+    assert.equal(facingFoe(run, diver), true);
+  }
+  const hearts = run.hero.hearts;
+  damage(run, diver, 99, []);
+  const events = [];
+  for (let t = 0; t < 80; t++) events.push(...step(run, {}));
+  assert.ok(!events.some(e => e.type === 'hurt' && e.id === diver.id), 'the dead ringer did not land its dive');
+  assert.ok(run.hero.hearts >= hearts - 1, 'at most another ringer struck');
 });

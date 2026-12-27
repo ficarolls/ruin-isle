@@ -67,7 +67,7 @@ ids     meadow 1-999  hearth 1000-1999  forest 2000-2999  cave 3000-3999  shore 
 ### Fighting
 
 11. **One path for every blow of the hero**, old and new: level contact (mirrors, bushes), foes, toys, gifts. Every old gift says what it does with each weapon. The meadow's mirrors turn as before.
-12. **Blows are plain records**, the actor comes as an argument: Tavi, the Keeper and Halden use the same ones.
+12. **Blows are plain records**, the actor comes as an argument: Tavi, the Keeper and Halden use the same ones. A blow that is the body itself (`body: true` on the move: a dive, a roll, a charge) ends with the body: a foe killed before it lands does not land it; what has left the body (ore, needles, a wave) still lands (driver, 27.12).
 13. **Counter.** A fresh press 1-8 ticks before the landing of a white blow that would hit the hero, looking within 60°, no strike press in the 24 ticks before, standing or in recovery. It replaces the strike, ends the whole attack (all its swings) and doubles his next hit on that foe within 60 ticks. Finish goes first, then counter, then plunge, then strike. The glint starts 4 ticks before the window: 12, with help 18 (window 14).
 14. **Guardians never die.** Hurt stops at the border of each part of the fight; at zero he wakes. A falling thing is one heavy hit. The four guardians, king and Halden share the engine; the prologue's Shadow moves onto it only if its records stay the same.
 15. **Things a fight needs** stand again whenever that fight starts, until the guardian is awake.

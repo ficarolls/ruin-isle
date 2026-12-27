@@ -6,8 +6,9 @@
 // the rings, the beam and the seal stay.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { BOUNDS, CEILINGS, CRATER, inRoom, rock, DEEP, FORD_1, FORD_2, HALL, HAMMER, LAKE, LEDGE, ceilingAt, inMountain, land, roomAt } from '../../../../levels/isle/cave/land.js';
+import { BOUNDS, CEILINGS, CRATER, SUN, inRoom, rock, DEEP, FORD_1, FORD_2, HALL, HAMMER, LAKE, LEDGE, ceilingAt, inMountain, land, roomAt } from '../../../../levels/isle/cave/land.js';
 import { BEAM, THINGS } from '../../../../levels/isle/cave/toys.js';
+import { HOURS } from '../mood.js';
 
 /** The height field of the blocks: 1 m cells over what the cave owns of the drawing (the mountain, the trail). */
 const FIELD = { x0: 72, x1: 222, z0: -334, z1: -194, step: 1 };
@@ -108,6 +109,13 @@ const inside = run => run.part === 'cave' && roomAt(run.hero.x, run.hero.z, run.
 const GLOW = { rose: [1.5, .55, 1.25], blue: [.45, .85, 1.7] };
 const LANTERN = [1, .62, .3];
 const CRYSTALS = THINGS.filter(t => t.kind === 'cluster' || t.kind === 'prism');
+/** The vault fallen (the end of her fight): the light of the isle's hour falls in, sun, long sunset, or the moon. */
+const vaultDown = run => !!notes(run)?.vault?.down;
+/** The colour of the hour in the hall's shaft: the hour of the fires lit (morning, noon, sunset; the moon at night). */
+const shaftColour = run => {
+  const hour = HOURS[Math.min(HOURS.length - 1, run.lit?.length ?? 0)], night = hour.sun?.[1] < .3 && (run.lit?.length ?? 0) >= 4;
+  return night ? [.55, .7, 1.1] : hour.sunlight.map(v => v / Math.max(...hour.sunlight) * 1.6);
+};
 
 export const caveView = {
   name: 'cave',
@@ -150,11 +158,14 @@ export const caveView = {
     const out = [];
     if (run.part !== 'cave') return out;
     const { hero } = run, quiet = run.tale?.quietUntil != null && !run.tale?.mended;
-    if (inside(run)) out.push({ x: hero.x, y: hero.y + 1.3, z: hero.z, r: quiet ? 5 : 7, strength: quiet ? .7 : 1.05, color: LANTERN });
+    // A bell listening at his face: the lantern holds its breath too.
+    const held = run.enemies.some(e => e.listening > 0 && Math.hypot(e.x - hero.x, e.z - hero.z) < 1.9) ? .55 : 1;
+    if (inside(run)) out.push({ x: hero.x, y: hero.y + 1.3, z: hero.z, r: quiet ? 5 : 7, strength: (quiet ? .7 : 1.05) * held, color: LANTERN });
     const toys = run.world?.toys ?? {};
     const lit = CRYSTALS.map(t => ({ t, k: Math.max(0, ((toys[t.id]?.chime ?? 0) - run.tick) / 240) })).filter(c => c.k > 0)
       .sort((a, b) => Math.hypot(a.t.x - hero.x, a.t.z - hero.z) - Math.hypot(b.t.x - hero.x, b.t.z - hero.z)).slice(0, 3);
     for (const { t, k } of lit) out.push({ x: t.x, y: t.y + (t.size ?? 1.6) * .6, z: t.z, r: 4 + (t.size ?? 2) * 1.6, strength: 1.6 * Math.min(1, k * 1.6), color: GLOW[t.family ?? 'rose'], steady: true });
+    if (vaultDown(run)) out.push({ x: SUN.x, y: HALL.y + 4, z: SUN.z, r: SUN.r + 6, strength: 2.2, color: shaftColour(run), steady: true });
     if (run.lit?.includes('cave')) out.push({ x: caveView.fire.x, y: caveView.fire.y, z: caveView.fire.z, r: 18, strength: 2.6 });
     return out;
   },
@@ -186,6 +197,13 @@ export const caveView = {
       group.add(m);
       return m;
     });
+    // The shaft of the hour through the fallen vault: a soft cone of light from the hole to the circle on the floor.
+    const shaftMat = new THREE.MeshBasicMaterial({ transparent: true, opacity: .16, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide });
+    const shaft = new THREE.Mesh(new THREE.CylinderGeometry(HALL.hole, SUN.r, HALL.roof - HALL.y, 40, 1, true).translate(SUN.x, (HALL.roof + HALL.y) / 2, SUN.z), shaftMat);
+    const pool = new THREE.Mesh(new THREE.CircleGeometry(SUN.r, 48).rotateX(-Math.PI / 2).translate(SUN.x, HALL.y + .05, SUN.z), shaftMat.clone());
+    pool.material.opacity = .32;
+    shaft.visible = pool.visible = false;
+    group.add(shaft, pool);
     // The seal: a disc of crystal in the door, its charge filling it from below; open, it is gone.
     const sealMat = toon({ key: 'cave-seal', ash: false, albedo: 'diffuseColor.rgb = vec3(.34, .3, .5); glow = vec3(.32, .26, .7);' });
     const seal = new THREE.Mesh(new THREE.BoxGeometry(8, 4, .4), sealMat);
@@ -273,6 +291,8 @@ export const caveView = {
           leg.lookAt(b.x, b.y, b.z);
         });
         hammer.visible = s?.hammer !== 'taken' && !run.powers?.hammer;
+        shaft.visible = pool.visible = vaultDown(run);
+        if (shaft.visible) { const [r, g, b] = shaftColour(run); shaft.material.color.setRGB(r, g, b); pool.material.color.setRGB(r, g, b); }
         const under = run.part === 'cave' ? run.enemies.filter(e => e.type === 'digger' && (e.lift ?? 0) < -1 && e.hp > 0) : [];
         heaps.forEach((m, i) => {
           const e = under[i];

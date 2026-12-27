@@ -722,6 +722,13 @@ export function enemyImpacts(run, hurt, events) {
   for (const e of run.enemies) {
     if (e.type === 'colossus') colossus.blocks(run, e, hurt, events);
     if (e.impact === null) continue;
+    // A blow that is the body itself (`body` on the move: a dive, a roll, a charge) ends with the body: a foe killed on
+    // the glint does not land it. What has left the body (ore, needles, a wave) still lands (build.md 12).
+    if (!(e.hp > 0) && run.tuning[e.type]?.attacks?.[e.move]?.body) {
+      run.marks = run.marks.filter(mark => mark.enemyId !== e.id);
+      e.impact = null;
+      continue;
+    }
     const marks = run.marks.filter(mark => mark.enemyId === e.id && !mark.done);
     for (const mark of marks) {
       if (mark.forced) Object.assign(mark, position(hero));

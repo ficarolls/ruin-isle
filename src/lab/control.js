@@ -490,7 +490,7 @@ export function createLab(game) {
       }
       run.stepName = 'dark';
       const spots = { mouth: [[98, -201.5], [.73, -.68]], gallery: [[146, -214], [1, 0]], crater: [[176, -231], [-.3, 1]], tunnel: [[168, -238], [-1, -.5]],
-        lake: [[139, -246], [.15, -1]], beam: [[139, -246], [.15, -1]], ring: [[146, -211], [-.6, .8]], door: [[136, -292.5], [0, -1]], hall: [[134, -300], [-.3, -1]], mine: [[192, -218], [0, 1]] };
+        lake: [[139, -246], [.15, -1]], beam: [[139, -246], [.15, -1]], ring: [[146, -211], [-.6, .8]], door: [[136, -292.5], [0, -1]], hall: [[134, -300], [-.3, -1]], sun: [[136, -306], [-.8, -.6]], mine: [[192, -218], [0, 1]] };
       if (!spots[kind]) throw new Error(`Unknown place of the cave "${kind}". Known: ${Object.keys(spots).join(', ')}.`);
       const won = !['mouth', 'gallery', 'crater'].includes(kind);
       if (won) run.story.hammer = 'taken';
@@ -501,7 +501,9 @@ export function createLab(game) {
         if (!w.broken.includes(BEAM.d.id)) w.broken.push(BEAM.d.id);
         w.rev++;
       }
-      if (['door', 'hall'].includes(kind)) { run.story.seal.open = true; run.gates.seal = true; }
+      if (['door', 'hall', 'sun'].includes(kind)) { run.story.seal.open = true; run.gates.seal = true; }
+      // 'sun': the hall after the vault fell, for pictures of the hour's light in it (until her fight brings it).
+      if (kind === 'sun') run.story.vault = { down: true };
       const [[x, z], [fx, fz]] = spots[kind], d = Math.hypot(fx, fz);
       // The eye comes at once to the new place (camera.js settles on a warp), not across the isle.
       run.hero.warp = run.tick;
