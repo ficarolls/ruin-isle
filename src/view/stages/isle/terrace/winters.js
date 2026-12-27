@@ -4,13 +4,13 @@
 // gold light through it while it is open; it shuts, the gold goes, and Orrin lights the four bowls alone, his own short
 // tracks from bowl to bowl. A fall on the shield bursts its snow in a ring; breath smokes in the cold.
 import * as THREE from 'three';
-import { lighter } from '../../../lighter.js';
-
-/** About how many triangles a keeper who leaves is drawn with. */
-const FOLK_TRIANGLES = 3600;
+import { MeshoptSimplifier } from 'meshoptimizer/simplifier';
 import { clone } from 'three/addons/utils/SkeletonUtils.js';
 import { TERRACE } from '../../../../levels/isle/terrace/index.js';
 import { KEEPERS, wintersFrame } from '../../../../levels/isle/terrace/winters.js';
+
+/** About how many triangles a keeper who leaves is drawn with: his body and cloak, and his head and face apart. */
+const FOLK_TRIANGLES = 3000, FOLK_HEAD = 1400;
 
 /** The winter dusk: the memory's light (passed in) turned blue, the warm left only in the gate and the bowls. */
 export function winterHour(memory, toward) {
@@ -128,6 +128,29 @@ function along(d, out = {}) {
   return out;
 }
 
+// The rules walk all three on one line. In the picture each keeps a lane of his own, so their prints stay three
+// tracks: side by side out of the hall, wider apart across the terrace, drawn in again to pass the gate. The number
+// is the lane's side (+ his left as he goes out); the old woman goes on the right, by the jamb she lays her hand on.
+const LANES = [1, 0, -1];
+function laneWidth(d) {
+  const { legs } = theWay(), gate = legs[0] + legs[1];
+  if (d < legs[0]) return .42 + .5 * smooth(0, legs[0], d);
+  if (d < gate) return .92 - .5 * smooth(legs[0], gate, d);
+  return .42 - .12 * smooth(gate, gate + 1.5, d);
+}
+const ahead = {};
+/** The point `d` metres along keeper `i`'s own lane, and the lane's heading there. */
+function wayAt(i, d, out) {
+  along(d, out);
+  const s = LANES[i] * laneWidth(d);
+  out.x += out.fz * s; out.z -= out.fx * s;
+  along(d + .1, ahead);
+  const s2 = LANES[i] * laneWidth(d + .1);
+  const nx = ahead.x + ahead.fz * s2 - out.x, nz = ahead.z - ahead.fx * s2 - out.z, l = Math.hypot(nx, nz);
+  if (l > 1e-5) { out.fx = nx / l; out.fz = nz / l; }
+  return out;
+}
+
 /** The ground under (x, z) in this memory: the snow on the floor and the landing past the gate, then the stair down. */
 function ground(x, z) {
   const C = TERRACE, r = Math.hypot(x - C.x, z - C.z);
@@ -145,7 +168,8 @@ function hoodAndSack(rest, sackSize) {
     const t = j / RINGS;
     const y = top.y + tall * .1 - t * (top.y + tall * .1 - (neck.y - tall * .3));
     // Round over the head, widening to the shoulders; the peak a little forward and pointed.
-    const r = t < .5 ? tall * .5 * Math.sin(Math.min(1, .25 + t * 1.6) * Math.PI / 2) : tall * (.5 + (t - .5) * 1.1);
+    // Its peak closed: the top ring draws in to a point (an open ring left a dark hole at the crown).
+    const r = (t < .5 ? tall * .5 * Math.sin(Math.min(1, .25 + t * 1.6) * Math.PI / 2) : tall * (.5 + (t - .5) * 1.1)) * Math.sqrt(Math.min(1, t / .09));
     const open = t < .2 ? 0 : t < .32 ? (t - .2) / .12 * .95 : t < .72 ? .95 : .95 - (t - .72) / .28 * .5;
     for (let k = 0; k <= ROUND; k++) {
       const a = open + (Math.PI * 2 - 2 * open) * k / ROUND;
@@ -170,6 +194,29 @@ function hoodAndSack(rest, sackSize) {
   }
   for (let i = 0; i < sphere.index.count; i++) index.push(base + sphere.index.getX(i));
   return { pos, bone, paint, index };
+}
+
+/** The keeper's lighter index list (see makeFolk), or null if the cut failed. */
+async function folkLighter(position, index, headVertex, keepFrom) {
+  await MeshoptSimplifier.ready;
+  const remap = MeshoptSimplifier.generatePositionRemap(position, 3);
+  const head = [], rest = [], keep = [];
+  for (let t = 0; t < index.length; t += 3) {
+    const a = index[t], b = index[t + 1], c = index[t + 2];
+    if (a >= keepFrom) { keep.push(a, b, c); continue; }
+    // Welded by position first (as lighter.js does), so a seam of colour or texture is no border to the cut.
+    (headVertex[a] || headVertex[b] || headVertex[c] ? head : rest).push(remap[a], remap[b], remap[c]);
+  }
+  const cut = (list, triangles, error) => {
+    if (list.length / 3 <= triangles) return Uint32Array.from(list);
+    const [out] = MeshoptSimplifier.simplify(Uint32Array.from(list), position, 3, triangles * 3, error, ['Sparse', 'LockBorder']);
+    return out;
+  };
+  const a = cut(head, FOLK_HEAD, .02), b = cut(rest, FOLK_TRIANGLES, .03);
+  if (a.length + b.length < 3) return null;
+  const out = new Uint32Array(a.length + b.length + keep.length);
+  out.set(a); out.set(b, a.length); out.set(keep, a.length + b.length);
+  return out;
 }
 
 /**
@@ -200,6 +247,7 @@ function makeFolk(gltf, name, gait, toon) {
   count += extra.pos.length / 3;
   const position = new Float32Array(count * 3), normal = new Float32Array(count * 3), uv = new Float32Array(count * 2);
   const skinIndex = new Uint16Array(count * 4), skinWeight = new Float32Array(count * 4), paint = new Float32Array(count * 4), index = [];
+  const headVertex = new Uint8Array(count);
   const cloak = CLOAKS[name];
   let at = 0;
   const headBone = bones.indexOf(B('Head')), neckBone = bones.indexOf(B('Neck')), chestBone = bones.indexOf(B('Spine2'));
@@ -216,9 +264,11 @@ function makeFolk(gltf, name, gait, toon) {
         skinIndex[at * 4 + c] = si.getComponent(i, c); skinWeight[at * 4 + c] = sw.getComponent(i, c);
         if (isHead.has(si.getComponent(i, c))) head += sw.getComponent(i, c);
       }
-      // The body keeps its own light and dark in a plain dusk wool; its head lies in the hood's shadow; the cloak dyed.
+      // The body keeps its own light and dark in a plain dusk wool; the face is skin (paint's alpha 2), its shapes from
+      // the model's own light and dark; the cloak dyed.
+      headVertex[at] = kind === 0 && head > .5 ? 1 : 0;
       if (kind === 1) paint.set([...cloak, 0], at * 4);
-      else if (head > .5) paint.set([cloak[0] * .3, cloak[1] * .3, cloak[2] * .3, 0], at * 4);
+      else if (head > .5) paint.set([.50, .37, .30, 2], at * 4);
       else paint.set([.30, .28, .27, .85], at * 4);
     }
     const ix = g.index;
@@ -246,10 +296,12 @@ function makeFolk(gltf, name, gait, toon) {
   geometry.setAttribute('skinWeight', new THREE.BufferAttribute(skinWeight, 4));
   geometry.setAttribute('aPaint', new THREE.BufferAttribute(paint, 4));
   geometry.setIndex(index);
-  // Seen from behind at a few metres, a keeper needs no more than about 3 600 triangles (keeper.glb's body has 33 000):
-  // the index list is made lighter once loaded (meshoptimizer keeps every vertex, so the skin stays as it is).
-  lighter(position, Uint32Array.from(index), FOLK_TRIANGLES * 3 / index.length, .03).then(({ indices }) => {
-    if (indices.length >= 3) geometry.setIndex(new THREE.BufferAttribute(indices, 1));
+  // A keeper needs far fewer triangles than keeper.glb's 33 000: the index list is made lighter once loaded
+  // (meshoptimizer keeps every vertex, so the skin stays as it is). The head and face are cut apart from the rest, to
+  // their own count and with their border to the neck held, so the cut never smears a face; the hood and the sack,
+  // made here and light already, are kept whole.
+  folkLighter(position, index, headVertex, base).then(indices => {
+    if (indices) geometry.setIndex(new THREE.BufferAttribute(indices, 1));
   });
   // The hood's own normals (the rest have theirs).
   const hoodNormals = new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(position.slice(base * 3), 3));
@@ -257,15 +309,25 @@ function makeFolk(gltf, name, gait, toon) {
   hoodNormals.computeVertexNormals();
   normal.set(hoodNormals.attributes.normal.array, base * 3);
   hoodNormals.dispose();
-  const fade = { value: 1 };
+  const fade = { value: 1 }, face = { value: new THREE.Vector4() };
   const material = toon({ key: 'winter-folk', map: body.material.map ?? null, fade: true, side: THREE.DoubleSide, ash: false,
-    uniforms: { uFade: fade },
-    vertexHead: 'attribute vec4 aPaint;\n', vertex: 'vPaint = aPaint;\n', head: 'varying vec4 vPaint;\n',
+    uniforms: { uFade: fade, uFace: face },
+    vertexHead: 'attribute vec4 aPaint;\n', vertex: 'vPaint = aPaint;\n', head: 'varying vec4 vPaint; uniform vec4 uFace;\n',
     albedo: `float l = dot(diffuseColor.rgb, vec3(.3, .55, .15));
 vec3 wool = vPaint.rgb * (.82 + .3 * vnoise(vAt.xz * 9. + vAt.y * 7.));
-diffuseColor.rgb = mix(wool, vec3(l) * vec3(.62, .62, .7) + vPaint.rgb * .2, vPaint.a);
+// The model's own light and dark kept soft: its armour's lines must not show through a traveller's wool.
+float soft = mix(.3, l, .45);
+if (vPaint.a > 1.5) diffuseColor.rgb = vPaint.rgb * (.72 + .45 * l);
+else diffuseColor.rgb = mix(wool, vec3(soft) * vec3(.62, .62, .7) + vPaint.rgb * .2, vPaint.a);
 // Inside the hood and the cloak: the cloth's dark underside.
-if (!gl_FrontFacing) diffuseColor.rgb *= .35;` });
+if (!gl_FrontFacing) diffuseColor.rgb *= .35;`,
+    // A small warm light before the face (the gate's gold thrown back off the snow): only on this one figure.
+    after: `if (uFace.w > 0.) {
+  vec3 toFace = uFace.xyz - vAt;
+  float d = length(toFace), falloff = max(0., 1. - d / 1.5);
+  float wrap = clamp((dot(n, toFace / max(d, .001)) + .4) / 1.4, 0., 1.);
+  outgoingLight += (diffuseColor.rgb + .02) * vec3(1.7, 1.05, .55) * falloff * falloff * wrap * uFace.w;
+}` });
   const mesh = new THREE.SkinnedMesh(geometry, material);
   mesh.name = `winter-${name}`;
   cbody.parent.add(mesh);
@@ -298,7 +360,7 @@ if (!gl_FrontFacing) diffuseColor.rgb *= .35;` });
   // The Keeper's cloak was made to spread over his great shoulders: on these thinner folk its sides fall in.
   const capeFold = [['CapeFL0', -.18], ['CapeFR0', .18], ['CapeL0', 0], ['CapeR0', 0]].map(([n, a]) => [byName[n], a]).filter(([b]) => b);
   const hips = B('Hips');
-  return { group, mesh, material, fade, bones, restQ, restP, legs, arms, spine, neck, head: headB, capeRoots, capeFold, hips, ankle, hipH, scale: gait.H / tallest };
+  return { group, mesh, material, fade, face, bones, restQ, restP, legs, arms, spine, neck, head: headB, capeRoots, capeFold, hips, ankle, hipH, scale: gait.H / tallest };
 }
 
 /** Where foot `i` (0 left, 1 right) of a walker `d` metres along stands, and whether it is down. */
@@ -313,6 +375,155 @@ function footAt(gait, d, i, out) {
   } else heel = smooth(duty * .55, duty, f) * .07;
   out.d = at; out.lift = lift + heel; out.down = f < duty; out.cycle = c; out.f = f;
   return out;
+}
+
+/** Turns `bone` so its own direction `local` (in its frame) points along `dir` (world), the least turn. */
+function aimAxis(bone, local, dir) {
+  wquat(bone, q2);
+  t1.copy(local).applyQuaternion(q2).normalize();
+  q1.setFromUnitVectors(t1, t3.copy(dir).normalize());
+  q2.premultiply(q1);
+  wquat(bone.parent, q3).invert();
+  bone.quaternion.copy(q3.multiply(q2));
+  bone.updateMatrixWorld(true);
+}
+
+// The bones of Orrin's rig (orrin.glb, Mixamo's names) the lesson's pose turns; the rest stay as his clip has them.
+const ORRIN_BONES = ['Hips', 'Spine', 'Spine1', 'Spine2', 'Neck', 'Head', 'LeftUpLeg', 'LeftLeg', 'LeftFoot', 'LeftToeBase',
+  'RightUpLeg', 'RightLeg', 'RightFoot', 'RightToeBase', 'LeftShoulder', 'LeftArm', 'LeftForeArm', 'LeftHand', 'RightArm', 'RightForeArm', 'RightHand'];
+// His arms are short for his great head (a hand held straight up reaches a hand's breadth over the top of his skull):
+// the shield arm is drawn this much longer while it holds the shield up, and he bows his head under it.
+const SHIELD_REACH = 1.14;
+const o1 = new THREE.Vector3(), o2 = new THREE.Vector3(), o3 = new THREE.Vector3(), o4 = new THREE.Vector3(), o5 = new THREE.Vector3();
+const oFwd = new THREE.Vector3(), oLeft = new THREE.Vector3(), oRight = new THREE.Vector3(), oNormal = new THREE.Vector3();
+const DOWN = new THREE.Vector3(0, -1, 0);
+
+/**
+ * Orrin holding the shield over himself through the lesson: down on his right knee, the left foot before him, the
+ * round shield on his left forearm over his head, his right hand on the sword's hilt, its point in the snow. His model
+ * (orrin.glb) is posed by castfoes.js from the rules before this picture's update; this turns his own bones on from
+ * that pose, blended in by `weight`. A fall on the shield (`give`, 0..1) presses arm and knees down for a moment.
+ * Gives the shield's place on his arm and the top of his head (`on` false while the clip alone poses him), or null while his
+ * model is not in the world.
+ */
+function makeOrrinPose(scene, y0) {
+  let rig = null, wait = 0;
+  // His body in the world: castfoes' copy of orrin.glb, named as in the file (one Orrin in the terrace's pool).
+  const shown = o => { for (; o; o = o.parent) if (!o.visible) return false; return true; };
+  function find() {
+    if (rig && shown(rig.body)) return rig;
+    if (rig && !shown(rig.body)) rig = null;
+    if (wait-- > 0) return null;
+    wait = 20;
+    let top = scene;
+    while (top.parent) top = top.parent;
+    let body = null;
+    top.traverse(o => { if (!body && o.isSkinnedMesh && o.name === 'OrrinBody' && shown(o)) body = o; });
+    if (!body) return null;
+    const by = Object.fromEntries(body.skeleton.bones.map(b => [b.name.replace(/^mixamorig:?/, ''), b]));
+    if (ORRIN_BONES.some(n => !by[n]) || !by.HeadTop_End || !by.LeftHandMiddle1) return null;
+    const bones = ORRIN_BONES.map(n => by[n]);
+    // The sword's length along its blade, as a direction in the hand's frame (the hand points it into the snow).
+    const sword = by.RightHand.getObjectByName('OrrinSword');
+    let tip = null;
+    if (sword?.geometry) {
+      sword.geometry.computeBoundingBox();
+      const box = sword.geometry.boundingBox, size = box.getSize(new THREE.Vector3()), mid = box.getCenter(new THREE.Vector3());
+      const axis = size.x > size.y ? size.x > size.z ? 'x' : 'z' : size.y > size.z ? 'y' : 'z';
+      const a = mid.clone(), b = mid.clone();
+      a[axis] = box.min[axis]; b[axis] = box.max[axis];
+      sword.updateMatrix();
+      a.applyMatrix4(sword.matrix); b.applyMatrix4(sword.matrix);
+      // The point is the end far from the hand's own middle.
+      tip = a.length() > b.length() ? { at: a, dir: a.clone().sub(b).normalize() } : { at: b, dir: b.clone().sub(a).normalize() };
+    }
+    // The shield arm's own lengths, before any stretch (the clips move no bone but the hips).
+    const lengths = [by.LeftForeArm.position.clone(), by.LeftHand.position.clone()];
+    rig = { body, by, bones, lengths, base: bones.map(b => b.quaternion.clone()), wrote: bones.map(() => new THREE.Quaternion()),
+      basePos: new THREE.Vector3(), wrotePos: new THREE.Vector3(), written: false, tip };
+    return rig;
+  }
+  const held = { at: new THREE.Vector3(), q: new THREE.Quaternion(), head: new THREE.Vector3(), on: false };
+  const pose = (e, weight, give) => {
+    const r = find();
+    if (!r) return null;
+    const { by, bones, base, wrote } = r, hips = by.Hips;
+    // The mixer writes a bone only when its sample changes: one still as this pose left it gets the clip's pose back.
+    bones.forEach((b, j) => { if (r.written && b.quaternion.equals(wrote[j])) b.quaternion.copy(base[j]); else base[j].copy(b.quaternion); });
+    if (r.written && hips.position.equals(r.wrotePos)) hips.position.copy(r.basePos); else r.basePos.copy(hips.position);
+    const stretch = 1 + (SHIELD_REACH - 1) * Math.max(0, weight);
+    by.LeftForeArm.position.copy(r.lengths[0]).multiplyScalar(stretch);
+    by.LeftHand.position.copy(r.lengths[1]).multiplyScalar(stretch);
+    hips.updateWorldMatrix(true, true);
+    wpos(by.HeadTop_End, held.head);
+    if (weight <= 0) { r.written = false; held.on = false; return held; }
+    const fwd = oFwd.set(e.fx ?? 0, 0, e.fz ?? 1).normalize(), right = oRight.set(-fwd.z, 0, fwd.x), left = oLeft.copy(right).negate();
+    const g = y0 + .04;
+    const thigh = wpos(by.LeftUpLeg, o1).distanceTo(wpos(by.LeftLeg, o2)), shin = o2.distanceTo(wpos(by.LeftFoot, o3));
+    const ankle = Math.min(.14, Math.max(.05, Math.min(wpos(by.LeftFoot, o1).y, wpos(by.RightFoot, o2).y) - g));
+    const kneeH = thigh * .16;
+    // Down on one knee, the hips a little back over it.
+    wpos(hips, o1);
+    o1.addScaledVector(fwd, -.06);
+    o1.y = g + kneeH + thigh * .93 - give * .07;
+    hips.position.copy(hips.parent.worldToLocal(o1));
+    hips.updateMatrixWorld(true);
+    // The back braced a little forward under the weight; it gives more as a fall lands.
+    turn(by.Spine, left, .08 + give * .10);
+    turn(by.Spine1, left, .05 + give * .05);
+    // The right knee in the snow, its shin and foot back along the ground, the toes dug in.
+    wpos(by.RightUpLeg, o1);
+    const knee = o2.copy(o1).addScaledVector(fwd, .12).addScaledVector(right, .03).setY(g + kneeH);
+    const back = Math.sqrt(Math.max(0, shin * shin - (ankle - kneeH) ** 2));
+    o3.copy(knee).addScaledVector(fwd, -back * .97).setY(g + ankle * .9);
+    reach(by.RightUpLeg, by.RightLeg, by.RightFoot, o3, o4.copy(fwd).addScaledVector(DOWN, .2));
+    aim(by.RightFoot, by.RightToeBase, o4.copy(fwd).negate().addScaledVector(DOWN, .55));
+    // The left foot planted before him, its knee up.
+    wpos(by.LeftUpLeg, o1);
+    o3.copy(o1).addScaledVector(fwd, thigh * .98).addScaledVector(left, .07).setY(g + ankle);
+    reach(by.LeftUpLeg, by.LeftLeg, by.LeftFoot, o3, o4.copy(fwd).addScaledVector(UP, .7));
+    aim(by.LeftFoot, by.LeftToeBase, o4.copy(fwd).addScaledVector(DOWN, .3));
+    // He bows his head under the shield (it would not go over it), bowing deeper as a fall lands.
+    turn(by.Neck, left, .22 + give * .10);
+    turn(by.Head, left, .30 + give * .14);
+    // The shield arm: the shoulder lifted, the arm up over the bowed head, the hand under the shield's near half.
+    aim(by.LeftShoulder, by.LeftArm, o1.copy(left).addScaledVector(UP, .45));
+    const top = wpos(by.HeadTop_End, o1);
+    o3.copy(top).addScaledVector(UP, .24 - give * .10).addScaledVector(left, .02).addScaledVector(fwd, .03);
+    reach(by.LeftArm, by.LeftForeArm, by.LeftHand, o3, o4.copy(left).addScaledVector(fwd, .45).addScaledVector(DOWN, .3));
+    const elbow = wpos(by.LeftForeArm, o4), hand = wpos(by.LeftHand, o5);
+    aim(by.LeftHand, by.LeftHandMiddle1, o3.copy(hand).sub(elbow).addScaledVector(right, .3));
+    // The shield over his head on that hand: facing up and a little toward the boy, its far side over his head; a fall
+    // tips it toward him.
+    const normal = oNormal.copy(UP).addScaledVector(fwd, .26 - give * .10).addScaledVector(left, .05).normalize();
+    held.at.copy(hand).addScaledVector(normal, .07).addScaledVector(right, .13).addScaledVector(fwd, .02);
+    held.q.setFromUnitVectors(UP, normal);
+    // The sword hand: on the hilt at his right side, the blade straight down into the snow.
+    if (r.tip) {
+      const handNow = wpos(by.RightHand, o1), length = by.RightHand.localToWorld(o2.copy(r.tip.at)).distanceTo(handNow);
+      wpos(by.RightUpLeg, o3).addScaledVector(right, .26).addScaledVector(fwd, .36);
+      o3.y = g + Math.min(.95, length * .97) - give * .03;
+      reach(by.RightArm, by.RightForeArm, by.RightHand, o3, o4.copy(right).addScaledVector(fwd, -.4).addScaledVector(DOWN, .4));
+      aimAxis(by.RightHand, r.tip.dir, o4.copy(DOWN).addScaledVector(fwd, .10).addScaledVector(right, .05));
+    }
+    // Blended over his clip's pose by `weight`, bone by bone (each in its parent's frame).
+    bones.forEach((b, j) => { if (weight < 1) b.quaternion.slerpQuaternions(base[j], b.quaternion, weight); wrote[j].copy(b.quaternion); });
+    if (weight < 1) hips.position.lerpVectors(r.basePos, hips.position, weight);
+    r.wrotePos.copy(hips.position);
+    r.written = true;
+    held.on = true;
+    return held;
+  };
+  /** The memory over: his bones and the arm's length as his clip has them. */
+  pose.release = () => {
+    if (!rig) return;
+    if (rig.written) rig.bones.forEach((b, j) => { if (b.quaternion.equals(rig.wrote[j])) b.quaternion.copy(rig.base[j]); });
+    if (rig.written && rig.by.Hips.position.equals(rig.wrotePos)) rig.by.Hips.position.copy(rig.basePos);
+    rig.by.LeftForeArm.position.copy(rig.lengths[0]);
+    rig.by.LeftHand.position.copy(rig.lengths[1]);
+    rig.written = false;
+  };
+  return pose;
 }
 
 export function buildWinters({ toon, renderer, keeper, stone: terraceStone, baluster }) {
@@ -343,18 +554,21 @@ diffuseColor.rgb = vec3(.58, .53, .47) * (.84 + .18 * k) * (.9 + .14 * vnoise(vA
   // --- Stone: the wall round the gate, its newels, the landing and stair outside, the four bowls: one mesh. ---
   const parts = [];
   // A block bent round the terrace: u0..u1 metres along the wall from the gate (at radius r0..r1), v0..v1 high.
-  function block(a0, a1, r0, r1, h0, h1, n = 1) {
+  // `h0b`: the bottom at the a1 end, if it slopes (the arch's soffit); a sloped block is shut underneath too.
+  function block(a0, a1, r0, r1, h0, h1, n = 1, h0b = h0) {
     const g = new THREE.BufferGeometry(), p = [];
     for (let i = 0; i < n; i++) {
       const b0 = a0 + (a1 - a0) * i / n, b1 = a0 + (a1 - a0) * (i + 1) / n;
       const c = [[b0, r0], [b1, r0], [b1, r1], [b0, r1]].map(([a, r]) => [C.x + Math.cos(a) * r, C.z + Math.sin(a) * r]);
-      const lo = y0 + h0, hi = y0 + h1, quad = (A, Bq, Cq, D) => p.push(...A, ...Bq, ...Cq, ...A, ...Cq, ...D);
+      const lo0 = y0 + h0 + (h0b - h0) * i / n, lo1 = y0 + h0 + (h0b - h0) * (i + 1) / n, hi = y0 + h1;
+      const quad = (A, Bq, Cq, D) => p.push(...A, ...Bq, ...Cq, ...A, ...Cq, ...D);
       const P = (k, y) => [c[k][0], y, c[k][1]];
-      quad(P(0, lo), P(1, lo), P(1, hi), P(0, hi));          // inner face
-      quad(P(2, lo), P(3, lo), P(3, hi), P(2, hi));          // outer face
+      quad(P(0, lo0), P(1, lo1), P(1, hi), P(0, hi));        // inner face
+      quad(P(2, lo1), P(3, lo0), P(3, hi), P(2, hi));        // outer face
       quad(P(0, hi), P(1, hi), P(2, hi), P(3, hi));          // top
-      if (i === 0) quad(P(3, lo), P(0, lo), P(0, hi), P(3, hi));
-      if (i === n - 1) quad(P(1, lo), P(2, lo), P(2, hi), P(1, hi));
+      if (h0b !== h0) quad(P(0, lo0), P(3, lo0), P(2, lo1), P(1, lo1));
+      if (i === 0) quad(P(3, lo0), P(0, lo0), P(0, hi), P(3, hi));
+      if (i === n - 1) quad(P(1, lo1), P(2, lo1), P(2, hi), P(1, hi));
     }
     g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3));
     // The quads wind either way: turn each face to look away from the block's middle.
@@ -376,14 +590,15 @@ diffuseColor.rgb = vec3(.58, .53, .47) * (.84 + .18 * k) * (.9 + .14 * vnoise(vA
     parts.push(block(Math.min(a0, a1), Math.max(a0, a1), wr0, wr1, -1.2, WALL.high, segs));
     parts.push(block(Math.min(a0, a1) - (s < 0 ? .01 : 0), Math.max(a0, a1) + (s > 0 ? .01 : 0), wr0 - .12, wr1 + .12, WALL.high, WALL.high + .26, segs));
   }
-  // Over the opening: an arch of thin upright slices, the soffit round.
-  const ARCH = 12;
+  // Over the opening: an arch of thin upright slices, each slice's underside sloped from one point of the round to
+  // the next (flat-bottomed slices drew the gold's edge as a stair). Taken evenly round the half circle, not evenly
+  // across, so its steep feet get as many slices as its crown.
+  const ARCH = 28, archAt = th => ({ u: -Math.cos(th), h: WALL.jamb + Math.sin(th) * WALL.open / 2 });
   for (let i = 0; i < ARCH; i++) {
-    const u0 = -1 + 2 * i / ARCH, u1 = -1 + 2 * (i + 1) / ARCH, um = (u0 + u1) / 2;
-    const bottom = WALL.jamb + Math.sqrt(Math.max(0, 1 - um * um)) * WALL.open / 2;
-    parts.push(block(gateA + u0 * openA, gateA + u1 * openA, wr0, wr1, bottom, WALL.high, 1));
-    parts.push(block(gateA + u0 * openA, gateA + u1 * openA, wr0 - .12, wr1 + .12, WALL.high, WALL.high + .26, 1));
+    const p0 = archAt(Math.PI * i / ARCH), p1 = archAt(Math.PI * (i + 1) / ARCH);
+    parts.push(block(gateA + p0.u * openA, gateA + p1.u * openA, wr0, wr1, p0.h, WALL.high, 1, p1.h));
   }
+  parts.push(block(gateA - openA, gateA + openA, wr0 - .12, wr1 + .12, WALL.high, WALL.high + .26, 4));
   // The newels at the gap's two sides, the 4th bowl on one of them.
   for (const a of [bowlA[3], gateA * 2 - bowlA[3]]) {
     const w = .2 / railR;
@@ -566,11 +781,38 @@ void main() {
   const folk = keeper ? KEEPERS.map((name, i) => makeFolk(keeper, name, GAITS[i], toon)) : [];
   for (const k of folk) group.add(k.group);
 
-  // --- Orrin's shield over his head, and the snow on it (then on him). ---
-  const shield = new THREE.Mesh(new THREE.CylinderGeometry(.55, .55, .08, 20), wood);
-  const shieldSnow = new THREE.Mesh(new THREE.SphereGeometry(.42, 12, 6, 0, Math.PI * 2, 0, Math.PI / 2).scale(1, .5, 1), snowMat);
+  // --- Orrin's shield, on his arm over his head (orrinPose), and the snow on it (then on him). ---
+  // A round shield of boards: a low dome, an iron boss in its middle and an iron rim; its face looks up its +Y.
+  const shieldGeometry = (() => {
+    const R = .48, profile = [[0, .08], [.065, .077], [.09, .056], [.11, .034], [.2, .028], [.32, .016], [.43, .006], [R, 0], [R + .012, -.02], [R, -.042], [.43, -.037], [.2, -.03], [0, -.03]];
+    const g = new THREE.LatheGeometry(profile.map(([r, y]) => new THREE.Vector2(r, y)), 28);
+    const p = g.attributes.position, iron = new Float32Array(p.count), flat = new Float32Array(p.count * 2);
+    for (let i = 0; i < p.count; i++) {
+      const r = Math.hypot(p.getX(i), p.getZ(i));
+      iron[i] = r < .115 && p.getY(i) > .03 || r > .44 ? 1 : 0;
+      flat[i * 2] = p.getX(i); flat[i * 2 + 1] = p.getZ(i);
+    }
+    g.setAttribute('aIron', new THREE.BufferAttribute(iron, 1));
+    g.setAttribute('aFlat', new THREE.BufferAttribute(flat, 2));
+    return g;
+  })();
+  const shieldMat = toon({ key: 'winter-shield', ash: false, side: THREE.DoubleSide,
+    vertexHead: 'attribute float aIron; attribute vec2 aFlat;\n', vertex: 'vIron = aIron; vFlat = aFlat;\n', head: 'varying float vIron; varying vec2 vFlat;\n',
+    albedo: `float board = abs(fract(vFlat.x * 8.3 + .5) - .5);
+float grain = vnoise(vec2(vFlat.x * 30., vFlat.y * 3.)) * .5 + vnoise(vec2(vFlat.x * 7., vFlat.y * 1.1)) * .5;
+vec3 wood = vec3(.36, .22, .12) * (.72 + .45 * grain) * (1. - .45 * smoothstep(.40, .5, board));
+// Old paint worn off the boards: a faded ring of ochre between boss and rim.
+float ring = smoothstep(.27, .29, length(vFlat)) * (1. - smoothstep(.36, .38, length(vFlat)));
+wood = mix(wood, vec3(.42, .30, .12) * (.8 + .3 * grain), ring * .55 * step(.45, vnoise(vFlat * 9.)));
+diffuseColor.rgb = mix(wood, vec3(.13, .13, .15) * (.85 + .3 * vnoise(vFlat * 40.)), vIron);
+if (!gl_FrontFacing) diffuseColor.rgb *= .6;` });
+  const shield = new THREE.Mesh(shieldGeometry, shieldMat);
+  const shieldSnow = new THREE.Mesh(new THREE.SphereGeometry(.36, 14, 6, 0, Math.PI * 2, 0, Math.PI / 2).scale(1, .3, 1), snowMat);
   shield.castShadow = shieldSnow.castShadow = true;
+  shield.frustumCulled = shieldSnow.frustumCulled = false;
+  shield.visible = shieldSnow.visible = false;
   shield.name ||= 'winter-shield'; shieldSnow.name ||= 'winter-shield-snow'; group.add(shield, shieldSnow);
+  const orrinPose = makeOrrinPose(group, y0);
 
   // --- The bowls' snow (it melts as each is lit) and their flames: one draw each. ---
   const bowlSnow = new THREE.InstancedMesh(new THREE.SphereGeometry(.3, 12, 5, 0, Math.PI * 2, 0, Math.PI / 2).scale(1, .45, 1), snowMat, 4);
@@ -662,18 +904,33 @@ void main() { vec4 mv = modelViewMatrix * vec4(position, 1.); vA = aAlpha; gl_Po
   const printGeometry = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2);
   const prints = new THREE.InstancedMesh(printGeometry, new THREE.ShaderMaterial({
     transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2,
+    // Both sides: a right foot's print is a left one mirrored (a negative scale), which turns its face away.
+    side: THREE.DoubleSide,
     // Multiplied into the snow, so a print is the snow's own light, darker and bluer, at any hour.
     blending: THREE.CustomBlending, blendEquation: THREE.AddEquation, blendSrc: THREE.DstColorFactor, blendDst: THREE.ZeroFactor,
-    vertexShader: 'varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * instanceMatrix * vec4(position, 1.); }',
-    fragmentShader: `varying vec2 vUv;
+    vertexShader: `varying vec2 vUv; varying float vNear;
 void main() {
-  // A boot's sole: a broad front and a round heel, with a soft rim pushed up round it.
-  vec2 p = vUv - .5; p.y *= -1.;
-  float front = length(vec2(p.x / .44, (p.y - .14) / .36)), heel = length(vec2(p.x / .36, (p.y + .3) / .2));
+  vUv = uv;
+  vec4 at = modelMatrix * instanceMatrix * vec4(position, 1.);
+  // Near the eye a print is deeper and darker; far off it fades into the snow's own light.
+  vNear = 1. - smoothstep(6., 24., distance(at.xyz, cameraPosition));
+  gl_Position = projectionMatrix * viewMatrix * at;
+}`,
+    fragmentShader: `varying vec2 vUv; varying float vNear;
+void main() {
+  // The quad is the trodden patch round one boot (2.4 soles wide, 1.7 long); p in the sole's own measure.
+  vec2 p = (vUv - .5) * vec2(2.4, 1.7); p.y *= -1.;
+  // The snow pressed down round it and along the stride: a soft trough, so a walker's prints read as one track.
+  float trough = 1. - smoothstep(.45, 1., length(p / vec2(.95, .85)));
+  // The boot: a broad front a little toward the instep, a round heel.
+  float front = length(vec2((p.x - .05) / .44, (p.y - .14) / .36)), heel = length(vec2(p.x / .36, (p.y + .3) / .21));
   float d = min(front, heel);
-  float inside = 1. - smoothstep(.75, 1., d);
-  vec3 c = mix(vec3(.22, .30, .66), vec3(.48, .57, .88), smoothstep(.2, .95, d));
-  gl_FragColor = vec4(mix(vec3(1.), c, inside), 1.);
+  float inside = 1. - smoothstep(.72, 1., d);
+  // Its bottom deep blue, its walls lighter where they rise to the rim.
+  vec3 deep = mix(vec3(.50, .57, .82), vec3(.30, .37, .66), vNear);
+  vec3 c = mix(vec3(1.), vec3(.74, .80, .95), trough * (.6 + .4 * vNear));
+  c = mix(c, mix(deep, vec3(.62, .69, .90), smoothstep(.15, .95, d)), inside);
+  gl_FragColor = vec4(c, 1.);
 }`
   }), PRINTS);
   prints.count = 0;
@@ -684,21 +941,22 @@ void main() {
   const lay = (x, z, yaw, w, l, mirror = 1) => {
     const y = ground(x, z) + .005;
     q1.setFromAxisAngle(UP, yaw);
-    prints.setMatrixAt(printAt % PRINTS, m1.compose(v1.set(x, y, z), q1, v2.set(w * mirror, 1, l)));
+    // The quad holds the trodden snow round the boot as well (the shader's measure).
+    prints.setMatrixAt(printAt % PRINTS, m1.compose(v1.set(x, y, z), q1, v2.set(w * 2.4 * mirror, 1, l * 1.7)));
     printAt++;
     prints.count = Math.min(PRINTS, printAt);
     prints.instanceMatrix.needsUpdate = true;
   };
 
   // State of the picture between frames.
-  const walkers = folk.map(() => ({ d: null, ruleD: null, beyond: 0, laid: [-1, -1], m: 0, yaw: null, breath: 1 + Math.random() * 2 }));
-  let story = null, shut = 0, time = 0, orrinWas = null, orrinStep = 0, orrinFoot = 0;
+  const walkers = folk.map(() => ({ d: null, ruleD: null, beyond: 0, laid: [-1, -1], m: 0, yaw: null, back: 0, breath: 1 + Math.random() * 2 }));
+  let story = null, shut = 0, time = 0, orrinWas = null, orrinStep = 0, orrinFoot = 0, kneel = 1, giveT = 9, shieldDown = null;
   const breath = { halden: 1.2, orrin: 2.6 };
   function reset(s) {
     story = s;
     printAt = 0; prints.count = 0;
-    for (const w of walkers) Object.assign(w, { d: null, ruleD: null, beyond: 0, laid: [-1, -1], m: 0, yaw: null });
-    orrinWas = null; orrinStep = 0;
+    for (const w of walkers) Object.assign(w, { d: null, ruleD: null, beyond: 0, laid: [-1, -1], m: 0, yaw: null, back: 0 });
+    orrinWas = null; orrinStep = 0; kneel = 1; giveT = 9; shieldDown = null;
     for (const p of puffs) p.life = 0;
     shut = s?.gate === 'shut' ? 1 : 0;
   }
@@ -707,9 +965,20 @@ void main() {
   /** Poses keeper `i` `d` metres along its way, `m` how much it walks (0 standing). */
   function pose(i, k, w, run, dt) {
     const gait = GAITS[i], d = w.d, m = w.m, { whole } = theWay();
-    along(d, here);
-    // The heading turns smoothly.
-    const goal = Math.atan2(here.fx, here.fz);
+    wayAt(i, d, here);
+    // The heading turns smoothly. The old woman, waiting in the gate with her hand on its frame, turns back over her
+    // right shoulder toward the two she leaves: most of it in her feet and body (a twist in the back tears the cloak),
+    // her neck and head the rest.
+    const touch = gait.touch ? touchOf(d) : 0;
+    w.back += ((touch > .6 && m < .25 ? 1 : 0) - w.back) * Math.min(1, dt * 1.4);
+    let behind = 0;
+    if (w.back > .001) {
+      behind = Math.atan2(run.hero.x - here.x, run.hero.z - here.z) - Math.atan2(here.fx, here.fz);
+      behind = Math.atan2(Math.sin(behind), Math.cos(behind));
+      if (behind > 2.2) behind -= Math.PI * 2;
+      behind = Math.max(-2.9, Math.min(2.9, behind)) * smooth(0, 1, w.back);
+    }
+    const goal = Math.atan2(here.fx, here.fz) + behind * .7;
     if (w.yaw === null) w.yaw = goal;
     let dy = Math.atan2(Math.sin(goal - w.yaw), Math.cos(goal - w.yaw));
     w.yaw += dy * Math.min(1, dt * 6);
@@ -720,7 +989,7 @@ void main() {
     // The feet first: where they stand decides how low the hips ride.
     const feet = [0, 1].map(s => {
       footAt(gait, d, s, foot);
-      along(foot.d, there);
+      wayAt(i, foot.d, there);
       const side = (s ? -1 : 1) * gait.side * (gait.H / 1.98);
       const stand = { x: here.x + left.x * side, z: here.z + left.z * side };
       const walkAt = { x: there.x + left.x * side, z: there.z + left.z * side };
@@ -756,8 +1025,15 @@ void main() {
         turn(k.head, left, -.1 * look);
       }
     }
-    turn(k.neck, left, gait.bow * .55);
-    turn(k.head, left, gait.bow * .45);
+    if (behind) {
+      const rest = behind * .3;
+      turn(k.neck, UP, rest * .4);
+      turn(k.head, UP, rest * .6);
+    }
+    // Looking back she lifts her head a little out of its bow, so her face is seen under the hood.
+    const lift = Math.abs(behind) > 0 ? .6 * smooth(0, 1, w.back) : 0;
+    turn(k.neck, left, gait.bow * .55 * (1 - lift));
+    turn(k.head, left, gait.bow * .45 * (1 - lift) - .08 * lift);
     // Its tops drawn in toward the neck, then its sides fall in.
     wpos(k.spine[2], v4);
     for (const [b, a] of k.capeFold) {
@@ -772,7 +1048,9 @@ void main() {
     // The cloak trails a little as they walk.
     for (const b of k.capeRoots) turn(b, left, (.16 + .04 * Math.sin(phase * 2 + 1)) * m * (b.name.endsWith('2') ? .5 : 1));
     // Arms: hanging, swinging against the legs; the right hand holds the sack's strap at the chest.
-    const touch = gait.touch ? touchOf(d, here) : 0;
+    const post = touch > 0 ? postFor(here) : null;
+    // The hand on the jamb's side lays itself on it.
+    const touchArm = post ? (post.x - here.x) * left.x + (post.z - here.z) * left.z > 0 ? 0 : 1 : -1;
     k.arms.forEach((a, s) => {
       const sideOut = s ? -1 : 1, swing = Math.sin(phase + (s ? 0 : Math.PI)) * gait.swing * m;
       if (s === 1 && gait.strap) {
@@ -780,9 +1058,8 @@ void main() {
         aim(a.fore, a.hand, v2.set(0, .85, 0).addScaledVector(fwd, .45).addScaledVector(left, .45));
         return;
       }
-      if (s === 1 && touch > 0) {
+      if (s === touchArm) {
         // The old woman's hand on the gate's frame as she goes through.
-        const post = postFor(here);
         const goalHand = wpos(a.hand, new THREE.Vector3()).lerp(post, touch);
         reach(a.arm, a.fore, a.hand, goalHand, v2.set(0, -1, 0).addScaledVector(fwd, -.4));
         return;
@@ -803,11 +1080,10 @@ void main() {
   const gateD = () => { const w = theWay(); return w.legs[0] + w.legs[1]; };
   const touchOf = d => 1 - smooth(.25, .9, Math.abs(d - (gateD() - .15)));
   const postFor = at => {
-    // The jamb on her right as she goes out.
-    const a = ring(gateA, WALL.r - WALL.thick / 2 - .02).addScaledVector(tangent, -WALL.open / 2 + .02);
-    const b = ring(gateA, WALL.r - WALL.thick / 2 - .02).addScaledVector(tangent, WALL.open / 2 - .02);
-    const right = { x: -Math.cos(walkers[2]?.yaw ?? 0), z: Math.sin(walkers[2]?.yaw ?? 0) };
-    const pick = (a.x - at.x) * right.x + (a.z - at.z) * right.z > (b.x - at.x) * right.x + (b.z - at.z) * right.z ? a : b;
+    // The jamb nearer her (her lane passes the gate by the one on her right as she goes out), on its inner edge.
+    const a = ring(gateA, WALL.r - WALL.thick / 2 + .05).addScaledVector(tangent, -WALL.open / 2 + .02);
+    const b = ring(gateA, WALL.r - WALL.thick / 2 + .05).addScaledVector(tangent, WALL.open / 2 - .02);
+    const pick = Math.hypot(a.x - at.x, a.z - at.z) < Math.hypot(b.x - at.x, b.z - at.z) ? a : b;
     pick.y = ground(at.x, at.z) + 1.22;
     return pick;
   };
@@ -820,7 +1096,7 @@ void main() {
       let dt = frame?.dt ?? 1 / 60;
       const s = run.part === 'terrace' && run.story?.n === 2 ? run.story : null;
       on = group.visible = !!s;
-      if (!s) { story = null; return; }
+      if (!s) { if (story) orrinPose.release(); story = null; return; }
       if (s !== story) reset(s);
       dt = Math.min(.1, dt || 0);
       const camera = frame?.camera;
@@ -855,7 +1131,7 @@ void main() {
             if (plant > w.d + gait.duty[side] * S / 2 - .05) break;
             w.laid[side] = c;
             if (plant < .4 || plant > whole + .9) continue;
-            along(plant, there);
+            wayAt(i, plant, there);
             const sideW = (side ? -1 : 1) * gait.side * (gait.H / 1.98), lx = there.fz, lz = -there.fx;
             const px = there.x + lx * sideW, pz = there.z + lz * sideW;
             const small = gait.H / 1.98, drag = gait.limp && side ? 1.45 : 1;
@@ -864,6 +1140,13 @@ void main() {
         }
         if (!k.group.visible) return;
         const facing = pose(i, k, w, run, dt);
+        // The old woman in the gate: a little warm light before her face and her hand on the frame, the gate's gold
+        // thrown back off the snow, so a face is seen under the hood (only while the gold lasts).
+        if (GAITS[i].touch) {
+          wpos(k.head, v4);
+          const cx = (camera?.position.x ?? run.hero.x) - v4.x, cz = (camera?.position.z ?? run.hero.z) - v4.z, cd = Math.hypot(cx, cz) || 1;
+          k.face.value.set(v4.x + cx / cd * .55, v4.y - .3, v4.z + cz / cd * .55, 1.3 * touchOf(w.d) * (1 - smooth(.15, .95, shut)));
+        }
         // Breath in the cold, now and then, at the mouth.
         if ((w.breath -= dt) <= 0) {
           w.breath = 2.4 + Math.random() * 1.6;
@@ -876,16 +1159,41 @@ void main() {
       const eased = shut * shut * (3 - 2 * shut);
       placeLeaves(eased);
       goldUniforms.uGold.value = 1 - smooth(.15, .95, shut);
-      // Orrin: the shield over his head while the lesson lasts, the snow on it, then on him; his prints and breath.
+      // Orrin: down on one knee holding the shield over himself while the lesson lasts (orrinPose), the snow on it; then
+      // he sets it down beside him, rises, and the snow is on his head. His prints and breath.
       const orrin = run.enemies.find(e => e.type === 'orrin');
-      const kneel = s.phase === 'lesson';
-      shield.visible = !!orrin && kneel;
+      const lesson = s.phase === 'lesson';
+      kneel = lesson ? Math.min(1, kneel + dt * 3) : Math.max(0, kneel - dt * 1.3);
+      giveT += dt;
+      const give = giveT < .06 ? giveT / .06 : Math.exp(-(giveT - .06) * 5.5);
+      const held = orrin ? orrinPose(orrin, smooth(0, 1, kneel), give) : null;
+      shield.visible = !!orrin;
       if (orrin) {
-        shield.position.set(orrin.x, y0 + (kneel ? 1.45 : 1.9), orrin.z);
-        const onHead = s.phase === 'snow';
-        shieldSnow.visible = kneel && s.hits < 2 || onHead;
-        shieldSnow.position.set(orrin.x, y0 + (onHead ? 1.82 : 1.5), orrin.z);
-        shieldSnow.scale.setScalar(kneel ? 1 - s.hits * .4 : 1);
+        const fx = orrin.fx ?? 0, fz = orrin.fz ?? 1;
+        if (lesson && held?.on) {
+          shield.position.copy(held.at); shield.quaternion.copy(held.q);
+          shieldDown = null;
+        } else if (lesson) {
+          // No rig to hold it (his model not in the world yet): over his head, as it would be held.
+          shield.position.set(orrin.x + fx * .06, y0 + 1.55, orrin.z + fz * .06); shield.quaternion.identity();
+        } else {
+          // Set down on the snow at his left, leaning a little on its rim.
+          shieldDown ??= { at: new THREE.Vector3(orrin.x + fz * .8 + fx * .15, y0 + .1, orrin.z - fx * .8 + fz * .15),
+            q: new THREE.Quaternion().setFromUnitVectors(UP, v1.set(fz * .25, 1, -fx * .25).normalize()) };
+          const k = Math.min(1, dt * 3.5);
+          shield.position.lerp(shieldDown.at, k); shield.quaternion.slerp(shieldDown.q, k);
+        }
+        const onHead = s.phase === 'snow' && held;
+        shieldSnow.visible = lesson && s.hits < 2 || !!onHead;
+        if (onHead) {
+          shieldSnow.position.copy(held.head).addScaledVector(UP, -.04);
+          shieldSnow.quaternion.identity();
+          shieldSnow.scale.set(.55, .8, .55);
+        } else {
+          shieldSnow.quaternion.copy(shield.quaternion);
+          shieldSnow.position.copy(v1.set(0, .045, 0).applyQuaternion(shield.quaternion).add(shield.position));
+          shieldSnow.scale.setScalar(1 - s.hits * .4);
+        }
         if (orrinWas && s.phase === 'bowls') {
           const dx = orrin.x - orrinWas.x, dz = orrin.z - orrinWas.z, dd = Math.hypot(dx, dz);
           if (dd > 0 && dd < 1) {
@@ -901,8 +1209,8 @@ void main() {
         orrinWas = { x: orrin.x, z: orrin.z };
         if ((breath.orrin -= dt) <= 0) {
           breath.orrin = 2.8 + Math.random() * 1.4;
-          const fx = orrin.fx ?? 0, fz = orrin.fz ?? 1;
-          breathe(orrin.x + fx * .2, y0 + 1.56, orrin.z + fz * .2, fx, fz);
+          const mouth = held ? held.head.y - .16 : y0 + 1.56;
+          breathe(orrin.x + fx * .2, mouth, orrin.z + fz * .2, fx, fz);
         }
       } else shieldSnow.visible = false;
       const h = run.hero;
@@ -938,8 +1246,12 @@ void main() {
     },
     event(e) {
       if (!on || !story) return;
-      // A fall on the shield: its snow bursts off in a ring.
-      if (e.type === 'shield') burst(e.x, y0 + 1.5, e.z);
+      // A fall on the shield: he gives under it (orrinPose), and its snow bursts off its rim in a ring.
+      if (e.type === 'shield') {
+        giveT = 0;
+        if (shield.visible) burst(shield.position.x, shield.position.y + .06, shield.position.z);
+        else burst(e.x, y0 + 1.5, e.z);
+      }
     },
     /** The warm sources (make.js lights): the gold of the open gate, then the four small fires. */
     lights(run) {
