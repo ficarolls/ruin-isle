@@ -106,6 +106,9 @@ function condition(text) {
 export function createLab(game) {
   THREE = game.three;
   let held = true, driving = null, eventId = 0;
+  // tools/play.py `do`: the way the keys mean, taken from the picture when the command begins and held to its end
+  // (a turn the command orders takes it afresh); null: the game's own rule (main.js heldYaw).
+  let wayHold = null;
   let recorder, recordingRun;
   const log = [];
   /** Puts Tavi at a spot of a level of parts with powers and waiting foes; the recording starts again from here. */
@@ -244,6 +247,7 @@ export function createLab(game) {
     // The shore's walls of water measured before the shore is built (src/lab/walls.js): __lab.walls({ step, view }).
     walls: async spec => (await import('./walls.js')).showWalls(game, spec),
     // The shore's views for its frames (src/lab/shoreview.js): __lab.shoreAt({ view: 'road' }).
+    holdWay: on => { wayHold = on ? { yaw: game.rig.heading ?? game.rig.yaw, turns: game.rig.turns } : null; return !!on; },
     shoreAt: async spec => (await import('./shoreview.js')).shoreAt(window.__lab, game, spec),
     // The wreck coast by hand (tools/play.py shore [place]): the meadow lit, the first hour, then a place to begin a
     // leg at: road (the village's north road), rim (the road's end), deck (the bells), bar (the floater's ramp foot),
@@ -770,6 +774,11 @@ export function createLab(game) {
   return {
     get held() { return held; },
     order: run => driving?.(run),
+    way: () => {
+      if (!wayHold) return null;
+      if (game.rig.turns !== wayHold.turns) Object.assign(wayHold, { yaw: game.rig.heading ?? game.rig.yaw, turns: game.rig.turns });
+      return wayHold.yaw;
+    },
     // Sync before the sim can drop presses itself.
     stepping: run => recordingFor(run),
     stepped: (run, order, events) => record(run, events, r => r.order(run, order, events)),
