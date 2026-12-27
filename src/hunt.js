@@ -81,8 +81,11 @@ function noteBroken(run, events) {
     if (e.type === 'fall' && e.x !== undefined) {
       const d = e.dir * Math.PI / 8, len = e.kind === 'tree' ? 9 : 6;
       h.snags.push({ kind: 'heavy', x: e.x + Math.cos(d) * len / 2, z: e.z + Math.sin(d) * len / 2, r: len / 2, used: false, id: e.id });
-    } else if (e.type === 'break' && e.x !== undefined && e.how !== 'hand') {
-      h.snags.push({ kind: e.kind === 'rope' ? 'heavy' : 'wood', x: e.x, z: e.z, r: e.kind === 'rope' ? 1.6 : .8, used: false, id: e.id });
+    } else if (e.type === 'thud' && e.kind === 'load') {
+      // A load dropped from its rope lies across the way.
+      h.snags.push({ kind: 'heavy', x: e.x, z: e.z, r: 1.6, used: false, id: e.id });
+    } else if (e.type === 'break' && e.x !== undefined && e.how !== 'hand' && e.kind !== 'rope') {
+      h.snags.push({ kind: 'wood', x: e.x, z: e.z, r: .8, used: false, id: e.id });
     } else if (e.type === 'ignite' && e.x !== undefined) {
       h.snags.push({ kind: 'fire', x: e.x, z: e.z, r: 1.4, used: false, until: run.tick + run.tuning.hunt.fireLasts });
     }
@@ -240,6 +243,8 @@ export function huntStep(run, events) {
         // Out of the eye of the storm, down to him: it moves as it stalks, from high and far.
         hand.h += (t.over - hand.h) * .03;
         stalk(run, hand, { ...t, behind: 14 });
+        // Low enough to touch the ground, what lies broken behind him holds it already.
+        if (hand.h < t.over + 6 && snagged(run, events)) break;
       }
       if (h.tick >= t.take) {
         setPhase(h, 'take');

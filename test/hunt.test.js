@@ -216,3 +216,22 @@ test('the small foes flee while it runs: none strikes, the touch sweeps one up, 
   assert.equal(fromFoes.length, 0, 'no foe hurt him');
   assert.ok(!run.enemies.some(e => e.fleeing), 'gone at the circle');
 });
+
+test('the hunt\'s yard: one cut of the rope drops the logs across the way, and the hand that comes there is held by them', async () => {
+  const { HUNT_THINGS } = await import('../src/levels/isle/hunt-things.js');
+  const rope = HUNT_THINGS.find(t => t.kind === 'rope'), load = HUNT_THINGS.find(t => t.kind === 'load');
+  const run = pending(1, { field: true });
+  // Beside the post, facing it: one blow.
+  const y = isle.floor(rope.x, rope.z + 1.1, 300, run).y;
+  Object.assign(run.hero, { x: rope.x, z: rope.z + 1.1, y, px: rope.x, pz: rope.z + 1.1, py: y, fx: 0, fz: -1, safe: { x: rope.x, z: rope.z + 1.1, y, support: 0 } });
+  // His blade burns (the forest's flame): the blow sets the rope alight, and it lets go when it has burnt through. He
+  // steps back from it meanwhile.
+  const seen = [];
+  for (let t = 0; t < 8 * 60 && !seen.some(e => e.type === 'thud' && e.kind === 'load'); t++) seen.push(...step(run, t < 10 ? { x: 0, z: 0, strike: t === 2 } : { x: 1, z: .3 }));
+  assert.ok(seen.some(e => e.type === 'thud' && e.kind === 'load'), 'the logs fell');
+  assert.ok(run.hunt.snags.some(s => s.kind === 'heavy' && Math.hypot(s.x - load.x, s.z - load.z) < .5), 'they lie where they fell');
+  // He runs on east; the hand following him comes over the logs.
+  const bot = huntBot('walker');
+  for (let t = 0; t < 30 * 60 && run.tale.hunt === 'active' && !seen.some(e => e.type === 'snag' && e.kind === 'heavy'); t++) seen.push(...step(run, bot(run)));
+  assert.ok(seen.some(e => e.type === 'snag' && e.kind === 'heavy'), `held by the logs (${seen.filter(e => e.type === 'snag').map(e => e.kind)})`);
+});

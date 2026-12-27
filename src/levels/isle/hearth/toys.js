@@ -1,6 +1,7 @@
 // The Hearth's things that break (src/toys.js): the barrels, pots, woodpiles and the cart that isle-crag's hearth.glb
 // stands round the square (its `breakable-<what>-<n>` nodes, here by the same places). Ids 1000 and up (IDS).
 import { GROUND, land } from './land.js';
+import { HUNT_FIELDS, HUNT_THINGS } from '../hunt-things.js';
 import { villageColliders } from './solids.js';
 import { HOUSES, ROADS, BENCH } from './village.js';
 import { DOORS, GARDEN, LECTERN, SHELLS, TOWER_SHELL, out } from './shell.js';
@@ -85,4 +86,5 @@ export const ROAD = {
   bounds: { x0: -72, x1: 72, z0: -334, z1: -156 }
 };
 
-export const hearthToys = { things: THINGS, fields: [], water: [], road: ROAD, bounds: { x0: -70, x1: 70, z0: -336, z1: -156 } };
+// The hunt's things beside the forest's road (isle-hunt, ids 1900-1989).
+export const hearthToys = { things: [...THINGS, ...HUNT_THINGS], fields: [...HUNT_FIELDS], water: [], road: ROAD, bounds: { x0: -70, x1: 70, z0: -336, z1: -156 } };
