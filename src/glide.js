@@ -16,7 +16,9 @@ export const GLIDE = {
   hover: 3.5,                   // m/s forward in warm air: the cloak rides the column instead of crossing it
   pull: 1.6,                    // m/s that warm air draws a flier towards its middle
   home: 14 * Math.PI / 180,     // a second: how the first flight's caught cloak bends toward its landing place
-  sink: 40                      // m before its landing place where the caught cloak starts to sink to it
+  sink: 40,                     // m before its landing place where the caught cloak starts to sink to it
+  held: 12,                     // m over the ground where warm air takes a shut cloak's fall and sets him down
+  linger: 60                    // ticks after the warm air carried him that a cloak let go still falls in its care
 };
 
 /** The column of warm air the hero is in, if any. */
@@ -68,13 +70,17 @@ export function glide(run, level, input, events) {
     if (hero.cloak) {
       events.push({ type: 'cloak', open: false, x: hero.x, z: hero.z, y: hero.y });
       // Let go high: where it closed, for the lesson below. Folded by a blow, a hit or a pause: no lesson this fall.
-      if (!held && !forced && hero.air && level.isle) hero.closedAt = hero.y;
+      if (!held && !forced && hero.air && level.isle) {
+        hero.closedAt = hero.y;
+        // Let go in the warm air or just out of it (at its top the cloak rides out of the column): the air sets him down.
+        if (hero.warmAt !== undefined && run.tick - hero.warmAt <= GLIDE.linger) hero.warmFall = true;
+      }
       else if (hero.air) hero.fallTaught = true;
     }
     hero.cloak = 0;
     // A fall with the cloak shut, 6 m after a glide let go or 12 m from any height: Flick shouts that it opens again, and
     // the cloak flutters, the first three times a game (run.taught.reopen counts them). The rule stays: a fall is a fall.
-    if (!hero.air) delete hero.fallTaught;
+    if (!hero.air) { delete hero.fallTaught; delete hero.warmFall; }
     if (hero.closedAt !== undefined && (!hero.air || held || forced)) delete hero.closedAt;
     const taught = run.taught?.reopen === true ? 1 : run.taught?.reopen ?? 0;
     const canFly = level.isle && level.rules.glide && run.lit?.length > 0 && !run.story?.young && run.status === 'play';
@@ -136,6 +142,7 @@ export function glideFall(run, level, gravity) {
       if (want < -GLIDE.fall) return Math.max(want, hero.vy - gravity * DT);
     }
   }
+  if (column) hero.warmAt = run.tick;
   if (column && hero.y < column.top) {
     // The rise fades over the last 4 m, so the cloak floats at the top instead of bouncing.
     const rise = column.rise * Math.min(1, (column.top - hero.y) / 4);
@@ -143,4 +150,23 @@ export function glideFall(run, level, gravity) {
   }
   if (hero.vy > -GLIDE.fall) return Math.max(-GLIDE.fall, hero.vy - gravity * DT);
   return Math.min(-GLIDE.fall, hero.vy + GLIDE.brake * DT);
+}
+
+/**
+ * A fall with the cloak shut through a burning fire's warm air: near the ground the air takes it and sets him down
+ * softly, as an open cloak would (one let go at the top of the camp fire's column died in his first village, the
+ * shout to open it came .7 s before the ground). So does a cloak let go within a second of riding it. Any other fall
+ * is a fall: off a roof he can still die.
+ * `vy` is the fall's speed after this tick, `under` the support below. Returns the speed the air leaves him.
+ */
+export function warmCatch(run, level, vy, under, events) {
+  const { hero } = run;
+  if (hero.cloak || !level.isle || !under || vy >= -GLIDE.fall) return vy;
+  const above = hero.y - under.y;
+  if (!(hero.warmFall || columnAt(run, level)) || above > GLIDE.held || above <= 0) return vy;
+  // Slowed so that he comes down at an open cloak's speed; the height of the fall counts from here, as in a glide.
+  if (hero.top > hero.y) events?.push({ type: 'warmCatch', x: hero.x, z: hero.z, y: hero.y });
+  hero.top = hero.y;
+  const slow = (vy * vy - GLIDE.fall * GLIDE.fall) / (2 * Math.max(.5, above - .3));
+  return Math.min(-GLIDE.fall, vy + slow * DT);
 }

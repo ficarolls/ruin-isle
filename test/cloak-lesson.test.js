@@ -103,3 +103,50 @@ test('on the crag\'s top after a reload the glide line comes first; the lessons 
   assert.equal(run.part, 'hearth');
   assert.ok(!['spear', 'glide'].includes(isle.want(run)), `by the fire: ${isle.want(run)}`);
 });
+
+test('let go high in the camp fire\'s warm air, the air sets him down softly; let go long after it, a fall is a fall', async () => {
+  const { FIRE_PLACE } = await import('../src/levels/isle/hearth/village.js');
+  const level = LEVELS.isle;
+  const up = steer => {
+    const run = createRun({ level: 'isle' });
+    level.goTo(run, 'hearth', []);
+    level.setup(run, 'play');
+    run.tale.phase = 'isle';
+    run.lit = ['meadow'];
+    Object.assign(run.story, { kindled: true, flame: true });
+    const at = { x: FIRE_PLACE.x, z: FIRE_PLACE.z + FIRE_PLACE.r + .9 }, y = level.land(at.x, at.z);
+    Object.assign(run.hero, { ...at, y, px: at.x, pz: at.z, py: y, fx: 0, fz: -1, safe: { ...at, y, support: 0 } });
+    step(run, { jump: true, jumpHeld: true, x: 0, z: -1 });
+    let top = 0;
+    for (let t = 0; t < 2400 && run.hero.air; t++) {
+      step(run, { jumpHeld: true, ...steer(run) });
+      top = Math.max(top, run.hero.y);
+      if (steer.until?.(run, t)) break;
+    }
+    return { run, top };
+  };
+  const fall = run => {
+    const events = [], hearts = run.hero.hearts;
+    for (let t = 0; t < 900 && run.hero.air; t++) events.push(...step(run, {}));
+    return { hurt: hearts - run.hero.hearts, down: events.some(e => e.type === 'down'), said: events.some(e => e.line === 'cloakAgain') };
+  };
+  // At the column's top the cloak rides out of it: let go there.
+  const still = () => ({});
+  still.until = (run, t) => t > 30 && run.hero.vy <= 0 && Math.hypot(run.hero.x - FIRE_PLACE.x, run.hero.z - FIRE_PLACE.z) > 6;
+  let { run, top } = up(still);
+  assert.ok(top > 24, `rose to ${top.toFixed(1)}`);
+  assert.deepEqual(fall(run), { hurt: 0, down: false, said: true }, 'let go at the top');
+  // Circling in the middle of the column, up to its top at 40 m over the square.
+  const circle = run => { const a = run.tick * .05; return { x: Math.cos(a) - run.hero.x + FIRE_PLACE.x, z: Math.sin(a) - (run.hero.z - FIRE_PLACE.z) }; };
+  circle.until = run => run.hero.y > 37;
+  ({ run, top } = up(circle));
+  assert.ok(top > 37, `circled up to ${top.toFixed(1)}`);
+  assert.deepEqual(fall(run), { hurt: 0, down: false, said: true }, 'let go at 37 m');
+  // Out of the warm air for 3 s with the cloak open, then let go over 20 m up: the fall harms as any.
+  let out = 0;
+  const away = run => { if (Math.hypot(run.hero.x - FIRE_PLACE.x, run.hero.z - FIRE_PLACE.z) > 6) out++; return {}; };
+  away.until = () => out > 180;
+  ({ run } = up(away));
+  assert.ok(run.hero.y > 20, `still ${run.hero.y.toFixed(1)} up`);
+  assert.ok(fall(run).hurt > 0, 'a fall long after the warm air is a fall');
+});

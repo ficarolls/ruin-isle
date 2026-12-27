@@ -724,6 +724,7 @@ export const SOUNDS = {
   // window lamp takes fire, the lectern's book opens a page.
   hearthFire: fixed('fireTake', 1), hearthLook: null, // the eye's turn to the fire: Flick's line is its sound
   cloakHint: fixed('cloak', 1), // the cloak flutters as Flick shouts that it opens again
+  warmCatch: fixed('cloak', .7), // the warm air takes a shut cloak's fall near the ground
  
   hearthDoor: fixed('chest', 1), lamp: fixed('fireBreath', 1), lectern: fixed('page', 1),
   // The Hearth's people: a stone one knocked on answers with a soft knock; the warmer's words and her startle are
