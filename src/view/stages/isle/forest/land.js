@@ -1058,7 +1058,8 @@ export async function buildLand(group, toon, files, phone = false) {
     g.computeVertexNormals();
     return g;
   };
-  const crownClouds = mergeGeometries([cloud(0, 77, 0, 12.5), cloud(9, 73.5, 4, 9.5), cloud(-8, 74.5, 5, 9.5), cloud(2, 72.5, -9.5, 9)]);
+  // (wide as the old crown, so the Elder's top limbs end inside them)
+  const crownClouds = mergeGeometries([cloud(0, 77, 0, 17), cloud(13, 73, 5, 13), cloud(-11.5, 74, 7, 13), cloud(3, 72, -13, 12.5)]);
   const ones = [
     [crownClouds, new THREE.Matrix4()],
     ...FIXED.filter(p => p.id >= 2930 && p.id <= 2932).map(p => [geo('ElderShelf'), m4((p.x0 + p.x1) / 2, p.top - .35, (p.z0 + p.z1) / 2, 1.1, 1, 1.1)])
