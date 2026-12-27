@@ -4,7 +4,7 @@
 // from the Hearth through a passage of fog 50 m long. Plane x/z, y up, 1 unit is about 1 m; north is -z.
 // The picture is made from these very numbers: nothing drawn decides a rule.
 
-import { ROAD_LINES, inWay, outside, wallAt } from './rooms.js';
+import { RIM_TRUNKS, ROAD_LINES, WINGS, depth, inWay, outside, wallAt } from './rooms.js';
 import { clamp, fbm, mix, smoothstep } from '../../../geometry.js';
 import { body } from '../body.js';
 import { wall } from '../make.js';
@@ -124,7 +124,54 @@ function floorAt(x, z) {
 }
 
 /** The forest's land at (x, z), or null over the sea, the deep pool and out of its box. */
+/**
+ * The land as it is drawn and as it is walked, from ONE grid (the driver: rules and picture from one list): the heights
+ * at the grid's corners (`rawLand`), between them the triangle the point lies in, split as the mesh is: 2 m cells, 1 m
+ * at the riddle's bank (GRID.fine). isle-wood's picture builds its mesh on GRID, so the drawn floor and this are one.
+ */
+export const GRID = { step: 2, fine: [
+  // The riddle's bank and basin (its lip, its soft shores), the mushroom well, Old Antler's bed: half a metre.
+  { x0: -150, x1: -114, z0: -222, z1: -184, step: .5 },
+  { x0: -138, x1: -118, z0: -274, z1: -254, step: .5 },
+  { x0: -210, x1: -182, z0: -242, z1: -222, step: .5 },
+  // T3's root ridge down into the glade (its sides are walls).
+  { x0: -164, x1: -152, z0: -244, z1: -210, step: .5 }
+] };
+const corners = new Map();
+const corner = (x, z) => {
+  const k = Math.round(x * 2) * 8192 + Math.round(z * 2);
+  let h = corners.get(k);
+  if (h === undefined) { h = rawLand(x, z, false); corners.set(k, h); }
+  return h;
+};
+const triangle = (h00, h10, h01, h11, fu, fv) => [h00, h10, h01, h11].includes(null) ? null
+  : fu + fv <= 1 ? h00 + (h10 - h00) * fu + (h01 - h00) * fv : h11 + (h01 - h11) * (1 - fu) + (h10 - h11) * (1 - fv);
+function coarseLand(x, z) {
+  const S = GRID.step, u = (x - BOUNDS.x0) / S, v = (z - BOUNDS.z0) / S, i = Math.floor(u), j = Math.floor(v);
+  const at = (a, b) => corner(BOUNDS.x0 + a * S, BOUNDS.z0 + b * S);
+  return triangle(at(i, j), at(i + 1, j), at(i, j + 1), at(i + 1, j + 1), u - i, v - j);
+}
+/** The fine box (GRID.fine) a point lies in, or null. */
+export const fineAt = (x, z) => GRID.fine.find(F => x >= F.x0 && x <= F.x1 && z >= F.z0 && z <= F.z1) ?? null;
+function gridLand(x, z) {
+  const F = fineAt(x, z);
+  if (!F) return coarseLand(x, z);
+  // A fine box's edge takes the coarse surface, so the two meet without a crack (as the mesh does).
+  const n = (F.x1 - F.x0) / F.step, m = (F.z1 - F.z0) / F.step;
+  const at = (a, b) => { const cx = F.x0 + a * F.step, cz = F.z0 + b * F.step; return a === 0 || b === 0 || a === n || b === m ? coarseLand(cx, cz) : corner(cx, cz); };
+  const u = (x - F.x0) / F.step, v = (z - F.z0) / F.step, i = Math.min(Math.floor(u), n - 1), j = Math.min(Math.floor(v), m - 1);
+  return triangle(at(i, j), at(i + 1, j), at(i, j + 1), at(i + 1, j + 1), u - i, v - j);
+}
 export function land(x, z) {
+  if (!inBox(x, z)) return null;
+  const y = gridLand(x, z), ramp = rampAt(x, z);
+  // The great tree's walk-up root is a drawn root of its own (isle-wood's mesh on RAMP), not the land's grid.
+  return ramp !== null && (y === null || ramp > y) ? ramp : y;
+}
+
+/** The land's own height at a point (the grid's corners): what `land` is drawn and walked from; `withRamp` false leaves
+ *  the great tree's root out (it is drawn and walked on its own). */
+export function rawLand(x, z, withRamp = true) {
   if (!inBox(x, z)) return null;
   let y = floorAt(x, z);
   if (y === null) return null;
@@ -143,10 +190,13 @@ export function land(x, z) {
     if (d < r + soft) y = mix(FLOOR, y, smoothstep(r, r + soft, d));
   }
   // The pool: dark water over a bed one wades on (a fall in costs nothing, the blade goes out); never a hole.
-  const basin = basinAt(x, z), onRamp = rampAt(x, z);
+  const basin = basinAt(x, z), onRamp = withRamp ? rampAt(x, z) : null;
   // The great tree's root crosses the basin's edge as a ridge over the water.
   // Its south-east shore is a gentle beach back up to the bank (whoever falls in walks out, not only north to the ford).
-  const shore = basin !== null && z < -203 && x > POOL.x1 - 6 ? Math.max(basin, mix(basin, FLOOR, smoothstep(POOL.x1 - 6, POOL.x1 + 1, x))) : basin;
+  let shore = basin !== null && z < -203 && x > POOL.x1 - 6 ? Math.max(basin, mix(basin, FLOOR, smoothstep(POOL.x1 - 6, POOL.x1 + 1, x))) : basin;
+  // Its far (west) side too walks out up to the burning tree's ground: one walks straight toward what one sees (the
+  // driver's rule); the ring of thorns, not the water, is what keeps one from the tree until the fire has crossed.
+  if (shore !== null && x < POOL.x0 + 7 && z <= POOL.z1 && z >= POOL.z0) shore = Math.max(shore, mix(shore, FLOOR, (POOL.x0 + 7 - x) / 8));
   if (basin !== null) return onRamp !== null ? Math.max(shore, onRamp) : shore;
   // The spit stands at the floor up to the pool.
   // The brook: a bed 4 m down, banks of 5 m one walks up and down.
@@ -165,7 +215,7 @@ export function land(x, z) {
     return x <= BED.ramp ? BED.floor : mix(BED.floor, BED.rim, (x - BED.ramp) / (BED.x1 - BED.ramp));
   }
   // The great tree's root one walks up to the first deck.
-  const ramp = rampAt(x, z);
+  const ramp = withRamp ? rampAt(x, z) : null;
   if (ramp !== null) y = Math.max(y, ramp);
   // The root ridge from the third deck down north to the floor: walked both ways.
   if (x >= RIDGE.x0 && x <= RIDGE.x1 && z >= RIDGE.z0 && z <= RIDGE.z1) y = Math.max(y, mix(UPPER, y, (RIDGE.z1 - z) / (RIDGE.z1 - RIDGE.z0)));
@@ -192,14 +242,18 @@ export const rampTop = deg => {
   return a > RAMP.a1 ? null : mix(FLOOR, UPPER, Math.min(1, (a - RAMP.a0) / (RAMP.top - RAMP.a0)));
 };
 /** The great tree's ramp at (x, z): rising along its band from the ground to the deck's top, or null off it. */
+/** Near the great tree's walk-up root (2 m round its band): no rim trunk stands there. */
+const inRampBand = (x, z) => { const r = Math.hypot(x - GREAT_TREE.x, z - GREAT_TREE.z); return r > RAMP.r0 - 2 && r < RAMP.r1 + 2; };
 export function rampAt(x, z) {
   const dx = x - GREAT_TREE.x, dz = z - GREAT_TREE.z, r = Math.hypot(dx, dz);
   if (r < RAMP.r0 || r > RAMP.r1) return null;
   let a = Math.atan2(dz, dx);
   while (a < RAMP.a0) a += 2 * Math.PI;
   if (a > RAMP.a1) return null;
-  // It is level at the top for its last stretch, where it passes beside the bridge (never a height under it).
-  return mix(FLOOR, UPPER, Math.min(1, (a - RAMP.a0) / (RAMP.top - RAMP.a0)));
+  // It is level at the top for its last stretch, where it passes beside the bridge (never a height under it). Its sides
+  // round down as the drawn root's do (a fifth of a metre in its outer half metre: ground measured them .16 m lower).
+  const edge = Math.min(r - RAMP.r0, RAMP.r1 - r);
+  return mix(FLOOR, UPPER, Math.min(1, (a - RAMP.a0) / (RAMP.top - RAMP.a0))) - .2 * (1 - smoothstep(0, .5, edge));
 }
 
 /** Whether (x, z) lies in Old Antler's bed: his board's outline asleep, its corners rounded as the board's. */
@@ -284,8 +338,22 @@ function rows() {
   return out;
 }
 /** Trunks of the giants: x, z, r. */
+/**
+ * A giant's drawn trunk, one shape for the picture and the rules (tools/forest.py trunk): its radius as a share of its
+ * r at height `h` over its foot in the model's 40 m (1 at the foot to .68 at the top, its sculpted foot swelling it to
+ * 1.6 at the moss). The rules' wall is its width at body height (TRUNK_BODY m over its foot, the model's 1.15 tall).
+ */
+export const trunkRadius = h => h < 0 || h > 44 ? 0 : (1 - .32 * Math.min(1, h / 40) ** .7) + Math.max(0, .6 * (1 - h / 4));
+export const TRUNK_BODY = 1.2;
+export const trunkWall = r => r * trunkRadius(TRUNK_BODY / 1.15);
 // No giant stands in a way between the rooms (rooms.js): the way is free at its whole width.
-export const GIANTS = rows().filter(([x, z, r]) => !inWay(x, z, r));
+// Nor in a room's wings (the empty floor 9 m behind its rim, rooms.js WINGS): those belong to the eye.
+// A giant stands wholly inside a room (its trunk off the rim), or wholly behind the wings: none straddles a rim, where
+// it would close the room's edge to one sliding in from the wings.
+export const GIANTS = rows().filter(([x, z, r]) => !inWay(x, z, trunkWall(r)) &&
+  (depth(x, z) >= trunkWall(r) + .5 || outside(x, z) - trunkWall(r) >= WINGS));
+/** The rims' trunks the rules hold (not by the great tree's walk-up root). */
+export const RIM_WALLS = RIM_TRUNKS.filter(([x, z]) => rampAt(x, z) === null && !inRampBand(x, z)).map(([x, z, r]) => ({ x, z, r, name: 'rim-trunk' }));
 
 /**
  * Walls of root along the edges of rooms (low: a jump of 1.25 m goes over), between two giants 6-13 m apart where no
@@ -316,7 +384,7 @@ function roots() {
 }
 export const ROOTS = roots();
 
-const trunk = ([x, z, r], high) => ({ x, z, r, high, name: 'trunk' });
+const trunk = ([x, z, r], high) => ({ x, z, r: trunkWall(r), high, name: 'trunk' });
 /** Its outer roots as isle-wood's sculpt lays them (3.4x), offsets from its middle: each a wall on the ground from
  *  (x0, z0) to (x1, z1), `w` wide, up to `top` over its ground. Its east side is drawn in: no root toward the water. The picture reads this list; the rules decide. */
 // Root 2 (to the bank's lip) is the ramp's foot: walked, no wall. Where a root crosses the ramp's band, the ramp is
@@ -350,7 +418,7 @@ function offRamp(root) {
 export const EDGES = [
   // Only the trunks that stand in a room or by a way are walls: in the closed wood the land itself is the wall, and a
   // body sliding down it must not hang on a trunk.
-  ...GIANTS.filter(([x, z, r]) => outside(x, z) < r + 1).map(g => trunk(g)),
+  ...GIANTS.filter(([x, z, r]) => outside(x, z) < trunkWall(r) + 1).map(g => trunk(g)),
   ...ROOTS.walls.filter(w => outside(w.x, w.z) < 1),
   { x: ROOT_MASS.x, z: ROOT_MASS.z, r: ROOT_MASS.r, name: 'trunk' },
   ...ROOT_MASS_ROOTS.flatMap(offRamp).map(rootWall).filter(w => outside(w.x, w.z) < 1),

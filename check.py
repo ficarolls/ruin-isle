@@ -6,6 +6,7 @@ forest (asked by name only) lets the lab's walker play the forest live to its fi
 the walk: a picture every FOREST_EVERY seconds of game time (default 10) in FOREST_FRAMES, else --out/forest-walk, else
 .local/check/forest-walk, with an index.html that lays them out.
 antler (asked by name only) lets the careful bot fight Old Antler live and measures the eye, up to 7 minutes.
+lean (asked by name only) presses the hero against giants, roots and rims of the forest, the eye turned all round.
 wander (asked by name only) lets the wanderer roam every room and deck of the forest 6 minutes, the eye turning, and
 judges the blind picture.
 power builds the lab page (dist-lab) and plays it on its own loopback port.
@@ -1419,13 +1420,14 @@ def check_glide(browser, url, out):
 def check_ground(browser, url, out):
     """No walk on air and no walk through stone: under every place of the isle meadow and the Hearth the rules let one
     walk and a player is led over (tools/ground-points.mjs: the court, the breach, the ledge, the meadow's trodden way;
-    the Hearth's square, its ways, the glide's landing, its edge to the sea) the picture draws a surface within 15 cm
+    the Hearth's square, its ways, the glide's landing, its edge to the sea; the forest's rooms and ways, and where its
+    rules close them something must be drawn at body height) the picture draws a surface within 15 cm
     under the feet, and no drawn stone stands at body height (.6 to 1.8 m) over it (__lab.surfaces: stone, decks and rock
     as drawn, the land where its shader lifts it). test/drawn-walls.test.js holds the ruins' own stone the same way."""
     built = subprocess.run(['node', 'build.mjs', '--lab'], cwd=HERE, capture_output=True, text=True, timeout=180)
     assert built.returncode == 0, f'lab build failed: {(built.stderr or built.stdout)[-400:]}'
     places = {}
-    for area in ('meadow', 'hearth'):
+    for area in ('meadow', 'hearth', 'forest', 'forest-blocked'):
         made = subprocess.run(['node', 'tools/ground-points.mjs', area], cwd=HERE, capture_output=True, text=True, timeout=120)
         assert made.returncode == 0, made.stderr[-400:]
         places[area] = json.loads(made.stdout)
@@ -1446,6 +1448,12 @@ def check_ground(browser, url, out):
         page.evaluate("() => __lab.court('flight')")
         page.evaluate('() => __lab.advance(180)')
         for area, points in places.items():
+            if area == 'forest':
+                # The forest's picture comes with the hero in it (its hall).
+                page.evaluate("() => __lab.forest('hall')")
+                page.evaluate('() => __lab.advance(120)')
+                page.wait_for_timeout(3000)
+                page.evaluate('() => __lab.advance(2)')
             if area == 'hearth':
                 # The Hearth's picture comes with the hero near it.
                 page.evaluate("() => __lab.stand({ at: { x: 0, z: -162 }, face: { fx: 0, fz: -1 } })")
@@ -1465,20 +1473,28 @@ def check_ground(browser, url, out):
                 seen = now
                 page.evaluate('() => __lab.advance(30)')
             assert settled, f'{area}: the picture never stood still for two measures (10 s)'
+            if area == 'forest-blocked':
+                # The other way round: where the rules close a room (a trunk, a root), something must be drawn at body
+                # height (the third blind player met open-looking ground that was rock).
+                phantom = [(x, z, y, 0) for (x, z, y), d in zip(points, body) if d is None or d <= y + .6]
+                found[area] = (len(points), [], [], phantom)
+                continue
             air = [(x, z, y, d) for (x, z, y), d in zip(points, under) if d is None or d < y - .15]
             stone = [(x, z, y, d) for (x, z, y), d in zip(points, body) if d is not None and d > y + .6]
             if stone:
                 # What the picture draws there, by mesh name, so a fault says where to look.
                 named = page.evaluate('p => __lab.surfaces(p, { from: 1.8, far: 1.2, names: true })', [[x, z, y] for x, z, y, _ in stone])
                 stone = [(x, z, y, d, n[1]) for (x, z, y, d), n in zip(stone, named)]
-            found[area] = (len(points), air, stone)
+            found[area] = (len(points), air, stone, [])
     def report(places, what):
         where = {}
         for x, z, y, d, *name in places:
             where.setdefault(f'{round(x / 4) * 4},{round(z / 4) * 4}', []).append(f'{what(y, d)} at {x:g},{z:g}' + (f' ({name[0]})' if name else ''))
         return '; '.join(f'near {k}: {len(v)} ({v[0]})' for k, v in sorted(where.items(), key=lambda kv: -len(kv[1])))
     lines = []
-    for area, (count, air, stone) in found.items():
+    for area, (count, air, stone, phantom) in found.items():
+        if phantom:
+            lines.append(f'{area}: {len(phantom)} of {count} closed by the rules with nothing drawn at body height: {report(phantom, lambda y, d: "nothing drawn")}')
         # The ledge beyond the breach's outer face (x < -14.4) is drawn by the rock's lane with its stair foot
         # (game/isle-stair): named apart until that lands, never let through.
         ledge = [p for p in air if area == 'meadow' and p[0] < -14.4 and p[2] < 3]
@@ -1520,6 +1536,22 @@ def check_isle(browser, url, out):
     count = page.eval_on_selector('#book-count', 'el => el.textContent')
     assert count.startswith('1 of'), count
     done(page, 'isle', card=name, back_s=back, book=count)
+
+
+def blind_strip(folder, limit=.02):
+    """isle-wood's picture judge (tools/blindeye.py, pictures only) over a strip: the frames where the hero is not seen
+    (HIDDEN, INSIDE), their share, and the longest run of them; the driver's bar: at most `limit` of the frames, never two
+    in a row."""
+    got = subprocess.run(['uv', 'run', '--quiet', str(HERE / 'tools' / 'blindeye.py'), str(folder)], cwd=HERE, capture_output=True, text=True, timeout=600)
+    verdicts = [line.split()[-1] for line in got.stdout.splitlines() if line.strip().endswith(('ok', 'HIDDEN', 'INSIDE'))]
+    bad = [v != 'ok' for v in verdicts]
+    run = longest = 0
+    for b in bad:
+        run = run + 1 if b else 0
+        longest = max(longest, run)
+    total = len(verdicts)
+    facts = {'frames': total, 'blind': sum(bad), 'share': round(sum(bad) / max(1, total), 3), 'in_a_row': longest}
+    return facts, total > 0 and sum(bad) <= limit * total and longest < 2
 
 
 # Counted in the page every frame while the walker drives: the eye inside the forest's own eye rule, the hero hidden
@@ -1575,7 +1607,7 @@ def check_forest(browser, url, out):
         # A strip of the live walk, always: a picture every FOREST_EVERY seconds of game time (default 10) in FOREST_FRAMES,
         # else in --out's forest-walk, else in .local/check/forest-walk; with a page that lays them out in a row (index.html).
         frames_dir = os.environ.get('FOREST_FRAMES') or str((out or HERE / '.local' / 'check') / 'forest-walk')
-        every, shot_at, shots = float(os.environ.get('FOREST_EVERY', '10')), -1, []
+        every, shot_at, shots = float(os.environ.get('FOREST_EVERY', '2')), -1, []
         pathlib.Path(frames_dir).mkdir(parents=True, exist_ok=True)
         for old in pathlib.Path(frames_dir).glob('walk-*.png'):
             old.unlink()
@@ -1621,6 +1653,10 @@ def check_forest(browser, url, out):
         print(f'forest eye: inside {w["inside"]} of {w["ticks"]} ticks; hero hidden {w["hidden"]} ticks, longest {w["longest"] / 60:.2f} s at {w["longestAt"]}', flush=True)
         assert lit, f'the forest fire not lit after {played} s: {story}; trail {[(t, p, h) for _, t, p, h in trail]}; facts {facts}'
         facts['end'] = story
+        eye, fine = blind_strip(frames_dir)
+        facts['blindeye'] = eye
+        print(f'forest blindeye: {eye}', flush=True)
+        assert fine, f'the picture judge found the hero unseen too often: {eye}'
         done(page, 'forest', **facts)
 
 
@@ -1686,8 +1722,8 @@ def check_antler(browser, url, out):
         while time.monotonic() - began < 420:
             now = page.evaluate("() => { const s = __lab.state('story'); return { won: !!s.fight?.won, mode: s.antler?.mode, tick: __lab.state('tick') }; }")
             assert not page.problems, f'errors at tick {now["tick"]}: {page.problems[:5]}'
-            if now['tick'] // 480 > shot_at:
-                shot_at = now['tick'] // 480
+            if now['tick'] // 120 > shot_at:
+                shot_at = now['tick'] // 120
                 page.screenshot(path=str(frames_dir / f"fight-{now['tick']:06d}.png"))
             if now['won']:
                 won = True
@@ -1708,6 +1744,10 @@ def check_antler(browser, url, out):
         assert w['dither'] <= w['ticks'] * .1 and w['ditherWide'] <= w['ticks'] * .05, f'too much of him seen through: {facts}'
         # The limit is 6 % (the driver accepted the measured 5.1 % on 27 Dec); the wish is 2 % (docs/testing.md).
         assert w['between'] <= w['ticks'] * .06, f'his body stood between the eye and the hero too often: {facts}'
+        eye, fine = blind_strip(frames_dir)
+        facts['blindeye'] = eye
+        print(f'antler blindeye: {eye}', flush=True)
+        assert fine, f'the picture judge found the hero unseen too often: {eye}'
         done(page, 'antler', **facts)
 
 
@@ -1760,8 +1800,8 @@ def check_wander(browser, url, out):
     """The forest's WANDERER (the driver's order after the third blind player): not the walker on the road but a bot that
     roams every room and the way above for 6 minutes while the eye turns round now and then, as a person's hand does.
     Judged: no page error, the hero never hidden behind the forest, and no BLIND stretch longer than .2 s (more than 60 %
-    of the picture without an edge, or something drawn nearer than 1.2 m before the eye). Its strip: a picture every 10 s
-    in --out's forest-wander, else .local/check/forest-wander."""
+    of the picture without an edge, or something drawn nearer than 1.2 m before the eye). Its strip: a picture every 2 s
+    in --out's forest-wander, judged by tools/blindeye.py, else .local/check/forest-wander."""
     built = subprocess.run(['node', 'build.mjs', '--lab'], cwd=HERE, capture_output=True, text=True, timeout=180)
     assert built.returncode == 0, f'lab build failed: {(built.stderr or built.stdout)[-400:]}'
     sys.path.insert(0, str(HERE / 'tools'))
@@ -1792,8 +1832,8 @@ def check_wander(browser, url, out):
             if now - turn_at > 2.5:
                 turn_at, k = now, k + 1
                 page.evaluate(f'() => __lab.turnView({[.9, -1.3, .5, -.6, 1.6, -.4][k % 6]}, {[.05, -.08, .1, 0, -.05, .06][k % 6]})')
-            if tick // 600 > shot_at:
-                shot_at = tick // 600
+            if tick // 120 > shot_at:
+                shot_at = tick // 120
                 page.screenshot(path=str(frames_dir / f'wander-{tick:06d}.png'))
             page.wait_for_timeout(250)
         page.evaluate("() => __lab.drive(null)")
@@ -1802,9 +1842,57 @@ def check_wander(browser, url, out):
         facts['first'] = w['at']
         print(f'forest wander: {w["ticks"]} ticks; hero hidden {w["hidden"]}; blind {w["blind"]} (flat {w["flat"]}, near {w["near"]}); '
               f'stretches over .2 s {w["over"]}, longest {w["longest"] / 60:.2f} s', flush=True)
+        eye, fine = blind_strip(frames_dir)
+        facts['blindeye'] = eye
+        print(f'wander blindeye: {eye}', flush=True)
         assert w['ticks'] > 60 * 200, f'too little wandered: {facts}'
+        assert fine, f'the picture judge found the hero unseen too often: {eye}'
         assert w['hidden'] == 0 and w['over'] == 0, f'the eye went blind or lost the hero: {facts}'
         done(page, 'wander', **facts)
+
+
+def check_lean(browser, url, out):
+    """The eye when the hero LEANS on what stands in the forest (the driver's check of isle-wood's eye fix: the hero's
+    own space free in the eye's grid must not put the eye inside a trunk): pressed against three giants, two roots and
+    three rooms' rims (tools/lean-points.mjs), the eye turned all round in eight steps at each. Judged by the picture
+    alone (tools/blindeye.py): the hero unseen in at most 2 % of the frames, never two in a row. Frames in --out's
+    forest-lean, else .local/check/forest-lean."""
+    built = subprocess.run(['node', 'build.mjs', '--lab'], cwd=HERE, capture_output=True, text=True, timeout=180)
+    assert built.returncode == 0, f'lab build failed: {(built.stderr or built.stdout)[-400:]}'
+    made = subprocess.run(['node', 'tools/lean-points.mjs'], cwd=HERE, capture_output=True, text=True, timeout=120)
+    assert made.returncode == 0, made.stderr[-400:]
+    points = json.loads(made.stdout)
+    sys.path.insert(0, str(HERE / 'tools'))
+    from site_server import site
+    frames_dir = (out or HERE / '.local' / 'check') / 'forest-lean'
+    frames_dir.mkdir(parents=True, exist_ok=True)
+    for old in frames_dir.glob('lean-*.png'):
+        old.unlink()
+    with site(HERE / 'dist-lab') as lab:
+        page = open_page(browser, lab + '?lab=1&level=isle&seed=7', size=(1280, 720), states=('playing', 'menu', 'shore'))
+        for _ in range(60):
+            if page.evaluate('() => __game.state') not in ('water', 'shore'):
+                break
+            page.evaluate('() => __lab.advance(15, { draw: false })')
+        if page.evaluate('() => __game.state') == 'menu':
+            page.keyboard.press('Enter')
+            page.evaluate('() => __lab.advance(5)')
+        page.evaluate("() => __lab.forest('hall')")
+        page.evaluate('() => __lab.advance(60)')
+        page.wait_for_timeout(2000)
+        for k, p in enumerate(points):
+            page.evaluate('p => __lab.stand({ at: { x: p.x, z: p.z }, face: { fx: p.fx, fz: p.fz } })', p)
+            # Pressed into it: a moment of walking at it.
+            page.evaluate('() => __lab.advance(90)')
+            for turn in range(8):
+                page.evaluate('() => __lab.turnView(Math.PI / 4, 0)')
+                page.evaluate('() => __lab.advance(30)')
+                page.screenshot(path=str(frames_dir / f'lean-{k:02d}-{p["what"]}-{turn}.png'))
+            assert not page.problems, f'errors: {page.problems[:5]}'
+        eye, fine = blind_strip(frames_dir)
+        print(f'forest lean: {len(points)} places, {eye}', flush=True)
+        assert fine, f'the picture judge found the hero unseen too often while he leans: {eye}'
+        done(page, 'lean', places=len(points), **eye)
 
 def main():
     parser = argparse.ArgumentParser()

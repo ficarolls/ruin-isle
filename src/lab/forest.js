@@ -13,13 +13,15 @@ import { BACK } from '../levels/isle/forest/script.js';
 import { BED, EMBER, GLADE, inBed } from '../levels/isle/forest/land.js';
 import { ROOTS, STATIONS, TORCHES, onBoard, points } from '../levels/isle/forest/antler.js';
 import { PLACES, sample } from '../levels/isle/forest/antlerPath.js';
-import { ROOMS } from '../levels/isle/forest/rooms.js';
+import { ROAD_LINES, ROOMS } from '../levels/isle/forest/rooms.js';
 
 const HEARTH_WAY = [[-20, -176], [-46, -200], [-72, -214]];
-const ROAD = [[-90, -217], [-108, -220], [-122, -222], [-112, -213], [-114, -204], [-117, -201.5], [-124, -202.5]];
-// Across the water where its west bank can be climbed: north of z -184 (from -212 to -184 it is a wall of 1-2 m).
-const OVER = [[-131, -190], [-137, -184], [-141, -178], [-148, -178], [-152, -184]];
-const TO_GLADE = [[-164, -195], [-167, -188], [-167, -198], [-165, -207], [-165, -218], [-170, -224], [-182, -232]];
+// The road of the story itself (rooms.js ROAD_LINES, one list): from the way in to the bank, over the brook north of
+// the pool, and from the burning tree on to the glade.
+const ROAD_IN_LINE = ROAD_LINES[0], AT_BANK = ROAD_IN_LINE.findIndex(([x, z]) => x === -128 && z === -203.5);
+const ROAD = ROAD_IN_LINE.slice(1, AT_BANK + 1);
+const OVER = ROAD_IN_LINE.slice(AT_BANK + 2, -1);
+const TO_GLADE = ROAD_LINES[1];
 
 /** The next point of a way not yet reached (within `near`), kept in memory under `key`. */
 function along(memory, key, way, hero, near = 1.4) {
@@ -293,10 +295,10 @@ const TOUR = [
   [-157, -197], [-152, -184], [-148, -178], [-141, -178], [-137, -184], [-131, -190], ...roomPoints(R.bank, 2, 10), [-128, -203.5], [-114, -204],
   ...roomPoints(R.hall, 2, 11),
   // The way above: the fork mushroom (jumped onto), T1, the bridge, T2, the gap to T3, the ridge down.
-  { at: [-120, -204.6], jump: true, up: 24 }, [-120, -210],
+  { at: [-118, -215.8], jump: true, up: 24 }, [-120, -210],
   // T1's brazier lights the blade; the thorns on the bridge burn from it.
   { at: [-121.6, -209.6], strike: [-123, -209.5] }, { at: [-125, -210], strike: [-126.5, -210] }, { at: [-126.6, -210], strike: [-128, -210] },
-  [-132, -210], [-139, -210], [-143, -210], { at: [-149, -210], jump: true, gap: true },
+  [-132, -210], [-139, -210], [-141, -210], { at: [-154, -210], jump: true, gap: true, edge: -145.3 },
   [-155, -210], [-158, -216], [-158, -230], [-158, -240], [-167, -238], ...roomPoints(R.glade, 2, 12)
 ].map(p => Array.isArray(p) ? { at: p } : p)
   // Not onto the Elder's mushrooms on the way: they throw one up his shelves (a way of its own, not the wanderer's).
@@ -317,10 +319,10 @@ export function wanderer(run, memory) {
   const d = Math.hypot(p.at[0] - hero.x, p.at[1] - hero.z);
   // A jump point is passed once its jump is in the air; a plain one when reached.
   // A strike point: there, a few blows toward its thing (a brazier, thorns), then on.
-  const done = p.gap ? w.jumped && hero.air : p.jump ? hero.y > p.up : p.strike ? d < 1 && (w.blows ?? 0) >= 4 : d < 1.3;
+  const done = p.gap ? w.jumped && !hero.air && hero.x < -151 : p.jump ? hero.y > p.up : p.strike ? d < 1 && (w.blows ?? 0) >= 4 : d < 1.3;
   w.start ??= run.tick;
   if (done || run.tick - w.since > (p.jump ? 360 : 180) || run.tick - w.start > 600) {
-    w.i++; w.best = Infinity; w.since = w.start = run.tick; w.jumped = false; w.blows = 0;
+    w.i++; w.best = Infinity; w.since = w.start = run.tick; w.jumped = false; w.dashed = false; w.blows = 0;
     p = TOUR[w.i % TOUR.length];
   } else if (d < w.best - .3) { w.best = d; w.since = run.tick; }
   if (p.strike && d < 1) {
@@ -330,7 +332,9 @@ export function wanderer(run, memory) {
   }
   const out = toward(hero, p.at);
   // A jump point: onto the fork mushroom (jump from standing on it), over the gap (jump at its edge, running).
-  if (p.jump && !hero.air && (p.gap ? d < 2.2 : d < .6)) { out.jump = true; w.jumped = true; }
+  // Over the gap: a run from the deck's far side, the jump at its edge, a dash in the air.
+  if (p.gap) { out.run = true; if (w.jumped && hero.air > 12 && !w.dashed) { out.dash = true; w.dashed = true; } }
+  if (p.jump && !hero.air && !w.jumped && (p.gap ? hero.x <= p.edge : d < .6)) { out.jump = true; w.jumped = true; }
   // On the mushroom: stand still and jump, and let its throw do the rest.
   if (p.jump && !p.gap && (d < .6 || hero.air)) { out.x = 0; out.z = 0; }
   return out;

@@ -44,7 +44,7 @@ export function eyeFor(level, views = []) {
     }
     for (const d of discs) if (y < d.high + .3 && (x - d.x) ** 2 + (z - d.z) ** 2 < (d.r + .3) ** 2) return true;
     // What a part's picture puts where the rules have nothing solid (the meadow's fire bowl).
-    if (views.some(view => view.eyeBlock?.(x, y, z))) return true;
+    if (views.some(view => view.eyeBlock?.(x, y, z, run))) return true;
     return level.platforms(t).some(p => over(p, x, z) && y > p.low - .3 && y < p.top + .3);
   }
 
@@ -87,6 +87,8 @@ export function eyeFor(level, views = []) {
       return frame;
     },
     room,
+    /** Whether the eye at a point would stand inside something (src/camera.js's last test each tick). */
+    blocked: (x, y, z, run) => inside(x, y, z, run.tick, run),
     // The room's wider lens comes and goes over some frames, not at once.
     look: (run, position, at, portrait, lens) => lens + (wider += ((frame.room?.lens ?? 0) - wider) * .08),
     clip(pivot, direction, length, run) {

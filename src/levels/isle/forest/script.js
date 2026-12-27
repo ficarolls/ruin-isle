@@ -10,7 +10,8 @@ import { doors } from '../make.js';
 import { groundOf } from '../../ground.js';
 import { blowSpan, overlap } from '../../../space.js';
 import { local, settleBoard } from '../../../board.js';
-import { BED, ELDER, EMBER, FIXED, FLOOR, GIANTS, GLADE, HALL, SHELVES, SPOTS, THICKET, WELL } from './land.js';
+import { BED, ELDER, EMBER, FIXED, FLOOR, GIANTS, GLADE, HALL, RIM_WALLS, SHELVES, SPOTS, THICKET, WELL } from './land.js';
+import { outside } from './rooms.js';
 import { GLADE_DRY, GLADE_TREES, MUSHROOMS, RIDDLE } from './toys.js';
 import { rollBack } from './foes.js';
 import { ANTLER, BOARD_ID, CLIP_OF, ROOTS, ROUND, SLEEP_ROOT, STATIONS, TORCHES, aheadOf, clipDone, clipTime, newAntler, newBoard, onBoard,
@@ -327,6 +328,11 @@ function update(run, events) {
     if (foe) rollBack(run, foe, events);
   }
   forkFlight(run, events);
+  // The burning tree crackles until the forest is lit: heard from about 45 m, louder as one comes nearer (the sound's
+  // distance does that), at uneven beats.
+  if (!run.lit?.includes('forest') && Math.hypot(hero.x - EMBER.x, hero.z - EMBER.z) < 45 && run.tick % (37 + (Math.floor(run.tick / 37) % 3) * 11) === 0) {
+    events.push({ type: 'crackle', x: EMBER.x, z: EMBER.z, y: FLOOR + 3 });
+  }
   // The first flame borrowed for the blade (a brazier, the embers): Flick says what it is for, once.
   if (!s.kindleTold && events.some(e => e.type === 'kindle')) { s.kindleTold = true; events.push({ type: 'say', line: 'forestKindle' }); }
   roomHearts(run, events);
@@ -727,5 +733,10 @@ function bowlStep(run, events) {
   }
 }
 
-export const script = { level: null, steps, story, setup, enter, update, contact, onChoose, leave };
+/** The rims' trunks, walls only to one inside the rooms: from the wings behind them (a fall, a glide) one slides through. */
+function solids(run) {
+  return outside(run.hero.x, run.hero.z) <= 0 ? RIM_WALLS : [];
+}
+
+export const script = { level: null, steps, story, setup, enter, update, contact, onChoose, leave, solids };
 export { BED, HALL, SPOTS };

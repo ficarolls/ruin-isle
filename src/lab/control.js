@@ -637,6 +637,24 @@ export function createLab(game) {
       }
       return false;
     },
+    /** What stops the eye behind the hero along its yaw (isle-wood's probe): at each distance, the forest's grid, its
+     *  things, or free; and where the eye stands now. */
+    eyeWhy(backs = [2, 4, 6, 7.6]) {
+      const run = game.run, rig = game.rig, c = rig.camera.position, h = run?.hero, forest = game.view?.stage?.parts?.find(v => v.name === 'forest');
+      if (!h || !forest?.eyeBlock) return null;
+      const r = n => Math.round(n * 100) / 100;
+      return { tick: run.tick, eye: [r(c.x), r(c.y), r(c.z)], hero: [r(h.x), r(h.y), r(h.z)], yaw: r(rig.yaw), pitch: r(rig.pitch),
+        dist: r(Math.hypot(c.x - h.x, c.y - h.y - 1.35, c.z - h.z)), solids: (run.solids ?? []).length,
+        near: [.4, .8, 1.5].map(s => {
+          const x = h.x - Math.sin(rig.yaw) * s, z = h.z - Math.cos(rig.yaw) * s, y = h.y + 1.6 + s * Math.sin(rig.pitch);
+          const all = game.view?.stage?.camera?.blocked?.(x, y, z, run), grid = forest.eyeBlock(x, y, z), thing = forest.thingBlock?.(run, x, y, z);
+          return `${s}:${all ? 'B' : '-'}${grid ? 'g' : ''}${thing ? 't' : ''}`;
+        }).join(' '),
+        why: backs.map(back => {
+          const x = h.x - Math.sin(rig.yaw) * back, z = h.z - Math.cos(rig.yaw) * back, y = h.y + 1.35 + back * Math.sin(rig.pitch);
+          return `${back}:${forest.eyeBlock(x, y, z) ? 'grid' : ''}${forest.thingBlock?.(run, x, y, z) ? 'thing' : ''}` || 'free';
+        }).join(' ') };
+    },
     /** Tavi stands at `at` {x, z} of any level of parts (the meadow's tower, the crag), as the yard command puts him. */
     stand(options = {}) {
       const run = game.run;

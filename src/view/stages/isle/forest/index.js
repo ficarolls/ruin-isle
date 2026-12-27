@@ -3,7 +3,7 @@
 import * as THREE from 'three';
 import { BOUNDS, FLOOR, GLADE } from '../../../../levels/isle/forest/land.js';
 import { flameHeroPose, flameShot, makeAntler, makeFlameScene, makePip, makeRise, makeSmoke, riseShot } from './beings.js';
-import { buildLand, drawnLand, eyeInTrunk } from './land.js';
+import { buildLand, drawnLand, eyeInTrunk, forestSight } from './land.js';
 import { bend, lights } from './light.js';
 
 /**
@@ -47,7 +47,13 @@ export const forestView = {
   // The forest's foes, the most that stand at once (one group awake at a time; soldiers from two fires).
   foes: { thornling: 4, pretender: 2, soldier: 2 },
   files: ['husk', 'forest', 'antler', 'thornling', 'mimic', 'pip', 'flick', 'whiteflame'],
-  eyeBlock: eyeInTrunk,
+  // The eye keeps out of what the wood draws (its grid) and of the things that stand, fall and break (thingBlock).
+  // The hero's own space (1.6 m round him, up to over his head) is never solid to the grid: what he stands among (the
+  // Elder's foot roots, a fern) must not pull the eye into him; past it the grid holds as ever.
+  eyeBlock(x, y, z, run) {
+    const h = run?.hero, own = !!h && (x - h.x) ** 2 + (z - h.z) ** 2 < 1.6 * 1.6 && y > h.y - .5 && y < h.y + 2.6;
+    return !own && eyeInTrunk(x, y, z) || !!(run && forestView.thingBlock?.(run, x, y, z));
+  },
   // The land as drawn, for the lab's sight (src/lab/control.js): the lab page must not import the view's files twice.
   drawn: drawnLand,
   // Its fire on Old Antler's back in his glade: the colour wave runs from there over the whole forest.
@@ -64,20 +70,30 @@ export const forestView = {
     const land = await buildLand(group, toon, files, phone);
     // The burning tree's hollow and fire, the person of light of the power's scene, what falls and flies in the rise
     // and the fire on his back's pillars (beings.js, isle-forest's).
+    // They live under one group of their own, which is drawn only while the hero is inside the wood.
+    const beings = new THREE.Group();
+    beings.name = 'forest-beings';
+    group.add(beings);
     const scene = makeFlameScene(files, toon), rise = makeRise(toon);
-    group.add(scene.group, rise.group);
+    beings.add(scene.group, rise.group);
     const antler = makeAntler(files.antler, toon);
-    group.add(antler.group);
+    beings.add(antler.group);
     const pip = makePip(files.pip, toon);
-    group.add(pip.group);
+    beings.add(pip.group);
     const smoke = makeSmoke(toon);
-    group.add(smoke.group);
+    beings.add(smoke.group);
     return {
       group,
       /** The scene of the power's look of the hero (make.js `shore`, view.js dress): the burning blade lifted. */
       get shore() { const look = scene.look; return look ? { look } : null; },
       update(run) {
+        // In a part that never sees the wood (a memory's terrace, far over the sea) nothing of it draws; from the
+        // meadow and the Hearth only its hill, its ground and the Elder (land.js), none of its beings.
+        const away = forestSight(run) === 'none';
+        group.visible = !away;
+        if (away) return;
         land.update(run);
+        beings.visible = !land.out;
         const s = run.parts?.forest && (run.part === 'forest' ? run.story : run.parts.forest.story);
         if (!s?.board) return;
         scene.update(run, s);

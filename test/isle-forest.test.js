@@ -349,18 +349,108 @@ test('the forest is a chain of rooms: every way is walked both ways, at its midd
 });
 
 test('whoever comes down on the closed wood slides into a room: 200 landings, none stranded', async () => {
-  const { outside } = await import('../src/levels/isle/forest/rooms.js');
+  const { RIM, outside } = await import('../src/levels/isle/forest/rooms.js');
   const rand = (() => { let s = 7; return () => (s = (s * 16807) % 2147483647) / 2147483647; })();
   let landings = 0, stranded = [];
   while (landings < 200) {
-    const x = BOUNDS.x0 + rand() * (BOUNDS.x1 - BOUNDS.x0), z = BOUNDS.z0 + rand() * (BOUNDS.z1 - BOUNDS.z0), g = land(x, z);
+    // (Not on the box's very edge, where the next part's wall stands.)
+    const x = BOUNDS.x0 + 2 + rand() * (BOUNDS.x1 - BOUNDS.x0 - 4), z = BOUNDS.z0 + 2 + rand() * (BOUNDS.z1 - BOUNDS.z0 - 4), g = land(x, z);
     if (g === null || outside(x, z) <= 0 || x > -140 && z > -158) continue;
     landings++;
     const run = forestRun(3);
     put(run, x, z, g + 6);
     Object.assign(run.hero, { air: 1, vy: 0, on: null, top: g + 6 });
-    for (let t = 0; t < 60 * 60 && outside(run.hero.x, run.hero.z) > .3 && run.status === 'play'; t++) step(run, {});
-    if (run.status === 'play' && outside(run.hero.x, run.hero.z) > .3) stranded.push([x, z, run.hero.x, run.hero.z].map(n => Math.round(n)));
+    // Down off the slope and the wings: in a room.
+    const off = () => outside(run.hero.x, run.hero.z) <= .3;
+    for (let t = 0; t < 60 * 60 && !off() && run.status === 'play'; t++) step(run, {});
+    // (Over the sea's edge he falls in and is put back on land: not stranded either.)
+    if (run.status === 'play' && run.part === 'forest' && !off()) stranded.push([x, z, run.hero.x, run.hero.z].map(n => Math.round(n)));
   }
   assert.deepEqual(stranded, []);
+});
+
+test('jumped onto, the hall\'s fork mushroom carries him onto the first deck though he does nothing more', () => {
+  const run = forestRun(9), m = MUSHROOMS.hall;
+  put(run, m.x, m.z, m.y + .45);
+  play(run, {}, 120);
+  play(run, { jump: true }, 1);
+  play(run, {}, 300);
+  assert.equal(run.hero.on, 2901, `on ${run.hero.on} at ${run.hero.x.toFixed(1)}, ${run.hero.y.toFixed(1)}, ${run.hero.z.toFixed(1)}`);
+  assert.equal(run.hero.hearts, run.hero.maxHearts);
+});
+
+test('a room\'s rim of trunks stands too close to walk between; one comes in from the wings behind it', async () => {
+  const { RIM_TRUNKS } = await import('../src/levels/isle/forest/rooms.js');
+  let wide = 0;
+  for (const [x, z, r] of RIM_TRUNKS) {
+    const next = RIM_TRUNKS.filter(([u, w]) => u !== x || w !== z).map(([u, w, q]) => Math.hypot(u - x, w - z) - r - q).filter(g => g > -1).sort((a, b) => a - b)[0];
+    if (next > .9 && next < 3) wide++;
+  }
+  assert.ok(wide < RIM_TRUNKS.length * .05, `${wide} of ${RIM_TRUNKS.length} trunks with a gap a body passes`);
+});
+
+test('a person walks straight toward what he sees: from each room the next bright thing, seen, leads to the room\'s arch', async () => {
+  const { ROOMS, outside } = await import('../src/levels/isle/forest/rooms.js');
+  const { EDGES } = await import('../src/levels/isle/forest/land.js');
+  // Room, the thing seen from it, the way's mouth one must come to (the arch of the road on).
+  const CHAIN = [
+    ['hall', { x: EMBER.x, y: FLOOR + 14, z: EMBER.z }, [-114, -204]],
+    // From the bank one walks straight across the water and up its far side (its arch is that shore).
+    ['bank', { x: EMBER.x, y: FLOOR + 6, z: EMBER.z }, [-146, -198]],
+    ['ember', { x: -172, y: FLOOR + 1, z: -180 }, [-165, -192]],
+    ['thicket', { x: -196, y: FLOOR + 6, z: -232 }, [-168, -198]]
+  ];
+  const { RIM_WALLS } = await import('../src/levels/isle/forest/land.js');
+  const trunks = [...EDGES.filter(c => c.r), ...RIM_WALLS, ...(forestRun(5).solids ?? []).filter(c => c.r)];
+  const seen = (from, to) => {
+    const d = Math.hypot(to.x - from.x, to.z - from.z);
+    for (let s = 1; s < d - 2; s += .5) {
+      const t = s / d, x = from.x + (to.x - from.x) * t, z = from.z + (to.z - from.z) * t, y = from.y + (to.y - from.y) * t;
+      if ((land(x, z) ?? -Infinity) > y) return false;
+      if (trunks.some(c => (c.high ?? Infinity) > y && Math.hypot(x - c.x, z - c.z) < c.r)) return false;
+    }
+    return true;
+  };
+  const lost = [];
+  for (const [name, goal, arch] of CHAIN) {
+    const r = ROOMS[name];
+    for (let i = 0; i < 20; i++) {
+      const a = i * 2.39996, k = Math.sqrt((i + .5) / 20) * (r.r - 1.5), x = r.x + Math.cos(a) * k, z = r.z + Math.sin(a) * k;
+      // Not inside the burning tree's trunk and its fire (no one stands there).
+      if (outside(x, z) > 0 || land(x, z) === null || Math.hypot(x - EMBER.x, z - EMBER.z) < 3.5) continue;
+      const y = land(x, z);
+      if (!seen({ x, y: y + 1.6, z }, goal)) continue;
+      const run = forestRun(5);
+      // After the riddle, as one comes to these rooms: the ring of thorns round the burning tree burnt open.
+      run.story.ring = true;
+      if (name !== 'bank') run.story.flame = 'taken';
+      for (const t of RIDDLE.ring) if (!run.world.broken.includes(t.id)) run.world.broken.push(t.id);
+      run.world.rev++;
+      run.solids = isle.solids?.(run) ?? run.solids;
+      put(run, x, z);
+      let reached = false;
+      for (let t = 0; t < 6 * 60 && !reached; t++) {
+        const dx = goal.x - run.hero.x, dz = goal.z - run.hero.z, d = Math.hypot(dx, dz) || 1;
+        step(run, { x: dx / d, z: dz / d });
+        reached = Math.hypot(run.hero.x - arch[0], run.hero.z - arch[1]) < 4 || outside(run.hero.x, run.hero.z) === 0 && !(Math.hypot(run.hero.x - r.x, run.hero.z - r.z) < r.r);
+      }
+      if (!reached) lost.push(`${name} from ${x.toFixed(0)},${z.toFixed(0)}: stood at ${run.hero.x.toFixed(0)},${run.hero.z.toFixed(0)}`);
+    }
+  }
+  assert.deepEqual(lost, []);
+});
+
+test('every hand-placed point of the forest stands in a room or a way (or on a deck)', async () => {
+  const { outside } = await import('../src/levels/isle/forest/rooms.js');
+  const { ROOM_HEARTS, GROUPS, CHESTS } = await import('../src/levels/isle/forest/script.js');
+  const points = [
+    ...Object.entries(SPOTS).filter(([n]) => n !== 'crown').map(([n, p]) => [`spot ${n}`, p]),
+    ...ROOM_HEARTS.map((p, i) => [`heart ${i}`, p]),
+    ...Object.entries(GROUPS).filter(([n]) => n !== 'upper').flatMap(([n, g]) => g.spots.map(([x, z], i) => [`group ${n} ${i}`, { x, z }])),
+    ...CHESTS.filter(c => c.y === undefined || c.y < FLOOR + 2).map(c => [`chest ${c.id ?? c.name}`, c])
+  ];
+  for (const [n, p] of points) assert.ok(Number.isFinite(p.x) && Number.isFinite(p.z), `${n} has a place`);
+  assert.ok(points.length > 25, `${points.length} points`);
+  const off = points.filter(([, p]) => outside(p.x, p.z) > 0).map(([n, p]) => `${n} ${p.x},${p.z}: ${outside(p.x, p.z).toFixed(1)} m out`);
+  assert.deepEqual(off, []);
 });

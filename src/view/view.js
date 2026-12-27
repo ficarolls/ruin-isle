@@ -15,6 +15,7 @@ import { createPace } from './pace.js';
 import { faces } from './face.js';
 import { MEMORY, batchCost, chooseTier, highest, pictureTiers, startTier } from './tiers.js';
 import { makeWarmUp, materials, textures } from './warm.js';
+import { holdDeletes } from './programs.js';
 
 // Every place loads the kit and a hero: the apprentice (hero.glb), or the model its stage names (`hero: 'keeper'`).
 const COMMON = ['kit', 'faces'];
@@ -85,6 +86,8 @@ function makeBreathe(onWait) {
 
 export async function createView(canvas, rig, { quality = null, picture = 'auto', pace = createPace({ sharp: quality !== null }) } = {}) {
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance', depth: false, stencil: false });
+  // A program deleted before its parallel link is done waits for it (programs.js).
+  holdDeletes(renderer.getContext());
   renderer.info.autoReset = false;
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFShadowMap;
