@@ -52,7 +52,8 @@ const none = () => [];
  *   toys                      its things that break, burn and fall, with its road (src/toys.js)
  *   script                    its own story, all optional: `steps` (its first is where it begins), `story(run)` (its
  *                             notes), `setup(run, events)` (a start or a retry in it), `enter(run, events)`,
- *                             `update(run, events)` (each tick in it), `solids(run)`, `contact(run, shape, events)`
+ *                             `update(run, events)` (each tick in it), `solids(run, who)` (who 'foes': the foes' own walls), `foeStep(run, e, events)` (a foe's way
+ *                             this tick, true when the place moved it), `contact(run, shape, events)`
  *                             (a blow of the hero), `onChoose(run, id, events, from)`, `acts(run)` (a fresh press of
  *                             the power key here is its action: `run.act` is that tick, and the Dawn waits)
  *   memory, hunt              a scene the story controller asks for (src/story.js)
@@ -302,8 +303,8 @@ export function makeIsle({ name, parts, first, lab = false, kept, extra = {} }) 
   }
 
   /** The moving platforms are walls too, in their place this tick; and what the current part's story puts there. */
-  function solids(run) {
-    const own = scriptOf(run)?.solids?.(run);
+  function solids(run, who) {
+    const own = scriptOf(run)?.solids?.(run, who);
     return own?.length ? [...moving(run.tick).map(side), ...toySolids(run), ...own] : [...moving(run.tick).map(side), ...toySolids(run)];
   }
 
@@ -355,6 +356,7 @@ export function makeIsle({ name, parts, first, lab = false, kept, extra = {} }) 
     name, steps: ['play'], isle: true, lab, unfinished: true,
     rules: { jump: true, hearts: true, fire: false, push: .45, glide: true, tells: 'body' }, ...ground,
     start, story, setup, update, solids, fixedSupport, fireAt, sea: SEA,
+    foeStep: (run, e, events) => scriptOf(run)?.foeStep?.(run, e, events) ?? false,
     // Warm air: the parts' own, and what a part's story adds (the meadow's lit bowl).
     warm: run => { const more = run ? ready.flatMap(p => p.warmOf?.(run) ?? []) : []; return more.length ? [...WARM, ...more] : WARM; },
     closedGap, goTo,

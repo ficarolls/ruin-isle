@@ -12,7 +12,8 @@ Per picture:
          the picture it takes 2 to 30 in a thousand; under 1 in a thousand he is not seen.
   flat   the share of the picture in 10 px blocks (at 320x180) that hardly change: a surface pressed against the eye.
   sky    the share of open blue sky, which is flat too and is taken off `flat`.
-Verdict: ok while the hero is seen. Without him: INSIDE when the picture is flat (the eye inside a thing), HIDDEN
+Verdict: ok while the hero is seen; THROUGH when only his silhouette drawn through a body shows (not counted as
+blind, told apart). Without him: INSIDE when the picture is flat (the eye inside a thing), HIDDEN
 otherwise (something stands between, or he is under water or behind a menu).
 The hearts at the top left and the talk line at the bottom are left out.
 Calibrated on the third blind player's 125 pictures of the forest (27 Dec): it fails 46, all the ones he named among them.
@@ -27,6 +28,7 @@ from PIL import Image
 W, H = 320, 180
 SEEN = .001       # the hero's cloak share below which he is not in the picture
 FLAT = .6         # the flat share (sky taken off) above which a picture without him is the eye inside a thing
+THROUGH = .0008   # the share of his drawn-through silhouette over which he counts as seen through a body
 
 
 def judge_image(image):
@@ -36,7 +38,11 @@ def judge_image(image):
     body = np.ones((H, W), bool)
     body[:22, :70] = False          # hearts and powers
     body[int(H * .84):, :] = False  # the talk line
-    cloak = ((r > 70) & (r > g * 1.9) & (r > b * 1.9) & body).sum() / body.sum()
+    # Cloak red, and the same red through the teal air of the forest: there it greys toward pink-brown (113, 72, 66),
+    # but its green and blue stay level, where bark and gold have far more green than blue.
+    red = (r > 70) & (r > g * 1.9) & (r > b * 1.9)
+    fogged = (r > 80) & (r > g * 1.35) & (r > b * 1.35) & (np.abs(g - b) < r * .1)
+    cloak = ((red | fogged) & body).sum() / body.sum()
     blocks = flat = 0
     for y in range(24, int(H * .84) - 10, 10):
         for x in range(0, W - 10, 10):
@@ -44,7 +50,16 @@ def judge_image(image):
             flat += im[y:y + 10, x:x + 10].std(axis=(0, 1)).max() < 2.2
     flat /= blocks
     sky = ((b > r + 25) & (b > 120) & body).sum() / body.sum()
-    verdict = 'ok' if cloak >= SEEN else 'INSIDE' if flat - sky > FLAT else 'HIDDEN'
+    # The game draws his silhouette, a flat warm cream to white (233, 222, 203 to 250, 250, 240), through what stands between: he is behind a
+    # body (a foe's, a trunk), but one still sees where he is. Told apart, not counted as blind.
+    full = np.asarray(image.convert('RGB'), dtype=np.int16)
+    fr, fg, fb = full[..., 0], full[..., 1], full[..., 2]
+    fh = full.shape[0]
+    fbody = np.ones(fr.shape, bool)
+    fbody[:int(fh * .12), :int(full.shape[1] * .22)] = False
+    fbody[int(fh * .84):, :] = False
+    cream = ((fr > 210) & (fg > 200) & (fb > 175) & (fr - fb > 5) & (fr - fb < 50) & (fg - fb >= 0) & (fg - fb < 32) & (fr >= fg) & fbody).sum() / fbody.sum()
+    verdict = 'ok' if cloak >= SEEN else 'INSIDE' if flat - sky > FLAT else 'THROUGH' if cream >= THROUGH else 'HIDDEN'
     return cloak, flat, sky, verdict
 
 
@@ -86,13 +101,14 @@ def main(args):
         i = args.index('--sheet')
         sheet = args[i + 1]
         del args[i:i + 2]
-    files, bad = pictures(args), []
+    files, bad, through = pictures(args), [], 0
     for f in files:
         cloak, flat, sky, verdict = judge(f)
         print(f'{f.name:40s} cloak {cloak * 1000:6.2f}/1000 flat {flat:.2f} sky {sky:.2f} {verdict}')
-        if verdict != 'ok':
+        if verdict not in ('ok', 'THROUGH'):
             bad.append(f)
-    print(f'{len(bad)} of {len(files)} pictures fail')
+        through += verdict == 'THROUGH'
+    print(f'{len(bad)} of {len(files)} pictures fail; {through} more show him only through a body (his silhouette)')
     if sheet and bad:
         ims = [Image.open(f).convert('RGB').resize((400, 225)) for f in bad[:24]]
         out = Image.new('RGB', (4 * 405, ((len(ims) + 3) // 4) * 230), (20, 20, 20))

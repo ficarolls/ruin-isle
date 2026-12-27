@@ -48,14 +48,18 @@ export const forestView = {
   foes: { thornling: 4, pretender: 2, soldier: 2 },
   files: ['husk', 'forest', 'antler', 'thornling', 'mimic', 'pip', 'flick', 'whiteflame'],
   // The eye keeps out of what the wood draws (its grid) and of the things that stand, fall and break (thingBlock).
-  // The hero's own space (1.6 m round him, up to over his head) is never solid to the grid: what he stands among (the
-  // Elder's foot roots, a fern) must not pull the eye into him; past it the grid holds as ever.
+  // The hero's own space (1 m round him, up to his waist) is never solid to the grid: what he stands among (a root's
+  // hump, a fern) must not pull the eye into him. At the eye's height the grid always holds (the Elder's bark).
   eyeBlock(x, y, z, run) {
-    const h = run?.hero, own = !!h && (x - h.x) ** 2 + (z - h.z) ** 2 < 1.6 * 1.6 && y > h.y - .5 && y < h.y + 2.6;
+    const h = run?.hero, own = !!h && (x - h.x) ** 2 + (z - h.z) ** 2 < 1 && y > h.y - .5 && y < h.y + 1.3;
     return !own && eyeInTrunk(x, y, z) || !!(run && forestView.thingBlock?.(run, x, y, z));
   },
   // The land as drawn, for the lab's sight (src/lab/control.js): the lab page must not import the view's files twice.
   drawn: drawnLand,
+  // In the wood's small rooms a trunk or the Elder at his back turns the eye aside (src/camera.js swingTight).
+  swingTight: run => run.part === 'forest',
+  // Its land is drawn on the rules' own grid: the eye needs no margin off it (isle camera.js exactLand).
+  exactLand: (x, z) => x >= BOUNDS.x0 && x <= BOUNDS.x1 && z >= BOUNDS.z0 && z <= -158,
   // Its fire on Old Antler's back in his glade: the colour wave runs from there over the whole forest.
   fire: forestFire,
   foeBody,

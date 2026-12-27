@@ -58,7 +58,7 @@ function hollowOf(run) {
  * dark trunk with its glowing hollow is the calm ground behind them (the shore's meeting: near, a long lens, dark
  * behind). An eye for each beat.
  */
-let sideOf = null;
+let sideOf = null, flameYaw = null;
 function stageOf(run, blocked = sideOf?.blocked ?? (() => false)) {
   const h = run.hero, o = hollowOf(run), dx = o.x - h.x, dz = o.z - h.z, d = Math.hypot(dx, dz) || 1, D = { x: dx / d, z: dz / d };
   const y = h.y + 1.45;
@@ -143,8 +143,13 @@ export function flameShot(run, rig, at, real, calm, blocked = () => false) {
   if (s?.flame !== 'scene') {
     if (rig.shot.forest === 'flame') { rig.shot.on = 0; rig.shot.free = false; rig.shot.forest = false; }
     if (s?.flame !== 'scene') sideOf = null;
+    flameYaw = null;
     return false;
   }
+  // The scene has the controls (the hero is held): the play's eye waits where it stood when the scene began, so when
+  // it gives them back (at its end or skipped) the held key means what it meant, with no turn of the eye.
+  flameYaw ??= rig.yaw;
+  rig.settleTo?.(flameYaw);
   const t = sceneTime(s), st = stageOf(run, blocked), f = flameAt(run, Math.min(t, SCENE.blade - .01));
   const lens = LENS[rig.camera.aspect < 1 ? 'tall' : 'wide'], mid = (a, b, up = 0) => ({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 + up, z: (a.z + b.z) / 2 });
   let eye, look, mm;
@@ -363,6 +368,9 @@ export function riseShot(run, rig, at, real, calm, blocked = () => false) {
   const ground = new THREE.Vector3(b.x + right.x * riseEye.far * riseEye.side, FLOOR + 1.5, b.z + right.z * riseEye.far * riseEye.side);
   const behind = new THREE.Vector3(h.x - Math.cos(b.yaw) * 6, h.y + 3.5, h.z - Math.sin(b.yaw) * 6);
   const k = calm ? (t < 3 ? 0 : 1) : ease((t - 3) / 1);
+  // He was carried up: the play's eye given back stands behind him on the way the board faces (where the shot ends),
+  // and the scene holds the controls until its last picture (script.js RISE.hold).
+  if (t >= 3) rig.settleTo?.(Math.atan2(Math.cos(b.yaw), Math.sin(b.yaw)));
   rig.shot.at.copy(ground).lerp(behind, k);
   const onHim = new THREE.Vector3(b.x, b.y + 2.5, b.z), sea = new THREE.Vector3(h.x + Math.cos(b.yaw) * 40, h.y - 2, h.z + Math.sin(b.yaw) * 40);
   rig.shot.to.copy(onHim).lerp(sea, k);

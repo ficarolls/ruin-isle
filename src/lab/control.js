@@ -230,6 +230,11 @@ export function createLab(game) {
     held: () => game.view.held(),
     surfaces: (points, how) => game.view.surfaces(points, how),
     find: name => game.view.find(name),
+    /** How much of the hero the eye truly sees (the depth test): { seen, whole } pixels of a 160x90 picture. */
+    heroSeen: () => game.view.heroSeen(),
+    drawnAt: (points, options) => game.view.drawnAt(points, options),
+    /** Lab only: every object of the stage with this name taken out of the picture (check.py ground's control). */
+    unshow(name) { let n = 0; game.view?.stage?.group?.traverse(o => { if (o.name === name) { o.visible = false; n++; } }); return n; },
     /** Leaves the draws whose path contains `part` (or `#materialId`) out of the picture, to find what is what; '' ends it. */
     hide: part => game.view.hideDraws(part),
     /** The lighter shadow bodies: `shadows()` lists them, `shadows(false)` gives every body its own shadow back. */
@@ -622,6 +627,19 @@ export function createLab(game) {
     },
     /** Turns the eye as the player's hand does (radians): the wanderer's look round (check.py wander). */
     turnView(dx = 0, dy = 0) { game.rig.turn(dx, dy); return game.rig.yaw; },
+    /** What closes a spot to the eye: from (x, y, z), the first drawn mesh within `reach` m in 16 ways round at the eye's
+     *  usual slope, and straight up (isle-wood's probe of tight places). */
+    around(x, y, z, reach = 4, slope = .3) {
+      const out = [];
+      for (let k = 0; k < 16; k++) {
+        const a = k / 16 * 2 * Math.PI, c = Math.cos(slope);
+        out.push([Math.round(a * 100) / 100, game.view.firstHit({ x, y, z }, { x: x + Math.sin(a) * c * reach, y: y + Math.sin(slope) * reach, z: z + Math.cos(a) * c * reach })]);
+      }
+      out.push(['up', game.view.firstHit({ x, y, z }, { x, y: y + reach, z })]);
+      return out;
+    },
+    /** The picture's way along the ground (from the camera itself) and the count of the hand's turns: the wander's jump gate. */
+    viewWay() { const d = game.rig.camera.getWorldDirection(game.rig.camera.position.clone()); return { way: Math.atan2(d.x, d.z), d: [d.x, d.y, d.z], turns: game.rig.turns, settle: !!game.run?.settle, yaw: game.rig.yaw, shot: game.rig.shot?.on ?? 0, seen: { ...game.rig.seen } }; },
     /** The hero's hearts full again (the wanderer's walk is not a fight). */
     fillHearts() { const h = game.run?.hero; if (h) h.hearts = h.maxHearts; return h?.hearts ?? null; },
     /**
@@ -641,21 +659,21 @@ export function createLab(game) {
     },
     /** What stops the eye behind the hero along its yaw (isle-wood's probe): at each distance, the forest's grid, its
      *  things, or free; and where the eye stands now. */
-    eyeWhy(backs = [2, 4, 6, 7.6]) {
-      const run = game.run, rig = game.rig, c = rig.camera.position, h = run?.hero, forest = game.view?.stage?.parts?.find(v => v.name === 'forest');
-      if (!h || !forest?.eyeBlock) return null;
-      const r = n => Math.round(n * 100) / 100;
-      return { tick: run.tick, eye: [r(c.x), r(c.y), r(c.z)], hero: [r(h.x), r(h.y), r(h.z)], yaw: r(rig.yaw), pitch: r(rig.pitch),
-        dist: r(Math.hypot(c.x - h.x, c.y - h.y - 1.35, c.z - h.z)), solids: (run.solids ?? []).length,
-        near: [.4, .8, 1.5].map(s => {
-          const x = h.x - Math.sin(rig.yaw) * s, z = h.z - Math.cos(rig.yaw) * s, y = h.y + 1.6 + s * Math.sin(rig.pitch);
-          const all = game.view?.stage?.camera?.blocked?.(x, y, z, run), grid = forest.eyeBlock(x, y, z), thing = forest.thingBlock?.(run, x, y, z);
-          return `${s}:${all ? 'B' : '-'}${grid ? 'g' : ''}${thing ? 't' : ''}`;
-        }).join(' '),
-        why: backs.map(back => {
-          const x = h.x - Math.sin(rig.yaw) * back, z = h.z - Math.cos(rig.yaw) * back, y = h.y + 1.35 + back * Math.sin(rig.pitch);
-          return `${back}:${forest.eyeBlock(x, y, z) ? 'grid' : ''}${forest.thingBlock?.(run, x, y, z) ? 'thing' : ''}` || 'free';
-        }).join(' ') };
+    eyeWhy() {
+      const run = game.run, rig = game.rig, c = rig.camera.position, h = run?.hero, place = game.view?.stage?.camera;
+      if (!h || !place?.blocked) return null;
+      const r = n => Math.round(n * 100) / 100, chest = { x: h.x, y: h.y + 1.1, z: h.z };
+      const dx = -Math.sin(rig.yaw), dz = -Math.cos(rig.yaw), py = h.y + 1.35;
+      // The first refused sample on the follow line behind him (as clip() samples, from .4 m), and why.
+      let first = null;
+      for (let s = .4; s < 7.6 && !first; s += .3) {
+        const why = place.blocked(h.x + dx * s, py + s * Math.sin(rig.pitch), h.z + dz * s, run);
+        if (why) first = `${r(s)}:${why}`;
+      }
+      return { tick: run.tick, part: run.part, eye: [r(c.x), r(c.y), r(c.z)], hero: [r(h.x), r(h.y), r(h.z)], air: !!h.air,
+        dist: r(Math.hypot(c.x - h.x, c.y - h.y - 1.35, c.z - h.z)), yaw: r(rig.yaw), pitch: r(rig.pitch),
+        eyeWhy: place.blocked(c.x, c.y, c.z, run) || '', first, room: r(place.roomAt(h.x, h.z, dx, dz, 8, run)),
+        seen: Object.fromEntries(Object.entries(rig.seen ?? {}).map(([k, v]) => [k, r(v)])), hit: game.view.firstHit(c, chest) };
     },
     /** Tavi stands at `at` {x, z} of any level of parts (the meadow's tower, the crag), as the yard command puts him. */
     stand(options = {}) {

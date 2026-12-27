@@ -11,7 +11,7 @@ import { groundOf } from '../../ground.js';
 import { blowSpan, overlap } from '../../../space.js';
 import { local, settleBoard } from '../../../board.js';
 import { BED, ELDER, EMBER, FIXED, FLOOR, GIANTS, GLADE, HALL, RIM_WALLS, SHELVES, SPOTS, THICKET, WELL } from './land.js';
-import { outside } from './rooms.js';
+import { nearestWay, outside } from './rooms.js';
 import { GLADE_DRY, GLADE_TREES, MUSHROOMS, RIDDLE } from './toys.js';
 import { rollBack } from './foes.js';
 import { ANTLER, BOARD_ID, CLIP_OF, ROOTS, ROUND, SLEEP_ROOT, STATIONS, TORCHES, aheadOf, clipDone, clipTime, newAntler, newBoard, onBoard,
@@ -24,7 +24,8 @@ const reached = (name, target) => steps.indexOf(name) >= steps.indexOf(target);
 // ---------------------------------------------------------------- numbers
 /** The burning tree's scene: how near, how long (at most 6 s), how long power is held to skip it. */
 /** The rise: how long Tavi is held on his back (at most 4 s, the spec's limit), and where a skip or a second rise begins. */
-export const RISE = { hold: 230, seen: 270 };
+// hold: the rise's shot is 4.4 s (beings.js riseShot) and holds the controls to its last picture: no shot over a hand.
+export const RISE = { hold: 264, seen: 270 };
 /** How near the way in the entrance's line is said. */
 export const ENTRANCE = 30;
 /**
@@ -56,7 +57,8 @@ export const GROUPS = {
     roster: [['thornling', 'thornling'], ['thornling', 'thornling', 'thornling', 'pretender'], ['thornling', 'thornling', 'thornling', 'soldier']] },
   thicket: { x: THICKET.x, z: THICKET.z, y: FLOOR, r: 10, spots: [[-174, -184], [-166, -189], [-172, -190], [-168, -183]],
     roster: [['thornling', 'thornling', 'thornling'], ['thornling', 'thornling', 'pretender', 'soldier'], ['thornling', 'pretender', 'pretender', 'soldier']] },
-  rim: { x: -172, z: -222, y: FLOOR, r: 9, spots: [[-172, -220], [-170, -228], [-176, -228], [-166, -230]],
+  // Its spots keep clear of the glade's trees (toys.js GLADE_TREES, 6 m in from the glade's rim of 31 m).
+  rim: { x: -172, z: -222, y: FLOOR, r: 9, spots: [[-172, -220], [-166, -225], [-176, -228], [-166, -230]],
     roster: [['pretender'], ['pretender', 'thornling', 'thornling'], ['pretender', 'pretender', 'thornling', 'soldier']] },
   upper: { x: -155, z: -210, y: FLOOR + 16, r: 5, spots: [[-155, -208]],
     roster: [[], ['pretender'], ['pretender']] }
@@ -733,10 +735,47 @@ function bowlStep(run, events) {
   }
 }
 
-/** The rims' trunks, walls only to one inside the rooms: from the wings behind them (a fall, a glide) one slides through. */
-function solids(run) {
-  return outside(run.hero.x, run.hero.z) <= 0 ? RIM_WALLS : [];
+/**
+ * The rims hold foes in (solids 'foes'), so two cases are the place's own:
+ *  - a foe out of the rooms (thrown or rolled out, off a deck, from flight, out past a way's side into the wings)
+ *    walks back in after OUT_BACK ticks: to the nearest way (ways have no rim), then on as ever;
+ *  - with the hero out of the rooms beyond the rim (a jump, a glide), foes go back to where they woke, out of his reach,
+ *    and wait there; they never stand at the rim to be speared.
+ */
+const OUT_BACK = 30;
+function foeStep(run, e) {
+  if (e.guardian || !e.home) return false;
+  const out = outside(e.x, e.z);
+  if (out > .5) {
+    e.outFor = (e.outFor ?? 0) + 1;
+    if (e.outFor < OUT_BACK) return false;
+    // Behind a rim (it holds foes) to the nearest way, which has none, along the wings; once in it, home as ever.
+    const way = nearestWay(e.x, e.z);
+    if (!way || way.d < .1) return false;
+    const pace = Math.min(way.d, (run.tuning[e.type]?.speed ?? 3) / 60), gx = (way.x - e.x) / way.d, gz = (way.z - e.z) / way.d;
+    groundOf(run).slide(e, gx * pace, gz * pace, e.radius, run.gates, run.solids);
+    Object.assign(e, { fx: gx, fz: gz });
+    e.request = null;
+    return true;
+  }
+  e.outFor = 0;
+  if (outside(run.hero.x, run.hero.z) <= 0 || run.hero.air) return false;
+  const dx = e.home.x - e.x, dz = e.home.z - e.z, d = Math.hypot(dx, dz);
+  if (d > .3) {
+    const pace = Math.min(d, (run.tuning[e.type]?.speed ?? 3) / 60);
+    groundOf(run).slide(e, dx / d * pace, dz / d * pace, e.radius, run.gates, run.solids);
+  }
+  const hx = run.hero.x - e.x, hz = run.hero.z - e.z, h = Math.hypot(hx, hz) || 1;
+  Object.assign(e, { fx: hx / h, fz: hz / h });
+  e.request = null;
+  return true;
 }
 
-export const script = { level: null, steps, story, setup, enter, update, contact, onChoose, leave, solids };
+/** The rims' trunks: walls to the hero only inside the rooms (from the wings behind them, after a fall or a glide, he
+ *  slides through), to foes always (`who` 'foes'): a foe that followed him out stood in the wings behind them for ever. */
+function solids(run, who) {
+  return who === 'foes' || outside(run.hero.x, run.hero.z) <= 0 ? RIM_WALLS : [];
+}
+
+export const script = { level: null, steps, story, setup, enter, update, contact, onChoose, leave, solids, foeStep };
 export { BED, HALL, SPOTS };
