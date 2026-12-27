@@ -31,7 +31,7 @@ glow += vEyes * vec3(1.9, 1.3, .4) * (1. - uSick);`
 /**
  * Seconds of the scene of the power, a beat each, with the White Flame's own motions (public/whiteflame.glb): it peeks
  * from the hollow, steps out, looks Flick up and down, turns its back on him, bows to Tavi, goes along his arm into the
- * blade; the sword is lifted and held. The rules' lines fall in them (script.js FLAME: hello .87 s, rude 3.83 s, the
+ * blade; the sword is lifted and held. The rules' lines fall in them (script.js FLAME: hello .87 s, rude 3.33 s, gone before the lift; the
  * blade 5.2 s); the rules hold Tavi FLAME.ticks (408): `end` is the same.
  */
 export const SCENE = { out: 1, look: 1.9, turn: 2.9, bow: 3.85, blade: 5.2, top: 5.75, end: 408 / 60 };

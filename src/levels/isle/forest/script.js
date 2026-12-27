@@ -31,7 +31,7 @@ export const ENTRANCE = 30;
  * looks him up and down and turns its back, a held silence, then Flick's "...Rude." (`rude`); it bows to Tavi and goes
  * along his arm into the blade (`blade`); Tavi lifts the burning sword, held at the top; the end (`ticks`, under 7 s).
  */
-export const FLAME = { near: 2.6, ticks: 408, skip: 30, hello: 52, rude: 230, blade: 312 };
+export const FLAME = { near: 2.6, ticks: 408, skip: 30, hello: 52, rude: 200, blade: 312 };
 /** Torches and roots on his back: how near a blow must come, how many burning blows a root takes. */
 /** Part 2's dry patches: a stamp within `spark` m of a patch's edge sets it smoking; he shies (`ticks` at `speed` m/s,
  *  once, between his blows) when his body is within `near` m of a smoking one's edge; Flick speaks `say` ticks after.
