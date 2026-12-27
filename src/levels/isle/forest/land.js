@@ -81,11 +81,13 @@ export const GLADE = { x: -196, z: -232, r: 31 };
 /** His bed: the board's footprint asleep, 4.4 m deep, with a ramp up at its east (tail) end. */
 export const BED = { x0: -204.2, x1: -187.8, z0: -236.7, z1: -227.3, floor: FLOOR - 4.4, ramp: -196, rim: FLOOR + 2.5, mound: 8, corner: 2.5 };
 /** The great tree. Its trunk is rock to the rules; one climbs it by the shelf mushrooms on its east side. */
-// `r` scales the drawn Elder; `foot` is how far its roots stand at body height (isle-wood's sculpt: 13.1-14.1 m, and
-// 12.1-12.8 m on its west, `west` in degrees of atan2(z, x) round its middle), `footTop` how high that foot stands.
-export const ELDER = { x: -170, z: -272, r: 12, foot: 14, west: { from: 165, to: 235, r: 12.8 }, footTop: 2.5 };
-/** How far the Elder's foot stands from its middle at angle `a` (radians, atan2(z, x)). */
-export const elderFoot = a => { const d = ((a * 180 / Math.PI) % 360 + 360) % 360; return d >= ELDER.west.from && d <= ELDER.west.to ? ELDER.west.r : ELDER.foot; };
+// `r` scales the drawn Elder; `feet` is how far its roots stand at body height (0.45-2.2 m over its moss) at 0, 10, ...
+// 350 degrees of atan2(z, x) round its middle, in metres (isle-wood's sculpt, measured after its roots past 14 m were
+// flattened under 0.4 m); `foot` the widest of them; `footTop` how high that foot wall stands.
+export const ELDER = { x: -170, z: -272, r: 12, foot: 13.7, footTop: 2.5,
+  feet: [13.0, 13.3, 13.3, 13.5, 13.5, 13.4, 13.3, 13.7, 13.7, 13.6, 13.2, 13.2, 13.3, 12.9, 13.1, 13.3, 13.1, 12.4, 12.2, 12.3, 12.2, 12.1, 12.2, 12.8, 13.3, 13.4, 13.4, 13.6, 13.4, 13.4, 13.1, 12.8, 13.2, 13.5, 13.4, 13.5] };
+/** How far the Elder's foot stands from its middle at angle `a` (radians, atan2(z, x)): the widest of its ten degrees. */
+export const elderFoot = a => ELDER.feet[Math.round(((a * 180 / Math.PI) % 360 + 360) % 360 / 10) % 36];
 /** The foot as a ring of discs, each touching the trunk inside it: its outline as drawn, every half metre (smooth enough to slide round). */
 const FOOT_DISC = 1.4;
 const FOOT_N = Math.ceil(2 * Math.PI * ELDER.foot / .5);
@@ -368,6 +370,11 @@ export const trunkWall = r => r * trunkRadius(TRUNK_BODY / 1.15);
 // it would close the room's edge to one sliding in from the wings.
 export const GIANTS = rows().filter(([x, z, r]) => !inWay(x, z, trunkWall(r)) &&
   (depth(x, z) >= trunkWall(r) + .5 || outside(x, z) - trunkWall(r) >= WINGS));
+/** How a giant is drawn, shared by the rules and the picture (isle-wood): its turn about its middle and its height
+ *  (the model's 40 m times this). The picture's feet are pressed onto the rules' circle (trunkWall), so the turn changes
+ *  only the bark, not the wall. */
+const lookHash = (x, z) => { const v = Math.sin(x * 12.9898 + z * 78.233) * 43758.5453; return v - Math.floor(v); };
+export const giantLook = (x, z) => ({ yaw: lookHash(z, x) * 6.28, tall: .95 + lookHash(x, z) * .2 });
 /** The rims' trunks the rules hold (not by the great tree's walk-up root). */
 export const RIM_WALLS = RIM_TRUNKS.filter(([x, z]) => rampAt(x, z) === null && !inRampBand(x, z)).map(([x, z, r]) => ({ x, z, r, name: 'rim-trunk' }));
 
