@@ -413,8 +413,10 @@ void main() {
  * done now). Behind each, on the deck's rail, its plate: three waves carved high, middle and low, its own inlaid in
  * gold, and a pointer that stands where the water stands now. A ring runs out over the water from the tower.
  */
+/** The beam the bells hang from, and their bronze: it keeps its warmth in the ash (the deck is about them). */
+const BEAM_Y = TOWER.deck + 3.6, BRONZE = [.46, .31, .13];
 const BELL_PROFILE = [[0, 1.08], [.18, 1.08], [.24, 1.02], [.3, .96], [.42, .9], [.5, .78], [.52, .55], [.56, .32], [.66, .14],
-  [.8, .04], [.86, 0], [.82, -.02], [.6, .04]];
+  [.8, .04], [.86, 0], [.8, .01]];
 function makeBells(tinted) {
   const out = {};
   for (const [name, b] of Object.entries(BELLS)) {
@@ -423,11 +425,17 @@ function makeBells(tinted) {
     const loop = new THREE.TorusGeometry(r * .18, r * .05, 6, 12).translate(0, .08, 0).toNonIndexed();
     const clapper = new THREE.SphereGeometry(r * .16, 10, 6).translate(0, -tall * .92, 0).toNonIndexed();
     const tint = (g, c) => { const n = g.attributes.position.count, t = new Float32Array(n * 3); for (let i = 0; i < n; i++) t.set(c, i * 3); g.deleteAttribute('uv'); g.setAttribute('_tint', new THREE.BufferAttribute(t, 3)); return g; };
-    const mesh = new THREE.Mesh(mergeGeometries([tint(shell, TINT.bell), tint(loop, TINT.iron), tint(clapper, TINT.iron)]), tinted('shore-bell'));
+    // It HANGS: a yoke of two straps from the beam down to its crown, air under it; it swings from the beam.
+    const drop = BEAM_Y - (b.high + .1);
+    const straps = [-1, 1].map(side => tint(new THREE.BoxGeometry(.06, drop, .06).translate(side * r * .22, drop / 2 + .05, 0).toNonIndexed(), TINT.iron));
+    const yoke = tint(new THREE.BoxGeometry(r * .7, .12, .16).translate(0, drop, 0).toNonIndexed(), TINT.deck);
+    const mesh = new THREE.Mesh(mergeGeometries([tint(shell, BRONZE), tint(loop, TINT.iron), tint(clapper, TINT.iron), ...straps, yoke]),
+      tinted('shore-bell', { ash: false }));
     mesh.castShadow = true;
     mesh.name = `shore-bell-${name}`;
+    mesh.position.y = -drop;
     const pivot = new THREE.Group();
-    pivot.position.set(b.x, b.high + .1, b.z);
+    pivot.position.set(b.x, BEAM_Y, b.z);
     pivot.add(mesh);
     out[name] = { pivot, angle: 0, speed: 0 };
   }
@@ -439,6 +447,8 @@ function plateParts() {
   const order = ['high', 'middle', 'low'];
   for (const [name, b] of Object.entries(BELLS)) {
     parts.push(block(b.x - .45, b.x + .45, y0, y1, z - .06, z + .02, TINT.deck));
+    // Its post, from the deck up to it.
+    parts.push(block(b.x - .06, b.x + .06, TOWER.deck, y0, z - .05, z + .01, TINT.deck));
     order.forEach((line, k) => {
       const y = y1 - .18 - k * .3, own = line === name;
       // A wave: three short arcs as little blocks, deep and gold for the bell's own.
