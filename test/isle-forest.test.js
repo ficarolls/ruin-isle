@@ -383,3 +383,53 @@ test('a room\'s rim of trunks leaves gaps a body walks through', async () => {
   }
   assert.equal(narrow, 0);
 });
+
+test('a person walks straight toward what he sees: from each room the next bright thing, seen, leads to the room\'s arch', async () => {
+  const { ROOMS, outside } = await import('../src/levels/isle/forest/rooms.js');
+  const { EDGES } = await import('../src/levels/isle/forest/land.js');
+  // Room, the thing seen from it, the way's mouth one must come to (the arch of the road on).
+  const CHAIN = [
+    ['hall', { x: EMBER.x, y: FLOOR + 14, z: EMBER.z }, [-114, -204]],
+    // From the bank one walks straight across the water and up its far side (its arch is that shore).
+    ['bank', { x: EMBER.x, y: FLOOR + 6, z: EMBER.z }, [-146, -198]],
+    ['ember', { x: -172, y: FLOOR + 1, z: -180 }, [-165, -192]],
+    ['thicket', { x: -196, y: FLOOR + 6, z: -232 }, [-168, -198]]
+  ];
+  const trunks = [...EDGES.filter(c => c.r), ...(forestRun(5).solids ?? []).filter(c => c.r)];
+  const seen = (from, to) => {
+    const d = Math.hypot(to.x - from.x, to.z - from.z);
+    for (let s = 1; s < d - 2; s += .5) {
+      const t = s / d, x = from.x + (to.x - from.x) * t, z = from.z + (to.z - from.z) * t, y = from.y + (to.y - from.y) * t;
+      if ((land(x, z) ?? -Infinity) > y) return false;
+      if (trunks.some(c => (c.high ?? Infinity) > y && Math.hypot(x - c.x, z - c.z) < c.r)) return false;
+    }
+    return true;
+  };
+  const lost = [];
+  for (const [name, goal, arch] of CHAIN) {
+    const r = ROOMS[name];
+    for (let i = 0; i < 20; i++) {
+      const a = i * 2.39996, k = Math.sqrt((i + .5) / 20) * (r.r - 1.5), x = r.x + Math.cos(a) * k, z = r.z + Math.sin(a) * k;
+      // Not inside the burning tree's trunk and its fire (no one stands there).
+      if (outside(x, z) > 0 || land(x, z) === null || Math.hypot(x - EMBER.x, z - EMBER.z) < 3.5) continue;
+      const y = land(x, z);
+      if (!seen({ x, y: y + 1.6, z }, goal)) continue;
+      const run = forestRun(5);
+      // After the riddle, as one comes to these rooms: the ring of thorns round the burning tree burnt open.
+      run.story.ring = true;
+      if (name !== 'bank') run.story.flame = 'taken';
+      for (const t of RIDDLE.ring) if (!run.world.broken.includes(t.id)) run.world.broken.push(t.id);
+      run.world.rev++;
+      run.solids = isle.solids?.(run) ?? run.solids;
+      put(run, x, z);
+      let reached = false;
+      for (let t = 0; t < 6 * 60 && !reached; t++) {
+        const dx = goal.x - run.hero.x, dz = goal.z - run.hero.z, d = Math.hypot(dx, dz) || 1;
+        step(run, { x: dx / d, z: dz / d });
+        reached = Math.hypot(run.hero.x - arch[0], run.hero.z - arch[1]) < 4 || outside(run.hero.x, run.hero.z) === 0 && !(Math.hypot(run.hero.x - r.x, run.hero.z - r.z) < r.r);
+      }
+      if (!reached) lost.push(`${name} from ${x.toFixed(0)},${z.toFixed(0)}: stood at ${run.hero.x.toFixed(0)},${run.hero.z.toFixed(0)}`);
+    }
+  }
+  assert.deepEqual(lost, []);
+});

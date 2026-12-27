@@ -293,7 +293,7 @@ const TOUR = [
   [-157, -197], [-152, -184], [-148, -178], [-141, -178], [-137, -184], [-131, -190], ...roomPoints(R.bank, 2, 10), [-128, -203.5], [-114, -204],
   ...roomPoints(R.hall, 2, 11),
   // The way above: the fork mushroom (jumped onto), T1, the bridge, T2, the gap to T3, the ridge down.
-  { at: [-120, -204.6], jump: true, up: 24 }, [-120, -210],
+  { at: [-118, -215.8], jump: true, up: 24 }, [-120, -210],
   // T1's brazier lights the blade; the thorns on the bridge burn from it.
   { at: [-121.6, -209.6], strike: [-123, -209.5] }, { at: [-125, -210], strike: [-126.5, -210] }, { at: [-126.6, -210], strike: [-128, -210] },
   [-132, -210], [-139, -210], [-141, -210], { at: [-154, -210], jump: true, gap: true, edge: -145.3 },

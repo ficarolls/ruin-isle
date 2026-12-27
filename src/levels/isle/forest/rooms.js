@@ -12,7 +12,7 @@ export const ROAD_LINES = [
 
 /** The rooms: middle, radius. Each keeps its places (hall, bank, burning tree, thicket, glade, the Elder's brook, well). */
 export const ROOMS = {
-  hall: { x: -112, z: -219, r: 17 },
+  hall: { x: -110, z: -219, r: 15 },
   bank: { x: -133, z: -201, r: 13 },
   ember: { x: -158, z: -195, r: 13 },
   thicket: { x: -172, z: -180, r: 12 },
