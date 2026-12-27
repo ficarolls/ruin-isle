@@ -29,12 +29,16 @@ export const FOES = {
   // mimic's file) stands as a tree, walks, strikes crosswise and sweeps its roots.
   thornling: { file: 'thornling', tall: .7, walk: 'Walk', rest: 'Idle', moves: { roll: 'Roll', needles: 'Burst' } },
   pretender: { file: 'mimic', tall: 6.4, walk: 'Walk', rest: 'Tree', moves: { cross: 'Cross', roots: 'Sweep' } },
-  watcher: { file: 'watcher', tall: 5.4, glow: GLOW_DARK, walk: 'Walk', rest: 'Idle', guardian: true, moves: {
+  // rests: where his dome comes to lie after it falls, the nearest of four (world x, z): in the ring of the court's wall
+  // on its diagonals (14.3 m from the middle, past the 13 m one walks on; clear of the breach and both gates).
+  watcher: { file: 'watcher', tall: 5.4, glow: GLOW_DARK, walk: 'Walk', rest: 'Idle', guardian: true,
+    rests: [[10.1, -33.1], [-10.1, -33.1], [10.1, -12.9], [-10.1, -12.9]], moves: {
     fist: 'Fist', sweep: 'Sweep', stones: 'Stones', club: 'ClubLeft', smash: 'ClubRight', charge: 'Charge', quake: 'Sweep'
   } }
 };
 
 const WAY = 2.6;                                          // how near his healed walk a big stone may lie
+const ROLL = 4;                                           // m/s: how fast his dome rolls to its place at the wall
 const UP = new THREE.Vector3(0, 1, 0), axis = new THREE.Vector3(), turn = new THREE.Quaternion(), spinTo = new THREE.Quaternion();
 
 /** The cut planes of a body with pieces (tools/watcher.py `cuts`, in his rest pose), as glows.js PIECE_CUT reads them. */
@@ -100,7 +104,7 @@ export function makeModelFoe(name, gltf) {
   const head = info.guardian ? model.getObjectByName('mixamorigHead') : null, posedHead = new THREE.Quaternion();
   let looked = null, lastHero = null, still = 0, nodT = 0, nodded = false;
   const bite = name === 'blot' ? makeBite(model) : null;
-  const pieces = gltf.scene.userData?.[info.file]?.pieces ? makePieces(model, gltf.scene.userData[info.file].pieces, uniforms, info.tall) : null;
+  const pieces = gltf.scene.userData?.[info.file]?.pieces ? makePieces(model, gltf.scene.userData[info.file].pieces, uniforms, info.tall, info.rests) : null;
   /** A clip held under the one that plays, at `weight` (the hurt stance after his second border). */
   let under = null;
   const hold = (clip, share, weight) => {
@@ -305,8 +309,9 @@ function stoneShape() {
 }
 
 /** The dome of his head as one rock (watcher.glb's WatcherDome under his head bone): at the first border it leaves
- *  his head whole, falls, bounces once and lies half on its side by him until the fight is over. */
-function makeDomeRock(model, calm) {
+ *  his head whole, falls, bounces once and rolls to the nearest of `rests` (the court's wall, where no one walks), the
+ *  same place and the same lie for the same fall; it lies there half on its side as the proof of his fight. */
+function makeDomeRock(model, calm, rests = null) {
   const rock = model.getObjectByName('WatcherDome');
   if (!rock) return { drop() {}, update() {}, reset() {} };
   const home = { parent: rock.parent, position: rock.position.clone(), quaternion: rock.quaternion.clone(), scale: rock.scale.clone() };
@@ -330,19 +335,27 @@ function makeDomeRock(model, calm) {
       if (state || !group.parent) return;
       group.parent.attach(rock);
       rock.visible = true;
-      const out = Math.atan2(rock.position.z - e.z, rock.position.x - e.x) + (Math.random() - .5) * .8;
+      // Where it goes: the nearest resting place to where it leaves his head; with none, out from him.
+      const at = rests?.reduce((best, p, i) => {
+        const d = Math.hypot(p[0] - rock.position.x, p[1] - rock.position.z);
+        return d < best.d ? { d, i, x: p[0], z: p[1] } : best;
+      }, { d: Infinity }) ?? null;
+      // One number per place (or the old random one without places) turns and tips it: the same fall, the same lie.
+      const rnd = at ? (k => ((Math.sin((at.i + 1) * 12.9898 + k * 78.233) * 43758.5453) % 1 + 1) % 1) : () => Math.random();
+      const out = at ? Math.atan2(at.z - rock.position.z, at.x - rock.position.x) : Math.atan2(rock.position.z - e.z, rock.position.x - e.x) + (rnd(0) - .5) * .8;
       // It settles with its moss up or to the side, never face down: tipped up to 70 degrees, turned any way round.
-      rest.setFromEuler(new THREE.Euler((Math.random() < .5 ? 1 : -1) * (.25 + Math.random() * .97), Math.random() * 6, 0, 'YXZ'));
+      rest.setFromEuler(new THREE.Euler((rnd(1) < .5 ? 1 : -1) * (.25 + rnd(2) * .97), rnd(3) * 6, 0, 'YXZ'));
       const lie = lieOf(rest, rock.scale);
+      const to = at ?? { x: e.x + Math.cos(out) * 3.8, z: e.z + Math.sin(out) * 3.8 };
       if (resting) {
-        rock.position.set(e.x + Math.cos(out) * 3.8, (e.y ?? 0) + lie, e.z + Math.sin(out) * 3.8);
+        rock.position.set(to.x, (e.y ?? 0) + lie, to.z);
         rock.quaternion.copy(rest);
-        state = { rest: true, lie, bounced: true, scale: rock.scale.clone() };
+        state = { rest: true, lie, bounced: true, scale: rock.scale.clone(), to: null };
         return;
       }
       v.set(Math.cos(out) * 2.6, 3.5, Math.sin(out) * 2.6);
-      spin.set(Math.random() - .5, 0, Math.random() - .5).normalize().multiplyScalar(calm ? 0 : 3.5);
-      state = { rest: false, lie, bounced: false, scale: rock.scale.clone() };
+      spin.set(rnd(4) - .5, 0, rnd(5) - .5).normalize().multiplyScalar(calm ? 0 : 3.5);
+      state = { rest: false, lie, bounced: false, scale: rock.scale.clone(), to: at ? { x: at.x, z: at.z } : null };
     },
     update(dt, floor, near) {
       if (!state) return;
@@ -356,6 +369,16 @@ function makeDomeRock(model, calm) {
           rock.position.y = floor + state.lie;
           if (!state.bounced && v.y < -2) { state.bounced = true; v.y *= -.28; v.x *= .4; v.z *= .4; spin.multiplyScalar(.4); }
           else { state.rest = true; v.set(0, 0, 0); }
+        }
+      } else if (state.to) {
+        // On the floor it rolls on to its place at the wall, slowing over its last metre, then settles there.
+        const dx = state.to.x - rock.position.x, dz = state.to.z - rock.position.z, gap = Math.hypot(dx, dz);
+        const stride = Math.min(gap, dt * ROLL * Math.min(1, .25 + gap));
+        if (gap < .01) { rock.position.x = state.to.x; rock.position.z = state.to.z; state.to = null; }
+        else {
+          rock.position.x += dx / gap * stride; rock.position.z += dz / gap * stride;
+          rock.position.y = floor + state.lie;
+          if (!calm) rock.quaternion.premultiply(q.setFromAxisAngle(axis.set(dz / gap, 0, -dx / gap), stride / .8));
         }
       } else if (!rock.quaternion.equals(rest)) {
         // Settling onto its side, a heavy roll that slows.
@@ -373,11 +396,11 @@ function makeDomeRock(model, calm) {
   };
 }
 
-function makePieces(model, info, uniforms, tall) {
+function makePieces(model, info, uniforms, tall, rests) {
   const calm = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
   const debris = makeDebris(toon({ key: 'foe-watcher-stones', albedo: 'diffuseColor.rgb *= .8 + .35 * vnoise(vAt.xz * 5. + vAt.y * 3.);' }), 64, stoneShape());
   debris.mesh.name = 'watcher-stones';
-  const dome = makeDomeRock(model, calm);
+  const dome = makeDomeRock(model, calm, rests);
   const bones = Object.fromEntries(Object.entries(info.bones).map(([k, n]) => [k, model.getObjectByName(n.replace(/[:.]/g, ''))]));
   // Each piece breaks into one or two big blocks (50 to 90 cm) and a handful of small ones; the dome falls whole.
   const STONES = { 1: [1, 4], 2: [2, 6], 3: [1, 5], 4: [2, 6] };

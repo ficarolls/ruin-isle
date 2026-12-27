@@ -169,3 +169,19 @@ test('an air dash does not end the slow time, a ground roll does; another foe\'s
   assert.equal(run.story.slow, false);
   assert.equal(run.pace, 1);
 });
+
+test('the first minute leads to each weapon once: the spear to the file on the bridge, the hammer to the soldier', () => {
+  const husks = Array.from({ length: 6 }, (_, id) => ({ id, type: 'husk', hp: 10, state: 'walk' }));
+  const lessons = createLessons(), run = vigil('bridge', { enemies: husks, story: { powers: { spear: true, fire: true, hammer: true, dawn: true } } });
+  const want = () => lessons.want({ state: 'prologue', run });
+  walk(lessons, run, 6);
+  assert.equal(want(), 'spear');
+  lessons.event({ type: 'weapon', weapon: 'spear' }, run);
+  assert.equal(want(), '', 'taken: the hint goes and does not come again');
+  run.stepName = 'horde';
+  run.enemies = [{ id: 9, type: 'soldier', hp: 70, state: 'walk' }];
+  assert.equal(want(), 'hammer');
+  for (let i = 0; i < 480; i++) { lessons.tick(run); want(); }
+  assert.equal(want(), '', 'shown eight seconds, never taken: it goes');
+  assert.equal(lessons.want({ state: 'prologue', run, scene: { name: 'x' } }), '', 'not in a scene');
+});

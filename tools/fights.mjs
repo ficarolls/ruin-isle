@@ -2,7 +2,7 @@ import { writeFileSync } from 'node:fs';
 import { availableParallelism } from 'node:os';
 import { isMainThread, parentPort, Worker, workerData } from 'node:worker_threads';
 import { BOTS, BOT_NAMES } from '../src/lab/bots.js';
-import { FIGHTS, LOADOUTS, limitsOf, playFight, playLevel } from '../src/lab/fights.js';
+import { FIGHTS, GUARDIAN_MOVES, LOADOUTS, guardianBlows, limitsOf, playFight, playLevel } from '../src/lab/fights.js';
 import { LEVELS } from '../src/levels/index.js';
 import { wayBack } from '../src/lab/reach.js';
 import { playOrder, ROUTE } from '../src/lab/travel.js';
@@ -10,7 +10,7 @@ import { playOrder, ROUTE } from '../src/lab/travel.js';
 const travelling = BOT_NAMES.filter(name => name !== 'idle');
 // The explorer knows the meadow's secrets: it plays the meadow only, unless --bot names it.
 const botsFor = (opts, level) => opts.namedBots ? opts.levelBots : LEVELS[level].prologue ? [...opts.levelBots, 'idle', 'walker', 'skilled'] : LEVELS[level].secretChests?.length ? [...opts.levelBots, 'explorer'] : opts.levelBots;
-const usage = 'node tools/fights.mjs [--seeds 20] [--fight fight-or-level,...] [--bot name,...] [--levels] [--loadout 0|2|5] [--json FILE] [--quick] [--order part,...]';
+const usage = 'node tools/fights.mjs [--seeds 20] [--fight fight-or-level,...] [--bot name,...] [--levels] [--loadout 0|2|5] [--json FILE] [--quick] [--order part,...] [--blows]';
 
 function options(args) {
   const opts = { seedCount: 20, fights: Object.keys(FIGHTS), bots: BOT_NAMES, loadouts: Object.keys(LOADOUTS) };
@@ -18,6 +18,7 @@ function options(args) {
   for (let i = 0; i < args.length; i++) {
     const key = args[i];
     if (key === '--quick') opts.quick = true;
+    else if (key === '--blows') opts.blows = true;
     else if (key === '--levels') allLevels = true;
     else if (['--seeds', '--fight', '--bot', '--json', '--loadout', '--order'].includes(key)) {
       const value = args[++i];
@@ -184,6 +185,22 @@ async function runMatrix(opts) {
   return summarize(report);
 }
 
+function printBlows(report) {
+  const rows = guardianBlows(report.fights);
+  if (!rows.length) return;
+  console.log('\nGuardian blows: share of the told ones % (landed of told)');
+  console.log(`${'Fight'.padEnd(12)}${'Bot'.padEnd(9)}${'Told'.padStart(5)}${GUARDIAN_MOVES.map(m => m.padStart(14)).join('')}  run`);
+  for (const row of rows) {
+    const cells = GUARDIAN_MOVES.map(m => { const c = row.moves[m]; return `${(c.share * 100).toFixed(0)}% (${c.landed}/${c.told})`.padStart(14); });
+    console.log(`${row.name.padEnd(12)}${row.bot.padEnd(9)}${String(row.told).padStart(5)}${cells.join('')}  ${row.longest}`);
+  }
+  console.log('By phase (told)');
+  for (const row of rows) for (const [phase, counts] of Object.entries(row.phases)) {
+    const total = Object.values(counts).reduce((a, b) => a + b, 0);
+    console.log(`  ${row.bot.padEnd(9)}${phase.padEnd(8)}${String(total).padStart(4)}  ${GUARDIAN_MOVES.filter(m => counts[m]).map(m => `${m} ${(counts[m] / total * 100).toFixed(0)}%`).join(', ')}`);
+  }
+}
+
 function print(report) {
   const { seedCount, fights, levels, seen, missing, faults, limits } = report;
   for (const { scenario, runs } of report.orders) {
@@ -207,7 +224,13 @@ function print(report) {
   for (const row of fights) if (FIGHTS[row.name].shadow && row.name === 'vigil-king') {
     const beaten = row.runs.filter(r => r.beaten).length;
     console.log(`${row === fights.find(r => r.name === 'vigil-king') ? '\nThe King beaten\n' : ''}  ${row.bot.padEnd(9)}${beaten}/${seedCount}`);
-    if (row.bot === 'skilled' && seedCount >= 100 && (beaten > seedCount * .3 || !beaten)) limits.push({ scenario: row.name, bot: row.bot, seed: 0, tick: 0, text: `A practised player won ${beaten} of ${seedCount}` });
+    if (row.bot === 'skilled' && seedCount >= 100 && (beaten > seedCount * .45 || beaten < seedCount * .1)) limits.push({ scenario: row.name, bot: row.bot, seed: 0, tick: 0, text: `A practised player won ${beaten} of ${seedCount}` });
+  }
+  // The King's band (the driver's word, 23 Dec): the careful one wins at least 95 of 100 duels, in the court and at the stub.
+  for (const row of fights) if (row.name.startsWith('vigil-king') && row.bot === 'careful') {
+    const won = row.runs.filter(r => r.won).length;
+    // 95 of 100 holds over 100 seeds; a short run of seeds (the default 20) may lose a few more by chance.
+    if (won < seedCount * (seedCount >= 100 ? .95 : .85)) limits.push({ scenario: row.name, bot: row.bot, seed: 0, tick: 0, text: `Careful won ${won} of ${seedCount} duels with the King` });
   }
   console.log('\nMoves seen');
   for (const [key, count] of Object.entries(seen).sort()) if (!key.includes('>')) console.log(`  ${key} ${count}`);
@@ -243,6 +266,7 @@ async function main() {
       }
     }
     print(report);
+    if (opts.blows) printBlows(report);
     if (opts.file) writeFileSync(opts.file, JSON.stringify(report, null, 2) + '\n');
     if (report.faults.length || report.missing.length || report.limits.length) process.exitCode = 1;
   }

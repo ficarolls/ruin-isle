@@ -128,8 +128,8 @@ export function blockMaterial(toon, key, { vertexHead = '', ...options } = {}) {
     albedo: 'diffuseColor.rgb = vTint * (.9 + .15 * vnoise(vAt.xz * .7 + vAt.y));', ...options });
 }
 
-/** The count of fires that wakes each of the five villagers. */
-export const WAKES = { warmer: 1, old: 1, child: 2, heart: 3, away: 4 };
+/** The count of fires that wakes each villager. */
+export const WAKES = { warmer: 1, child: 2, heart: 3 };
 /** The map's bearings, shared with the inlaid coastline in tools/hearth.py. */
 export const MAP_QUARTERS = { meadow: Math.PI / 2, forest: Math.PI, cave: 0, shore: -Math.PI / 2 };
 

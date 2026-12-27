@@ -29,7 +29,7 @@ export const LINES = {
   stolen: { who: 'keeper', text: 'He has stolen it from us.', voice: true },
   rest: { who: 'keeper', text: 'Rest, old friend.', voice: true },
   // The guardian's caught fist (its lane sends them by name).
-  getup: { who: 'tavi', text: 'Get up, Master! Get up!', voice: true, cry: true, important: true, next: 'notyet' },
+  getup: { who: 'tavi', text: 'Get up, Master! Get up!', voice: true, cry: true, important: true },
   notyet: { who: 'keeper', text: 'Not yet. Not today.', voice: true, important: true },
   // The way up: Tavi at the stair's foot, waving his lantern.
   climb: { who: 'tavi', text: 'Up there, Master! He\u2019s in the temple!', voice: true, cry: true },

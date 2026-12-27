@@ -68,14 +68,20 @@ export const TUNING = {
     stones: { times: [54, 90, 126], distances: [1.8, 3.8, 5.8], reach: 1 }
   },
   colossus: {
-    hp: 850, radius: 2.8, speed: 0, wake: 270, open: 95, vulnerable: 1.25, range: 8, reaction: 26,
-    kneel: 240, finish: 150, deadline: 4200,
-    fist: { tell: 64, reach: 3, ahead: 6.5, far: 8.2, harm: 'crush' },
-    sweep: { tell: 64, reach: 7.5, far: 7.5, harm: 'crush' },
+    hp: 4550, radius: 2.8, speed: 2.7, rageSpeed: 3.2, turn: 70, wake: 270, open: 50, hitOpen: 12, stuck: 100, stagger: 180, guard: .4, vulnerable: 2.9, weakSpot: 3.5, crackSpot: 4.5,
+    reaction: 26, kneel: 240, downed: 240, finish: 920, caught: 145, catchHeal: .045, catchHealLoss: .015, deadline: 6600,
+    fist: { tell: 66, reach: 2.5, ahead: 3.1, near: 0, far: 4.5, harm: 'crush' },
+    sweep: { tell: 62, reach: 5.5, near: 0, far: 4.5, harm: 'heavy' },
+    stamp: { times: [58, 68, 78], radii: [2, 3.9, 5.8, 7.7], near: 0, far: 4.5, harm: 'heavy' },
+    smash: { tell: 75, reach: 3, ahead: 2.7, step: 3, short: 3.2, travel: 30, near: 0, far: 8.5, harm: 'crush' },
+    backhand: { tell: 72, reach: 3, ahead: 2.6, step: 3, short: 3.2, travel: 28, near: 0, far: 8.5, harm: 'heavy' },
+    throw: { tell: 48, flight: 54, interval: 30, reach: 1.8, near: 8.5, far: 90, harm: 'crush' },
+    charge: { tell: 104, reach: 3.2, ahead: 2.5, step: 18, short: 3, travel: 68, near: 8.5, far: 21, harm: 'crush' },
+    // Legacy pose fixture, superseded by smash and stamp in the moving duel.
     stomp: { times: [60, 84], reach: [2.7, 3], ahead: [4, 6.5], far: 8, harm: 'crush' }
   },
   king: {
-    hp: 2500, radius: 1.4, leash: 38, gap: 240, loss: 1500, deadline: 6600,
+    hp: 2915, radius: 1.4, leash: 38, gap: 240, loss: 1500, deadline: 6600,
     // He comes down himself after `come` ticks if the Keeper has not climbed; a deep step from the door every `stepEvery`.
     // catch: the hammer's taking, a small film of 4.2 s (its beats: src/levels/vigil/takings.js).
     come: 1500, stepEvery: 75, catch: 252, fade: 60, still: 60, wake: 120,
@@ -83,7 +89,7 @@ export const TUNING = {
     spare: 96,
     // Risen, he stands where he rose this long before he moves or strikes.
     stance: 48,
-    lateKneel: 120, rage: { speed: 1.25, tell: .95, link: .85 },
+    lateKneel: 90, rage: { speed: 1.25, tell: .95, link: .85 },
     breath: { harm: 'medium', tell: 60, reach: 9.5, arc: 56, far: 9, weight: 2, open: 60 }
   },
   shadow: {
@@ -104,14 +110,15 @@ export const TUNING = {
 
   // Waves of the square: their sizes, the soldiers among them, how long the bowls let a wave live, the pause between.
   vigil: {
-    waves: [{ husk: 12, soldier: 0 }, { husk: 18, soldier: 0 }, { husk: 22, soldier: 2 }],
-    wave: 2400, pause: 150, spawnGap: 4, bridge: 2400, enter: 3, passage: 2022,
+    // keeper-weapons: one armoured soldier in the first wave, the first minute's hammer hint.
+    waves: [{ husk: 12, soldier: 1 }, { husk: 18, soldier: 0 }, { husk: 22, soldier: 2 }],
+    wave: 2400, pause: 150, spawnGap: 4, bridge: 2400, enter: 3, passage: 2822,
     // The first six shades meet the Keeper on the bridge, a few seconds in.
     first: { at: 330, count: 6, z: 44 },
     // The Keeper's life (run.story.life, 0 to 1): what a blow takes by its harm; in the crowd it stops at `floor`; between
     // fights it comes back at `back` a second. In the King's duel an empty bar costs one of the four fires.
     // king: how much harder the King's blows take it than the crowd's.
-    life: { light: .06, medium: .12, heavy: .2, crush: .3, floor: .15, back: .5, king: 10 },
+    life: { light: .06, medium: .12, heavy: .2, crush: .3, floor: .15, back: .5, king: 10, guardian: 1.55 },
     // The bridge behind the hero falls when the guardian is up: `after` ticks into the step, then a metre every `metre`.
     collapse: { after: 60, metre: 2 }
   },
@@ -128,12 +135,47 @@ export const TUNING = {
     plunge: { times: [8, 3, 22], damage: 24, reach: 3.5, freeze: 8, drop: 22 },
     // hits: landed blows and kills that fill it (about once a wave); burns: the foes it ends, the whole crowd in its
     // reach at once; stagger: how long the others reel; freeze: the stillness before its sound.
-    dawn: { times: [24, 3, 30], damage: 30, reach: 12, freeze: 16, hits: 28, burns: ['husk', 'soldier', 'shade'], stagger: 50 }
+    dawn: { times: [24, 3, 30], damage: 30, reach: 12, freeze: 16, hits: 34, burns: ['husk', 'soldier', 'shade'], stagger: 50 },
+    // hold: ticks the strike button is kept down before a press is a hold, not a tap (design decision 18).
+    hold: 13,
+    // The thrown spear. aim: the half-cone it searches, soft: the wider one if nothing is there; near: a foe this close
+    // in front makes a hold the hammer instead; volley: hold ticks for three spears; longest: the throw goes by itself.
+    throw: { times: [10, 1, 14], damage: 18, volleyDamage: 12, burst: 10, burstReach: 2, speed: 26, range: 22, height: 1.5,
+      aim: 14, soft: 40, near: 3.2, volley: 36, longest: 48, spread: 10, pierce: ['husk'], freeze: 0 },
+    crack: { times: [12, 4, 22], damage: 26, reach: 2.8, ahead: 1.6, freeze: 8, blocks: 4, knock: 40 },
+    // The longer chain and the finishers. knock: ticks a small foe stays down; lift: ticks a foe hangs in the air;
+    // route: a chain begun this soon after the last one goes the other way.
+    route: 90,
+    // A tap cancels a blow's recovery into the next blow once this share of the recovery has passed.
+    cancel: .7,
+    // keeper-weapons: ticks after a roll or a run in which a tap is still that roll's or run's blow.
+    grace: 15,
+    // keeper-weapons: ticks the chain stays open after a blow ends; a tap within it is the chain's next blow.
+    chain: 45,
+    // keeper-weapons: ticks the soldier lies down after the hammer breaks his armour.
+    armorKnock: 50,
+    thrust: { times: [6, 5, 12], damage: 12, length: 3.2, width: .6, freeze: 3 },
+    rise: { times: [6, 5, 12], damage: 12, reach: 2.6, arc: 120, freeze: 3 },
+    sweep: { times: [6, 5, 14], damage: 10, reach: 2.6, freeze: 4, knock: 45 },
+    // jump: how fast he rises with the foes (m/s); air: how long the air chain may last.
+    launch: { times: [8, 4, 16], damage: 14, reach: 2.6, arc: 150, freeze: 4, lift: 60, jump: 9, air: 80 },
+    air: { times: [5, 5, 8], damage: 9, reach: 2.4, arc: 140, freeze: 3, lift: 40 },
+    // Four thrusts on the spot, `window` ticks each, then a carry of `carry` m with the last.
+    storm: { times: [8, 34, 16], damage: 8, carryDamage: 16, length: 3.4, width: .7, windows: 4, window: 6, carry: 4, tip: 1.2, freeze: 2 },
+    // A turn every `turn` ticks; he walks at `walk` of his speed; husks within `pull` m come in; the last turn throws them `fling` m.
+    wheel: { times: [8, 72, 14], damage: 7, reach: 2.6, freeze: 2, turn: 12, walk: .55, pull: 4.5, pullSpeed: .05, fling: 2 },
+    // keeper-weapons: heave, the hammer's flat swing round; ram, the hammer's charge (a lunge, `length` m in `active`
+    // ticks, the small ones knocked down `knock` ticks); dive, the spear from the air (falls at `drop` m/s, strikes on
+    // landing `ahead` m in front); upswing, the hammer from under up after a roll (the small ones hang `lift` ticks).
+    heave: { times: [10, 5, 18], damage: 18, reach: 2.9, arc: 200, freeze: 6 },
+    ram: { times: [4, 12, 18], damage: 16, length: 5, width: 1.2, tip: .6, freeze: 5, knock: 35 },
+    dive: { times: [6, 3, 18], damage: 18, reach: 2.2, ahead: .9, freeze: 6, drop: 26 },
+    upswing: { times: [7, 5, 18], damage: 16, reach: 2.6, arc: 130, freeze: 6, lift: 50 }
   },
   // big: a foe Tavi can finish once it is stunned (blows.js); guardians always can.
   // Tavi on the isle. reach and scale: his sword's reach and the weight of every blow by the fires lit (0 to 4).
   // The cuts are the meadow's three; whirl, smash, lunge, plunge and dawn are the Keeper's weapons, as Halden left them.
-  // dive: the sword's fall from the air before the hammer. lit: how long any open flame keeps the blade burning.
+  // downcut: the sword's fall from the air before the hammer. lit: how long any open flame keeps the blade burning.
   tavi: {
     reach: [1.9, 2.05, 2.2, 2.35, 2.5], scale: [1, 1.25, 1.5, 1.75, 2], lit: 600,
     cut: { times: [[5, 6, 9], [5, 6, 9], [7, 6, 17]], quick: [[4, 5, 7], [4, 5, 7], [6, 5, 13]], damage: [10, 10, 20], arcs: [120, 120, 200], freeze: [3, 3, 6] },
@@ -141,7 +183,7 @@ export const TUNING = {
     smash: { times: [13, 4, 24], quick: [11, 4, 19], damage: 22, reach: 3, ahead: 1.2, freeze: 7, cracks: true },
     // rise: how much higher than his feet the far side of a gap may be for a lunge to fly to it.
     lunge: { times: [5, 18, 14], damage: 14, length: 7, width: .8, tip: 1.2, freeze: 3, after: 12, rise: 1 },
-    dive: { times: [8, 3, 20], damage: 16, reach: 2, freeze: 6, drop: 22 },
+    downcut: { times: [8, 3, 20], damage: 16, reach: 2, freeze: 6, drop: 22 },
     plunge: { times: [8, 3, 22], damage: 24, reach: 3.5, freeze: 8, drop: 22 },
     dawn: { times: [24, 3, 30], damage: 30, reach: 12, freeze: 10, hits: 14, burns: ['husk', 'shade'], stagger: 50, slow: 180 },
     // The counter: a fresh press `window` ticks or fewer before a white blow lands, facing within `angle`, after

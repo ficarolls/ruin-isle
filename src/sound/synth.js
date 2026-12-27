@@ -46,6 +46,9 @@ export const song = [392, 440, 523.3, 587.3, 698.5, 784, 880];
 export const note = midi => 440 * 2 ** ((midi - 69) / 12);
 export const db = value => 20 * Math.log10(value);
 
+/** The partials of a ring that sound at `rate`: [index, ratio] for each one under the rate's half (the Nyquist limit). */
+export const ringParts = (base, parts, rate) => [...parts.entries()].filter(([, p]) => base * p < rate / 2 * .98);
+
 function synthesizer(ctx, noise, output = ctx.destination) {
   const random = randomFrom(noise.seed);
 
@@ -97,7 +100,9 @@ function synthesizer(ctx, noise, output = ctx.destination) {
     noiseSource(at, length, f);
   }
   function* ring(base, at, gain, length, parts = [1, 2.76, 5.4, 8.93]) {
-    for (const [i, p] of parts.entries()) {
+    // A partial at or over half the context's rate cannot sound: it is left out (a 16 kHz context of a headset in
+    // call mode would clamp it and warn).
+    for (const [i, p] of ringParts(base, parts, ctx.sampleRate)) {
       tone('sine', base * p, base * p * .998, at, gain / (i + 1) ** 1.2, length / (1 + i * .55), .002);
       yield;
     }

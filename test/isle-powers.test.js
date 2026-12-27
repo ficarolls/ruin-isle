@@ -232,7 +232,7 @@ test('a strike in the air falls on the foe once the second memory taught it, har
   for (let i = 0; i < 12; i++) step(run, {});
   let hit;
   for (let i = 0; i < 60 && !hit; i++) hit = step(run, { strike: i === 0 }).find(x => x.type === 'hit');
-  assert.equal(hit?.move, 'dive');
+  assert.equal(hit?.move, 'downcut');
   assert.ok(hit.damage > TUNING.tavi.cut.damage[0] * TUNING.tavi.scale[2]);
   assert.ok(e.hp < e.maxHp);
 });
@@ -468,7 +468,9 @@ test('the old places still play as before: no Tavi there', () => {
   assert.ok(!arsenal.taviOn(run));
   assert.equal(run.powers, undefined);
   const vigil = createRun({ level: 'vigil', step: 'horde', seed: 3 });
-  assert.deepEqual(arsenal.chain(vigil), ['slash', 'backslash', 'whirl', 'smash']);
+  // The vigil's chain is the prologue's own (the weapon in hand since keeper-weapons): Tavi's never leaks into it.
+  assert.deepEqual(arsenal.chain(vigil), ['slash', 'backslash', 'rise']);
+  assert.ok(!arsenal.chain(vigil).includes('cut'));
 });
 
 // ---------------------------------------------------------------- height, from isle-ground's review
@@ -533,7 +535,7 @@ test('a guardian throws off a hero who only mashes: the third guarded blow in a 
 });
 
 test('a fall on a foe from the sky is a blow, not a fall: a dive from 20 m costs no heart', () => {
-  for (const [powers, move] of [[['spear', 'flame'], 'dive'], [['spear', 'flame', 'hammer'], 'plunge']]) {
+  for (const [powers, move] of [[['spear', 'flame'], 'downcut'], [['spear', 'flame', 'hammer'], 'plunge']]) {
     const run = isle({ powers, arts: ['counter', 'plunge'], lit: powers.length });
     place(run, OPEN.x, OPEN.z, 0, -1, GROUND + 20);
     Object.assign(run.hero, { air: 1, vy: 0, top: GROUND + 20, on: null });
