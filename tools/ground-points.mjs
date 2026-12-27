@@ -10,7 +10,7 @@ import { COURT } from '../src/levels/isle/meadow/old.js';
 import { LEVELS } from '../src/levels/index.js';
 import { HEARTH } from '../src/levels/isle/hearth/land.js';
 import { boxGapOf } from '../src/geometry.js';
-import { BOUNDS, RIM_WALLS, land as forestLand } from '../src/levels/isle/forest/land.js';
+import { BOUNDS, RIM_WALLS, elderRise, land as forestLand } from '../src/levels/isle/forest/land.js';
 import { outside } from '../src/levels/isle/forest/rooms.js';
 
 export function groundPoints(part) {
@@ -41,7 +41,8 @@ export function groundPoints(part) {
     // `forest-blocked`: the places in them the rules close (a trunk, a root, a rim): the picture must draw something there.
     const blockedOut = new Map();
     for (let x = BOUNDS.x0; x <= BOUNDS.x1; x += 1.5) for (let z = BOUNDS.z0; z <= BOUNDS.z1; z += 1.5) {
-      if (outside(x, z) > 0 || x > -140 && z > -158) continue;
+      // (Nor on a slope one cannot stand on, the Elder's roots: one slides off them.)
+      if (outside(x, z) > 0 || x > -140 && z > -158 || elderRise(x, z) !== null) continue;
       const g = forestLand(x, z);
       if (g === null) continue;
       const f = floor(run, x, z, g + .3);
