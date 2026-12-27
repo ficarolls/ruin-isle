@@ -144,10 +144,16 @@ function gridGeometry(x0, z0, nx, nz, step, height, skip = () => false) {
 /** The forest's land: the rules' 2 m grid over its box with their fine boxes let in. */
 function landGeometry() {
   const S = GRID.step, nx = Math.round((BOUNDS.x1 - BOUNDS.x0) / S), nz = Math.round((-160 - BOUNDS.z0) / S);
-  return mergeGeometries([
+  const g = mergeGeometries([
     gridGeometry(BOUNDS.x0, BOUNDS.z0, nx, nz, S, corner, (x, z) => fineAt(x, z) !== null),
     ...GRID.fine.map(F => gridGeometry(F.x0, F.z0, Math.round((F.x1 - F.x0) / F.step), Math.round((F.z1 - F.z0) / F.step), F.step, fineHeight(F)))
   ]);
+  // How far each corner stands over the wood's own floor (the closed wood's wall): seen from outside the land sinks by
+  // it (uOut), so the wall never shows over the low outside of crowns (outsideTop).
+  const p = g.attributes.position, sink = new Float32Array(p.count);
+  for (let i = 0; i < p.count; i++) { const f = floorAt(p.getX(i), p.getZ(i)); sink[i] = f === null ? 0 : Math.max(0, p.getY(i) - f); }
+  g.setAttribute('aWall', new THREE.BufferAttribute(sink, 1));
+  return g;
 }
 
 /** The root one walks up (the rules' RAMP round the great tree): a broad flange of root winding up round the trunk, its
@@ -288,54 +294,25 @@ const ROOF = FLOOR + 50;
  *  over its roof. One mesh of round crowns over its land, big ones high, smaller toward its edges, rising in soft steps
  *  toward the Elder; its skirt comes down to the ground all round but at the gate (a dark arch) and the glade's gap to
  *  the sea; teal-green shade between crowns, gold on lit tops. */
+/** The wood as seen from outside (the driver's map: low under the great tree, which rules the picture): the height of
+ *  its crowns over its own floor, by the distance in from its land border: some 9 m at the edge, 20-24 m in the middle. */
+function outsideTop(x, z) {
+  const border = Math.min(BOUNDS.x1 - x, -160 - z, x - BOUNDS.x0, z - BOUNDS.z0) + (smooth(x * .05 + 3, z * .05) - .5) * 10;
+  return 9 + 13 * smoothstepJs(0, 45, border) + smooth(x * .08, z * .08 + 5) * 3;
+}
 function hillGeometry() {
-  // ONE closed sheet over the whole wood (from outside it is a hill of crowns, never a heap of balls with sky between):
-  // a 3 m grid whose height is the roof of crowns, lobed (a soft maximum of domes on a jittered lattice, one per great
-  // crown), higher toward the Elder; toward the box's open sides, the glade's sky and the way in it folds down to the
-  // moss, so no gap shows under it. Coloured as crowns lit from above: gold on the lobes' tops, deep green-teal in the
-  // folds between them, the dark of trunks where it comes down.
-  const S = 3, x0 = BOUNDS.x0, x1 = BOUNDS.x1, z0 = BOUNDS.z0, z1 = -160, lobes = [];
-  for (let z = z0 + 5; z < z1; z += 10) for (let x = x0 + 5; x < x1; x += 10) {
-    const jx = x + (hash(x, z) - .5) * 6, jz = z + (hash(z, x) - .5) * 6;
-    lobes.push([jx, jz, 6 + hash(jx * 2, jz) * 3.5, hash(jz, jx * 3)]);
-  }
-  const roof = (x, z) => {
-    // soft maximum of the domes: continuous, with folds where two lobes meet
-    let sum = 0, gold = 0;
-    for (const [lx, lz, r, k] of lobes) {
-      const d = Math.hypot(x - lx, z - lz);
-      if (d > r * 1.6) continue;
-      const dome = r * .75 * Math.sqrt(Math.max(0, 1 - (d / (r * 1.6)) ** 2));
-      const e = Math.exp(dome * 1.1);
-      sum += e; gold += e * k;
-    }
-    const lobe = sum > 0 ? Math.log(sum) / 1.1 : 0;
-    const rise = 6 * Math.exp(-Math.hypot(x - ELDER.x, z - ELDER.z) / 55) + 4 * smooth(x * .03, z * .03);
-    return { y: ROOF - 12 + rise + lobe, k: sum > 0 ? gold / sum : 0, lobe };
-  };
+  // ONE closed dark sheet under the crowns seen from outside (forest-out-crowns sit on it): so no gap ever shows between
+  // their heads. A little under their middles; at the box's border, the glade's sky and the way in it folds to the moss.
+  const S = 3, x0 = BOUNDS.x0, x1 = BOUNDS.x1, z0 = BOUNDS.z0, z1 = -160;
   const nx = Math.round((x1 - x0) / S), nz = Math.round((z1 - z0) / S), pos = [], col = [], downs = [], index = [];
   for (let j = 0; j <= nz; j++) for (let i = 0; i <= nx; i++) {
-    const x = x0 + i * S, z = z0 + j * S, ground = floorAt(x, z) ?? -4, solid = land(x, z) ?? -4;
-    const { y, k, lobe } = roof(x, z);
-    // Where it folds down: the box's open edges (east and north toward the meadow and the Hearth, west and south at
-    // the sea), the glade's open sky, the way in.
-    // A crown's edge falls as a round shoulder, not a wall: over 34 m at the box's sides, 20 m into the glade's sky.
-    // At the box's sides the crowns come down to the height of a row of trunks (forest-out-trunks stand under them),
-    // over a ragged edge (no ruler line), and only the box's very border drops to the moss behind those trunks.
-    const border = Math.min(x1 - x, z1 - z, x - x0, z - z0), ragged = border + (smooth(x * .05 + 3, z * .05) - .5) * 14;
-    const side = Math.max(0, ragged - 3) / 22, sky = Math.max(0, Math.hypot(x - GLADE.x, z - GLADE.z) - (GLADE.r - 2)) / 20;
-    const way = x > -114 ? Math.max(0, Math.abs(z + 217) - 3) / 12 : 1, e = Math.min(1, sky, way), f = Math.sqrt(Math.max(0, 1 - (1 - e) ** 2)), down = 1 - f;
-    const eaves = FLOOR + 22 + smooth(x * .09, z * .09 + 5) * 8, es = Math.min(1, side), fs = Math.sqrt(Math.max(0, 1 - (1 - es) ** 2));
-    // (never under the closed wood's own wall of root: the sheet wraps it, 3 m over it)
-    let top = Math.max(ground - 1 + (Math.min(y, eaves + (y - eaves) * fs) - (ground - 1)) * f, f > .05 ? solid + 3 : -Infinity);
-    if (border < 2.5) top = ground - 1;
+    const x = x0 + i * S, z = z0 + j * S, ground = floorAt(x, z) ?? -4;
+    const border = Math.min(x1 - x, z1 - z, x - x0, z - z0) / 8, sky = Math.max(0, Math.hypot(x - GLADE.x, z - GLADE.z) - (GLADE.r - 6)) / 10;
+    const way = x > -114 ? Math.max(0, Math.abs(z + 217) - 3) / 8 : 1, e = Math.min(1, border, sky, way), f = Math.sqrt(Math.max(0, 1 - (1 - e) ** 2));
+    const top = ground - 1 + (outsideTop(x, z) - 3) * f;
     pos.push(x, top, z);
-    // the lobe's own height (0 in a fold, about 8 m on a crown's top) gives the light: deep teal in the folds, moss
-    // green on the flanks, gold on the tops (the gold more where the lattice says so)
-    const t = Math.min(1, lobe / 8), body = mix3([.03, .09, .08], [.16, .25, .06], Math.min(1, t * 1.3));
-    const lit = mix3(body, [.55, .40, .10], Math.max(0, t - .65) / .35 * (.35 + .65 * k));
-    col.push(...mix3(lit, [.05, .06, .06], Math.max(down, border < 2.5 ? 1 : 0) * .6));
-    downs.push(border < 2.5 ? 1 : down);
+    col.push(...mix3([.025, .05, .04], [.05, .10, .06], smooth(x * .2, z * .2)));
+    downs.push(1 - f);
   }
   for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) {
     const a = j * (nx + 1) + i;
@@ -348,6 +325,23 @@ function hillGeometry() {
   g.setIndex(index);
   g.computeVertexNormals();
   return g.toNonIndexed();
+}
+/** The crowns seen from outside: round low-faceted heads in three sizes (as the Hearth's road trees), overlapping like
+ *  scales on the dark sheet, dark green with a few gold; fewer and smaller toward the edge, none over the glade's sky or
+ *  the way in. [matrix, colour] each. */
+function outsideCrowns() {
+  const out = [], dark = [[.06, .15, .07], [.09, .19, .08], [.12, .23, .10], [.05, .12, .08]], gold = [[.50, .37, .09], [.42, .30, .07]];
+  for (let z = BOUNDS.z0 + 3; z < -161; z += 6.5) for (let x = BOUNDS.x0 + 3; x < BOUNDS.x1; x += 6.5) {
+    const jx = x + (hash(x, z) - .5) * 5, jz = z + (hash(z, x) - .5) * 5, y = floorAt(jx, jz);
+    if (y === null || Math.hypot(jx - GLADE.x, jz - GLADE.z) < GLADE.r - 3 || jx > -116 && Math.abs(jz + 217) < 6) continue;
+    const border = Math.min(BOUNDS.x1 - jx, -160 - jz, jx - BOUNDS.x0, jz - BOUNDS.z0), edge = smoothstepJs(0, 18, border);
+    if (hash(jx * 1.7, jz) > .35 + .65 * edge) continue;
+    const kind = hash(jz * 1.3, jx), r = (kind < .3 ? 6.5 : kind < .8 ? 4.6 : 3) * (.7 + .3 * edge) * (.9 + hash(jx, jz * 2) * .25);
+    const top = y + outsideTop(jx, jz) * (.45 + .55 * edge);
+    const c = hash(jx * 3.1, jz * .7) < .12 ? gold[(hash(jz, 3) * 2) | 0] : dark[(hash(jx, 5) * 4) | 0];
+    out.push([m4(jx, top - r * .35, jz, r * 1.08, r * .82, r * 1.08, hash(jz, jx) * 6.28), c]);
+  }
+  return out;
 }
 // The hill's look: crowns mottled in clumps of leaves at two scales (lit tops, dark gaps), and where the sheet comes down
 // to the moss, the dark of trunks standing close under the crowns, upright stripes fading upward.
@@ -498,7 +492,8 @@ function placements() {
   // The glade's low rim of root along its cliff to the sea (land.js GLADE_RIM, 1.1 m): one root along each piece.
   for (const r of GLADE_RIM) {
     const mx = (r.x0 + r.x1) / 2, mz = (r.z0 + r.z1) / 2, len = Math.hypot(r.x1 - r.x0, r.z1 - r.z0), ground = land(mx, mz) ?? FLOOR;
-    walls.push(m4(mx, ground - .25, mz, len / 2 + .45, (r.top - ground + .25) / 1.55, r.w * 1.25, Math.atan2(-(r.z1 - r.z0), r.x1 - r.x0)));
+    // (never a negative height: where the ground stands over the rim's top that flipped the root inside out)
+    walls.push(m4(mx, ground - .25, mz, len / 2 + .45, Math.max(.35, (r.top - ground + .25) / 1.55), r.w * 1.25, Math.atan2(-(r.z1 - r.z0), r.x1 - r.x0)));
   }
   for (const w of ROOTWORK.walls) {
     if (inWings(w.x, w.z, 0)) continue;
@@ -525,7 +520,8 @@ function placements() {
     const y = land(x, z) ?? FLOOR, k = r / .75 * (.62 + hash(x, z) * .1);
     rims[(hash(z, x) * 2) | 0].push(m4(x, y - .3, z, k, .9 + hash(x * 3, z) * .25, k, hash(x, z * 3) * 6.28));
     const next = rimRow[i + 1];
-    if (!next) return;
+    // a root humped between every second pair: the rim's trunks stand 2.2 m apart, so it still reads as roots between
+    if (!next || i % 2) return;
     const [nx, nz] = next, gap = Math.hypot(nx - x, nz - z);
     if (gap > 6) return;
     const mx = (x + nx) / 2, mz = (z + nz) / 2, my = land(mx, mz) ?? y;
@@ -534,7 +530,7 @@ function placements() {
   // Ferns in the wings, low (under a metre): the dark floor behind the rims is not bare.
   for (let z = BOUNDS.z0 + 2; z < -160; z += 3.6) for (let x = BOUNDS.x0 + 2; x < BOUNDS.x1; x += 3.6) {
     const fx = x + (hash(x, z) - .5) * 3, fz = z + (hash(z, x) - .5) * 3, d = outside(fx, fz);
-    if (d < 1.8 || d > 6.5 || fx > -140 && fz > -158 || hash(fx * .7, fz) < .35) continue;
+    if (d < 1.8 || d > 6.5 || fx > -140 && fz > -158 || hash(fx * .7, fz) < .6) continue;
     const y = land(fx, fz), k = .5 + hash(fz, fx * 1.3) * .35;
     if (y !== null) leaves.push(m4(fx, y - .05, fz, k, k * .8, k, hash(fx, fz) * 6.28));
   }
@@ -544,10 +540,10 @@ function placements() {
     const y = floorAt(x, z);
     if (y === null || x > -114 && Math.abs(z + 217) < 5) return;
     const k = .8 + hash(x, z) * .5;
-    outRow.push(m4(x, y - .4, z, k, .58 + hash(z, x) * .12, k, hash(x * 3, z) * 6.28));
+    outRow.push(m4(x, y - .4, z, k * .7, .22 + hash(z, x) * .06, k * .7, hash(x * 3, z) * 6.28));
   };
-  for (let z = BOUNDS.z0 + 2; z < -161; z += 3.4) row(BOUNDS.x1 - 2 - hash(z, 9) * 1.6, z + (hash(9, z) - .5) * 1.4);
-  for (let x = BOUNDS.x0 + 2; x < BOUNDS.x1 - 1; x += 3.4) row(x + (hash(x, 7) - .5) * 1.4, -162 - hash(7, x) * 1.6);
+  // (none for now: the heads at the edge stand on the dark sheet's skirt; bare poles under them read as a fence)
+  void row;
   // A gate at every way out of a room (the chain of rooms, rooms.js): a bow of root over the way where it leaves the
   // room, its lamps telling the way: warm gold on the road, cold blue on the way above, a small dim pair on a secret.
   for (const g of GATES) {
@@ -847,7 +843,8 @@ export async function buildLand(group, toon, files, phone = false) {
     group.add(m);
     return m;
   };
-  const ground = new THREE.Mesh(landGeometry(), toon({ key: 'forest-ground', vertexColors: true, albedo: GROUND_LOOK }));
+  const outside = { value: 0 };
+  const ground = new THREE.Mesh(landGeometry(), toon({ key: 'forest-ground', vertexColors: true, albedo: GROUND_LOOK, vertexHead: 'attribute float aWall; uniform float uOut;', vertex: 'transformed.y -= aWall * uOut;', uniforms: { uOut: outside } }));
   ground.receiveShadow = true;
   ground.name = 'forest-land';
   const decks = new THREE.Mesh(deckGeometry(), wood);
@@ -986,13 +983,23 @@ export async function buildLand(group, toon, files, phone = false) {
     grid.add(o, wind ? i => wind.getX(i) > .5 : o.name === 'forest-decks' ? i => colour.getX(i) > .45 && colour.getY(i) > .36 : undefined);
   }
   const outTrunks = instanced(geo('TrunkFar', true), bark, at.outRow, 'forest-out-trunks', false);
+  // The outside's crowns: one instanced draw of a faceted head, each its own colour.
+  // (a phone's heads have 20 faces, not 80: from the meadow they are far, and the meadow's walk is the phone's dearest)
+  const heads = outsideCrowns(), headGeo = new THREE.IcosahedronGeometry(1, phone ? 0 : 1).toNonIndexed();
+  headGeo.computeVertexNormals();
+  const outCrowns = new THREE.InstancedMesh(headGeo, toon({ key: 'forest-out-crowns', albedo: 'diffuseColor.rgb *= .85 + .3 * vnoise(vAt.xz * .3 + vAt.y * .4);' }), heads.length);
+  heads.forEach(([m, c], i) => { outCrowns.setMatrixAt(i, m); outCrowns.setColorAt(i, new THREE.Color(...c)); });
+  outCrowns.name = 'forest-out-crowns';
+  outCrowns.visible = false;
+  outCrowns.castShadow = true;
+  group.add(outCrowns);
   if (outTrunks) outTrunks.visible = false;
   const hill = new THREE.Mesh(hillGeometry(), toon({ key: 'forest-hill', vertexColors: true, albedo: HILL, head: 'varying float vDown;', vertexHead: 'attribute float aDown;', vertex: 'vDown = aDown;' }));
   hill.name = 'forest-hill';
   hill.visible = false;
   group.add(hill);
   // What only the inside shows: everything of the wood but its ground, water and the Elder with his crown.
-  const keep = new Set(['forest-land', 'forest-water', 'forest-great', 'forest-elder', 'forest-hill', 'forest-out-trunks']);
+  const keep = new Set(['forest-land', 'forest-water', 'forest-great', 'forest-elder', 'forest-hill', 'forest-out-trunks', 'forest-out-crowns']);
   const insideOnly = group.children.filter(o => !keep.has(o.name));
   let wasOut = null;
   return {
@@ -1005,6 +1012,8 @@ export async function buildLand(group, toon, files, phone = false) {
         wasOut = out;
         hill.visible = out;
         if (outTrunks) outTrunks.visible = out;
+        outCrowns.visible = out;
+        outside.value = out ? 1 : 0;
         for (const o of insideOnly) o.visible = !out;
       }
       if (out) return;

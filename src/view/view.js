@@ -790,8 +790,15 @@ export async function createView(canvas, rig, { quality = null, picture = 'auto'
       const from = new THREE.Vector3(a.x, a.y, a.z), way = new THREE.Vector3(b.x, b.y, b.z).sub(from), far = way.length();
       const ray = new THREE.Raycaster(from, way.normalize(), .05, far), meshes = [];
       stage.group.traverseVisible(o => { if (o.isMesh && !o.isSkinnedMesh && !/shaft|glow|spark|column|fog|smoke/i.test(o.name)) meshes.push(o); });
+      // both sides, so a face seen from behind counts (the materials' own side is put back at once)
+      const sides = meshes.map(o => { const m = Array.isArray(o.material) ? o.material[0] : o.material, was = m.side; m.side = THREE.DoubleSide; return [m, was]; });
       const hit = ray.intersectObjects(meshes, false)[0];
-      return hit ? { name: hit.object.name || hit.object.parent?.name || '?', at: Math.round(hit.distance * 100) / 100 } : null;
+      for (const [m, was] of sides) m.side = was;
+      if (!hit) return null;
+      // whether the first face met is a back face (its normal along the ray: the ray starts inside, or the face is flipped)
+      const n = hit.face ? hit.face.normal.clone().transformDirection(hit.object.matrixWorld) : null;
+      if (n && hit.instanceId !== undefined && hit.object.getMatrixAt) { const m = new THREE.Matrix4(); hit.object.getMatrixAt(hit.instanceId, m); n.copy(hit.face.normal).transformDirection(m.premultiply(hit.object.matrixWorld)); }
+      return { name: hit.object.name || hit.object.parent?.name || '?', at: Math.round(hit.distance * 100) / 100, back: !!n && n.dot(ray.ray.direction) > 0, instance: hit.instanceId ?? null, point: hit.point.toArray().map(v => Math.round(v * 10) / 10) };
     },
     find(name) {
       const out = [];

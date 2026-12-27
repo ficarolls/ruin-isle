@@ -33,15 +33,14 @@ export function makeEyeGrid(box, cell = .5) {
       mark(p.x, p.y, p.z);
     }
   }
-  function geometry(g, matrix, skip) {
+  function geometry(g, matrix, skip, skinned = null) {
     const pos = g.attributes.position, idx = g.index, count = idx ? idx.count : pos.count;
+    // a skinned body in the pose it holds now (its bones applied), else the plain positions
+    const at = (v, i) => (skinned ? skinned.getVertexPosition(i, v) : v.fromBufferAttribute(pos, i)).applyMatrix4(matrix);
     for (let q = 0; q < count; q += 3) {
       const i0 = idx ? idx.getX(q) : q, i1 = idx ? idx.getX(q + 1) : q + 1, i2 = idx ? idx.getX(q + 2) : q + 2;
       if (skip?.(i0)) continue;
-      a.fromBufferAttribute(pos, i0).applyMatrix4(matrix);
-      b.fromBufferAttribute(pos, i1).applyMatrix4(matrix);
-      c.fromBufferAttribute(pos, i2).applyMatrix4(matrix);
-      triangle(a, b, c);
+      triangle(at(a, i0), at(b, i1), at(c, i2));
     }
   }
   return {
@@ -54,8 +53,10 @@ export function makeEyeGrid(box, cell = .5) {
           mesh.getMatrixAt(n, instance);
           geometry(mesh.geometry, whole.multiplyMatrices(mesh.matrixWorld, instance), skip);
         }
-      } else geometry(mesh.geometry, mesh.matrixWorld, skip);
+      } else geometry(mesh.geometry, mesh.matrixWorld, skip, mesh.isSkinnedMesh ? mesh : null);
     },
+    /** Empties the grid (a body laid anew in another pose). */
+    clear() { bits.fill(0); },
     /** Whether a sphere of radius `r` round (x, y, z) touches a full cell. */
     touches(x, y, z, r = .45) {
       if (x < box.x0 - r || x > box.x1 + r || y < box.y0 - r || y > box.y1 + r || z < box.z0 - r || z > box.z1 + r) return false;

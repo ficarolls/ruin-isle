@@ -1789,7 +1789,7 @@ def check_antler(browser, url, out):
 # without an edge (its light flat to its neighbours), or something drawn nearer than 1.2 m before the eye. Each blind
 # stretch is timed in ticks; the longest and the places of the first ones are told.
 WANDER_WATCH = """(() => {
-  const w = window.__wander = { frames: 0, ticks: 0, hidden: 0, blind: 0, flat: 0, near: 0, run: 0, longest: 0, over: 0, at: [], rooms: {}, turnMax: 0, turnsOver: 0, shotCuts: 0, turnAt: [] };
+  const w = window.__wander = { frames: 0, ticks: 0, hidden: 0, blind: 0, flat: 0, near: 0, run: 0, longest: 0, over: 0, at: [], rooms: {}, turnMax: 0, turnsOver: 0, shotCuts: 0, frameSaves: 0, turnAt: [] };
   let wayWas = null;
   const small = document.createElement('canvas'); small.width = 64; small.height = 36;
   const g = small.getContext('2d', { willReadFrequently: true });
@@ -1811,6 +1811,7 @@ WANDER_WATCH = """(() => {
       else w.turnMax = Math.max(w.turnMax, t);
       if (t > 4 && !(v.shot > 0 || wayWas.shot > 0)) { w.turnsOver++; if (w.turnAt.length < 40) w.turnAt.push({ tick: s.tick, deg: Math.round(t * 10) / 10, eye: s.eye, hero: s.hero, yaw: Math.round(v.yaw * 100) / 100, was: Math.round(wayWas.yaw * 100) / 100, shot: v.shot, aside: Math.round((v.seen.aside ?? 0) * 100) / 100, limit: Math.round((v.seen.limit ?? 0) * 100) / 100, lift: Math.round((v.seen.lift ?? 0) * 100) / 100 }); }
     }
+    w.frameSaves = Math.max(w.frameSaves, v.seen.saves ?? 0);
     wayWas = v;
     w.ticks += dt;
     if (s.hidden) w.hidden += dt;
@@ -1890,7 +1891,7 @@ def check_wander(browser, url, out):
         facts = {k: w[k] for k in ('frames', 'ticks', 'hidden', 'blind', 'flat', 'near', 'longest', 'over', 'turnMax', 'turnsOver', 'shotCuts')}
         facts['first'], facts['turnAt'] = w['at'], w['turnAt']
         print(f'forest wander: the picture turned at most {w["turnMax"]:.1f}° in a tick by itself; {w["turnsOver"]} ticks over 4° '
-              f'(and {w["shotCuts"]} in the shots of a scene, not gated): {json.dumps(w["turnAt"])}', flush=True)
+              f'(and {w["shotCuts"]} in the shots of a scene, not gated); the frame rule turned past the limit {w["frameSaves"]} times: {json.dumps(w["turnAt"])}', flush=True)
         print(f'forest wander: {w["ticks"]} ticks; hero hidden {w["hidden"]}; blind {w["blind"]} (flat {w["flat"]}, near {w["near"]}); '
               f'stretches over .2 s {w["over"]}, longest {w["longest"] / 60:.2f} s', flush=True)
         eye, fine = blind_strip(frames_dir)
