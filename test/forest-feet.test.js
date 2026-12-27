@@ -49,3 +49,12 @@ for (const name of ['Trunk0', 'Trunk1', 'Trunk2', 'TrunkMid', 'TrunkLite']) {
     assert.ok(worst <= .1, `${name}'s outermost line stands ${worst.toFixed(2)} m beyond the wall`);
   });
 }
+
+// The outline isle-forest turns the giants by (tools/forest-giants.mjs reads tools/forest-feet.json): it is the press's
+// own, read along the faces, so it lies on the wall too and is written again whenever the press changes.
+test('tools/forest-feet.json is the press as it is now, and no face of a pressed foot stands out of the wall', async () => {
+  const saved = JSON.parse(readFileSync(new URL('../tools/forest-feet.json', import.meta.url), 'utf8'));
+  const { feetOutline } = await import('../tools/forest-feet.mjs'), fresh = feetOutline();
+  assert.deepEqual(fresh.meshes, saved.meshes, 'tools/forest-feet.json is stale: run node tools/forest-feet.mjs');
+  for (const [name, radii] of Object.entries(saved.meshes)) assert.ok(Math.max(...radii) <= WALL + .035, `${name}'s drawn outline reaches ${Math.max(...radii).toFixed(3)} r, the wall is ${WALL.toFixed(3)}`);
+});

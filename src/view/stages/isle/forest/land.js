@@ -876,12 +876,18 @@ export function pressFoot(g) {
   // the gaps between roots stay as sculpted. A few passes, each reading the outline the last one left.
   const press = () => {
     const outer = new Float32Array(BINS);
-    for (let i = 0; i < p.count; i++) {
-      const x = p.getX(i), y = p.getY(i), z = p.getZ(i);
-      if (y < lo || y > hi) continue;
-      const k = Math.floor(((Math.atan2(z, x) / (2 * Math.PI)) + 1) % 1 * BINS);
-      outer[k] = Math.max(outer[k], Math.hypot(x, z));
-    }
+    const take = (x, z) => { const k = Math.floor(((Math.atan2(z, x) / (2 * Math.PI)) + 1) % 1 * BINS) % BINS; outer[k] = Math.max(outer[k], Math.hypot(x, z)); };
+    // (read along the faces' edges, cut to the band: a face from a wide root under the band up into it stands as wide
+    //  at the band's foot as the root, though no vertex of it is in the band; read by vertices alone it stayed out)
+    const edge = (i, j) => {
+      let ya = p.getY(i), yb = p.getY(j);
+      if (ya < lo && yb < lo || ya > hi && yb > hi) return;
+      const t0 = ya === yb ? 0 : Math.max(0, Math.min(1, ((ya < yb ? lo : hi) - ya) / (yb - ya))), t1 = ya === yb ? 1 : Math.max(0, Math.min(1, ((ya < yb ? hi : lo) - ya) / (yb - ya)));
+      const xa = p.getX(i), za = p.getZ(i), dx = p.getX(j) - xa, dz = p.getZ(j) - za, n = Math.max(1, Math.ceil(Math.hypot(dx, dz) * (t1 - t0) / .04));
+      for (let s = 0; s <= n; s++) { const t = t0 + (t1 - t0) * s / n; take(xa + dx * t, za + dz * t); }
+    };
+    if (g.index) for (let t = 0; t < g.index.count; t += 3) { const a = g.index.getX(t), b = g.index.getX(t + 1), c = g.index.getX(t + 2); edge(a, b); edge(b, c); edge(c, a); }
+    else for (let i = 0; i < p.count; i++) { const y = p.getY(i); if (y >= lo && y <= hi) take(p.getX(i), p.getZ(i)); }
     const want = Array.from(outer, o => o > wall + .03 ? (wall + .03) / o : 1);
     const scaleAt = a => { const f = ((a / (2 * Math.PI)) + 1) % 1 * BINS - .5, k = Math.floor(f), t = f - k; return Math.min(want[(k + BINS) % BINS], 1) * (1 - t) + Math.min(want[(k + 1) % BINS], 1) * t; };
     for (let i = 0; i < p.count; i++) {
