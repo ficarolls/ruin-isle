@@ -493,14 +493,26 @@ export function makeRise(toon) {
  *  him (a quarter of it), so his wind-ups read against the grey land (he is alive under it). */
 const DUST = `
 if (uAsh.x > 0.) diffuseColor.rgb = mix(diffuseColor.rgb, vec3(dot(diffuseColor.rgb, vec3(.30, .55, .15))) * vec3(.82, .86, .98), .25);`;
+// The moss curls up at the end of the board. Use the triangle's slope:
+// the smooth shading normal blends this steep lip into the walkable top.
+const MOSS_LIP = `
+if (uSleep > .5) {
+  vec3 face = normalize(cross(dFdx(vAt), dFdy(vAt)));
+  if (gl_FrontFacing && face.y >= 0. && face.y < .45 && dot(face.xz, v.xz) > .5 && vAt.y > uBoardTop) {${BARK_WINDOW}}
+}`;
 function toonFor(o, toon, uniforms, key, see = false, alive = false) {
   const name = o.material.name, dust = alive ? DUST : '';
   // His moss keeps its own colour in the unlit forest (he is alive, not the land): the stain of ash round his wounds
   // while he is sick, and a warm green once he is healed.
-  if (name === 'Turf') return toon({ key: `${key}-turf`, map: o.material.map, uniforms, see, ash: false, head: 'varying float vAshes; uniform float uSick;\n',
-    vertexHead: 'attribute float _ash;\n', vertex: 'vAshes = _ash;\n',
-    albedo: `diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.62, .60, .63) * (.8 + .4 * diffuseColor.g), vAshes * .8 * uSick);
-diffuseColor.rgb *= mix(vec3(1.06, 1.04, .9), vec3(.92, .95, 1.), uSick);` + dust });
+  if (name === 'Turf') {
+    const turf = toon({ key: `${key}-turf`, map: o.material.map, uniforms, see, ash: false,
+      head: 'varying float vAshes; uniform float uSick;\n' + (alive ? 'uniform float uSleep; uniform float uBoardTop;\n' : ''),
+      vertexHead: 'attribute float _ash;\n', vertex: 'vAshes = _ash;\n',
+      albedo: `diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.62, .60, .63) * (.8 + .4 * diffuseColor.g), vAshes * .8 * uSick);
+diffuseColor.rgb *= mix(vec3(1.06, 1.04, .9), vec3(.92, .95, 1.), uSick);` + dust + (alive ? MOSS_LIP : '') });
+    if (alive) turf.userData.sightCut = true;
+    return turf;
+  }
   if (name === 'Props') {
     // The sleeping board can be crossed right through a torch post. Open only
     // the part of the post in front of Tavi, keeping the turf under his feet.
@@ -533,7 +545,7 @@ const LOOPS = new Set(['Sleep', 'Idle', 'Walk', 'Run', 'Rest', 'Tired', 'Kneel',
 
 /** Old Antler: his model at his root, playing the clip the rules play, at the rules' time (antler.js). */
 export function makeAntler(gltf, toon) {
-  const uniforms = { uSick: { value: 1 }, uBurnt: { value: new THREE.Vector3() }, uSleep: { value: 0 } };
+  const uniforms = { uSick: { value: 1 }, uBurnt: { value: new THREE.Vector3() }, uSleep: { value: 0 }, uBoardTop: { value: 0 } };
   const model = cloneSkinned(gltf.scene), spin = new THREE.Group(), group = new THREE.Group();
   model.traverse(o => {
     if (!o.isMesh) return;
@@ -553,6 +565,8 @@ export function makeAntler(gltf, toon) {
     update(run, s) {
       const st = s.antler, root = st.root;
       uniforms.uSleep.value = st.mode === 'sleep' && run.part === 'forest' && s.flame !== 'scene' ? 1 : 0;
+      // Keep the whole walkable surface, including its .23 m hump and .02 m pose tolerance.
+      uniforms.uBoardTop.value = s.board.pose.y + .25;
       group.position.set(root.x, root.y, root.z);
       group.rotation.y = root.yaw;
       const clip = clips[st.clip] ?? clips.Idle;

@@ -7,6 +7,7 @@ import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { createCamera } from '../src/camera.js';
 import { createRun, step } from '../src/sim.js';
 import { BED, FLOOR, WELL } from '../src/levels/isle/forest/land.js';
+import { PLACES } from '../src/levels/isle/forest/antlerPath.js';
 import { makeEyeGrid } from '../src/view/eyegrid.js';
 import { LEVELS } from '../src/levels/index.js';
 import { floor } from '../src/levels/ground.js';
@@ -80,9 +81,10 @@ test('the sleeper keeps his turned horn in the camera grid while Tavi shows thro
   const antler = forest.group.getObjectByName('forest-antler');
   const [bark, turf, posts] = [1, 2, 3].map(i => antler.getObjectByName(`AntlerBody_${i}`));
   assert.ok(bark.material.userData.sightCut);
-  assert.ok(!turf.material.userData.sightCut);
+  assert.ok(turf.material.userData.sightCut);
   assert.deepEqual([bark, turf, posts].map(o => !!o.material.userData.eyePass), [false, false, true]);
   const { uSleep } = bark.material.userData.uniforms;
+  assert.equal(turf.material.userData.uniforms.uSleep, uSleep);
   // Visit the well twice in one run. Each time compare both ends of the
   // sleeper and the walkable back with a fresh grid of the actual pose.
   function compare(turns) {
@@ -136,6 +138,16 @@ test('the sleeper keeps his turned horn in the camera grid while Tavi shows thro
   const [horn] = new THREE.Raycaster(eye, line.normalize(), 0, 3).intersectObject(bark, false);
   assert.ok(horn);
   assert.equal(forestView.eyeBlock(...horn.point.toArray(), run, true), 'sleeper');
+  // At the stop before the hand turn (5282), the steep face of the moss
+  // stands between the eye and Tavi's waist. The board top must stay solid.
+  const at = new THREE.Vector3(-187.43, 17.25, -229.18), from = new THREE.Vector3(-194.21, 20.67, -230.93);
+  const [lip] = new THREE.Raycaster(from, at.clone().sub(from).normalize(), 0, at.distanceTo(from)).intersectObject(turf, false);
+  const [top] = new THREE.Raycaster(new THREE.Vector3(-196, 20, -232), new THREE.Vector3(0, -1, 0)).intersectObject(turf, false);
+  const boardTop = turf.material.userData.uniforms.uBoardTop.value;
+  assert.ok(boardTop >= run.story.board.pose.y + (PLACES.board.gap + .02));
+  assert.ok(lip && lip.point.y > boardTop && lip.face.normal.y < .45);
+  assert.ok(top && top.point.y < boardTop && top.face.normal.y > .9);
+  assert.equal(forestView.eyeBlock(...top.point.toArray(), null, true), 'sleeper');
   lookUnderHorn(1);
   turn(2);
   assert.equal(forestView.eyeBlock(...horn.point.toArray(), run), '');
