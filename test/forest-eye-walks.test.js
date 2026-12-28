@@ -89,3 +89,18 @@ for (const [x, z] of [[-133, -190]]) {
     assert.ok(median(at30, at60) <= plain * 1.5 + .02, `at 30 the forest eye strays ${(median(at30, at60) * 100).toFixed(1)} cm, the plain eye ${(plain * 100).toFixed(1)} cm (median)`);
   });
 }
+
+// Up the way in's steep slope (.8 m a metre) the eye's look ahead stood under the ground he climbs to, its line was
+// refused at once, and the eye came down into his hood for half a second (isle-forest's hand walk, 28 Dec).
+test('running up the way in, the eye never comes nearer than 2 m to his chest', () => {
+  const run = forestRun(), x = -100, z = -217, at = floor(run, x, z, 30).y;
+  Object.assign(run.hero, { x, z, y: at, px: x, pz: z, py: at, vx: 0, vz: 0, vy: 0, air: 0, top: at, state: 'move', stateTick: 0, fx: -1, fz: 0 });
+  const r = rig(run);
+  let nearest = Infinity;
+  for (let t = 0; t < 150; t++) {
+    tick(run, r, { x: -1, z: 0 });
+    const h = run.hero;
+    nearest = Math.min(nearest, r.camera.position.distanceTo(new THREE.Vector3(h.x, h.y + 1.35, h.z)));
+  }
+  assert.ok(nearest >= 2, `the eye came to ${nearest.toFixed(2)} m from his chest`);
+});

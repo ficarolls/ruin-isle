@@ -382,6 +382,9 @@ export function createCamera() {
         // picture's own limit and he stays framed. For those few ticks it may stand in a trunk: from inside, single-sided
         // bark is seen through.
         aheadAt.set(pivot.x + h.vx * .35, pivot.y, pivot.z + h.vz * .35);
+        // (at the height he will have there: up a slope the point at today's height lies under the ground ahead, and its
+        //  line, refused at once, pulled the eye into his hood on the way in)
+        for (let k = 0; k < 10 && place.blocked(aheadAt.x, aheadAt.y, aheadAt.z, run); k++) aheadAt.y += .25;
         const ahead = Math.hypot(h.vx, h.vz) > .5 ? place.clip(aheadAt, offset, length, run) : limit, target = Math.min(limit, ahead + .4);
         free = handNow ? target : target < free ? Math.max(target, ease(free, target, 24, dt), free - 18 * dt) : ease(free, target, 3, dt);
       } else {
@@ -530,6 +533,10 @@ export function createCamera() {
               if (out()) hi = mid; else lo = mid;
             }
             camera.position.lerpVectors(lastTurn.pos, lastTurn.went, lo);
+            // (never held back into his hood: a place held while he walks at it comes to his chest within a second; there
+            //  the eye keeps its own place and only the turn is slowed)
+            lastTurn.chest.set(x, y + tall, z);
+            if (camera.position.distanceTo(lastTurn.chest) < Math.min(2.4, lastTurn.went.distanceTo(lastTurn.chest))) camera.position.copy(lastTurn.went);
             camera.lookAt(look);
             if (camera.quaternion.angleTo(lastTurn.q) > most) camera.quaternion.copy(lastTurn.q.clone().rotateTowards(camera.quaternion, most));
           }
