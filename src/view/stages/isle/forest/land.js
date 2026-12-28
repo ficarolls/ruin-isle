@@ -11,6 +11,7 @@ import { BANK, BED, BOUNDS, BROOK, ELDER, EMBER, EDGES, FIXED, FLOOR, GIANTS, GL
 import { FIELDS, MUSHROOMS, ROAD } from '../../../../levels/isle/forest/toys.js';
 import { RIM_TRUNKS, WINGS, outside, wallAt } from '../../../../levels/isle/forest/rooms.js';
 import { GATES, makeShafts } from './light.js';
+import { SHEET_Z1, outsideTop as sheetOutsideTop, sheetDown, sheetTop } from '../../../../levels/isle/forest/sheet.js';
 import { makeEyeGrid } from '../../../eyegrid.js';
 import { shared } from '../../../light.js';
 
@@ -292,28 +293,19 @@ const ROOF = FLOOR + 50;
  *  the sea; teal-green shade between crowns, gold on lit tops. */
 /** The wood as seen from outside (the driver's map: low under the great tree, which rules the picture): the height of
  *  its crowns over its own floor, by the distance in from its land border: some 9 m at the edge, 20-24 m in the middle. */
-function outsideTop(x, z) {
-  const border = Math.min(BOUNDS.x1 - x, -160 - z, x - BOUNDS.x0, z - BOUNDS.z0) + (smooth(x * .05 + 3, z * .05) - .5) * 10;
-  return 9 + 13 * smoothstepJs(0, 45, border) + smooth(x * .08, z * .08 + 5) * 3;
-}
+const outsideTop = (x, z) => sheetOutsideTop(x, z, BOUNDS);
 function hillGeometry() {
   // ONE closed dark sheet under the crowns seen from outside (forest-out-crowns sit on it): so no gap ever shows between
   // their heads. A little under their middles; at the box's border, the glade's sky and the way in it folds to the moss.
-  const S = 3, x0 = BOUNDS.x0, x1 = BOUNDS.x1, z0 = BOUNDS.z0, z1 = -160;
+  const S = 3, x0 = BOUNDS.x0, x1 = BOUNDS.x1, z0 = BOUNDS.z0, z1 = SHEET_Z1;
   const nx = Math.round((x1 - x0) / S), nz = Math.round((z1 - z0) / S), pos = [], col = [], downs = [], index = [];
+  const at = { land, BOUNDS, GLADE, FLOOR };
   for (let j = 0; j <= nz; j++) for (let i = 0; i <= nx; i++) {
-    const x = x0 + i * S, z = z0 + j * S, ground = floorAt(x, z) ?? -4;
-    // (toward the meadow and the Hearth a long low slope of crowns, 20 m, not a wall)
-    const border = Math.min(x1 - x, z1 - z, x - x0, z - z0) / 20, sky = Math.max(0, Math.hypot(x - GLADE.x, z - GLADE.z) - (GLADE.r - 6)) / 10;
-    // and toward the sea inside the box (the glade's cliff, the coast): it folds down to the water within 12 m of it
-    let coast = 12;
-    if (land(x, z) === null) coast = 0;
-    else for (let d = 3; d < coast; d += 3) for (let a = 0; a < 8; a++) if (land(x + Math.cos(a * .785) * d, z + Math.sin(a * .785) * d) === null) { coast = Math.min(coast, d); break; }
-    const way = x > -114 ? Math.max(0, Math.abs(z + 217) - 3) / 8 : 1, e = Math.min(1, border, sky, way, coast / 12), f = Math.sqrt(Math.max(0, 1 - (1 - e) ** 2));
-    const top = ground - 1 + (outsideTop(x, z) - 3) * f;
-    pos.push(x, top, z);
+    const x = x0 + i * S, z = z0 + j * S;
+    // (the sheet's height is the rules' too, src/levels/isle/forest/sheet.js: off the land it lies at the sea's floor)
+    pos.push(x, sheetTop(x, z, at) ?? -5, z);
     col.push(...mix3([.025, .05, .04], [.05, .10, .06], smooth(x * .2, z * .2)));
-    downs.push(1 - f);
+    downs.push(sheetDown(x, z, at));
   }
   for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) {
     const a = j * (nx + 1) + i;
@@ -377,16 +369,18 @@ function outsideCrowns() {
 // to the moss, the dark of trunks standing close under the crowns, upright stripes fading upward.
 const HILL = `diffuseColor.rgb = vStone.rgb;
 ao = 1.;
+// (vDown: over 0 the sheet, how far down its side; -2 the wood's heads; -1 the Elder's bark and -3 his crown, in the
+//  inside's own wood look, so from the crag he stays red-brown under deep gold)
+float head = step(abs(vDown + 2.), .5), elder = step(vDown, -.5) * (1. - head);
 float clump = vnoise(vAt.xz * .45 + vAt.y * .2) * .6 + vnoise(vAt.xz * 1.4 - vAt.y * .5) * .4;
-// (vDown: over 0 the sheet, how far down its side; -1 the Elder's bark; -2 the wood's heads and his crown, as the inside's
-//  instanced crown looks)
-float head = step(vDown, -1.5);
-diffuseColor.rgb *= head > .5 ? .85 + .3 * vnoise(vAt.xz * .3 + vAt.y * .4) : vDown < -.5 ? .85 + .3 * clump : .62 + .62 * clump;
+diffuseColor.rgb *= head > .5 ? .85 + .3 * vnoise(vAt.xz * .3 + vAt.y * .4) : elder > .5 ? .86 + .28 * vnoise(vAt.xz * .35 + vAt.y * .25) : .62 + .62 * clump;
 float trunks = smoothstep(.35, .5, fract((vAt.x * .7 + vAt.z * .7) * .18 + vnoise(vAt.xz * .05) * 2.)) * smoothstep(.15, .65, vDown);
 diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.025, .03, .03), trunks * .85);
-glow += vStone.rgb * vec3(.20, .16, .05) * clump * (head > .5 ? 0. : vDown < -.5 ? .3 : 1. - vDown) * (.55 + .45 * smoothstep(-.4, .7, n.y));
+float warm = 1. - clamp(uAsh.x, 0., 1.);
+glow += vStone.rgb * vec3(.20, .16, .05) * clump * (vDown < -.5 ? 0. : 1. - vDown) * (.55 + .45 * smoothstep(-.4, .7, n.y));
+glow += elder * diffuseColor.rgb * vec3(.95, .58, .26) * (pow(max(dot(n, vec3(-.33, .9, -.26)), 0.), 1.6) * .45 + pow(1. - max(dot(n, v), 0.), 3.) * .35) * warm;
 // In the ash only the Elder's crown (the one thing over 60 m) keeps a little warmth at its edge, as if it remembered.
-glow += head * vec3(.30, .17, .05) * pow(1. - max(dot(n, v), 0.), 2.5) * smoothstep(58., 64., vAt.y) * clamp(uAsh.x, 0., 1.) * .8;`;
+glow += elder * vec3(.30, .17, .05) * pow(1. - max(dot(n, v), 0.), 2.5) * smoothstep(58., 64., vAt.y) * (1. - warm) * .8;`;
 
 /** Gold leaves fallen on the road (06): small flat flakes scattered over the trodden way, a gold that is never far. */
 function fallenLeaves(itemSize) {
@@ -1221,14 +1215,23 @@ export async function buildLand(group, toon, files, phone = false) {
   headGeo.computeVertexNormals();
   // Inside the wood the Elder's crown clouds are one instanced draw; from outside they and all the wood's heads are baked
   // into the sheet's draw (aDown -2), so the meadow draws the whole wood once.
-  const allHeads = [...crownHeads, ...heads];
-  const outCrowns = new THREE.InstancedMesh(headGeo, toon({ key: 'forest-out-crowns', albedo: `diffuseColor.rgb *= .85 + .3 * vnoise(vAt.xz * .3 + vAt.y * .4);
-// In the ash only the Elder's crown (the one thing over 60 m) keeps a little warmth at its edge, as if it remembered.
-glow += vec3(.30, .17, .05) * pow(1. - max(dot(n, v), 0.), 2.5) * smoothstep(58., 64., vAt.y) * clamp(uAsh.x, 0., 1.) * .8;` }), crownHeads.length);
-  crownHeads.forEach(([m, c], i) => { outCrowns.setMatrixAt(i, m); outCrowns.setColorAt(i, new THREE.Color(...c)); });
+  // His crown: six round clouds, darker under, lit gold over (as the first crown in the wood's look), one still draw
+  // inside; from outside the same clouds are in the sheet's draw.
+  const crownCloud = ([m], k) => {
+    const g = new THREE.IcosahedronGeometry(1, 2), pos = g.attributes.position, c = new Float32Array(pos.count * 3);
+    for (let i = 0; i < pos.count; i++) {
+      const up = Math.min(1, Math.max(0, pos.getY(i) * .5 + .5)), tone = .82 + hash(pos.getX(i) * 3 + k, pos.getZ(i) * 3) * .3;
+      c.set(mix3([.30, .17, .05], [.86, .62, .16], up).map(v => v * tone), i * 3);
+    }
+    g.setAttribute('color', new THREE.BufferAttribute(c, 3));
+    g.deleteAttribute('uv');
+    g.applyMatrix4(m);
+    g.computeVertexNormals();
+    return g;
+  };
+  const outCrowns = new THREE.Mesh(mergeGeometries(crownHeads.map(crownCloud)), wood);
   outCrowns.name = 'forest-out-crowns';
-  outCrowns.computeBoundingSphere();
-  const headsOut = allHeads.map(([m, c]) => {
+  const headsOut = [...heads.map(([m, c]) => {
     const g = headGeo.clone().applyMatrix4(m), n = g.attributes.position.count;
     const rgb = new Float32Array(n * 3);
     for (let q = 0; q < n; q++) rgb.set(c, q * 3);
@@ -1237,7 +1240,7 @@ glow += vec3(.30, .17, .05) * pow(1. - max(dot(n, v), 0.), 2.5) * smoothstep(58.
     g.deleteAttribute('uv');
     g.computeVertexNormals();
     return g;
-  });
+  }), ...crownHeads.map((h, k) => { const g = crownCloud(h, k); g.setAttribute('aDown', new THREE.Float32BufferAttribute(new Float32Array(g.attributes.position.count).fill(-3), 1)); g.computeVertexNormals(); return g; })];
   // (no shadow: from outside the wood is far from the sun's box round the hero; one draw less in the meadow)
   outCrowns.castShadow = false;
   group.add(outCrowns);
