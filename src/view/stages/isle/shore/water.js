@@ -5,6 +5,7 @@
 // (src/levels/isle/shore/tide.js) through the uniforms below, every frame.
 import * as THREE from 'three';
 import { AIR, NOISE, shared } from '../../../light.js';
+import { LEDGE, TRENCH } from '../../../../levels/isle/shore/land.js';
 
 /** The bay's band of the sea: full tide inside, none at its rim (where it meets the open sea's grid at y 0). */
 export const BAND = { x0: -264, x1: 264, z0: -540, z1: -290 };
@@ -136,16 +137,17 @@ void main() {
   vec3 p = (modelMatrix * vec4(position, 1.)).xyz;
   vLevel = tideLevel(p.xz);
   p.y += vLevel;
-  // Over the corridor of the walls the sea is gone (the walls' lip covers its edge).
-  if (p.x > uTideCut.x - 2. && p.x < uTideCut.z + 2. && p.z > uTideCut.y - 2. && p.z < uTideCut.w) p.y = -30.;
   vAt = p;
   gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.);
 }`;
   let f = m.fragmentShader;
-  f = f.replace('varying vec3 vAt;', `varying vec3 vAt; varying float vLevel;\n${SHORE_FLOOR}`);
+  f = f.replace('varying vec3 vAt;', `varying vec3 vAt; varying float vLevel; uniform vec4 uTideCut;\n${SHORE_FLOOR}`);
   // In the shore's box the depth is the water's face over the shore's own floor, and its colours are whole there.
   f = f.replace('float near = max(-texture2D(uWorld, uv).r, 0.), depth = mix(5., near, inside);',
-    `float inShore = shoreIn(p);
+    `// Cut the narrow approach per pixel. Dropping sea vertices pulls a sheet of water across the ramp.
+  if (p.x >= uTideCut.x && p.x <= uTideCut.z && p.y >= uTideCut.y &&
+      (p.y <= uTideCut.w || (p.x >= ${LEDGE.x1}. && p.x <= ${TRENCH.x1}. && p.y < ${LEDGE.z1}.))) discard;
+  float inShore = shoreIn(p);
   inside = max(inside, inShore);
   float near = mix(max(-texture2D(uWorld, uv).r, 0.), max(vLevel - shoreFloor(p), 0.), inShore), depth = mix(5., near, inside);`);
   if (!f.includes('shoreFloor(p)')) throw new Error('The sea shader changed: the tide cannot find its depth line');
@@ -219,6 +221,7 @@ export const CAPSULES = 13;
 export function wallUniforms() {
   return {
     uCorridor: { value: new THREE.Vector4(34, -458, 62, -430) },
+    uInTrench: { value: 0 },
     uWallY: { value: new THREE.Vector3(-9, 1.2, 30) },          // floor, top, depth of the water behind the face
     uFall: { value: 0 },
     uSerpent: { value: Array.from({ length: CAPSULES }, () => new THREE.Vector4(0, -100, 0, 0)) },
@@ -365,7 +368,7 @@ void main() {
   gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.);
 }`,
     fragmentShader: /* glsl */`${NOISE}${AIR}${WALL_VOLUME}
-uniform float uTime; uniform vec2 uWallDetail;
+uniform float uTime, uInTrench; uniform vec2 uWallDetail;
 uniform vec3 uSeaDeep, uSeaShoal, uSeaClear, uSeaFoam, uSeaGlint;
 varying vec3 vAt; varying float vFace; varying vec2 vOut;
 // The walls' own glass: her sea's turquoise, a little of the hour's water in it.
@@ -384,6 +387,8 @@ float shoal(vec3 q) {
 }
 void main() {
   // The face looks into the corridor, the lip up: smooth normals, no facets of the grid.
+  // At the outer edge he may put the camera behind the water. Look through the near wall into the fight.
+  if (uInTrench > 0. && dot(cameraPosition.xz - vAt.xz, vOut) > 0. && distance(cameraPosition, vAt) < 7.) discard;
   vec3 n = normalize(mix(vec3(-vOut.x, 0., -vOut.y), vec3(-vOut.x * .3, 1., -vOut.y * .3), step(.5, vFace)));
   vec3 v = normalize(vAt - cameraPosition);
   vec3 seaDeep = mix(WALL_DEEP, uSeaDeep, .3), seaClear = mix(WALL_CLEAR, uSeaClear, .25), seaShoal = mix(WALL_CLEAR * .75, uSeaShoal, .3);
@@ -459,7 +464,7 @@ export const SERPENT_CLIP = { head: WALL_VOLUME, albedo: 'if (inWalls(vAt)) disc
 // ---------------------------------------------------------------- spray
 
 /** Spray: `count` points thrown up where the uniforms say: at the foot of the walls, on the curl, at a breach. */
-export function makeSpray(uniforms, count = 600) {
+export function makeSpray(uniforms, count = 600, swimmer = new THREE.Vector3(0, -1e5, 0)) {
   const seed = new Float32Array(count * 3);
   for (let i = 0; i < count; i++) { seed[i * 3] = Math.random(); seed[i * 3 + 1] = Math.random(); seed[i * 3 + 2] = Math.random(); }
   const geometry = new THREE.BufferGeometry();
@@ -467,11 +472,11 @@ export function makeSpray(uniforms, count = 600) {
   geometry.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 1e5);
   const material = new THREE.ShaderMaterial({
     name: 'tide-spray',
-    uniforms: { ...shared, ...uniforms, ...tide, uBreach: { value: new THREE.Vector4(0, -100, 0, 0) } },
+    uniforms: { ...shared, ...uniforms, ...tide, uBreach: { value: new THREE.Vector4(0, -100, 0, 0) }, uSwimmer: { value: swimmer } },
     transparent: true, depthWrite: false,
     vertexShader: /* glsl */`${WALL_VOLUME}${TIDE}
-uniform float uTime; uniform vec4 uBreach;
-varying float vLife;
+uniform float uTime; uniform vec4 uBreach; uniform vec3 uSwimmer;
+varying float vOpacity;
 void main() {
   vec3 s = position;
   float life = fract(s.z + uTime * (.5 + s.y * .4));
@@ -493,17 +498,21 @@ void main() {
     p = uBreach.xyz + vec3(cos(a) * r * .48, life * (1. - life) * 3. * uBreach.w + sin(a) * r * .28, sin(a) * r);
     life = uBreach.w > 0. ? life : 1.;
   }
-  vLife = life;
   vec4 view = viewMatrix * vec4(p, 1.);
+  // A step into the wall throws up a fan of white water. Keep its edges, clear the spray over his cloak.
+  vec3 hero = (viewMatrix * vec4(uSwimmer, 1.)).xyz;
+  vec2 gap = view.xy * (hero.z / min(view.z, -.01)) - hero.xy;
+  float clear = smoothstep(.44, .94, length(gap * vec2(1., .55)));
+  vOpacity = (1. - life) * clear;
   gl_Position = projectionMatrix * view;
   gl_PointSize = (1. - life) * 260. / max(-view.z, 1.);
 }`,
     fragmentShader: /* glsl */`
 uniform vec3 uSeaFoam;
-varying float vLife;
+varying float vOpacity;
 void main() {
   vec2 q = gl_PointCoord - .5;
-  float a = (1. - smoothstep(.3, .5, length(q))) * (1. - vLife) * .85;
+  float a = (1. - smoothstep(.3, .5, length(q))) * vOpacity * .85;
   if (a < .02) discard;
   gl_FragColor = vec4(uSeaFoam, a);
 }`

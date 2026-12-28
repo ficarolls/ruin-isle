@@ -145,7 +145,7 @@ export function makeMotherTide(file, toon) {
   const walls = makeWalls(u), body = serpent(file, toon, u);
   const foam = makeFoam();
   group.add(foam.mesh);
-  const spray = makeSpray(u, 900), breach = spray.material.uniforms.uBreach.value;
+  const spray = makeSpray(u, 900, body.hero.value), breach = spray.material.uniforms.uBreach.value;
   group.add(walls, body.group, spray);
   const list = u.uSerpent.value, [lo, hi] = u.uSerpentBox.value;
   let wonAt, last, way = -1, splashX, splashZ;
@@ -159,6 +159,7 @@ export function makeMotherTide(file, toon) {
       if (!group.visible) return;
       u.uWallY.value.y = Math.max(level + .4, FIELD.y + 5);
       const e = fight?.state === 'on' && run.enemies.find(f => f.id === fight.id && f.guard === 'tide');
+      u.uInTrench.value = e ? 1 : 0;
       foam.mesh.visible = false;
       spray.visible = !!e;
       breach.set(0, -100, 0, 0);

@@ -1041,6 +1041,7 @@ export function makeToys(kit, level, ground) {
         break;
       }
       case 'quench': case 'splash':
+        if (e.tideWall) break; // The trench already throws up its own spray around him.
         burst(10, a => effects.bits.add('dust', e.x + Math.cos(a) * .4, y + rand(.2, 1.2), e.z + Math.sin(a) * .4, { vx: Math.cos(a) * .6, vy: rand(1, 2.4), vz: Math.sin(a) * .6, size: rand(.3, .6), grow: .8, life: rand(.6, 1.1), color: [.85, .88, .9], alpha: .6, drag: 1.4 }));
         break;
       case 'burnt':

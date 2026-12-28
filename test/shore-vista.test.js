@@ -12,6 +12,9 @@ import { eyeFor } from '../src/view/stages/isle/camera.js';
 import { shoreView, GALLOWS } from '../src/view/stages/isle/shore/index.js';
 import { BELLS, notesOf, rampPose } from '../src/levels/isle/shore/index.js';
 import { HOLE } from '../src/levels/isle/shore/land.js';
+import { FIELD, TIDE_HITS } from '../src/levels/isle/shore/tide-guardian.js';
+import { BOTS, newMemory } from '../src/lab/bots.js';
+import { FIGHTS } from '../src/lab/fights.js';
 
 const isle = LEVELS.isle, eye = eyeFor(isle, [shoreView]);
 
@@ -46,6 +49,32 @@ function crosses(a, b, box) {
 }
 
 for (const size of [[1280, 720], [390, 844]]) {
+  test(`Mother Tide: the eye keeps Tavi in view and finds the other wall before the tail, ${size.join('x')}`, () => {
+    const run = FIGHTS['tide-1'].setup({ seed: 7 }), memory = newMemory(7), rig = createCamera();
+    const h = run.hero, cam = rig.camera, point = new THREE.Vector3();
+    rig.resize(...size);
+    rig.place(eye, (x, z) => floor(run, x, z, h.y + .6)?.y ?? null);
+    rig.reset(h);
+    function visible(x, y, z) {
+      point.set(x, y, z).project(cam);
+      return Math.max(Math.abs(point.x), Math.abs(point.y), Math.abs(point.z)) < 1;
+    }
+    let sawBurst = false, sawTail = false;
+    for (let i = 0; i < 450; i++) {
+      step(run, BOTS.skilled(run, memory));
+      rig.update(run, h.x, h.y, h.z, 1 / 60, false);
+      cam.updateMatrixWorld();
+      assert.ok(visible(h.x, h.y + .86, h.z), 'lost Tavi at tick ' + run.tick);
+      const e = run.enemies.find(f => f.guard === 'tide');
+      if (e?.state !== 'tell') continue;
+      const west = e.tide.side < 0;
+      if (e.move === 'burst' && e.stateTick === 0) sawBurst = visible(west ? FIELD.west : FIELD.east, FIELD.y + 2.3, e.z);
+      if (e.move === 'tail' && e.stateTick === TIDE_HITS.tail - 18) sawTail = visible(west ? FIELD.east : FIELD.west, FIELD.y + .65, e.aim.z);
+    }
+    assert.ok(sawBurst, 'the swell must be in view from the start');
+    assert.ok(sawTail, 'give him at least .3 s to jump the tail');
+  });
+
   test(`after the great bell the eye shows the ship's two ends and the gold, none behind the gallows, ${size.join('x')}`, () => {
     const run = struck(), rig = createCamera();
     rig.resize(size[0], size[1]);

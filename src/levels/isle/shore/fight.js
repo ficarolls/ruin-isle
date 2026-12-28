@@ -53,6 +53,6 @@ export function fightStep(run, events) {
   const near = Math.min(hero.x - FIELD.west, FIELD.east - hero.x);
   if (near < SPLASH.near && run.tick - f.splashAt > SPLASH.every) {
     f.splashAt = run.tick;
-    events.push({ type: 'splash', x: hero.x, z: hero.z });
+    events.push({ type: 'splash', x: hero.x, z: hero.z, tideWall: true });
   }
 }

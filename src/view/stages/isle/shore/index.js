@@ -234,6 +234,20 @@ const FLOOR_LIGHT = /* glsl */`
   // The wet floor shines a little, the water in it mirrors.
   outgoingLight = mix(outgoingLight, skyR * .62 + glint, shoreWater * mix(.5, .9, fres));
   outgoingLight += (skyR * .1 * fres + glint * .12) * wetFilm * (1. - shoreWater);
+  // A thin runnel catches the light at the turn and runs down the east ramp. Seen from the ledge, the
+  // entrance used to be a blind corner between two grey cliffs with just a slit of sea beyond it.
+  if (uDawn.w == 0. && uTideCut.x < uTideCut.z && pXZ.x > ${LEDGE.x0}. && pXZ.x < ${TRENCH.x1}. &&
+      pXZ.y > ${TRENCH.z1}. && pXZ.y < ${LEDGE.z1}. && vAt.y < ${LEDGE.y + .2}) {
+    vec2 turn = pXZ - vec2(${LEDGE.x1}., ${LEDGE.z1 - 4}.);
+    float across = turn.x < 0. ? turn.y : turn.y < 0. ? turn.x : length(turn);
+    float along = turn.x - turn.y;
+    float eddy = vnoise(vec2(along * 1.4 - uTime * 2.6, across * 4.));
+    float edge = abs(across - 2. + .22 * (eddy - .5) + .12 * sin(along * 1.6));
+    float flow = smoothstep(-10., .5, along) * smoothstep(.1, .5, vN.y);
+    float foam = smoothstep(.76, 1., sin(2.4 * along - 4. * uTime + .45 * eddy));
+    outgoingLight += vec3(.025, .38, .45) * exp(-edge * .95) * flow;
+    outgoingLight += vec3(.42, .88, .9) * (1. - smoothstep(.04, .36, edge)) * (.14 + eddy * .6 + foam * 1.2) * flow;
+  }
   // Light thrown back by the two walls, rippling in a thin film on the trench floor.
   if (uTrenchLight > 0. && vAt.y < ${TRENCH.y + .1} && pXZ.y < ${TRENCH.z1}. && pXZ.y > ${TRENCH.z0}. && pXZ.x > ${TRENCH.x0}. && pXZ.x < ${TRENCH.x1}.) {
     float bank = min(pXZ.x - ${TRENCH.x0}., ${TRENCH.x1}. - pXZ.x);
@@ -685,12 +699,20 @@ export const shoreView = {
   // Look along the attack, including the tail from the other wall. Keep looking that way as her head passes
   // through him: turning all the way round at arm's length put the eye into his back. His hand still wins.
   room(run) {
-    if (run.part !== 'shore' || run.story.fight?.state !== 'on') return null;
+    if (run.part !== 'shore') return null;
+    const h = run.hero;
+    if (run.story.fight?.state !== 'on') {
+      // When he returns with the Dawn, look round the Crown's blind corner into the channel.
+      if (!run.powers.dawn || run.story.fight?.state === 'won' || h.x < LEDGE.x1 - 4 || h.x > TRENCH.x1 ||
+          h.z < TRENCH.z1 || h.z >= LEDGE.z1 || h.y > LEDGE.y + 2) return null;
+      const turn = Math.max(0, (LEDGE.x1 + TRENCH.x1) / 2 - h.x);
+      return { aim: Math.atan2(turn, -1.4), lens: 10 };
+    }
     const e = run.enemies.find(f => f.id === run.story.fight.id);
     if (!e?.tide) return null;
     // Turn through the open end of the trench, never through the rock at his back. As soon as the tail
     // lands the low wake is visible under him, and the eye can start back towards her next attack.
-    const h = run.hero, tail = e.state === 'tell' && e.move === 'tail' && e.stateTick <= TIDE_HITS.tail;
+    const tail = e.state === 'tell' && e.move === 'tail' && e.stateTick <= TIDE_HITS.tail;
     const side = tail ? -e.tide.side : e.tide.side;
     const dx = side * Math.max(5, Math.abs(e.x - h.x)), dz = (tail ? e.aim.z : e.z) - h.z;
     const end = h.z > (TRENCH.z0 + TRENCH.z1) / 2 ? 1 : -1;
@@ -784,6 +806,8 @@ export const shoreView = {
         if (!s?.tide) return;
         const l = levels(s.tide);
         tide.uTide.value.set(l.ahead, l.behind, l.front, l.crest);
+        if (s.fight?.state === 'won') tide.uTideCut.value.set(1, 0, -1, 0);
+        else tide.uTideCut.value.set(TRENCH.x0, TRENCH.z0, TRENCH.x1, TRENCH.z1);
         cutHero.value.set(run.hero.x, run.hero.y + 1, run.hero.z);
         trenchLight.value = s.fight?.state === 'on' ? 1 : 0;
         mother.update(run, s.fight, l.ahead);
@@ -868,6 +892,15 @@ export const shoreView = {
    * against one at his back the eye goes aside round him rather than over his head (src/camera.js swingTight; the
    * first blind player saw his own hair there). */
   swingTight: run => run.part === 'shore',
+  // The ramp is four metres wide. As in the cave, its rock has only inside faces. Give the eye room
+  // behind those faces even when he turns across the slope, keeping the floor under his feet solid.
+  soft(x, y, z, run) {
+    if (run?.part !== 'shore') return false;
+    const h = run.hero;
+    if (h.y > LEDGE.y + 3 || y < h.y + .45 || Math.hypot(x - h.x, z - h.z) > 5) return false;
+    const approach = h.x >= LEDGE.x1 - 2 && h.x <= TRENCH.x1 && h.z < LEDGE.z1 && h.z >= TRENCH.z1;
+    return approach || run.story.fight?.state === 'on';
+  },
   /** While the flood carries the floater across, and while the ebb runs out from under her lying across the gut (the
    * great bell's blow: on a tall screen she stood out of the picture behind the bell), the eye offers her once from the
    * tower's deck, eased; his hand wins. */
