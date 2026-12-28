@@ -18,7 +18,7 @@ export const PLACES = {
     'glint*', 'crumble', 'dark'],
   // Tavi's fight on the isle: the weapons he wins back, the glints, the counter, the finish, the guardians.
   isle: ['sword*', 'spear*', 'hammer*', 'plunge*', 'dawn*', 'glintWhite', 'glintViolet', 'counterClang', 'finishBlow', 'aftershock',
-    'guardianShift', 'guardianWake', 'grow', 'toy*',
+    'guardianShift', 'guardianWake', 'grow', 'toy*', 'cloak',
     // Who speaks on the isle, the card of a fall and a new page of the book: they load with the isle only.
     'voice*', 'slap', 'page',
     // The meadow as the isle's first part (isle-meadow): its bushes, hearts, chest and secrets, birds and water, its
@@ -27,10 +27,42 @@ export const PLACES = {
     'chest', 'waveClear', 'stone', 'tellBlob', 'tellRaider', 'tellTusker', 'strikeBlob', 'strikeRaider', 'strikeTusker',
     'hitBlob', 'hitRaider', 'wake', 'tired', 'tellWarden', 'strikeWarden', 'hitWarden',
     // Its folk, the Hearth's bell in the wind and the gulls.
-    'bees', 'hive', 'goatBleat', 'goatButt', 'goatBell', 'nibWave', 'nibGone', 'bell', 'gulls', 'fireBreath', 'fireTake', 'waveWind']
+    'bees', 'hive', 'goatBleat', 'goatButt', 'goatBell', 'nibWave', 'nibGone', 'bell', 'gulls', 'fireBreath', 'fireTake', 'waveWind',
+    // The isle's shades (forest, cave, shore) and the forest's foes who speak with the vigil's voices: until these lines
+    // they played silent on the isle, as their sounds were the vigil's alone.
+    'shadeTell', 'shadeStrike', 'shadeHit', 'shadeKill', 'slam', 'shadowHurt*',
+    // The shore's bells and its sea going out (isle-shore).
+    'shoreBell*', 'surge']
 };
 // The lab's yard plays with the isle's sounds.
 PLACES.yard = PLACES.isle;
+
+/**
+ * Inside the isle, the sounds of one part: they live while the hero is in that part or near it (where.js says which
+ * parts are near) and leave memory a while after he has gone. A name in none of these lists is the whole isle's: the
+ * hero's blows, steps and voices, the guardians, fire, the ambience. `court` is the meadow's court, where the only
+ * fight scene plays its parts; `fire` is near a fire still cold (where.js); `none` is never heard on the isle (the
+ * King's score). Which part plays what is found
+ * by letting every part's bots play (test/sound-parts.test.js); a cue played in a part whose list lacks it fails there.
+ */
+const SHADES = ['shadeTell', 'shadeStrike', 'shadeHit', 'shadeKill'];
+export const ISLE_PARTS = {
+  meadow: ['bushCut', 'swingCut', 'seeker', 'birds', 'mirror', 'fed', 'fedEye', 'solved', 'tellBlob', 'tellRaider', 'tellTusker',
+    'strikeBlob', 'strikeRaider', 'strikeTusker', 'hitBlob', 'hitRaider', 'bees', 'hive', 'goatBleat', 'goatButt', 'goatBell',
+    'nibWave', 'nibGone', 'waveWind', 'toyPot*'],
+  // Near a fire still cold, and over the title and the shore scene: the films of a fire taking play the theme.
+  fire: ['theme'],
+  court: ['drone', 'drum', 'pulse'],
+  // The village's folk (game/isle-hearth-life): the child and the heart of the family speak only there.
+  // A loaf breaks like leaves and the shut bridge knocks even when no forest sounds linger.
+  hearth: ['toyPot*', 'toyLeaves*', 'toyKnock0', 'voiceChild*', 'voiceHeart*'],
+  forest: ['toyHiss', 'toyLaunch', 'toyCatch', 'toyKnock*', 'toyGrass*', 'toyClang', 'toyLeaves*', ...SHADES, 'slam', 'shadowHurt*'],
+  cave: ['toyGlass*', 'toyGlow', 'toyChime', 'toyBoom', 'toyRope*', 'toyClack', 'toyClang', ...SHADES, 'slam', 'shadowHurt1'],
+  shore: ['nibWave', 'nibGone', 'toyCannon', 'toyClang', 'toyHiss', 'toyBoom', ...SHADES, 'slam', 'shadowHurt1', 'shoreBell*', 'surge'],
+  none: ['shadow']
+};
+/** The levels whose sounds are kept by part: the parts' names are those of `ISLE_PARTS`. */
+export const BY_PART = new Set(['isle']);
 
 const rules = Object.entries(PLACES).flatMap(([place, names]) => names.map(name => name.endsWith('*')
   ? { place, test: sound => sound.startsWith(name.slice(0, -1)) }
@@ -51,8 +83,25 @@ export function placesOf(name) {
   return cache.get(name);
 }
 
-/** Whether a sound may live in memory while the game is in `place` (undefined: no place yet). */
-export function belongs(name, place) {
+const partRules = Object.entries(ISLE_PARTS).flatMap(([part, names]) => names.map(name => name.endsWith('*')
+  ? { part, test: sound => sound.startsWith(name.slice(0, -1)) }
+  : { part, test: sound => sound === name }));
+const partCache = new Map();
+
+/** The parts of the isle a sound belongs to; empty for one the whole isle keeps. */
+export function partsOf(name) {
+  if (!partCache.has(name)) partCache.set(name, [...new Set(partRules.filter(rule => rule.test(name)).map(rule => rule.part))]);
+  return partCache.get(name);
+}
+
+/**
+ * Whether a sound may live in memory while the game is in `place` (undefined: no place yet). `parts`: on a level kept
+ * by part, the set of parts the hero is in or near; left out, every part counts (a tool, a test, the yard).
+ */
+export function belongs(name, place, parts) {
   const places = placesOf(name);
-  return !places.length || places.includes(place);
+  if (places.length && !places.includes(place)) return false;
+  if (!parts || !BY_PART.has(place)) return true;
+  const own = partsOf(name);
+  return !own.length || own.some(part => parts.has(part));
 }

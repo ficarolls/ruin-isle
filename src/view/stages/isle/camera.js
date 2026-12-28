@@ -60,7 +60,7 @@ export function eyeFor(level, views = [], options = {}) {
     return far;
   }
 
-  const frame = { wide: 0, foe: null, vista: 0, aim: null, steady: false, aimRate: undefined, room: null };
+  const frame = { wide: 0, foe: null, vista: 0, vistaUp: 0, aim: null, steady: false, aimRate: undefined, room: null };
   let wider = 0;
   return {
     pitch: 18 * Math.PI / 180, length: 7.6, lens: 48, portrait: { length: 10.5, lens: 58 },
@@ -74,6 +74,8 @@ export function eyeFor(level, views = [], options = {}) {
       for (const view of views) if ((seen = view.vista?.(run))) break;
       frame.vista = seen ? 1 : 0;
       frame.aim = seen ? seen.aim : null;
+      // A vista may look down more steeply than the plain 6° (degrees more): over something near, onto the far thing.
+      frame.vistaUp = seen?.up ?? 0;
       // A narrow way (the rock's ramps): the eye along it, no swing of its own.
       let way = null;
       // In a room of a part (the Hearth's houses): the eye turns to look in from the door, a little wider.

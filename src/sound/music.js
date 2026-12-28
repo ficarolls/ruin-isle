@@ -2,7 +2,12 @@ import { MUSIC } from './files.js';
 
 // Recorded music: each scene plays one loop from public/music/ (tools/music.py makes them from the Suno songs).
 // A scene with a loop leaves its parts in score.js silent; one without, or whose loop fails to load, keeps them.
-export const SCENE_TRACKS = { shore: 'theme', meadow: 'meadow', storm: 'climb', fight: 'climb', shadow: 'shadow', memory: 'theme' };
+export const SCENE_TRACKS = { shore: 'theme', meadow: 'meadow', storm: 'climb', fight: 'climb', shadow: 'shadow', memory: 'theme',
+  coast: 'theme', ebb: 'climb', reef: 'climb', whiteLine: 'climb',
+  tideWall: 'shadow', tideCross: 'climb', tideMouth: 'shadow', tideLift: 'theme' };
+// One loop through the ebb. A change in level alone fades the existing
+// output, keeping the pieces already playing and the next one queued.
+const SHARE = { coast: .34, ebb: .30, reef: .55, whiteLine: .88, tideWall: .7 };
 // The meadow is a separate place, reached long after the prologue's first picture.
 export const primeTracks = (names, place) => names.filter(name => place !== 'vigil' || name !== SCENE_TRACKS.meadow);
 // Every loop is -16 LUFS. These put each scene where it was with the parts, near -20 LUFS (tools/listen.py).
@@ -147,7 +152,7 @@ export function createMusic(engine, { piece = fetchPieces(engine), onFail } = {}
   /** The loop for `scene`; `now` cuts instead of crossfading. */
   function scene(name, now = false) {
     const track = trackOf(name, failed);
-    const value = track ? TRACK_GAIN[track] : 0;
+    const value = track ? TRACK_GAIN[track] * (SHARE[name] ?? 1) : 0;
     if (track === wanted && value === level && !now) return;
     const moved = track !== wanted;
     wanted = track;

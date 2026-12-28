@@ -1,0 +1,110 @@
+// The great bell's look (isle-shore): struck, the sea runs out and the eye offers the ship lying across the gut and the
+// Dawn's gold beyond her from the tower's deck. That one picture says "over her, to there": both ends of the ship and
+// the gold stand in it, on a wide and on a tall screen, and the bell gallows hides none of them.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import * as THREE from 'three';
+import { createRun, step } from '../src/sim.js';
+import { floor } from '../src/levels/ground.js';
+import { LEVELS } from '../src/levels/index.js';
+import { createCamera } from '../src/camera.js';
+import { eyeFor } from '../src/view/stages/isle/camera.js';
+import { shoreView, GALLOWS } from '../src/view/stages/isle/shore/index.js';
+import { BELLS, notesOf, rampPose } from '../src/levels/isle/shore/index.js';
+import { HOLE } from '../src/levels/isle/shore/land.js';
+import { FIELD, TIDE_HITS } from '../src/levels/isle/shore/tide-guardian.js';
+import { BOTS, newMemory } from '../src/lab/bots.js';
+import { FIGHTS } from '../src/lab/fights.js';
+
+const isle = LEVELS.isle, eye = eyeFor(isle, [shoreView]);
+
+/** He has just struck the great bell from the deck: the ship lies across the gut, the ebb 1 s old. */
+function struck() {
+  const run = createRun({ level: 'isle', seed: 7 });
+  run.tale.phase = 'isle';
+  run.lit = ['meadow'];
+  isle.goTo(run, 'shore', []);
+  const s = notesOf(run);
+  for (const g of Object.values(s.groups)) g.state = 'cleared';
+  run.enemies = [];
+  const x = BELLS.low.x, z = BELLS.low.z + 1.3, y = floor(run, x, z, 20).y;
+  Object.assign(run.hero, { x, z, y, px: x, pz: z, py: y, fx: 0, fz: -1, vx: 0, vz: 0, vy: 0, air: 0, top: y, state: 'move', stateTick: 0 });
+  Object.assign(s.tide, { phase: 'low', t: 60, queue: [] });
+  Object.assign(s.floater, { floated: true, share: 1, pose: null, prev: null });
+  return run;
+}
+
+/** Whether the segment from a to b crosses the box (slab test). */
+function crosses(a, b, box) {
+  let t0 = 0, t1 = 1;
+  for (const k of ['x', 'y', 'z']) {
+    const d = b[k] - a[k], lo = box[k][0], hi = box[k][1];
+    if (Math.abs(d) < 1e-9) { if (a[k] < lo || a[k] > hi) return false; continue; }
+    let u = (lo - a[k]) / d, v = (hi - a[k]) / d;
+    if (u > v) [u, v] = [v, u];
+    t0 = Math.max(t0, u); t1 = Math.min(t1, v);
+    if (t0 > t1) return false;
+  }
+  return true;
+}
+
+for (const size of [[1280, 720], [390, 844]]) {
+  test(`Mother Tide: the eye keeps Tavi in view and finds the other wall before the tail, ${size.join('x')}`, () => {
+    const run = FIGHTS['tide-1'].setup({ seed: 7 }), memory = newMemory(7), rig = createCamera();
+    const h = run.hero, cam = rig.camera, point = new THREE.Vector3();
+    rig.resize(...size);
+    rig.place(eye, (x, z) => floor(run, x, z, h.y + .6)?.y ?? null);
+    rig.reset(h);
+    function visible(x, y, z) {
+      point.set(x, y, z).project(cam);
+      return Math.max(Math.abs(point.x), Math.abs(point.y), Math.abs(point.z)) < 1;
+    }
+    let sawBurst = false, sawTail = false;
+    for (let i = 0; i < 450; i++) {
+      step(run, BOTS.skilled(run, memory));
+      rig.update(run, h.x, h.y, h.z, 1 / 60, false);
+      cam.updateMatrixWorld();
+      assert.ok(visible(h.x, h.y + .86, h.z), 'lost Tavi at tick ' + run.tick);
+      const e = run.enemies.find(f => f.guard === 'tide');
+      if (e?.state !== 'tell') continue;
+      const west = e.tide.side < 0;
+      if (e.move === 'burst' && e.stateTick === 0) sawBurst = visible(west ? FIELD.west : FIELD.east, FIELD.y + 2.3, e.z);
+      if (e.move === 'tail' && e.stateTick === TIDE_HITS.tail - 18) sawTail = visible(west ? FIELD.east : FIELD.west, FIELD.y + .65, e.aim.z);
+    }
+    assert.ok(sawBurst, 'the swell must be in view from the start');
+    assert.ok(sawTail, 'give him at least .3 s to jump the tail');
+  });
+
+  test(`after the great bell the eye shows the ship's two ends and the gold, none behind the gallows, ${size.join('x')}`, () => {
+    const run = struck(), rig = createCamera();
+    rig.resize(size[0], size[1]);
+    rig.place(eye, (x, z) => floor(run, x, z, run.hero.y + .6)?.y ?? null);
+    rig.reset(run.hero);
+    const s = notesOf(run);
+    // The ebb's 6 s: the look must stand by the 3rd (the vista eases in).
+    for (let i = 0; i < 3 * 60; i++) { step(run, {}); rig.update(run, run.hero.x, run.hero.y, run.hero.z, 1 / 60, false); }
+    assert.ok(s.floater.pose, 'the ship has her pose');
+    const cam = rig.camera;
+    cam.updateMatrixWorld();
+    const pose = s.floater.pose, ends = ['stern', 'bow'].map(end => rampPose(pose, end));
+    const points = {
+      'ship stern': { x: ends[0].x, y: pose.y + .3, z: ends[0].z },
+      'ship bow': { x: ends[1].x, y: pose.y + .3, z: ends[1].z },
+      'ship middle': { x: pose.x, y: pose.y + .3, z: pose.z },
+      // her keel at both ends: the whole hull over the beam, not her rail alone
+      'stern keel': { x: ends[0].x, y: pose.y - 1.2, z: ends[0].z },
+      'bow keel': { x: ends[1].x, y: pose.y - 1.2, z: ends[1].z },
+      'gold foot': { x: HOLE.x, y: HOLE.y + 1.4, z: HOLE.z },
+      'gold shaft': { x: HOLE.x, y: HOLE.y + 8, z: HOLE.z }
+    };
+    const at = cam.position, where = [];
+    for (const [name, p] of Object.entries(points)) {
+      const q = new THREE.Vector3(p.x, p.y, p.z).project(cam);
+      where.push(`${name} ${q.x.toFixed(2)},${q.y.toFixed(2)}`);
+      assert.ok(Math.abs(q.x) < .92 && Math.abs(q.y) < .92 && q.z < 1, `${name} out of the picture (${q.x.toFixed(2)}, ${q.y.toFixed(2)}); eye ${at.x.toFixed(1)},${at.y.toFixed(1)},${at.z.toFixed(1)}`);
+      for (const [part, box] of Object.entries(GALLOWS)) {
+        assert.ok(!crosses(at, p, box), `${name} behind the gallows' ${part}; eye ${at.x.toFixed(1)},${at.y.toFixed(1)},${at.z.toFixed(1)}; ${where.join('; ')}`);
+      }
+    }
+  });
+}

@@ -215,7 +215,8 @@ void main() {
 
   // What each part draws of its own: the yard's pool and lifts, the Hearth's fire ring.
   const built = new Map();
-  for (const view of parts) if (view.build) built.set(view.name, await view.build({ ...kit, tinted, tints: PLAIN_TINTS }, files, breathe));
+  // The sea goes to the builds too: the shore's tide is drawn on the isle's one sea (stages/isle/shore/water.js).
+  for (const view of parts) if (view.build) built.set(view.name, await view.build({ ...kit, tinted, tints: PLAIN_TINTS, sea }, files, breathe));
   const own = [...built.values()];
   for (const o of own) group.add(o.group);
 

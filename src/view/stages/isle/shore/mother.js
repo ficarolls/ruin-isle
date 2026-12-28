@@ -1,0 +1,552 @@
+// Mother Tide. The water reads the same pose as the model. In the wall only her shadow shows.
+// Outside it, the head stays over the guardian the sword can strike, even as the jaw moves.
+import * as THREE from 'three';
+import { depth } from '../../../light.js';
+import { clone } from 'three/addons/utils/SkeletonUtils.js';
+import { FIELD, LEAD, TIDE_HITS } from '../../../../levels/isle/shore/tide-guardian.js';
+import { LIFT, saddle } from '../../../../levels/isle/shore/lift.js';
+import { BITE, COIL, MOUTH, RAIN } from '../../../../levels/isle/shore/mouth.js';
+import { CENTER, HALF, inset } from '../../../../levels/isle/shore/narrow.js';
+import { CAPSULES, SERPENT_CLIP, makeSpray, makeWalls, wallUniforms } from './water.js';
+
+const lungeAt = TIDE_HITS.burst - LEAD.lunge;
+const face = (side, cut) => side < 0 ? FIELD.west + cut : FIELD.east - cut;
+const clamp = v => Math.min(1, Math.max(0, v));
+
+function serpent(file, toon, uniforms) {
+  const model = clone(file.scene), bones = {}, group = new THREE.Group();
+  const flash = { value: 0 }, hero = { value: new THREE.Vector3() };
+  const healed = { value: 0 }, seated = { value: 0 };
+  // Fold the crest under the saddles as she settles. Outside the two
+  // narrow strips keep the profile of the fins, including their shadows.
+  const fold = {
+    vertexHead: 'uniform float uSeated;\n',
+    vertexEnd: `
+      if (uSeated > 0.) {
+        vec3 p = (modelMatrix * vec4(transformed, 1.)).xyz;
+        vec2 gap = vec2(length(p.xz - vec2(clamp(p.x, 33.7, 48.), -433.2)),
+                        length(p.xz - vec2(33.7, clamp(p.z, -433.2, -421.35))));
+        float bed = clamp(p.x - 21., 14., 26.) - clamp((p.z + 431.9) * 10.5 / 9.2, 0., 10.5);
+        float tuck = uSeated * (1. - smoothstep(1.45, 3.1, min(gap.x, gap.y)));
+        float dy = min(0., bed - .19 - p.y) * tuck;
+        transformed += inverse(mat3(modelMatrix)) * vec3(0., dy, 0.);
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(transformed, 1.);
+      }`
+  };
+  model.traverse(o => {
+    if (o.isBone) bones[o.name] = o;
+    if (!o.isMesh) return;
+    o.material = toon({
+      key: 'shore-tide-' + o.name, map: o.material.map, color: o.material.map ? 0xffffff : o.material.color,
+      ash: false, uniforms: { ...uniforms, uTideHit: flash, uHealed: healed, uSeated: seated, uSwimmer: hero },
+      head: SERPENT_CLIP.head + 'varying vec3 vMarks; uniform float uTideHit, uHealed; uniform vec3 uSwimmer;\n',
+      vertexEnd: fold.vertexEnd, vertexHead: fold.vertexHead + 'attribute float _eyes, _sick, _ash;\n',
+      vertex: 'vMarks = vec3(_eyes, _sick, _ash);\n',
+      albedo: SERPENT_CLIP.albedo + `
+        // A small dithered window through scales between the camera and the hero. Nothing behind him is cut.
+        vec3 ray = normalize(vAt - cameraPosition), toHero = uSwimmer - cameraPosition;
+        float depth = dot(toHero, ray);
+        if (depth > 0. && length(vAt - cameraPosition) < depth - .24) {
+          vec3 across = toHero - ray * depth;
+          float gap = length(across * vec3(1., .57, 1.));
+          float grain = fract(52.982 * fract(dot(gl_FragCoord.xy, vec2(.06711, .00584))));
+          if (grain > .045 + .955 * smoothstep(.47, .92, gap)) discard;
+        }
+        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.68, .64, .76), vMarks.z * .55 * (1. - uHealed));
+        glow += mix(vec3(.65, .18, 1.1), vec3(.32, 1., .85), uHealed) * vMarks.x * 2.;
+        glow += vec3(.65, .18, 1.1) * vMarks.y * .32 * (1. - uHealed);
+        glow += vec3(.6, .8, .95) * uTideHit;`
+    });
+    o.customDepthMaterial = depth({ ...fold, uniforms: { uSeated: seated } });
+    o.material.userData.sightCut = true;
+    o.castShadow = o.receiveShadow = true;
+    o.frustumCulled = false;
+  });
+  group.add(model);
+  const mixer = new THREE.AnimationMixer(model);
+  const clips = Object.fromEntries(file.animations.map(a => [a.name, mixer.clipAction(a).setLoop(THREE.LoopOnce, 1)]));
+  const spine = [...Array.from({ length: 24 }, (_, i) => bones['Spine' + (i + 1)]), bones.TailFin];
+  const dive = new THREE.Vector3(), p = new THREE.Vector3(), dir = new THREE.Vector3(), aim = new THREE.Vector3();
+  const q = new THREE.Quaternion(), parent = new THREE.Quaternion(), rotation = new THREE.Matrix4();
+  const rest = spine.map(b => b.quaternion.clone());
+  // The file gives the saddle in the author's z-up rest pose. Follow the head bone,
+  // including the tilt in Lift, and register that point to the board used by the rules.
+  const { at, half } = file.scene.userData.tide.saddle;
+  const seat = bones.Head.worldToLocal(new THREE.Vector3(at[0], at[2] + half[0] * .19, -at[1]));
+  let action;
+  function pose(name, time) {
+    if (action !== clips[name]) {
+      action?.stop();
+      action = clips[name];
+      action.clampWhenFinished = true;
+      action.play();
+    }
+    action.enabled = true;
+    action.time = time;
+    mixer.update(0);
+  }
+  // Lay the articulated spine from the neck back into the sea. Each segment retains its authored length.
+  function lay(side, z, time, list, home = 0) {
+    let arc = 0;
+    for (let i = 0; i < 24; i++) {
+      const bone = spine[i], next = spine[i + 1];
+      bone.quaternion.copy(rest[i]);
+      bone.updateWorldMatrix(false, false);
+      next.updateWorldMatrix(false, false);
+      p.setFromMatrixPosition(bone.matrixWorld);
+      dir.setFromMatrixPosition(next.matrixWorld).sub(p);
+      arc += dir.length();
+      const wave = Math.sin(arc * .5 - time * 3);
+      if (healed.value) {
+        // Her back settles round the Crown's west corner. Follow the two slopes
+        // of BACK, below their saddles, then let the last rings trail into the sea.
+        aim.set(.09 * wave, -1, -.23);
+        if (home) {
+          const x = Math.max(33.7, p.x - 2);
+          if (p.x > 34.3) aim.set(x - p.x, Math.max(14, x - 21) - 4.8 - p.y, -434.65 - p.z);
+          else if (p.z < -422) aim.set(32.75 - p.x, Math.max(3.5, 14 - (p.z + 431.9) * 10.5 / 9.2) - 3.65 - p.y, 2);
+          else aim.set(.42, -1, .6);
+          aim.normalize().lerp(dive.set(.09 * wave, -1, -.23), 1 - home);
+        }
+      }
+      else if (!list) aim.set(side, .012 * Math.sin(arc * .55 - time * 3), .04 * wave);
+      else aim.set(side, (FIELD.y + 1.55 + .65 * wave - p.y) * .48, (z + 1.15 * wave - p.z) * .45);
+      aim.normalize();
+      // Rotate in parent space. Aiming in world space would roll her fins with her turn.
+      parent.setFromRotationMatrix(rotation.extractRotation(bone.parent.matrixWorld)).invert();
+      q.setFromUnitVectors(dir.normalize().applyQuaternion(parent), aim.applyQuaternion(parent));
+      bone.quaternion.premultiply(q);
+      bone.updateWorldMatrix(false, false);
+      if (list && i % 2 === 0 && i < 22) list[2 + i / 2].set(p.x, p.y, p.z, 1.18 - i * .035);
+    }
+    bones.TailFin.updateWorldMatrix(false, false);
+  }
+  return {
+    group,
+    hero, healed, seated,
+    carry(fight, now) {
+      const h = saddle(fight, now), age = fight.lift ? now - fight.lift.since : LIFT;
+      group.position.set(0, 0, 0);
+      group.scale.y = 1;
+      const home = THREE.MathUtils.smoothstep(age, LIFT - 50, LIFT);
+      seated.value = home;
+      group.rotation.y = -Math.PI / 2 * (1 - home);
+      model.scale.setScalar(file.scene.userData.tide.tall);
+      model.rotation.z = 0;
+      pose(age < LIFT ? 'Lift' : 'Healed', age < LIFT ? age / 60 : 0);
+      group.updateMatrixWorld(true);
+      p.copy(seat).applyMatrix4(bones.Head.matrixWorld);
+      group.position.set(h.x - p.x, h.y - p.y - 1.12 * home, h.z - p.z - 1.04 * home);
+      group.updateMatrixWorld(true);
+      lay(0, h.z, now / 60, null, home);
+      flash.value = 0;
+    },
+    gape(e, tick, list) {
+      const shut = e.state === 'stun', bite = !shut && tick > BITE - 15;
+      group.position.set(0, 0, 0);
+      group.scale.y = 1;
+      group.rotation.y = -Math.PI / 2;
+      model.scale.setScalar(file.scene.userData.tide.tall * .84);
+      model.rotation.z = .54;
+      pose(shut ? 'Hurt' : bite ? 'Bite' : 'MouthOpen', shut ? .3 : bite ? clamp(.5 + (tick - BITE) / 54) : .32 + 1.55 * clamp(tick / (BITE - 15)));
+      group.updateMatrixWorld(true);
+      p.setFromMatrixPosition(bones.Jaw.matrixWorld);
+      const y = FIELD.y + (shut ? 1.1 : 2.1 + .14 * Math.sin(tick * .08));
+      group.position.set(e.x - p.x, y - p.y, e.z - p.z);
+      list[0].set(e.x, y, e.z + 1.5, .85);
+      list[1].set(e.x, y, e.z, 1.6);
+      flash.value = clamp(1 - e.flash / 8) * .8;
+    },
+    show(e, tick, list, side, back) {
+      const biting = e.move === 'snap' && e.state === 'tell';
+      // Coil lays her chin down. Bite closes at the impact tick in the file's own timing.
+      group.scale.y = 1;
+      model.scale.setScalar(file.scene.userData.tide.tall * .68);
+      pose(biting ? 'Bite' : 'Coil', biting ? clamp(.5 + (tick - TIDE_HITS.snap) / 32) : 0);
+      // The authored coil points sharply down. Bring her chin level and turn one cheek to him as she lands.
+      const settle = clamp((tick - lungeAt) / 18);
+      model.rotation.z = biting ? 0 : .69 - .15 * settle;
+      const turn = e.z > (FIELD.z0 + FIELD.z1) / 2 ? 1 : -1;
+      group.rotation.y = (side < 0 ? 0 : Math.PI) + (biting ? 0 : side * turn * .45 * settle);
+      group.position.set(0, 0, 0);
+      group.updateMatrixWorld(true);
+      p.setFromMatrixPosition(bones.Jaw.matrixWorld);
+      const leap = e.move === 'burst' && e.state === 'tell' ? Math.sin(Math.PI * clamp((tick - lungeAt) / LEAD.lunge)) : 0;
+      const y = FIELD.y + (biting ? 1.7 : 1.12) + leap * 2.1 - back * 2.7;
+      group.position.set(e.x - p.x, y - p.y, e.z - p.z);
+      group.updateMatrixWorld(true);
+      list[0].set(e.x - side * 1.8, y, e.z, .75);
+      list[1].set(e.x, y, e.z, 1.45);
+      lay(side, e.z, tick / 60, list);
+      flash.value = clamp(1 - e.flash / 8) * .48;
+    },
+    sweep(side, z, reach, time, cut) {
+      // The fin leads, with the rest of the animal still behind the opposite wall.
+      group.scale.y = 1;
+      model.scale.setScalar(file.scene.userData.tide.tall * .8);
+      model.rotation.z = 0;
+      pose('Swim', 0);
+      group.position.set(0, 0, 0);
+      group.rotation.y = side < 0 ? 0 : Math.PI;
+      group.updateMatrixWorld(true);
+      lay(side, 0, time);
+      p.setFromMatrixPosition(bones.TailFin.matrixWorld);
+      group.scale.y = .32;
+      group.position.set(face(-side, cut) + side * reach - p.x, FIELD.y + .16 - p.y * group.scale.y, z - p.z);
+      flash.value = 0;
+    }
+  };
+}
+
+/** The shadow leads with its snout, then turns into the trench as the face swells. */
+function stalk(list, e, side, way, time, press, cut) {
+  const x = face(side, cut) + side * (FIELD.deep + .4 - 2.45 * press * press), y = FIELD.y + 2.4;
+  list[0].set(x + side * .35, y, e.z + way * 1.5 * (1 - press), .68);
+  list[1].set(x, y, e.z, 1.25 + press * .85);
+  for (let i = 2; i < CAPSULES; i++) {
+    const wave = Math.sin(time * 2.3 - i * .8), along = (i - 1) * 2.1;
+    list[i].set(face(side, cut) + side * (2.4 + along * .1 + wave * .35), y + wave * .5,
+      e.z - way * along, 1.4 - .07 * i);
+  }
+}
+
+export function makeMotherTide(file, toon) {
+  const group = new THREE.Group(), u = wallUniforms();
+  group.name = 'shore-mother-tide';
+  u.uCorridor.value.set(FIELD.west, FIELD.z0, FIELD.east, FIELD.z1);
+  u.uWallY.value.x = FIELD.y;
+  u.uWallDetail.value.y = 1;
+  const walls = makeWalls(u), body = serpent(file, toon, u);
+  walls.material.userData.sightCut = true;
+  const foam = makeFoam(), wave = makeWave();
+  group.add(foam.mesh, wave);
+  const spray = makeSpray(u, 900, body.hero.value), breach = spray.material.uniforms.uBreach.value;
+  group.add(walls, body.group, spray);
+  const list = u.uSerpent.value, [lo, hi] = u.uSerpentBox.value;
+  const dark = darkSea();
+  group.add(dark.group);
+  let last, way = -1, splashX, splashZ;
+  return {
+    group,
+    update(run, fight, level) {
+      const won = fight?.state === 'won';
+      // Keep the lip above sea level until the saddle clears the surface.
+      const rise = won ? fight.lift ? clamp((run.tick - fight.lift.since) / LIFT) : 1 : 0;
+      u.uFall.value = rise * (.38 + .62 * THREE.MathUtils.smoothstep(rise, .36, .64));
+      walls.visible = u.uFall.value < 1;
+      body.seated.value = 0;
+      body.healed.value = won ? 1 : 0;
+      group.visible = run.part === 'shore';
+      if (!group.visible) return;
+      u.uWallY.value.y = Math.max(level + .4, FIELD.y + 5);
+      const e = fight?.state === 'on' && run.enemies.find(f => f.id === fight.id && f.guard === 'tide');
+      u.uWallHero.value.set(run.hero.x, run.hero.y + .85, run.hero.z, e ? 1 : 0);
+      const cut = inset(fight);
+      u.uCorridor.value.set(FIELD.west + cut, FIELD.z0, FIELD.east - cut, FIELD.z1);
+      wave.visible = false;
+      foam.mesh.visible = false;
+      spray.visible = !!e;
+      breach.set(0, -100, 0, 0);
+      body.group.visible = false;
+      for (const c of list) c.set(0, -100, 0, 0);
+      body.hero.value.set(run.hero.x, run.hero.y + .85, run.hero.z);
+      dark.update(run, fight, e);
+      if (!e) {
+        last = null;
+        if (won) {
+          body.group.visible = true;
+          body.carry(fight, run.tick);
+        }
+        return;
+      }
+      const t = e.tide, side = t.side;
+      if (last !== e) {
+        last = e;
+        splashX = null;
+        way = e.z < (FIELD.z0 + FIELD.z1) / 2 ? -1 : 1;
+      }
+      if (Math.abs(e.z - e.pz) > .01) way = Math.sign(e.z - e.pz);
+      const move = e.state === 'tell' ? e.move : null, tick = run.tick - (e.moveTick ?? 0);
+      const back = e.y < FIELD.y ? clamp((e.stateTick + 1) / 15) : 0;
+      if (t.out || (back > 0 && back < 1)) {
+        body.group.visible = true;
+        if (e.move === 'gulp') body.gape(e, tick, list);
+        else body.show(e, tick, list, side, back);
+      } else if (!back) {
+        const press = move === 'cross' ? clamp(tick / (TIDE_HITS.cross - LEAD.lunge)) : move === 'burst' && tick < lungeAt ? tick / lungeAt : move === 'snap' ? clamp(tick / 30) : 0;
+        stalk(list, e, side, way, run.tick / 60, press, cut);
+      }
+      if (move === 'wave') {
+        const age = tick - TIDE_HITS.wave;
+        // Its crest passes his feet on the low hit, then breaks on the south beach.
+        const z = age <= 0 ? THREE.MathUtils.lerp(FIELD.z0, run.hero.z, tick / TIDE_HITS.wave) : run.hero.z + age * .65;
+        wave.position.set(CENTER.x, FIELD.y, z);
+        wave.visible = z < FIELD.z1;
+        wave.material.uniforms.age.value = tick / 60;
+      }
+      if (move === 'tail') {
+        // The mark is fixed at the start. A dodge must leave the tail behind.
+        const z = THREE.MathUtils.clamp(e.aim.z, FIELD.z0 + 1.5, FIELD.z1 - 1.5);
+        const age = tick - TIDE_HITS.tail, k = clamp(1 + age / 12) * clamp(1 - age / 18);
+        const reach = (FIELD.east - FIELD.west - 2 * cut) * k;
+        const x = face(-side, cut), lift = clamp(tick / (TIDE_HITS.tail - 12)) * clamp(1 - age / 18);
+        // Leave a gap between the two shadows so the shader never joins them across the trench.
+        list[CAPSULES - 3].w = 0;
+        list[CAPSULES - 2].set(x - side * 3, FIELD.y + .65, z, .65);
+        list[CAPSULES - 1].set(x - side * (2.5 - 2.6 * lift), FIELD.y + .7, z, .95);
+        if (reach > 0) {
+          body.group.visible = true;
+          body.sweep(side, z, reach, tick / 60, cut);
+          breach.set(x + side * reach, FIELD.y + .25, z, 1.2);
+        }
+        // Water pushed ahead of the fin runs out from the foot of the wall. At arm's
+        // length his cloak hides the middle of the breach, but the breaking lip leads away.
+        const wash = 5 * clamp(tick / (TIDE_HITS.tail - 12));
+        const length = Math.max(wash, reach);
+        foam.mesh.visible = length > 0 && age < 18;
+        foam.mesh.position.set(x + side * length * .5, FIELD.y + .085, z);
+        foam.mesh.scale.set(side * length, 2.7, 1);
+        foam.age.value = clamp((age + 12) / 30);
+        foam.press.value = clamp(tick / (TIDE_HITS.tail - 12));
+      } else if (t.out && e.move !== 'gulp') {
+        const x = face(side, cut);
+        breach.set(x - side * 1.1, FIELD.y + 1, e.z, move ? 1.8 : .7);
+      }
+      const age = run.tick - fight.splashAt;
+      if (age === 0 || splashX == null) { splashX = run.hero.x; splashZ = run.hero.z; }
+      if (age < 22) breach.set(splashX, FIELD.y, splashZ, .95 * (1 - age / 22));
+      lo.setScalar(1e4);
+      hi.setScalar(-1e4);
+      for (const c of list) if (c.w > 0) { lo.min(c); hi.max(c); }
+    }
+  };
+}
+
+// One ribbon of white water along her low sweep.
+function makeFoam() {
+  const geometry = new THREE.PlaneGeometry(1, 1, 64, 6);
+  const age = { value: 0 }, press = { value: 0 };
+  const material = new THREE.ShaderMaterial({
+    name: 'tide-white-water', transparent: true, depthWrite: false, side: THREE.DoubleSide,
+    uniforms: { age, press },
+    vertexShader: `
+      varying vec2 vUv;
+      uniform float age, press;
+      void main() {
+        vUv = uv;
+        vec3 p = position;
+        p.z += .04 * sin(uv.x * 43. + age * 3.) * sin(uv.x * 17. - age * 6.);
+        p.z += .18 * press * smoothstep(.66, .91, uv.x) * (1. - smoothstep(.91, 1., uv.x)) * (1. - age);
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(p, 1.);
+      }`,
+    fragmentShader: `
+      varying vec2 vUv;
+      uniform float age, press;
+      void main() {
+        float time = press * 7. + age * 14.;
+        vec2 p = vUv * vec2(19. + age * 63., 15.);
+        float wave = sin(p.x - time + sin(p.y)) * sin(p.y * 1.7 + time);
+        float lace = sin(p.x * 3. + p.y * 4. + time) * sin(p.y * 3.7 - p.x + wave * 3.);
+        float edge = abs(vUv.y - .5) + .05 * wave + .025 * lace;
+        float lip = abs(vUv.x - .92 + 1.4 * edge * edge + .02 * wave);
+        float froth = (1. - smoothstep(.018, .12 + .06 * lace, lip)) * (1. - smoothstep(.22, .47, edge)) * press;
+        float water = (1. - smoothstep(.12, .43, edge)) * sin(vUv.x * 3.14159);
+        vec3 colour = mix(vec3(.08, .6, .74), vec3(.8, .99, 1.), smoothstep(.1, .32, edge + .12 * lace));
+        gl_FragColor = vec4(mix(colour, vec3(1.), froth), max(froth, water * (.38 + .55 * age)) * (1. - age * age));
+      }`
+  });
+  const mesh = new THREE.Mesh(geometry, material);
+  mesh.name = 'shore-tide-foam';
+  mesh.rotation.x = -Math.PI / 2;
+  return { mesh, age, press };
+}
+
+/** A steep curling wave with a broken lip and a violet wake, below both decks. */
+function makeWave() {
+  const mat = new THREE.ShaderMaterial({
+    uniforms: { age: { value: 0 } }, side: THREE.DoubleSide,
+    vertexShader: `
+      uniform float age;
+      varying vec2 v;
+      void main() {
+        v = uv;
+        float x = position.x;
+        float r = sin(x * 3. + age * 7.) * .08 + cos(x * 5. - age * 11.) * .05;
+        float lip = smoothstep(.48, .8, uv.y) * (1. - smoothstep(.8, 1., uv.y));
+        vec3 p = vec3(x, .055 + lip * (1.02 + r), (uv.y - .8) * 5. + r + lip * .4);
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(p, 1.);
+      }`,
+    fragmentShader: `
+      uniform float age;
+      varying vec2 v;
+      void main() {
+        float fringe = sin(123. * v.x + v.y * 22. + age * 14.) * .04 + sin(89. * v.x - age * 8.) * .04;
+        float foam = smoothstep(.66, .8, v.y + fringe) * (1. - smoothstep(.8, .96, v.y + fringe));
+        foam *= .63 + .37 * sin(v.x * 168. + v.y * 42. + age * 11.);
+        float stripe = smoothstep(.7, .99, sin(v.y * 25. + age * 12. + fringe * 12.));
+        vec3 c = mix(vec3(.095,.035,.3), vec3(.02,.39,.65), v.y);
+        c += vec3(.57,.14,.91) * (stripe + smoothstep(.93,.98,v.y)) * (1. - foam);
+        if (v.y < .18 + fringe && stripe < .45) discard;
+        gl_FragColor = vec4(mix(c, vec3(.86,.86,1.35), foam), 1.);
+      }`
+  });
+  return new THREE.Mesh(new THREE.PlaneGeometry(HALF * 2, 1, 96, 22), mat);
+}
+
+// Black throat, gold light drawn towards it, low coil, falling water and the pair of pearls.
+function darkSea() {
+  const group = new THREE.Group(), globe = new THREE.SphereGeometry(1, 24, 16);
+  const mesh = (geometry, color) => {
+    const m = new THREE.Mesh(geometry, new THREE.MeshBasicMaterial({ color }));
+    group.add(m);
+    return m;
+  };
+  // Colour the foam, scales and nacre once in local space. The advancing ring and the
+  // three drops share the same violet warning, with a pale edge against the dark floor.
+  function shaded(geometry, paint) {
+    const { position, normal, uv } = geometry.attributes, colors = [];
+    for (let i = 0; i < position.count; i++) {
+      const color = paint(normal.getX(i), normal.getY(i), normal.getZ(i), uv.getX(i));
+      colors.push(color.r, color.g, color.b);
+    }
+    geometry.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+    const m = mesh(geometry, 0xffffff);
+    m.material.vertexColors = true;
+    return m;
+  }
+  const throat = mesh(globe, 0x140d29);
+  const pearls = [-1, 1].map(() => {
+    const p = shaded(globe.clone(), (x, y, z) => {
+      const gleam = -.46 * x + .5 * y + .73 * z;
+      return new THREE.Color(0xc27742).lerp(new THREE.Color(0xffe3a3), .5 + .5 * y)
+        .add(new THREE.Color(1, .93, .78).multiplyScalar(3 * Math.pow(clamp(gleam), 24) + .42 * (1 - Math.abs(z))));
+    });
+    p.scale.setScalar(.29);
+    const rim = mesh(new THREE.TorusGeometry(.5, .035, 6, 32), 0xffcf68);
+    rim.rotation.x = Math.PI / 2;
+    return { p, rim };
+  });
+  const coil = shaded(new THREE.TorusGeometry(8.25, .56, 16, 256), (x, y, z, u) => {
+    const band = .5 + .5 * Math.cos(64 * Math.PI * u + 4 * z);
+    return new THREE.Color(0x312c69).lerp(new THREE.Color(0xb15ffc), clamp(.48 - z * .52 - .3 * band))
+      .lerp(new THREE.Color(0xdefbff), clamp((-z + .22 * band - .91) * 4));
+  });
+  coil.rotation.x = Math.PI / 2;
+  const dropShape = globe.clone(), points = dropShape.attributes.position;
+  for (let i = 0; i < points.count; i++) {
+    const taper = 1 - .7 * points.getY(i);
+    points.setXYZ(i, points.getX(i) * taper, points.getY(i), points.getZ(i) * taper);
+  }
+  dropShape.computeVertexNormals();
+  const drops = RAIN.map(() => shaded(dropShape, (x, y, z) =>
+    new THREE.Color(0x6143b5).lerp(new THREE.Color(0x71ebff), clamp(y + .42))
+      .lerp(new THREE.Color(0xe3d9ff), clamp(1 - Math.abs(z) + 3 * Math.max(0, .9 * z - .44 * x - .85)))));
+  const landing = mesh(new THREE.TorusGeometry(1.4, .055, 6, 48), 0xc687ff);
+  landing.rotation.x = Math.PI / 2;
+  const rays = new THREE.InstancedMesh(globe, new THREE.MeshBasicMaterial({ color: new THREE.Color(2, 1.28, .44) }), 30);
+  rays.frustumCulled = false;
+  group.add(rays);
+  // One batch of spray. On the coil the crests run inward. Rain breaks from
+  // three places on the north wall, with a trail and a splash at each hit.
+  const spray = new THREE.InstancedMesh(new THREE.SphereGeometry(1, 6, 4),
+    new THREE.MeshBasicMaterial({ color: new THREE.Color(.67, 1.19, 1.65) }), 72);
+  spray.frustumCulled = false;
+  group.add(spray);
+  const spark = new THREE.Object3D();
+  const source = new THREE.Vector3(), point = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0);
+  function arc(aim, i, k) {
+    source.set(CENTER.x + (i - 1) * 7, FIELD.y + 4.7, FIELD.z0);
+    point.lerpVectors(source, aim, k);
+    point.y = FIELD.y + (1 - k) * (4.7 + k * 12);
+    return point;
+  }
+  return {
+    group,
+    update(run, fight, e) {
+      group.visible = e?.part === 2;
+      if (!group.visible) return;
+      const h = run.hero, tick = e.stateTick, tell = e.state === 'tell' && e.move;
+      throat.visible = tell === 'gulp' && tick < BITE - 15;
+      rays.visible = throat.visible && run.charge >= 1;
+      if (throat.visible) {
+        throat.position.set(MOUTH.x, FIELD.y + 2.55 + .14 * Math.sin(tick * .08), MOUTH.z + 1.42);
+        throat.scale.set(1, 1.02, .54);
+      }
+      if (rays.visible) {
+        const yaw = Math.atan2(h.x - MOUTH.x, h.z - MOUTH.z);
+        for (let i = 0; i < rays.count; i++) {
+          const k = (i / rays.count + tick / 56) % 1, a = i * 2.4 + tick * .08, r = .27 + Math.sin(k * Math.PI) * .63;
+          spark.position.lerpVectors(h, throat.position, k);
+          spark.position.y += 1 - k + Math.sin(a) * r;
+          spark.position.x += Math.cos(a) * r;
+          spark.scale.set(.033, .033, .13);
+          spark.rotation.y = yaw;
+          spark.updateMatrix();
+          rays.setMatrixAt(i, spark.matrix);
+        }
+        rays.instanceMatrix.needsUpdate = true;
+      }
+      const curl = tell === 'coil', rain = tell === 'rain';
+      coil.visible = curl;
+      spray.visible = curl || rain;
+      if (spray.visible) {
+        let count = 0;
+        for (let j = 0; j < 72; j++) {
+          const a = 2.4 * j, size = .03 + .04 * Math.abs(Math.sin(a * 5));
+          if (curl) {
+            const k = clamp(tick / COIL), leap = (tick / 23 + j * .23) % 1;
+            const r = 8.25 * (1.5 - .5 * k) - 1.25 * leap;
+            spark.position.set(CENTER.x + Math.cos(a) * r, FIELD.y + .14 + (1 - leap) * (.55 + leap + k * k), CENTER.z + Math.sin(a) * r);
+            spark.rotation.set(0, -a, 0);
+            spark.scale.set(.23, size, size);
+          } else {
+            const i = j % 3, age = tick - RAIN[i];
+            if (age < -46 || age > 10) continue;
+            if (age < 0) {
+              const k = clamp(1 + age / 46 - .015 * Math.floor(j / 3));
+              spark.position.copy(arc(e.aim, i, k));
+              spark.position.x += .37 * Math.sin(a);
+              spark.position.y += .34 * Math.cos(a);
+            } else {
+              const r = .45 + .13 * age;
+              spark.position.set(e.aim.x + r * Math.cos(a), FIELD.y + .14 + (10 - age) * (.06 + size), e.aim.z + r * Math.sin(a));
+            }
+            spark.rotation.set(0, 0, 0);
+            spark.scale.set(size, size * 2.2, size);
+          }
+          spark.updateMatrix();
+          spray.setMatrixAt(count++, spark.matrix);
+        }
+        spray.count = count;
+        spray.instanceMatrix.needsUpdate = true;
+      }
+      if (coil.visible) {
+        const scale = 1 + .5 * (1 - clamp(tick / COIL));
+        coil.material.color.setScalar(1 + 1.4 * clamp(1 - (COIL - tick) / 9));
+        coil.position.set(CENTER.x, FIELD.y + .18 - .08 * Math.max(0, tick - COIL), CENTER.z);
+        coil.scale.set(scale, scale, 1);
+      }
+      landing.visible = rain;
+      if (rain) {
+        const left = RAIN.find(at => at >= tick) ?? tick;
+        landing.material.color.setHex(left - tick < 5 ? 0xffefff : 0xc687ff);
+      }
+      if (landing.visible) landing.position.set(e.aim.x, FIELD.y + .07, e.aim.z);
+      drops.forEach((drop, i) => {
+        const k = (tick - RAIN[i]) / 46;
+        drop.visible = rain && k >= -1 && k < 0;
+        if (!drop.visible) return;
+        drop.position.copy(arc(e.aim, i, 1 + k));
+        drop.quaternion.setFromUnitVectors(up, point.set(source.x - e.aim.x, 16.7 + 24 * k, source.z - e.aim.z).normalize());
+        drop.scale.set(.38, 1.1, .38);
+      });
+      pearls.forEach(({ p, rim }, i) => {
+        const spot = fight.pearls?.[i];
+        p.visible = rim.visible = !!spot;
+        if (!spot) return;
+        p.position.set(spot.x, spot.y + .64 + .11 * Math.sin(run.tick / 14 + i), spot.z);
+        rim.position.set(spot.x, spot.y + .08, spot.z);
+      });
+    }
+  };
+}

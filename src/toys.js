@@ -185,6 +185,7 @@ const kindOf = thing => KINDS[thing.kind];
 
 /** Whether a thing still stands as it was made. */
 export function whole(run, thing) {
+  if (thing.present && !thing.present(run)) return false;
   const w = worldOf(run), st = w.toys[thing.id];
   if (w.broken.includes(thing.id) || thing.id in w.fallen) return false;
   return !st || !st.broken && !st.fall;
@@ -270,7 +271,7 @@ function shapesOf(run, index) {
       continue;
     }
     if (st?.fall && run.tick - st.fall.at < tuning[kind.falls].warn) until = Math.min(until, st.fall.at + tuning[kind.falls].warn);
-    if (w.broken.includes(thing.id) || st?.broken || st?.fall && run.tick - st.fall.at >= tuning[kind.falls].warn) continue;
+    if (thing.present && !thing.present(run) || w.broken.includes(thing.id) || st?.broken || st?.fall && run.tick - st.fall.at >= tuning[kind.falls].warn) continue;
     if (thing.kind === 'smoke' && (st?.recede ?? 0) > run.tick) {
       until = Math.min(until, st.recede);
       continue;
@@ -388,7 +389,7 @@ export function hit(run, blow, events) {
   for (const thing of index.things) {
     const at = placeOf(run, thing);
     if (Math.abs(at.x - shape.x) > 14 || Math.abs(at.z - shape.z) > 14) continue;
-    if (touched.includes(thing.id) || !rules.touches(shape, bodyOf(thing, at), kindOf(thing).r)) continue;
+    if (thing.present && !thing.present(run) || touched.includes(thing.id) || !rules.touches(shape, bodyOf(thing, at), kindOf(thing).r)) continue;
     touched.push(thing.id);
     const burning = (w.toys[thing.id]?.burn ?? 0) > run.tick;
     // The Dawn is light, not flame: it lights no blade and no fire.
@@ -630,8 +631,9 @@ function hurtBodies(run, reach, hurt, events, push) {
   for (const e of run.enemies) {
     if (!e.hp || ['dead', 'dying'].includes(e.state) || e.y === undefined && !e.guardian) continue;
     const body = { x: e.x, z: e.z, y: e.y ?? 0, tall: e.tall ?? TALL };
-    if (!reach(body, e.radius)) continue;
-    rules.harm(run, e, { amount: hurt.foe, way: hurt.way, source: hurt.source, by: hurt.by, x: hurt.x, z: hurt.z }, events);
+    const direct = e.hitParts && hurt.source === 'cannon';
+    if (direct ? hurt.target !== e.id : !reach(body, e.radius)) continue;
+    rules.harm(run, e, { amount: hurt.foe, way: direct ? 'fall' : hurt.way, source: hurt.source, by: hurt.by, x: hurt.x, z: hurt.z }, events);
     if (push && e.hp && !e.guardian) {
       const dx = e.x - hurt.x, dz = e.z - hurt.z, d = Math.hypot(dx, dz) || 1;
       rules.release(run, e);
@@ -922,7 +924,7 @@ function blast(run, index, at, spec, ctx, events) {
   events.push({ type: 'blast', x: at.x, z: at.z, y, r: spec.r, source: ctx.source, id: ctx.id });
   events.push({ type: 'noise', x: at.x, z: at.z, y, r: 18 });
   const reach = (body, radius) => Math.hypot(body.x - at.x, body.z - at.z) <= spec.r + radius && overlap({ low: y - 1, high: y + 3 }, body);
-  hurtBodies(run, reach, { hearts: spec.hearts, foe: spec.foe, way: 'blast', source: ctx.source, id: ctx.id, since: ctx.since, by: ctx.by, weight: 'heavy', x: at.x, z: at.z }, events, spec.push ?? 1.5);
+  hurtBodies(run, reach, { hearts: spec.hearts, foe: spec.foe, way: 'blast', target: ctx.target, source: ctx.source, id: ctx.id, since: ctx.since, by: ctx.by, weight: 'heavy', x: at.x, z: at.z }, events, spec.push ?? 1.5);
   // A gourd set off by the player's own blow begins a new fire where it stood; one set off by a fire carries that fire.
   const fire = { by: ctx.by, ox: ctx.ox, oz: ctx.oz, x: at.x, z: at.z, chain: true };
   for (const other of index.things) {
@@ -1085,8 +1087,10 @@ function shoot(run, cannon, st, fuse, events) {
   events.push({ type: 'shot', id: cannon.id, ...mouth, fx: cannon.fx, fz: cannon.fz });
   events.push({ type: 'noise', ...mouth, y: cannon.y, r: 24 });
   if (!hero.air && hero.on === cannon.id) {
-    Object.assign(hero, { vy: t.fly.up, air: 1, on: null, top: hero.y, leap: true, fx: cannon.fx, fz: cannon.fz });
-    run.world.flung = { vx: cannon.fx * t.fly.ahead, vz: cannon.fz * t.fly.ahead };
+    // A cannon may be aimed at its own mark (the shore's): its own rise and speed ahead.
+    const fly = cannon.fly ?? t.fly;
+    Object.assign(hero, { vy: fly.up, air: 1, on: null, top: hero.y, leap: true, fx: cannon.fx, fz: cannon.fz });
+    run.world.flung = { vx: cannon.fx * fly.ahead, vz: cannon.fz * fly.ahead };
     events.push({ type: 'launch', x: hero.x, z: hero.z, by: 'cannon' });
     return;
   }
@@ -1101,15 +1105,18 @@ function flight(run, index, cannon, st, events) {
     b.z += cannon.fz * stride / steps;
     b.left -= stride / steps;
     const ball = { x: b.x, z: b.z, low: b.y - .3, high: b.y + .3 };
-    const body = [{ x: run.hero.x, z: run.hero.z, y: run.hero.y, tall: TALL, r: run.tuning.hero.radius },
-      ...run.enemies.filter(e => e.hp && e.y !== undefined).map(e => ({ x: e.x, z: e.z, y: e.y, tall: e.tall ?? TALL, r: e.radius }))]
-      .some(o => Math.hypot(o.x - b.x, o.z - b.z) <= o.r + .3 && overlap(ball, o));
+    const touches = (p, r = p.radius) => Math.hypot(p.x - b.x, p.z - b.z) <= r + .3 && overlap(ball, { y: p.y, tall: p.tall ?? TALL });
+    const stopped = cannon.checkFlight && !rules.clearRay(run, cannon, b, ['toy-' + cannon.id], 0, ball);
+    const hero = touches(run.hero, run.tuning.hero.radius);
+    const body = hero || !stopped && run.enemies.find(e => e.hp && e.y !== undefined && (e.hitParts
+      ? e.hitParts.some(p => touches(p) && rules.clearRay(run, b, p, undefined, 0, ball))
+      : touches(e)));
     const thing = !body && index.things.find(o => o !== cannon && whole(run, o) && kindOf(o).solid &&
       Math.hypot(placeOf(run, o).x - b.x, placeOf(run, o).z - b.z) <= kindOf(o).r + .3 && overlap(ball, bodyOf(o, placeOf(run, o))));
     const ground = (floorOf(run, b.x, b.z, b.y + 2)?.y ?? -Infinity) > b.y;
-    if (body || thing || ground || b.left <= 0) {
+    if (stopped || body || thing || ground || b.left <= 0) {
       delete st.ball;
-      blast(run, index, { x: b.x, z: b.z, y: b.y - .8 }, t, { by: b.by, ox: b.ox, oz: b.oz, source: 'cannon', id: cannon.id, since: b.since }, events);
+      blast(run, index, { x: b.x, z: b.z, y: b.y - .8 }, t, { by: b.by, ox: b.ox, oz: b.oz, source: 'cannon', id: cannon.id, target: body?.id, since: b.since }, events);
       return;
     }
   }

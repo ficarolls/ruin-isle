@@ -47,7 +47,10 @@ const none = () => [];
  *                             `{ id, hl, hw, pose, prev, fixed }`; ids distinct from platforms and things
  *   warm                      warm air: `[{ x, z, r, top, rise }]`
  *   steep(x, z)               a slope over 45° there: `{ gx, gz, slope }` (the way down), on which the hero slides
- *   waterAt(x, z)             deep water above the sea there (its surface), or null: who goes under comes back as from the sea
+ *   waterAt(x, z, run)        deep water above the sea there (its surface), or null: who goes under comes back as from the sea
+ *   drowns(run, hero)         deep water over the ground he stands on: 'deep', 'wave', 'rise' or 'free' (sim.js drown), or null
+ *   wetAt(run, x, z, y)       whether water will cover that ground before it is still: no safe place there
+ *   backAt(run, hero)         where he comes back from the water, `{ x, z, y }`, before the safe place, or null
  *   keepOff(x, z, foe)        optional: ground no foe walks onto by its own will (a foe already on it walks off)
  *   anchor                    `{ x, z, y, fx, fz }`: where one stands again in it; anchors: all of them, for passing
  *   from                      named starts of the lab: `{ tower: { x, z, y, fx, fz } }`, in this part
@@ -198,8 +201,9 @@ export function makeIsle({ name, parts, first, lab = false, kept, extra = {} }) 
   const SEA_FLOOR = SEA - 6;
   const height = (x, z) => land(x, z) ?? SEA_FLOOR;
   const hole = (x, z) => land(x, z) === null && !FIXED.some(p => over(p, x, z));
-  // The world ends far out at sea; there the land pushes back.
-  const walk = (x, z) => Math.max(Math.abs(x), Math.abs(z)) - 400;
+  // The world ends far out at sea; there the land pushes back. To the north it reaches past the farthest ready part.
+  const NORTH = Math.max(400, ...ready.map(p => Number.isFinite(p.bounds?.z0) ? 10 - p.bounds.z0 : 400));
+  const walk = (x, z) => Math.max(Math.abs(x) - 400, z - 400, -z - NORTH);
 
   // The sides of platforms are walls up to half a step under their top: higher feet step onto it.
   const side = p => ({ box: true, x: (p.x0 + p.x1) / 2, z: (p.z0 + p.z1) / 2, hx: (p.x1 - p.x0) / 2, hz: (p.z1 - p.z0) / 2,
@@ -375,7 +379,11 @@ export function makeIsle({ name, parts, first, lab = false, kept, extra = {} }) 
     // Slopes too steep to stand on (over 45°): the part under (x, z) gives the way down, or null.
     steep: (x, z) => BY[partAt(x, z)]?.steep?.(x, z) ?? null,
     // Deep water above the sea (the cave's lake): its surface at (x, z), or null; the sea's rule reads it (sim.js).
-    waterAt: (x, z) => BY[partAt(x, z)]?.waterAt?.(x, z) ?? null,
+    waterAt: (x, z, run) => BY[partAt(x, z)]?.waterAt?.(x, z, run) ?? null,
+    // A part's tide (the shore): water over standing ground, ground it will cover, where one comes back to from it.
+    ...(ready.some(p => p.drowns) ? { drowns: (run, hero) => BY[partAt(hero.x, hero.z)]?.drowns?.(run, hero) ?? null } : {}),
+    wetAt: (run, x, z, y) => BY[partAt(x, z)]?.wetAt?.(run, x, z, y) ?? false,
+    backAt: (run, hero) => BY[run.part]?.backAt?.(run, hero) ?? null,
     anchor: part => ANCHORS[part],
     anchors: part => ANCHOR_LISTS[part] ?? [],
     contact: (run, shape, events) => scriptOf(run)?.contact?.(run, shape, events),

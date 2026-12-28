@@ -7,6 +7,7 @@ import { PLACES, SECRET_CHESTS, STONES, TOWER, TOWER_WAY, ground } from '../leve
 import { goalOf } from './places.js';
 import { aside, forestOrder, wanderer } from './forest.js';
 import { listenerOrder } from './cave.js';
+import { shoreWalker, shoreWanderer } from './shore.js';
 import { edgeAt } from '../blows.js';
 import { levelOf } from '../levels/index.js';
 import { directions, REACTION } from './dodge.js';
@@ -350,6 +351,10 @@ function fight(run, enemy, memory, style) {
     gap > enemy.radius + tuning.keeper.throw.near + .7 && gap < tuning.keeper.throw.range && clearRay(run, hero, enemy)) {
     return heldStrike(run, enemy);
   }
+  // A guardian whose place names where to stand while it is not open (`stand`, plain data its place keeps: Mother Tide
+  // in her walls, the trench's middle where she lands open), a careful person goes there instead of at its body.
+  const stand = enemy.guardian && !opening ? enemy.stand : null;
+  if (stand) return Math.hypot(stand.x - hero.x, stand.z - hero.z) < .8 ? {} : toward(hero, stand);
   let approach = marks.some(mark => !lowBlow(mark) && touches(mark, enemy, .4)) ? {} : toward(hero, enemy);
   if (enemy.type === 'colossus' && hero.hit && !clearRay(run, hero, enemy)) {
     const direct = toward(hero, enemy);
@@ -529,6 +534,10 @@ export const LAB_BOTS = {
   cave: (run, memory) => caveWalker(run, memory),
   /** Every room and deck of the forest, the view turning (check.py forest's eye test): src/lab/forest.js. */
   wanderer,
+  /** The shore's road with the spear alone (src/lab/shore.js): bells, floater, ebb, the Dawn, back to the ledge. */
+  shoreWalker: (run, memory) => shoreWalker(run, memory),
+  /** The shore's eye test: a tour of the places where walls stand close (src/lab/shore.js). */
+  shoreWanderer: (run, memory) => shoreWanderer(run, memory),
   /**
    * The chapter's end as a player goes it, for live measures (the bench's `?lab` and `__lab.drive`): in the memory it
    * faces Orrin and answers each white blow a few ticks before it lands (the counter); back on the crag it flies as the

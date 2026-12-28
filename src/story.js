@@ -264,7 +264,7 @@ export function talePhase(run, events) {
     if (tale.held >= HELP.hold) answerHelp(run, true, events);
     else if (tale.clock >= tale.offer.until) answerHelp(run, false, events);
   }
-  if (silent(run) && allPowers(run) && tale.clock >= tale.quietUntil) {
+  if (!run.film && tale.quietUntil !== null && silent(run) && allPowers(run) && tale.clock >= tale.quietUntil) {
     tale.mended = true;
     tale.quietUntil = null;
     events.push({ type: 'quiet', on: false }, { type: 'say', line: 'mend' }, { type: 'save', why: 'mend' });
@@ -345,10 +345,10 @@ export function keepIsle(run) {
   }
   // Saved in a memory: it is kept as owed, not as half played; the save stands where the hero left for it.
   let part = run.part;
-  if (run.part === 'terrace' && parts.meadow) {
-    part = 'meadow';
-    const back = run.memoryBack;
-    if (back) parts.meadow.anchor = { x: back.x, z: back.z, y: back.y, support: 0 };
+  const back = run.memoryBack, from = back?.part ?? 'meadow';
+  if (run.part === 'terrace' && parts[from]) {
+    part = from;
+    if (back) parts[from].anchor = { x: back.x, z: back.z, y: back.y, support: back.support ?? 0 };
   }
   return {
     v: 2, level: 'isle', seed: run.seed, part, parts,

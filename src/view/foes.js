@@ -617,9 +617,8 @@ export async function makeFoes({ kinds, parts, files, ground, cue, stage, effect
       for (let i = 0; i < run.enemies.length + Number(!!ruin); i++) {
         const e = run.enemies[i] ?? ruin;
         if (horde && CROWD.includes(e.type)) continue;
-        // Old Antler is drawn by the forest's own picture (his model posed from the rules' clip and board), the Listener
-        // by the cave's.
-        if (e.guard === 'antler' || e.guard === 'listener') continue;
+        // Their stages pose these guardians with the moving ground or water around them.
+        if (e.guard === 'antler' || e.guard === 'listener' || e.guard === 'tide') continue;
         let f = live.get(e.id);
         if (!f) {
           // A guardian's stand-in is made when the fight comes: no place keeps one ready.

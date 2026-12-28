@@ -60,6 +60,10 @@ const states = {
   // A thornling rolls at the hero in `move`: a counter meets the roll and throws it open.
   thornling: { ...light, move: [...light.move, 'dizzy'] },
   pretender: light,
+  // The shore's (isle-shore): the crab and the Drowned keep the crowd's states (their shield, chain and flip are their
+  // own notes, not states).
+  crab: light,
+  drowned: light,
   tusker: { spawn: ['move', 'tell', 'dead'], move: ['tell', 'dead'], tell: ['strike', 'recover', 'dizzy', 'dead'],
     strike: ['recover', 'dizzy', 'dead'], recover: ['move', 'tell', 'dead'], dizzy: ['move', 'tell', 'dead'], dead: [] },
   warden: { wake: ['move', 'tell', 'dead'], move: ['tell', 'dead'], tell: ['strike', 'dead'],
@@ -521,7 +525,8 @@ export function createInspector(run) {
     if (run.marks.length || casts.size || stones.size || events.length || run.enemies.length > 2) {
       // A counter ends the whole attack; a guardian's change of part or waking takes back what was still to land;
       // the vigil's downed, catch, caught, stagger, still, finish, doom and spare do the same for the King and the colossus.
-      const ends = ['kill', 'flinch', 'roar', 'kneel', 'counter', 'guardianPart', 'guardianFinale', 'awake', 'foeFall',
+      // `withdraw`: a place takes a foe back whole (Mother Tide sinks when he leaves her trench).
+      const ends = ['kill', 'flinch', 'roar', 'kneel', 'counter', 'guardianPart', 'guardianFinale', 'awake', 'foeFall', 'withdraw',
         ...(run.level === 'vigil' ? ['downed', 'catch', 'caught', 'stagger', 'still', 'finish', 'doom', 'spare'] : [])];
       const cancelled = new Set(events.filter(e => ends.includes(e.type)).map(e => e.id));
       blockFlight(events);

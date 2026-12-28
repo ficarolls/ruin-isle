@@ -461,6 +461,14 @@ export function createEngine(makeContext, { limit = PCM_LIMIT } = {}) {
   }
 
   // A sound of a place the game has left: what still rings of it stops, waiting cues too, and its samples leave the count.
+  /** Whether a sound is still heard: one of its shots has not ended. A sound leaving memory waits for that. */
+  function ringing(name) {
+    const buffer = buffers.get(name);
+    if (!buffer) return false;
+    const time = now();
+    for (let i = layers.length; i < voices.length; i++) for (const source of voices[i].shots) if (source.buffer === buffer && source.end > time) return true;
+    return false;
+  }
   function forget(name) {
     const buffer = buffers.get(name);
     if (!buffer) return false;
@@ -502,7 +510,7 @@ export function createEngine(makeContext, { limit = PCM_LIMIT } = {}) {
     };
   }
 
-  return { unlock, play, musicPart, track, drop, paused, hidden, volume, air, swell, under, meter, keep, forget, now, speak, hush,
+  return { unlock, play, musicPart, track, drop, paused, hidden, volume, air, swell, under, meter, keep, forget, ringing, now, speak, hush,
     get speaking() { return !!speaking; },
     get state() { return state; }, get open() { return !!graph; }, settling: () => resuming ?? Promise.resolve(), get quiet() { return isPaused || isHidden; },
     decode: data => context.decodeAudioData(data), memory: () => bytes, ready: name => buffers.has(name),

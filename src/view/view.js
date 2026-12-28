@@ -477,6 +477,7 @@ export async function createView(canvas, rig, { quality = null, picture = 'auto'
     frame.camera = camera; frame.time = time; frame.dt = dt; frame.real = real;
     frame.mix = mix; frame.calm = calm; frame.tier = tier; frame.detail = detail; frame.live = live;
     effects.update(run, frame);
+    frame.heroBones = hero.bones;
     stage.update(run, frame);
     // A stage whose sky follows the run (the isle's hour by its fires) names the mood it wants; a change blends.
     const wanted = stage.moodOf?.(run);

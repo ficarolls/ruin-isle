@@ -36,6 +36,8 @@ import { arsenalOn, dawnReady, firesOf, has, picksWeapon, POWERS, weaponsOf } fr
 import { createWeapons } from './app/weapons.js';
 import { linesOf, lineOf } from './app/moves.js';
 import { createMetrics, errorPlace } from './metrics/index.js';
+import { createWhere } from './sound/where.js';
+import { BY_PART } from './sound/places.js';
 
 const ui = Object.fromEntries([...document.querySelectorAll('[id]')].map(el => [el.id, el]));
 const params = new URLSearchParams(location.search), motion = matchMedia('(prefers-reduced-motion: reduce)');
@@ -62,7 +64,8 @@ let glanceWay = null, lastWay = null;             // the keys held when a glance
 let heldWay = null, heldYaw = 0, heldTurns = 0;   // on the isle: the keys held, and the eye's way when they were taken
 const ear = { x: 0, z: 0, rx: 1, rz: 0 }, air = { moving: 0, ground: false, surface: 'grass', time: 0 };
 const soundWhere = {}, hover = { type: 'hover' }, confirm = { type: 'confirm' };
-let soundScene = null, soundLevel;
+let soundScene = null, soundLevel, soundParts = null;
+const partsWhere = createWhere();
 const storage = name => { try { return window[name]; } catch { return null; } };
 // Storage is asked for again at each use: blocked at startup, it may open later.
 const local = () => storage('localStorage'), session = () => storage('sessionStorage');
@@ -259,7 +262,7 @@ function help() {
 }
 const heart = full => `<svg viewBox="0 0 28 28" aria-hidden="true" class="${full ? '' : 'empty'}"><use href="#i-heart"/></svg>`;
 const BOSSES = { warden: 'The Warden', shadow: 'The Shadow', colossus: 'The Guardian' };
-const GUARDIAN_NAMES = { watcher: 'The Stone Watcher', antler: 'Old Antler', listener: 'The Listener' };
+const GUARDIAN_NAMES = { watcher: 'The Stone Watcher', antler: 'Old Antler', listener: 'The Listener', tide: 'Mother Tide' };
 let heldShown = false, rowOnShore = false, rowArrives = false;
 // The four fires (src/app/fires.js): the Keeper's in the vigil, Tavi's on the isle; the row is spear, flame, hammer, Dawn.
 const weapons = createWeapons(ui.weapons, { now: () => playMs, pick: name => input.weapon(name), lines: linesOf, signs: pressSigns });
@@ -980,14 +983,14 @@ Object.defineProperty(window, '__game', {
     const { stepName, status, hero, enemies, marks, gates, cards, offer, stats, tick, seed, lastHit } = run;
     const { mirrors, beam, chests, solved, wave, crumble } = run.story;
     return structuredClone({
-      state, step: stepName, status, tick, seed, hero, hearts: hero.hearts, marks, mirrors, beam, gates, chests, cards, offer, stats, solved, wave, crumble, lastHit, focus, canPick: canPick(), device: input.device, scene: scene?.kind ?? null, sceneT: scene?.t ?? null, waiting: still, sound: sound.state, locked: input.locked,
+      state, step: stepName, status, tick, seed, hero, hearts: hero.hearts, marks, mirrors, beam, gates, chests, cards, offer, stats, solved, wave, crumble, lastHit, focus, canPick: canPick(), device: input.device, scene: scene?.kind ?? null, sceneT: scene?.t ?? null, waiting: still, sound: sound.state, soundGaps: sound.gaps(), locked: input.locked,
       enemies: enemies.map(({ id, type, x, z, hp, state: s, stateTick, stateTicks, move, radius, fx, fz }) => ({ id, type, x, z, hp, state: s, stateTick, stateTicks, move, radius, fx, fz })),
       taught, learned: teacher.done, day: view?.day?.(run) ?? null, camera: { yaw: rig.yaw, pitch: rig.pitch, x: rig.camera.position.x, y: rig.camera.position.y, z: rig.camera.position.z }, frame: view?.frame
     });
   }
 });
 
-Object.defineProperty(window, '__sound', { get: () => ({ state: sound.state, memory: sound.memory(), voices: sound.voiceBytes(), slowest: sound.slowest(), call: sound.slowestCall(), play: sound.slowestPlay(), heard: sound.heard(), music: sound.music(), scene: soundScene, level: sound.meter }) });
+Object.defineProperty(window, '__sound', { get: () => ({ state: sound.state, gaps: sound.gaps(), parts: [...(soundParts ?? [])], memory: sound.memory(), voices: sound.voiceBytes(), slowest: sound.slowest(), call: sound.slowestCall(), play: sound.slowestPlay(), heard: sound.heard(), music: sound.music(), scene: soundScene, level: sound.meter }) });
 function syncSoundScene(now = false) {
   if (!flow) return;
   // A screen over the play or over the menu keeps the music of what lies under it.
@@ -1157,6 +1160,9 @@ export function advance(ms, draw = true) {
   if (wantsPicture()) view.follow(run, mix, real, calm);
   listenFromCamera();
   syncSoundScene();
+  // The isle's sounds are kept by part: the parts he is in or near (src/sound/where.js) load, the others leave.
+  soundParts = flow && run ? partsWhere(run, LEVELS[run.level], BY_PART.has(run.level), ['menu', 'shore', 'ready'].includes(flow.state)) : null;
+  sound.where(soundParts);
   listenToSteps(0);
   if (playable(flow)) hud(real);
   if (draw || wantsPicture()) { pictureDt += dt; pictureReal += real; }

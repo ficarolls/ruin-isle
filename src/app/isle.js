@@ -237,7 +237,7 @@ export function createIsle({ ui, storage, settings, cue = () => {}, report = () 
       }
       if (atColdBowl(run)) return 'bowl';
       // Granny Odd's hive in his arms, the first time: three words, while he carries it.
-      if (run && run.hero.burden < 1 && !taught.has('hive')) return 'hive';
+      if (run?.part === 'meadow' && run.hero.burden < 1 && !taught.has('hive')) return 'hive';
       return '';
     },
     /** What the players' numbers say of the isle: never a place in metres. */

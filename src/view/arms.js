@@ -105,7 +105,7 @@ export function taviLook(run) {
     cracks: powers.hammer ? .6 + .4 * Math.min(1, stage / 4) : 0,
     sun: powers.dawn ? .35 + .65 * (run.charge ?? 0) : 0,
     // Empty until Flick goes into it (the shore, story.js `found`).
-    lantern: run.tale?.phase === 'shore' ? 0 : LANTERN[stage]
+    lantern: run.tale?.phase === 'shore' ? 0 : LANTERN[stage] * (run.tale?.quietUntil != null && !run.tale.mended ? .5 : 1)
   };
 }
 

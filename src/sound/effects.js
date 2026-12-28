@@ -359,6 +359,19 @@ export const RECIPES = {
   waveWind: effect(2, function* (_, s) { s.hush(700, 1200, .6, 0, .06, .5, .006); yield; s.hush(400, 2200, .6, 0, .16, 1.95, .4); yield; s.hush(2600, 900, .9, .3, .07, 1.6, .5); }, 16000),
   // The sleeping Hearth's bell in the wind: no hand rings it, the wind knocks its clapper once, softly.
   bell: low(3.6, function* (_, s) { yield* s.ring(311, 0, .14, 3.5, [1, 2.4, 3.01, 4.2, 5.43]); }),
+  // The shore's two bells (isle-shore), each its own pitch and length: the flood's small bell high, the great bell of
+  // the ebb low and long; a blow that can do nothing now is a dull short knock.
+  // (Rates kept low and lengths short: the isle's decoded sounds stand at the PCM limit.)
+  shoreBellHigh: effect(1.4, function* (_, s) { yield* s.ring(622, 0, .12, 1.35, [1, 2.4, 3.01, 4.2]); }, 8000),
+  shoreBellLow: effect(2.4, function* (_, s) { s.thud(0, 70, .18, .6); yield* s.ring(207, 0, .16, 2.35, [1, 2.4, 3.01, 4.2, 5.43]); }, 8000),
+  shoreBellDull: effect(.4, function* (_, s) { s.thud(0, 160, .16, .18); yield* s.ring(330, 0, .05, .3, [1, 2.76]); }, 8000),
+  // The sea far out while it lies out: a deep sound from beyond the reef, more often as the wall comes near.
+  surge: effect(2.5, function* (_, s) {
+    // The lip breaks at once, then the low swell reaches him.
+    s.hush(520, 125, .7, 0, .14, .55, .004, 'lowpass');
+    yield;
+    s.hush(80, 200, .7, 0, .1, 2.4, .9, 'lowpass');
+  }, 6000),
   // The goat's small bell as it lowers its head, twice: the warning before its butt.
   goatBell: effect(.36, function* (_, s) { yield* s.ring(1450, 0, .06, .2, [1, 2.4, 3.01]); yield* s.ring(1450, .16, .04, .2, [1, 2.4, 3.01]); }),
   // Gulls over the shore: three calls falling away.
@@ -720,9 +733,29 @@ export const SOUNDS = {
   // The meadow's folk (levels/isle/meadow/folk.js): the hive taken and home, its swarm when dropped; Nib's wave and
   // his going; the goat's bleat and butt. The Hearth's bell in the wind and gulls come from the pictures (cues).
   hive: sound(e => e.state === 'calm' ? noSound : e.state === 'dropped' ? 'bees' : 'hive', 2),
+  cageBeat: fixed('heartbeat', 3),
   nib: sound(e => e.state === 'gone' ? 'nibGone' : 'nibWave', 1),
   goat: sound(e => e.state === 'butt' ? 'goatButt' : e.state === 'tell' ? 'goatBell' : 'goatBleat', 2),
-  bell: fixed('bell', 1), gulls: fixed('gulls', 1),
+  bell: sound(e => !e.bell ? 'bell' : e.answer === 'none' ? 'shoreBellDull' : { high: 'shoreBellHigh', low: 'shoreBellLow' }[e.bell] ?? 'bell', 1),
+  surge: fixed('surge', 1), gulls: fixed('gulls', 1),
+  // The shore's tide changing its way (src/levels/isle/shore/tide.js): the sea's own breath and roar are the place's
+  // sound, drawn from its state (the shore's stage), not one cue.
+  tide: null,
+  // The floater settles across the gut: its creak and thump come with the shore's own sounds (shore stage).
+  floated: null,
+  // Mother Tide's fight (isle-shore): her sounds come with her picture (step C); a wall's splash is the splash.
+  tideFight: null, withdraw: null,
+  // The crab's crate takes a blow: a hard wooden clank.
+  shieldBlock: fixed('stone', 1),
+  // The Dawn at the bottom of its hole: its scene and its rising light; the black mist burned away by it.
+  dawnLight: sound(e => e.state === 'rise' ? 'fireTake' : 'fireBreath', 1),
+  mist: fixed('waveClear', 1),
+  // The wall of water lays a crab on its back; it takes a Drowned home (the wave's own roar is their sound).
+  flip: null, swept: null,
+  // The crab heaves a hero off its shield: the shield's thud.
+  heave: fixed('stone', 1),
+  // The shell on the reef says its line: a hollow sea-sound under the old voice.
+  shell: fixed('bell', 1),
   bench: null, // Resting at the Hearth's bench: the save's own soft sound and the hearts filling say it.
   // The Hearth wakes (isle-hearth): its camp fire takes from the lantern, a door opens (wood, as a chest's lid), the
   // window lamp takes fire, the lectern's book opens a page.

@@ -41,19 +41,21 @@ export function rayDisc(x, z, dx, dz, length, target, radius) {
   return along + extent >= 0 && along - extent <= length ? Math.max(0, along - extent) : Infinity;
 }
 
-export function clearRay(run, a, b, skip, padding = 0) {
+export function clearRay(run, a, b, skip, padding = 0, span) {
   const length = distance(a, b) - padding;
   if (length <= 1e-8) return true;
   const { fx, fz } = facingToward(a, b);
   // A solid that changes (a lift, a column) may be a box; one out of the ray's heights does not stop it.
   const ys = [a.y, b.y].filter(y => y !== undefined);
-  const heights = ys.length ? { low: Math.min(...ys), high: Math.max(...ys) + TALL / 2 } : {};
+  const heights = span ?? (ys.length ? { low: Math.min(...ys), high: Math.max(...ys) + TALL / 2 } : {});
   // The ground's walls out of those heights (the side of a deck one stands on) do not stop it either.
   const ground = groundOf(run);
-  const above = ys.length && ground.colliders ? ground.colliders.filter(c => c.name && !overlap(c, heights)).map(c => c.name) : [];
-  const passing = above.length ? [...skip ?? [], ...above] : skip;
+  const above = (span || ys.length) && ground.colliders ? ground.colliders.filter(c => c.name && !overlap(c, heights)).map(c => c.name) : [];
+  // Never let a high piece suppress a lower wall that shares its name.
+  const blocked = span && above.length ? new Set(ground.colliders.filter(c => overlap(c, heights)).map(c => c.name)) : null;
+  const passing = above.length ? [...skip ?? [], ...(blocked ? above.filter(name => !blocked.has(name)) : above)] : skip;
   // The ground's own walls at the ray's height, not at the hero's (the isle's raycast reads the hero's by default).
-  return ground.raycast(a.x, a.z, fx, fz, length, run.gates, passing, ys.length ? Math.min(...ys) : undefined) === length &&
+  return ground.raycast(a.x, a.z, fx, fz, length, run.gates, passing, heights.low) === length &&
     run.solids.every(c => skip?.includes(c.id) || skip?.includes(c.name) || !overlap(c, heights) ||
       (c.box ? rayBox(a.x, a.z, fx, fz, c) : rayDisc(a.x, a.z, fx, fz, length, c, c.r)) >= length);
 }

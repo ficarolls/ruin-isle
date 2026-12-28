@@ -2247,6 +2247,8 @@ def check_outside(browser, url, out):
     print(f'cave outside: inner draws seen from outside {found}; pictures in {frames_dir}', flush=True)
     assert not any(found.values()), f'the inside of the cave is drawn from outside: {found}'
     done(page, 'outside', found=found)
+
+
 # The eye's distance to his chest (1.2 m over his feet), m: CLOSE under 2.
 CHEST = '() => { const s = __lab.sight(); return Math.round(Math.hypot(s.eye[0] - s.hero[0], s.eye[1] - s.hero[1] - 1.2, s.eye[2] - s.hero[2]) * 100) / 100; }'
 

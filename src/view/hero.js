@@ -1424,7 +1424,8 @@ glow = vStone.b * vec3(1.15, .98, .58) * (.22 + uHot * 1.4) * (1. - uBroken) * (
       const tumble = held ? -.92 * Math.min(1, age / 22) - drop * .018 : lean - (h.burden !== undefined && h.burden < 1 ? .12 : 0);
       inner.position.y = scenePlaying ? .012 : .012 - squash * .25 - Math.sin(Math.PI * Math.min(1, (.45 - caught) / .45)) * (caught > 0 ? .14 : 0);
       // Young Halden of the memories (run.story.young) stands 6 % smaller.
-      const tall = height * (keeper && run.story?.young ? .94 : 1);
+      const pupil = keeper && run.story?.young && !scene?.adult;
+      const tall = height * (pupil ? .94 : 1);
       if (scenePlaying) inner.scale.setScalar(tall);
       else inner.scale.set(tall * (1 + squash * .36), tall * (1 - squash), tall * (1 + squash * .36));
       squash = ease(squash, 0, 19, dt);
@@ -1471,7 +1472,7 @@ glow = vStone.b * vec3(1.15, .98, .58) * (.22 + uHot * 1.4) * (1. - uBroken) * (
         if (!glow.seen) { glow.hair = g.hair; glow.arms = g.arms; cool.value = g.steel ? 1 : 0; glow.seen = true; }
         glow.hair = ease(glow.hair, g.hair, 3, real); glow.arms = ease(glow.arms, g.arms, 3, real);
         hairGlow.value = glow.hair; lavaGlow.value = glow.arms;
-        young.value = run.story?.young ? 1 : 0;
+        young.value = pupil ? 1 : 0;
         // His hair begins at about .86 of his height over his feet: what is not skin there goes brown.
         if (young.value) { headY.value = group.position.y + tall * .86; hipY.value = group.position.y + tall * .47; }
         steelBlade.value = g.steel && !stillBurning ? 1 : 0;
@@ -1501,7 +1502,7 @@ glow = vStone.b * vec3(1.15, .98, .58) * (.22 + uHot * 1.4) * (1. - uBroken) * (
           near: filmT !== null && flickOpen(filmT) > 0 || scene?.flick ? 1 : 0 });
         armCracks.value = look.cracks;
         // Both hands hold the cloak in a glide: the sword is put away while the wing is open.
-        const sheathed = wing > .3;
+        const sheathed = wing > .3 || !!scene?.sheathed;
         sword.visible = !kitHeld && !sheathed;
         // A fire just lit: hold the light, then let the steel grow into it (about 1.4 s). Only one fire more, in the
         // same run, after the first picture of it: a loaded save or a new run shows its sword as it is; any other jump
@@ -1523,7 +1524,7 @@ glow = vStone.b * vec3(1.15, .98, .58) * (.22 + uHot * 1.4) * (1. - uBroken) * (
           whole = !(growing.broken && k <= 0);
         }
         broken.value = whole ? 0 : 1;
-        fracture.visible = !whole && !kitHeld && wing <= .3;
+        fracture.visible = !whole && !kitHeld && !sheathed;
         sword.scale.set(swordScale.x * b.width, swordScale.y * (whole ? Math.max(.05, (steel - gripOffset) / bladeTop) : 1), swordScale.z * b.width);
         const blow = h.state === 'strike' ? h.move : null;
         // Active, or just after: a picture that comes after a short active phase still shows the blade, then its fade.

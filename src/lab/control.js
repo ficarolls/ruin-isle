@@ -245,7 +245,27 @@ export function createLab(game) {
     shadows(on) { const list = game.view.twins(on); game.advance(0); return list; },
     // three.js comes in only when a cast model is asked for: the game warns of a second copy otherwise.
     cast: async spec => (await import('./cast.js')).showCast(game, spec),
+    // The shore's walls of water measured before the shore is built (src/lab/walls.js): __lab.walls({ step, view }).
+    walls: async spec => (await import('./walls.js')).showWalls(game, spec),
+    // The shore's views for its frames (src/lab/shoreview.js): __lab.shoreAt({ view: 'road' }).
     holdWay: on => { wayHold = on ? { yaw: game.rig.heading ?? game.rig.yaw, turns: game.rig.turns } : null; return !!on; },
+    shoreAt: async spec => (await import('./shoreview.js')).shoreAt(window.__lab, game, spec),
+    // The wreck coast by hand (tools/play.py shore [place]): the meadow lit, the first hour, then a place to begin a
+    // leg at: road (the village's north road), rim (the road's end), deck (the bells), bar (the floater's ramp foot),
+    // ledge (off the floater's bow), hole (its rim). Away from the road the sea is set as the leg wants it.
+    shoreRoad: place => {
+      const lab = window.__lab, at = {
+        road: [6, -300, 0, -1], rim: [18, -332.5, .3, -1], deck: [25.25, -352.5, 0, -1], bar: [41, -384, 0, -1],
+        ledge: [42, -421, -1, -.2], hole: [-24, -440, -1, 0]
+      }[place ?? 'road'];
+      if (!at) throw new Error('Places: road, rim, deck, bar, ledge, hole');
+      lab.court('hearth'); lab.lit(['meadow']); lab.hour(1); lab.advance(60);
+      lab.stand({ at: { x: at[0], z: at[1] }, face: { fx: at[2], fz: at[3] } });
+      // The spear in hand, as the shore's walks are measured (the court's start leaves the sword in hand).
+      game.run.powers.spear = true;
+      game.run.hero.weapon = 'spear';
+      return { x: game.run.hero.x, z: game.run.hero.z, part: game.run.part };
+    },
     // The bodies alone, for a look at the blows without their sparks and trails: __lab.effects(false).
     effects: on => { game.view.showEffects(on); game.advance(0); return Boolean(on); },
     // The faces (src/view/face.js): a feeling as morph weights, and where the eyes look (-1..1 across and up).

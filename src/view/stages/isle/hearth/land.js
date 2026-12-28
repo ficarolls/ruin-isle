@@ -229,7 +229,8 @@ export function makeBodyLand(toon, pools) {
   n = kept = 0;
   for (let guard = 0; n < ROCKS && guard < ROCKS * 30; guard++) {
     const x = 36 + next() * 200, z = -120 - next() * 240, y = onBody(x, z);
-    if (y === null || y < 2.4 || Math.hypot(x - HEARTH.x, z - HEARTH.z) < 36 || drawnByCave(x, z)) continue;
+    // Not in the wreck coast's box (z under -334): its own land is drawn there, and the sea goes out (isle-shore).
+    if (y === null || y < 2.4 || Math.hypot(x - HEARTH.x, z - HEARTH.z) < 36 || drawnByCave(x, z) || z < -334) continue;
     const k = 1.2 + Math.pow(next(), 2) * 4.5;
     q.setFromEuler(new THREE.Euler(next() * 3, next() * 6.28, next() * 3));
     s.set(k * (.8 + next() * .6), k * (.5 + next() * .4), k * (.8 + next() * .6));

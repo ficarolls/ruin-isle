@@ -40,6 +40,9 @@ export const FOES = {
   // In the cave's dark they keep their own dark colours (no ash): only the bell's clapper, the eyes and cracks glow.
   ringer: { file: 'ringer', tall: .9, glow: GLOW_RINGER, ash: false, colors: true, walk: 'Fly', rest: 'Idle', moves: { dive: 'Dive', cry: 'Cry' } },
   digger: { file: 'digger', tall: 1.4, glow: GLOW_VIOLET, ash: false, colors: true, walk: 'Walk', rest: 'Idle', moves: { swipe: 'Swipe', slam: 'Slam', rise: 'Rise' } },
+  // The shore's (isle-shore; models by isle-cast-2): the crab behind its half a ship's side, the Drowned with its lantern.
+  crab: { file: 'crab', tall: 1.3, walk: 'Walk', rest: 'Guard', moves: { shove: 'Bash', snap: 'Snip' } },
+  drowned: { file: 'drowned', tall: 2.1, walk: 'Lure', rest: 'Idle', moves: { hook: 'Pull', chop: 'Swing' } },
   watcher: { file: 'watcher', tall: 5.4, glow: GLOW_DARK, walk: 'Walk', rest: 'Idle', guardian: true,
     rests: [[10.1, -33.1], [-10.1, -33.1], [10.1, -12.9], [-10.1, -12.9]], moves: {
     fist: 'Fist', sweep: 'Sweep', stones: 'Stones', club: 'ClubLeft', smash: 'ClubRight', charge: 'Charge', quake: 'Sweep'

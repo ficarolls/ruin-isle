@@ -100,7 +100,11 @@ export function createQueue(engine, onReady, { every = false } = {}) {
   for (const name of Object.keys(FILES)) if (!all.has(name)) all.set(name, null);
   // place: the level whose sounds may live now, undefined until the game names one; making: the sound being made now.
   let running = false, wanted, surface = 'Grass', area = 'meadow', longest = 0, waiters = [], place, making;
-  const allowed = name => every || belongs(name, place);
+  // parts: on a level kept by part, the parts the hero is in or near (where.js); null keeps every part.
+  // leaving: sounds no longer allowed that still ring: they leave memory once they have ended.
+  let parts = null;
+  const leaving = new Set();
+  const allowed = name => every || belongs(name, place, parts);
   const jobs = new Map();
   function want(name) {
     if (jobs.has(name) || name === making || engine.ready(name)) return;
@@ -131,19 +135,42 @@ export function createQueue(engine, onReady, { every = false } = {}) {
     engine.keep(name, buffer);
     onReady?.(name);
   }
-  // The game is in another place: the last one's sounds fall silent and leave memory before this one's load.
-  function enter(level) {
-    if (every || level === place) return;
-    place = level;
+  // What may live has changed: the new sounds are asked for, the others leave memory. Between parts of one place a
+  // sound still ringing leaves once it has ended (`gently`); a new place cuts the last one's at once (its water is quiet).
+  function refresh(gently = false) {
     for (const name of all.keys()) {
-      if (allowed(name)) want(name);
-      else {
+      if (allowed(name)) {
+        leaving.delete(name);
+        want(name);
+      } else {
         jobs.delete(name);
         if (FILES[name]) fetched.delete(FILES[name]);
-        engine.forget(name);
+        if (gently && engine.ringing?.(name)) leaving.add(name);
+        else engine.forget(name);
       }
     }
     start();
+  }
+  // The game is in another place: the last one's sounds leave memory before this one's load.
+  function enter(level) {
+    if (every || level === place) return;
+    place = level;
+    leaving.clear();
+    refresh();
+  }
+  /** The parts the hero is in or near now (where.js), or null: their sounds load, the others' leave. */
+  function reach(next) {
+    if (every) return;
+    const same = next === parts || next && parts && next.size === parts.size && [...next].every(part => parts.has(part));
+    if (!same) {
+      parts = next ? new Set(next) : null;
+      refresh(true);
+      return;
+    }
+    for (const name of leaving) {
+      if (allowed(name)) leaving.delete(name);
+      else if (!engine.ringing?.(name)) { engine.forget(name); leaving.delete(name); }
+    }
   }
   async function idleWork(deadline) {
     const pace = async () => { deadline = await nextIdle(); };
@@ -191,6 +218,6 @@ export function createQueue(engine, onReady, { every = false } = {}) {
       start();
     });
   }
-  return { start, drain, prioritize, terrain, settled, done: () => !jobs.size && !running, slowest: () => longest,
-    place: () => place, pending: () => [...jobs.keys()] };
+  return { start, drain, prioritize, terrain, settled, reach, allowed, done: () => !jobs.size && !running, slowest: () => longest,
+    place: () => place, parts: () => parts, pending: () => [...jobs.keys()] };
 }
