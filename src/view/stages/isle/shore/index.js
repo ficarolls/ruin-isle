@@ -705,8 +705,9 @@ export const shoreView = {
       // When he returns with the Dawn, look round the Crown's blind corner into the channel.
       if (!run.powers.dawn || run.story.fight?.state === 'won' || h.x < LEDGE.x1 - 4 || h.x > TRENCH.x1 ||
           h.z < TRENCH.z1 || h.z >= LEDGE.z1 || h.y > LEDGE.y + 2) return null;
-      const turn = Math.max(0, (LEDGE.x1 + TRENCH.x1) / 2 - h.x);
-      return { aim: Math.atan2(turn, -1.4), lens: 10 };
+      // Steer back to the runnel if his momentum carries him past it.
+      const turn = (LEDGE.x1 + TRENCH.x1) / 2 - h.x;
+      return { aim: Math.atan2(turn, -1.5), lens: 10 };
     }
     const e = run.enemies.find(f => f.id === run.story.fight.id);
     if (!e?.tide) return null;
@@ -899,7 +900,8 @@ export const shoreView = {
     const h = run.hero;
     if (h.y > LEDGE.y + 3 || y < h.y + .45 || Math.hypot(x - h.x, z - h.z) > 5) return false;
     const approach = h.x >= LEDGE.x1 - 2 && h.x <= TRENCH.x1 && h.z < LEDGE.z1 && h.z >= TRENCH.z1;
-    return approach || run.story.fight?.state === 'on';
+    const rock = z <= CROWN.z1 && (x <= LEDGE.x1 || x > TRENCH.x1);
+    return (approach && rock) || run.story.fight?.state === 'on';
   },
   /** While the flood carries the floater across, and while the ebb runs out from under her lying across the gut (the
    * great bell's blow: on a tall screen she stood out of the picture behind the bell), the eye offers her once from the

@@ -328,6 +328,14 @@ export function makeWalls(uniforms, { rows = 14, along = .7, back = 6 } = {}) {
     const a = i * per + k, b = (i + 1) * per + k;
     index.push(a, b, a + 1, a + 1, b, b + 1);
   }
+  // The eye can sit inside the rock behind the near wall. Below the trench all it should see is deep
+  // water, not the sky through the back of the cliff. Keep this under the floor in the same draw.
+  const base = positions.length / 3, reach = 11;
+  for (const z of [c.y - reach, c.w + reach]) for (const x of [c.x - reach, c.z + reach]) {
+    positions.push(x, 0, z);
+    kind.push(2, 0, 0);
+  }
+  index.push(base, base + 2, base + 1, base + 1, base + 2, base + 3);
   const geometry = new THREE.BufferGeometry();
   // position.y is a share up the face (0..1) or 1 + the lip's rise; the shader puts it between floor and top.
   geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
@@ -344,6 +352,13 @@ uniform float uTime; uniform vec4 uWallHero;
 attribute vec3 kind;
 varying vec3 vAt; varying float vFace; varying vec2 vOut;
 void main() {
+  if (kind.x > 1.5) {
+    vFace = kind.x;
+    vOut = vec2(0.);
+    vAt = vec3(position.x, uWallY.x - .04, position.z);
+    gl_Position = projectionMatrix * viewMatrix * vec4(vAt, 1.);
+    return;
+  }
   float top = wallTop(), ground = uWallY.x - .5, share = kind.x < .5 ? position.y : 1.;
   vec3 p = vec3(position.x, ground + (top - ground) * share, position.z);
   vec2 out_ = kind.yz;
@@ -364,7 +379,9 @@ void main() {
   if (uWallHero.w > 0.) {
     vec3 gap = p - uWallHero.xyz;
     float push = max(0., .78 - dot(gap.xz, out_));
-    p.xz += out_ * push * (1. - smoothstep(1.2, 2.6, length(gap)));
+    // Keep the foot against the bank. Pulling it back past the bank exposes a patch of rock through the foam.
+    float bank = max(0., dot(position.xz - p.xz, out_) + .015);
+    p.xz += out_ * min(push, bank) * (1. - smoothstep(1.2, 2.6, length(gap)));
   }
   // Falling: the face leans into the corridor as the top drops.
   p.xz -= out_ * uFall * (p.y - ground) * .6;
@@ -392,9 +409,16 @@ float shoal(vec3 q) {
   return (1. - smoothstep(0., .06, min(body, tail))) * smoothstep(.84, .99, max(abs(vOut.x), abs(vOut.y)));
 }
 void main() {
+  if (vFace > 1.5) {
+    if (uWallHero.w == 0.) discard;
+    float depth = length(vAt.xz - clamp(vAt.xz, uCorridor.xy, uCorridor.zw));
+    float light = vnoise(vAt.xz * 1.6 + uTime * .4);
+    gl_FragColor = vec4(mix(uSeaDeep * .4, uSeaClear, (.3 + .3 * light) * exp(-depth)), 1.);
+    return;
+  }
   // The face looks into the corridor, the lip up: smooth normals, no facets of the grid.
   // At the outer edge he may put the camera behind the water. Look through the near wall into the fight.
-  if (uWallHero.w > 0. && dot(cameraPosition.xz - vAt.xz, vOut) > 0. && distance(cameraPosition, vAt) < 7.) discard;
+  if (uWallHero.w > 0. && dot(cameraPosition.xz - vAt.xz, vOut) > 0. && vAt.y > uWallY.x + .09) discard;
   vec3 n = normalize(mix(vec3(-vOut.x, 0., -vOut.y), vec3(-vOut.x * .3, 1., -vOut.y * .3), step(.5, vFace)));
   vec3 v = normalize(vAt - cameraPosition);
   vec3 seaDeep = mix(WALL_DEEP, uSeaDeep, .3), seaClear = mix(WALL_CLEAR, uSeaClear, .25), seaShoal = mix(WALL_CLEAR * .75, uSeaShoal, .3);

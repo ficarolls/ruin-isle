@@ -156,8 +156,11 @@ function hole(x, z) {
 
 /** The ramp from the ledge down to the trench round the rock's east side, and the stair from it west to the reef. */
 function ramps(x, z) {
-  // East: from the ledge's east end north beside the rock down into the trench, 4 m wide.
-  if (x > LEDGE.x1 && x <= TRENCH.x1 && z < LEDGE.z1 && z >= TRENCH.z1) return LEDGE.y + (TRENCH.y - LEDGE.y) * (LEDGE.z1 - z) / (LEDGE.z1 - TRENCH.z1);
+  // A level turn at the east end: otherwise a step off the ledge drops him behind its lip and he cannot walk back.
+  if (x > LEDGE.x1 && x <= TRENCH.x1 && z < LEDGE.z1 && z >= TRENCH.z1) {
+    const start = LEDGE.z1 - 3.5;
+    return LEDGE.y + (TRENCH.y - LEDGE.y) * Math.max(0, start - z) / (start - TRENCH.z1);
+  }
   // West: from the ledge's west end down to the reef.
   if (z >= -424 && z <= -418 && x < LEDGE.x0 && x >= 30) return LEDGE.y + (REEF.y - LEDGE.y) * (LEDGE.x0 - x) / (LEDGE.x0 - 30);
   return null;
