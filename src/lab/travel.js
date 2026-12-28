@@ -121,11 +121,12 @@ export function travelRun(seed) {
   return run;
 }
 
-export function playOrder(order, seed, run = travelRun(seed)) {
+export function playOrder(order, seed, run = travelRun(seed), onTick) {
   const player = traveller(order), memory = newMemory(seed);
   const inspector = createInspector(run), completed = [];
   let seconds = 0;
   for (let i = 0; i < 5 * 60 * 60 && run.status !== 'down'; i++) {
+    if (i && i % 600 === 0) onTick?.(run.tick);
     const input = player(run, memory);
     while (completed.length < memory.entry) completed.push(order[completed.length]);
     if (completed.length === order.length) break;
