@@ -295,6 +295,85 @@ vec2 serpentNear(vec3 o, vec3 e) {
 }
 `;
 
+// A panorama in metres around the trench. Red holds the sunken spars and
+// hulls. Green holds schools, read nearer the surface and moving separately.
+// Paint once. The walls and their shadow still take a single opaque draw.
+function drownedFleet() {
+  const sheet = document.createElement('canvas');
+  sheet.width = 2048; sheet.height = 256;
+  const ctx = sheet.getContext('2d');
+  ctx.fillRect(0, 0, sheet.width, sheet.height);
+  ctx.translate(1024, 256);
+  ctx.scale(20.48, -20.48);
+  let seed = 741;
+  const random = () => ((seed = Math.imul(1664525, seed) + 1013904223 >>> 0) / 4294967296);
+  function stroke(points, width) {
+    ctx.lineWidth = width;
+    ctx.beginPath();
+    for (const [x, y] of points) ctx.lineTo(x, y);
+    ctx.stroke();
+  }
+  const hull = new Path2D('M-5 1 L-4.8 -.2 Q-4.1 -1.5 -1 -1.6 L1.9 -1.5 Q4 -1.2 5.4 1.2 L4 .7 L3.2 .35 L-2 .25 L-2.4 .64 Z');
+  const sail = new Path2D('M-1.7 3.5 Q-1 2.5 -1.36 1.4 L-.91 1.77 L-.8 1.38 L-.45 1.67 L-.36 2.4 L.02 2 L.18 2.44 L.76 2.1 L.92 1.54 Q1.34 2.2 1.52 3.72 Z');
+  const shoal = new Path2D('M.5 0 Q.19 .21 -.05 .15 L-.17 .23 L-.2 .1 L-.42 .03 L-.61 .17 L-.57 0 L-.61 -.17 L-.42 -.03 Q.12 -.26 .5 0');
+  ctx.strokeStyle = ctx.fillStyle = '#e00';
+  // Different wrecks survive in different pieces. Keep water clear
+  // behind the Mother as she swims past the middle of either bank.
+  const stern = new Path2D('M-7 -4 V6 H1 L.2 2 L.9 .6 L.5 .2 L1 .1 L.1 -.1 L.9 -.4 L-.4 -.8 L.25 -1.4 L-1 -3 Z');
+  const bow = new Path2D('M7 -4 H-2 L-1 -1.3 L-2 -.9 L-.6 -.6 L-1 -.3 L-2 -.2 L-.7 .1 L-2 .6 L-1 .9 L-1.6 2 L-1.8 6 H7 Z');
+  for (const [x, y, k, angle, piece] of [
+    [-34, 3.3, 1.13, -.37, bow], [-11, 2.65, -.83, -.43, stern],
+    [9.2, 3.38, 1.04, .21], [29, 2.7, -1.03, .48, bow]
+  ]) {
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.rotate(angle);
+    ctx.scale(k, Math.abs(k));
+    ctx.save();
+    if (piece) ctx.clip(piece);
+    ctx.fill(hull);
+    stroke([[-4.9,1.45],[-2.5,1.12],[-2,.76],[3.2,.81],[6.4,1.86]],.095);
+    for (let i = -4.7; i < 4.8; i += .66) {
+      const deck = i < -2 ? 1.28 : .78 + Math.max(0, i-3.2) * .32;
+      if (random() > .19) ctx.fillRect(i,deck-.63,.094,.69);
+    }
+    ctx.fillStyle = '#200';
+    for (let i = -3.6; i < 3; i += .78) ctx.fillRect(i,-.37,.35,.22);
+    ctx.fillStyle = '#c00';
+    stroke([[-3,.45],[-3.27,2.2]],.18);
+    stroke([[-.4,0],[.1,4.6]],.21);
+    stroke([[-1.79,3.5],[1.81,3.76]],.14);
+    stroke([[-4.6,1.25],[0,4.1],[4.7,1.34]],.065);
+    stroke([[-1.5,.4],[.05,4.3],[1.5,.42]],.065);
+    if (k > 0) ctx.fill(sail);
+    ctx.restore();
+    for (let i = 0; i < 16; i++) {
+      ctx.rotate((random()-.5)*.67);
+      ctx.fillRect(random()*9-4.5, -1.35-random()*1.4, .22+random()*1.3, .06+random()*.11);
+    }
+    ctx.restore();
+  }
+  ctx.globalCompositeOperation = 'lighter';
+  ctx.fillStyle = '#0d0';
+  for (let i = 0; i < 13; i++) {
+    const x = -45 + i * 7.4, y = 2 + random()*5.8, size = .29 + random()*.62;
+    const count = 3 + Math.floor(random()*14), slope = random() * .78 - .39;
+    for (let j = 0; j < count; j++) {
+      const dx = (random() + random() - 1) * 4.6, r = size * (.6 + random()*.7);
+      ctx.save();
+      ctx.translate(x + dx, y + slope * dx + random()*1.55);
+      ctx.rotate(slope + (random()-.5)*.36);
+      ctx.scale(r, r * (.65 + random()*.6));
+      ctx.globalAlpha = .55 + random()*.45;
+      ctx.fill(shoal);
+      ctx.restore();
+    }
+  }
+  const texture = new THREE.CanvasTexture(sheet);
+  texture.wrapS = THREE.RepeatWrapping;
+  return texture;
+}
+
 /**
  * The two walls (and the north end) as one closed opaque body: the face toward the corridor, a rounded top, ends into
  * the rock. `rows` up the face, `along` metres between columns.
@@ -367,17 +446,18 @@ export function makeWalls(uniforms, { rows = 14, along = .7, back = 6 } = {}) {
   geometry.boundingSphere.radius += 60;
   const material = new THREE.ShaderMaterial({
     name: 'tide-walls',
-    uniforms: { ...shared, ...uniforms },
+    uniforms: { ...shared, ...uniforms, uFleet: { value: drownedFleet() } },
     side: THREE.DoubleSide,
     vertexShader: /* glsl */`${NOISE}${WALL_VOLUME}
 uniform float uTime; uniform vec4 uWallHero;
 attribute vec3 kind;
-varying vec3 vAt; varying float vFace; varying vec2 vOut;
+varying vec3 vAt; varying float vFace, vLip; varying vec2 vOut;
 void main() {
   // Keep the thickness of the lip and the backing sheet when the inner faces close in.
   float original = clamp((position.x - ${c.x.toFixed(2)}) / ${(c.z - c.x).toFixed(2)}, 0., 1.);
   float x = position.x + mix(uCorridor.x - ${c.x.toFixed(2)}, uCorridor.z - ${c.z.toFixed(2)}, original);
   if (kind.x > 1.5) {
+    vLip = 0.;
     vFace = kind.x;
     vOut = vec2(0.);
     vAt = vec3(x, mix(uWallY.x + (kind.x < 2.5 ? .115 : -.04), wallTop(), position.y), position.z);
@@ -388,9 +468,14 @@ void main() {
   vec3 p = vec3(x, ground + (top - ground) * share, position.z);
   vec2 out_ = kind.yz;
   if (kind.x > .5) p.y = top + (position.y - 1.) * (1. - uFall);
-  // The face breathes: slow swells run along it.
-  float swell = vnoise(vec2(dot(p.xz, vec2(out_.y, -out_.x)) * .09 + uTime * .25, p.y * .12 - uTime * .1));
-  p.xz -= out_ * (swell - .5) * .35 * share;
+  // A rolling ridge folds in as it breaks. Both copies of the seam
+  // (face and cap) follow the same displacement.
+  float swell = vnoise(p.xz * .21 + vec2(.24, -.32) * uTime);
+  float chop = vnoise(p.zx * .67 - vec2(.41, .34) * uTime);
+  float curl = smoothstep(.69, 1., share) * (1. - uFall);
+  p.y += curl * (.13 + .9 * swell + .47 * chop);
+  p.xz -= out_ * ((swell - .42) * .29 * share + curl * (.19 + .54 * chop));
+  vLip = share;
   // Her body near the face bulges it toward the corridor.
   float bulge = 0.;
   for (int i = 0; i < ${CAPSULES}; i++) {
@@ -416,23 +501,12 @@ void main() {
   gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.);
 }`,
     fragmentShader: /* glsl */`${NOISE}${AIR}${WALL_VOLUME}
+uniform sampler2D uFleet;
 uniform float uTime; uniform vec2 uWallDetail; uniform vec4 uWallHero;
 uniform vec3 uSeaDeep, uSeaShoal, uSeaClear, uSeaFoam, uSeaGlint;
-varying vec3 vAt; varying float vFace; varying vec2 vOut;
+varying vec3 vAt; varying float vFace, vLip; varying vec2 vOut;
 // The walls' own glass: her sea's turquoise, a little of the hour's water in it.
 const vec3 WALL_DEEP = vec3(.015, .24, .30), WALL_CLEAR = vec3(.28, .86, .80);
-float shoal(vec3 q) {
-  // A shoal of small fish: cells moving along the wall, an ellipse and a tail in some of them.
-  // Each shoal lives in its wall's plane. Fade the fish as the wall turns round a corner.
-  float side = step(.7, abs(vOut.x));
-  vec2 g = vec2(mix(q.x, q.z, side) * .65 + uTime * .9, q.y * .86);
-  vec2 cell = floor(g), f = fract(g) - .5;
-  float h = fract(sin(dot(cell, vec2(12.9898, 78.233))) * 43758.5453);
-  if (h < .84) return 0.;
-  f.y += sin(uTime * 3. + h * 20.) * .08;
-  float body = length(f * vec2(1.6, 4.)) - .32, tail = length((f - vec2(-.32, 0.)) * vec2(3., 3.5)) - .25;
-  return (1. - smoothstep(0., .06, min(body, tail))) * smoothstep(.84, .99, max(abs(vOut.x), abs(vOut.y)));
-}
 void main() {
   if (vFace > 1.5) {
     if (uWallHero.w == 0.) discard;
@@ -477,35 +551,48 @@ void main() {
       if (grain > smoothstep(.42, .86, gap)) discard;
     }
   }
-  vec3 seaDeep = mix(WALL_DEEP, uSeaDeep, .3), seaClear = mix(WALL_CLEAR, uSeaClear, .25), seaShoal = mix(WALL_CLEAR * .75, uSeaShoal, .3);
-  // Into the water: the ray from this point on, as far as the water goes.
-  float t = wallExit(vAt + v * .02, v);
-  vec3 exitAt = vAt + v * t;
-  float top = wallTop(), up = clamp((vAt.y - uWallY.x) / max(top - uWallY.x, .1), 0., 1.);
-  // What lies at the far end: the sky through the top, sand through the floor, the deep sea elsewhere.
-  vec3 far = seaDeep * .55;
-  if (abs(exitAt.y - top) < .05) far = mix(skyColor(normalize(v + vec3(0., .4, 0.))), seaClear, .5) * 1.1;
-  else if (abs(exitAt.y - uWallY.x) < .05) far = mix(vec3(.62, .55, .42), seaShoal, .45);
-  float thick = 1. - exp(-t * .085);
-  // Glass lit from above: clear aqua high in the wall, deep teal at its foot.
-  vec3 lit = mix(seaShoal * 1.1 + seaClear * .35, seaClear * 1.25 + vec3(.04, .08, .07), smoothstep(.35, 1., up));
-  vec3 c = mix(far, mix(lit, seaDeep * .9, (.25 + .55 * (1. - up)) * (1. - .35 * up)), thick);
-  c *= .55 + .65 * pow(up, .8);
-  // Shafts of light falling slantwise through it.
-  float shaft = smoothstep(.62, .95, vnoise(vec2(dot(vAt.xz, vec2(.7, .7)) * .18 + vAt.y * .05, uTime * .05)));
-  c += seaClear * shaft * .18 * up;
+  // Look into the water, beyond a thin, shifting skin. Sample the wreck
+  // deeper than the fish. Neither layer follows the camera on a turn.
+  vec2 centre = (uCorridor.xy + uCorridor.zw) * .5;
+  vec2 axis = vAt.xz - centre;
+  float h = vAt.y - uWallY.x;
+  float along = atan(axis.x, -axis.y) * 15.9155;
+  vec2 uv = vec2(along, h);
+  float drift = vnoise(uv * vec2(.39,.82) + vec2(-.24,.49) * uTime);
+  float chop = vnoise(uv * vec2(1.76,2.37) + vec2(.31,1.05) * uTime);
+  vec2 bend = vec2(drift - .5, chop - .5);
+  float up = smoothstep(0., 1., vLip);
+  float sun = smoothstep(.53, .998, dot(normalize(v + vec3(0., .17, 0.)), uSun));
+  float warm = uSunsetBands * (.12 + sun * .83);
+  vec3 beam = mix(vec3(.28, .93, .92), vec3(1.8, .98, .39), warm);
+  vec3 abyss = vec3(.009, .068, .136);
+  vec3 c = mix(abyss, vec3(.015,.48,.58), .13 + .78 * up);
+  float shaft = along + h * (.32 - .48 * uSun.x) + drift * .43;
+  float rays = vnoise(vec2(shaft * .25, uTime * .065)) * .7
+             + vnoise(vec2(shaft * 1.47, h * .115 - uTime * .16)) * .3;
+  c += beam * (.045 + smoothstep(.38, .85, rays) * .43 + .32 * sun) * (.16 + .84 * up);
+  c = mix(c, uHorizonSun, warm * (.05 + up * .33));
+  float shadow = 0.;
   if (uWallDetail.y > 0.) {
-    float caustic = smoothstep(.55, .9, vnoise(vAt.xz * .5 + vec2(vAt.y * .3, uTime * .35)) * .6 + vnoise(vAt.xz * 1.4 - uTime * .5) * .4);
-    c += uSeaGlint * caustic * .12 * up;
-    float fish = max(shoal(vAt + v * 3.), shoal(vAt + v * 7.5 + vec3(0., 1.3, 4.)) * .6);
-    c = mix(c, seaDeep * .45, fish * .55 * (1. - up * .3));
+    vec2 deep = axis + v.xz * 5.3;
+    vec2 near = axis + v.xz * 1.75;
+    float wreck = texture2D(uFleet, vec2(.5 + atan(deep.x,-deep.y) * .159155 + bend.x * .0026,
+                                       (h + 3.6 * v.y + bend.y * .11) * .08)).r;
+    float fish = texture2D(uFleet, vec2(.5 + atan(near.x,-near.y) * .159155 - .007 * uTime + bend.x * .001,
+                                      (h + 1.65 * v.y + .17 * sin(along * 1.9 + uTime * 2.) + bend.y * .1) * .08)).g;
+    c = mix(c, abyss, (.54 * wreck + .71 * fish * (1. - .6 * wreck)) * (1. - smoothstep(.76, 1., up)));
+    float stripe = smoothstep(.7, .93, rays) * (.22 + drift);
+    c += beam * (.03 + stripe * .27 + .11 * smoothstep(.65, .93, chop)) * (.37 + up);
   }
   // Her shadow in the water: dark where the ray passes her, softer and fainter the deeper she swims.
   if (uWallDetail.x > 0. && vFace < .5) {
+    vec3 exitAt = vAt + v * wallExit(vAt + v * .02, v);
     vec2 s = serpentNear(vAt, exitAt);
     float soft = .16 + s.y * .13, fade = exp(-s.y * .05);
     float shade = (1. - smoothstep(-soft * .5, soft, s.x)) * fade;
-    c = mix(c, seaDeep * .22, shade * .92);
+    shadow = shade;
+    c += beam * .07 * (1. - smoothstep(.0, 1.8, s.x));
+    c = mix(c, vec3(.002, .024, .052), min(1., shade * 1.09));
     // One broken lip round the whole breach. Separate rings round snout and head looked like a bullseye.
     float skin = 1e3;
     for (int i = 0; i < ${CAPSULES}; i++) {
@@ -524,16 +611,22 @@ void main() {
   // The face reflects the sky a little, more at a glancing look.
   float fres = .02 + .22 * pow(1. - abs(dot(n, v)), 5.);
   c = mix(c, skyColor(reflect(v, n)), fres * (vFace < .5 ? 1. : .6));
-  // Foam: down the face from the lip in torn streaks, and white at its foot on the sand; the lip itself white.
-  float along = dot(vAt.xz, vec2(1., 1.)) * .9;
-  // Curtains of foam pour from the lip: torn, long, thinning as they fall.
-  float streak = vnoise(vec2(along * 1.1, vAt.y * .22 + uTime * 1.4)) * .7 + vnoise(vec2(along * 3.3, vAt.y * .5 + uTime * 2.)) * .3;
-  float curtain = smoothstep(.58, .78, streak) * smoothstep(.25, .95, up) * (.35 + .65 * up);
-  float fallFoam = curtain * .85 + smoothstep(.93, .99, up) * .85;
-  float foot = 1. - smoothstep(.02, .13 + .68 * streak * streak, vAt.y - uWallY.x);
-  float foam = max(max(fallFoam, foot), vFace > .5 ? smoothstep(.3, .65, vnoise(vAt.xz * 1.5 + uTime * .4)) * .8 : 0.);
+  // The rim breaks into patches. The same froth spreads across the
+  // sand on the other side of the join. Keep the breach readable.
+  float streak = vnoise(vec2(along * 1.9 + drift, h * .45 + uTime * 1.21));
+  float lace = vnoise(uv * vec2(5., 6.) - vec2(.6, -2.1) * uTime);
+  float froth = drift * .38 + chop * .37 + lace * .25;
+  float curl = smoothstep(.83, 1.06, vLip + .15 * (froth - .5));
+  float veil = smoothstep(.57, .99, streak) * smoothstep(.31, 1., up) * (.13 + .58 * chop);
+  float foam = max(veil, curl * (.24 + smoothstep(.33, .78, froth)));
+  float surge = smoothstep(.28, .83, froth);
+  float foot = 1. - smoothstep(-.24, .12 + surge * surge * 1.08, h);
+  c += vec3(.018,.19,.24) * (1. - smoothstep(.0, 1.34, h)) * (.33 + froth);
+  foam = max(foam, foot * (.07 + surge) + smoothstep(.73,.91, lace) * foot);
   foam = max(foam, uFall * smoothstep(.4, .7, vnoise(vAt.xz * .9 + vAt.y * .5 - uTime * 2.)));
-  c = mix(c, uSeaFoam, clamp(foam, 0., 1.));
+  vec3 white = mix(uSeaFoam, vec3(1.65, .97, .61), warm * .85);
+  c = mix(c, white, clamp(foam, 0., 1.) * (1. - .75 * shadow));
+  c += white * smoothstep(.68, .87, froth) * (.12 + 1.5 * curl) * (1. - shadow);
   gl_FragColor = vec4(air(c, vAt), 1.);
 }`
   });

@@ -13,7 +13,7 @@ const TIMES_WARN = TIMES.warn;
 import { CHAINS, MASTS, RAILS, RIBS, STUMPS } from '../../../../levels/isle/shore/wrecks.js';
 import { makeCrest, makeDepthTexture, seaGrid, tide, tideSea, TIDE } from './water.js';
 import { MOUTH } from '../../../../levels/isle/shore/mouth.js';
-import { CENTER, WRECKS, rise } from '../../../../levels/isle/shore/narrow.js';
+import { CENTER, WRECKS, inset, rise } from '../../../../levels/isle/shore/narrow.js';
 import { TIDE_HITS } from '../../../../levels/isle/shore/tide-guardian.js';
 import { shoreFolk } from './folk.js';
 import { makeMotherTide } from './mother.js';
@@ -292,20 +292,73 @@ const FLOOR_LIGHT = /* glsl */`
     outgoingLight = mix(stone, vec3(.052, .135, .165), spray * .78);
     outgoingLight += vec3(.075, .21, .2) * spray * smoothstep(.7,.91,vnoise(rock * vec2(.6, 2.) - uTime * .55));
   }
+  // A burst or a turn along the walls can put the portrait boom inside
+  // the east bank or the Crown. Cut just the submerged face between
+  // the eye and the trench. Keep the sand and the rock over the water.
+  if (uTrenchInset >= 0. && vAt.y > ${TRENCH.y + .01} && vAt.y < .3) {
+    bool east = pXZ.x >= ${TRENCH.x1 - .05} && pXZ.x < cameraPosition.x &&
+                pXZ.y > ${TRENCH.z0}. && pXZ.y < ${TRENCH.z1}.;
+    // The last half-metre cell ramps from sand to the top of the Crown.
+    bool south = pXZ.y >= ${CROWN.z0 - .5} && pXZ.y < cameraPosition.z &&
+                 pXZ.x > ${CROWN.x0 - 1}. && pXZ.x < ${CROWN.x1 + 1}.;
+    if (east || south) discard;
+  }
   // A deck turn looks through the near face into the submerged north bank.
-  if (uTrenchLight > 0. && vAt.y < .3 && pXZ.y <= ${TRENCH.z0 + .01} && pXZ.y > ${TRENCH.z0 - 8}. &&
+  if (uTrenchInset >= 0. && vAt.y < .3 && pXZ.y <= ${TRENCH.z0 + .01} && pXZ.y > ${TRENCH.z0 - 8}. &&
       pXZ.x > ${TRENCH.x0 - 6}. && pXZ.x < ${TRENCH.x1 + 6}.) {
     discard;
   }
   // Light thrown back by the two walls, rippling in a thin film on the trench floor.
-  if (uTrenchLight > 0. && vAt.y < ${TRENCH.y + .1} && pXZ.y < ${TRENCH.z1}. && pXZ.y > ${TRENCH.z0}. && pXZ.x > ${TRENCH.x0}. && pXZ.x < ${TRENCH.x1}.) {
-    float bank = min(pXZ.x - ${TRENCH.x0}., ${TRENCH.x1}. - pXZ.x);
-    float wash = exp(-bank * .23);
-    float ripple = vnoise(pXZ * vec2(2., .8) + vec2(uTime, n2 * 4.));
-    float fleck = vnoise(pXZ * vec2(4., 2.) - vec2(uTime * .45, ripple * 1.7));
-    vec3 light = mix(skyR * .38, vec3(.04, .61, .64), wash);
-    outgoingLight = mix(outgoingLight, light, .16 + wash * .36 + ripple * .12);
-    outgoingLight += vec3(.42, .84, .89) * smoothstep(.67, .9, ripple * .55 + fleck * .45) * (.15 + .48 * wash) * sh;
+  if (uTrenchInset >= 0. && vAt.y < ${TRENCH.y + .1} && pXZ.y < ${TRENCH.z1}. && pXZ.y > ${TRENCH.z0}. && pXZ.x > ${TRENCH.x0}. && pXZ.x < ${TRENCH.x1}.) {
+    // Trace the sky's reflection only as far as the nearest standing
+    // bank. A shallow look catches its foot, a steeper one its bright lip.
+    vec4 box = uTideCut + vec4(uTrenchInset, 0., -uTrenchInset, 0.);
+    vec2 edge = min(pXZ - box.xy, box.zw - pXZ);
+    float bank = min(edge.x, pXZ.y - uTideCut.y);
+    vec2 toBank = mix(box.zw, box.xy, step(vec2(0.), v.xz)) - pXZ;
+    vec2 reach = abs(toBank) / max(abs(v.xz), vec2(.001));
+    float path = min(reach.x, v.z > .0 ? reach.y : 1e3);
+    float wash = exp(-max(bank, 0.) * .36);
+    vec2 film = pXZ * vec2(3.2, 3.9) + vec2(n1 * 3., n2 * 1.8);
+    float ripple = vnoise(film + vec2(n2 * 4., uTime * .8));
+    float fleck = vnoise(film * 2.35 - vec2(uTime * .45, ripple * 1.7));
+    float broken = (ripple - .5) * 2.1 + fleck * .63;
+    float height = path * max(.01, v.y) + broken;
+    float rim = exp(-abs(height - 9.) * .92);
+    float shimmer = smoothstep(.4,.88, ripple * .65 + fleck * .35);
+    float dusk = uSunsetBands * (.4 + .6 * smoothstep(.45,1.,sunR));
+    vec3 ray = mix(vec3(.32,.89,.91),vec3(1.65,.8,.34),dusk);
+    vec3 wall = mix(vec3(.016,.095,.16), vec3(.035,.52,.63), smoothstep(0.,10.,height));
+    vec3 mirror = mix(wall, skyR * .75, smoothstep(7., 12., height));
+    // Thin puddles settle in broad hollows. The crests between them
+    // keep the sand's grain and receive shadows, even against the sun.
+    float hollow = vnoise(pXZ * vec2(.23, .32) + n1 * 2.);
+    float pools = smoothstep(.36, .69, hollow * .72 + n2 * .28 + (ripple - .5) * .12);
+    float sheen = .08 + .23 * wash + (.17 + .24 * fres) * pools;
+    vec3 sand = mix(vec3(.065,.058,.067), vec3(.16,.118,.094), n2);
+    outgoingLight = mix(outgoingLight, sand * (.54 + .46 * sh), .44 * (1. - pools));
+    // Only the wavelets in line with the low sun carry its gold.
+    float west = dot(normalize(rS.xz + 1e-5), normalize(uSun.xz + 1e-5));
+    float pathLight = smoothstep(.915, .999, west + (ripple - .5) * .024);
+    float sparkle = (.04 + .96 * pools) * (.22 + .78 * sh);
+    float gold = dusk * pathLight * (.14 + .52 * shimmer) * (.32 + .68 * sparkle);
+    mirror = mix(mirror, vec3(.83, .35, .16), gold);
+    outgoingLight = mix(outgoingLight, mirror, sheen);
+    outgoingLight += ray * ((.014 + .16 * wash) * shimmer + rim * (.023 + .16 * shimmer)) * sparkle;
+    outgoingLight += ray * (.14 * sparkle + gold * 1.75) * smoothstep(.77, .94, fleck);
+    // Keep a contact shadow under his boots when the film catches the sky.
+    vec2 feet = pXZ - uCutHero.xz;
+    float grounded = 1. - smoothstep(.1, 1.3, abs(uCutHero.y - 1. - vAt.y));
+    outgoingLight *= 1. - grounded * .68 * exp(-dot(feet, feet) * 3.5);
+    // Scalloped swash, with a ragged fringe that leaves dark sand between runs.
+    if (bank < 2.) {
+      float swash = vnoise(pXZ * .84 + vec2(.43, .19) * uTime);
+      float front = .04 + swash * swash * 1.17 + .25 * (fleck - .5);
+      float lace = 1. - smoothstep(.03, .16, abs(bank - front));
+      float water = 1. - smoothstep(-.11, .07, bank - front);
+      outgoingLight = mix(outgoingLight, vec3(.045,.38,.45), water * .49);
+      outgoingLight += mix(vec3(.45,.78,.85), ray, .54) * (lace * (.18 + .68 * shimmer) + water * shimmer * .47);
+    }
   }
   if (uDawn.w > 0.) {
     vec3 toD = uDawn.xyz - vAt; float dD = length(toD);
@@ -867,10 +920,10 @@ export const shoreView = {
     const group = new THREE.Group();
     group.name = 'shore-own';
     // The land, with its own light on it: dark and shining under the water and where the water has just been, drying.
-    const trenchLight = { value: 0 }, wetMax = { value: 0 }, fall = { value: 0 }, dawnOn = { value: new THREE.Vector4(HOLE.x, HOLE.y + 1.1, HOLE.z, 1) };
-    const ground = new THREE.Mesh(once().land, tinted('shore-land', { head: `varying vec3 vTint; varying vec3 vN; varying float vPond;\n${TIDE}uniform float uWetMax, uFall, uTrenchLight; uniform vec4 uDawn; uniform vec3 uCutHero;\n`,
+    const trenchInset = { value: -1 }, wetMax = { value: 0 }, fall = { value: 0 }, dawnOn = { value: new THREE.Vector4(HOLE.x, HOLE.y + 1.1, HOLE.z, 1) };
+    const ground = new THREE.Mesh(once().land, tinted('shore-land', { head: `varying vec3 vTint; varying vec3 vN; varying float vPond;\n${TIDE}uniform float uWetMax, uFall, uTrenchInset; uniform vec4 uDawn; uniform vec3 uCutHero;\n`,
       vertexHead: 'attribute vec3 _tint;\nattribute float _pond;\n', vertex: 'vTint = _tint; vN = normalize(mat3(modelMatrix) * objectNormal); vPond = _pond;',
-      uniforms: { ...tide, uTrenchLight: trenchLight, uWetMax: wetMax, uDawn: dawnOn, uFall: fall, uCutHero: cutHero }, albedo: FLOOR, after: FLOOR_LIGHT }));
+      uniforms: { ...tide, uTrenchInset: trenchInset, uWetMax: wetMax, uDawn: dawnOn, uFall: fall, uCutHero: cutHero }, albedo: FLOOR, after: FLOOR_LIGHT }));
     ground.name = 'shore-land';
     ground.castShadow = ground.receiveShadow = true;
     group.add(ground);
@@ -968,7 +1021,7 @@ export const shoreView = {
         } else if (s.fight?.state === 'won') tide.uTideCut.value.set(1, 0, -1, 0);
         else tide.uTideCut.value.set(TRENCH.x0, TRENCH.z0, TRENCH.x1, TRENCH.z1);
         cutHero.value.set(run.hero.x, run.hero.y + 1, run.hero.z);
-        trenchLight.value = s.fight?.state === 'on' ? 1 : 0;
+        trenchInset.value = s.fight?.state === 'on' ? inset(s.fight) : -1;
         fire.visible = run.lit?.includes('shore');
         mother.update(run, s.fight, l.ahead);
         const up = rise(s.fight);
