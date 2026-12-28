@@ -1659,6 +1659,33 @@ SOFT = {
     'forest-small': 'plants walked through',
 }
 
+def check_day(browser, url, out):
+    """The isle's hour after the start of a run: Continue at the crag's top and in the Hearth after the first fire. In
+    each the air's sun comes to the hour the run wants (a start laid
+    the stage's base light over the sky and the hour never came back: a violet haze over the whole first flight). The
+    shore's way into play is not here: before the first fire its hour is the base light itself."""
+    def init_of(where):
+        made = subprocess.run(['node', 'tools/save-at.mjs', where], cwd=HERE, capture_output=True, text=True, timeout=60)
+        assert made.returncode == 0, made.stderr[-400:]
+        save = json.loads(made.stdout)
+        return "try { localStorage.setItem('ruin-isle.isle-trial', %s); localStorage.setItem('ruin-isle.save', %s); } catch {}" % (
+            json.dumps(save['ruin-isle.isle-trial']), json.dumps(save['ruin-isle.save']))
+    seen = {}
+    for where in ['bowl', 'hearth']:
+        page = open_page(browser, url, size=(1280, 720), states=('menu', 'playing'), init=init_of(where))
+        if page.evaluate('() => __game.state') == 'menu':
+            page.keyboard.press('Enter')
+        wait_state(page, 'playing', timeout=60000)
+        # The hour comes in over a few seconds of blending.
+        page.wait_for_function("(() => { const d = __game.day; return d && d.want && d.sun.every((v, i) => Math.abs(v - d.want[i]) < .02); })()", timeout=20000)
+        seen[where] = [round(v, 3) for v in page.evaluate('() => __game.day.sun')]
+        if where == 'hearth':
+            done(page, 'day', **seen)
+        else:
+            assert not page.problems, f'{where}: console {page.problems[:4]}'
+            page.context.close()
+
+
 def check_isle(browser, url, out):
     """The isle behind ?level=isle: a fall into the sea five times is a death; its card shows, the hero is back in under
     3 s with full hearts, the Book of Falls has its page, and the debug link writes no save at all."""
@@ -1729,13 +1756,17 @@ SIGHT_WATCH = """(() => {
     const s = __lab.sight();
     if (!s) return;
     w.frames++;
+    // The turn is judged per time, as a person feels it and the eye limits it (3.8° × dt × 60): a picture that took two
+    // ticks' time may turn twice as far (the driver, 28 Dec).
+    const nowMs = performance.now(), frame = w.lastMs === undefined ? 1 / 60 : (nowMs - w.lastMs) / 1000;
+    w.lastMs = nowMs;
     const dt = w.last === null ? 0 : Math.max(0, s.tick - w.last);
     w.last = s.tick;
     if (s.state !== 'playing' || s.status !== 'play' || s.film || s.part !== 'forest') { w.run = 0; wayWas = null; return; }
     // The picture's turn in one tick, outside the hand's own turns and a settle (isle-wood's jump gate: never over 4°).
     const v = __lab.viewWay();
     if (wayWas && dt === 1 && v.turns === wayWas.turns && !v.settle) {
-      const dot = v.d[0] * wayWas.d[0] + v.d[1] * wayWas.d[1] + v.d[2] * wayWas.d[2], t = Math.acos(Math.min(1, Math.max(-1, dot))) * 180 / Math.PI;
+      const dot = v.d[0] * wayWas.d[0] + v.d[1] * wayWas.d[1] + v.d[2] * wayWas.d[2], t = Math.acos(Math.min(1, Math.max(-1, dot))) * 180 / Math.PI / Math.min(3, Math.max(.5, frame * 60));
       // A scene's own shot may cut (the scene of the power): told apart, not gated here.
       if (v.shot > 0 || wayWas.shot > 0) { if (t > 4) w.shotCuts++; }
       else w.turnMax = Math.max(w.turnMax, t);
@@ -1938,6 +1969,7 @@ SEEN_EVERY = 6
 SEEN_PIXELS = 6
 WANDER_WATCH = """(() => {
   const w = window.__wander = { frames: 0, ticks: 0, hidden: 0, near: 0, turnMax: 0, turnsOver: 0, shotCuts: 0, frameSaves: 0, turnAt: [],
+    close: 0, closeRun: 0, closeLongest: 0, closeAt: [],
     sampled: 0, blind: 0, through: 0, blindRun: 0, throughRun: 0, blindLongest: 0, throughLongest: 0, blindAt: [], throughAt: [] };
   let wayWas = null, last = null, seenAt = 0, sampleAt = -1e9;
   const loop = () => {
@@ -1945,13 +1977,17 @@ WANDER_WATCH = """(() => {
     const s = __lab.sight();
     if (!s) return;
     w.frames++;
+    // The turn is judged per time, as a person feels it and the eye limits it (3.8° × dt × 60): a picture that took two
+    // ticks' time may turn twice as far (the driver, 28 Dec).
+    const nowMs = performance.now(), frame = w.lastMs === undefined ? 1 / 60 : (nowMs - w.lastMs) / 1000;
+    w.lastMs = nowMs;
     const dt = last === null ? 0 : Math.max(0, s.tick - last);
     last = s.tick;
     if (s.state !== 'playing' || s.status !== 'play' || s.film || s.part !== 'forest') { w.blindRun = w.throughRun = 0; wayWas = null; return; }
     // The picture's turn in one tick, outside the hand's own turns and a settle (isle-wood's jump gate: never over 4°).
     const v = __lab.viewWay();
     if (wayWas && dt === 1 && v.turns === wayWas.turns && !v.settle) {
-      const dot = v.d[0] * wayWas.d[0] + v.d[1] * wayWas.d[1] + v.d[2] * wayWas.d[2], t = Math.acos(Math.min(1, Math.max(-1, dot))) * 180 / Math.PI;
+      const dot = v.d[0] * wayWas.d[0] + v.d[1] * wayWas.d[1] + v.d[2] * wayWas.d[2], t = Math.acos(Math.min(1, Math.max(-1, dot))) * 180 / Math.PI / Math.min(3, Math.max(.5, frame * 60));
       // A scene's own shot may cut (the scene of the power): told apart, not gated here.
       if (v.shot > 0 || wayWas.shot > 0) { if (t > 4) w.shotCuts++; }
       else w.turnMax = Math.max(w.turnMax, t);
@@ -1962,6 +1998,11 @@ WANDER_WATCH = """(() => {
     w.ticks += dt;
     if (s.hidden) w.hidden += dt;
     if (__lab.eyeNear(1.2)) w.near += dt;
+    // CLOSE: the eye nearer than 2 m to his chest (the driver, 28 Dec: the eye in his hood, three times in one walk by
+    // hand, while heroSeen said seen; he fills the picture).
+    const chest = Math.hypot(s.eye[0] - s.hero[0], s.eye[1] - s.hero[1] - 1.2, s.eye[2] - s.hero[2]);
+    if (chest < 2) { w.close += dt; w.closeRun += dt; if (w.closeRun > w.closeLongest) w.closeLongest = w.closeRun; if (w.closeAt.length < 12 && w.closeRun === dt) w.closeAt.push({ tick: s.tick, eye: s.eye, hero: s.hero, chest: Math.round(chest * 100) / 100 }); }
+    else w.closeRun = 0;
     if (s.tick - sampleAt >= EVERY) {
       const step = Math.min(s.tick - sampleAt, EVERY);
       sampleAt = s.tick;
@@ -1986,6 +2027,11 @@ def seen_bar(w):
     facts = {'sampled': w['sampled'], 'blind': round(w['blind'] / n, 3), 'blind_longest_s': round(w['blindLongest'] / 60, 2),
              'through': round(w['through'] / n, 3), 'through_longest_s': round(w['throughLongest'] / 60, 2)}
     fine = w['sampled'] > 0 and w['blind'] <= .05 * n and w['blindLongest'] <= 60 and w['through'] <= .08 * n and w['throughLongest'] <= 120
+    if 'close' in w:
+        # CLOSE: the eye within 2 m of his chest at most 3 % of the time, never over .7 s at once.
+        t = max(1, w['ticks'])
+        facts.update(close=round(w['close'] / t, 3), close_longest_s=round(w['closeLongest'] / 60, 2))
+        fine = fine and w['close'] <= .03 * t and w['closeLongest'] <= 42
     return facts, fine
 
 
@@ -2051,17 +2097,17 @@ def check_wander(browser, url, out):
         w = page.evaluate('() => window.__wander')
         seen, fine = seen_bar(w)
         facts = {'seed': seed, 'ticks': w['ticks'], 'hidden': w['hidden'], 'near': w['near'], 'turnMax': round(w['turnMax'], 1), 'turnsOver': w['turnsOver'], 'shotCuts': w['shotCuts'], 'frameSaves': w['frameSaves'], **seen}
-        facts['blindAt'], facts['throughAt'], facts['turnAt'] = w['blindAt'], w['throughAt'], w['turnAt']
+        facts['blindAt'], facts['throughAt'], facts['turnAt'], facts['closeAt'] = w['blindAt'], w['throughAt'], w['turnAt'], w['closeAt']
         eye, _ = blind_strip(frames_dir)
         differ = disagree(frames_dir, depth)
         facts['blindeye'], facts['disagree'] = eye, differ
         (frames_dir / 'depth.json').write_text(json.dumps(depth), encoding='utf-8')
         print(f'forest wander seed {seed}: {w["ticks"]} ticks; depth test {seen}; picture turned at most {w["turnMax"]:.1f}° in a tick by itself, {w["turnsOver"]} ticks over 4° (and {w["shotCuts"]} in the shots of a scene, not gated); the frame rule turned past the limit {w["frameSaves"]} times: {json.dumps(w["turnAt"])}', flush=True)
         print(f'forest wander seed {seed}: blindeye (second opinion) {eye}; strip by depth {sum(v != "ok" for v in depth.values())} of {len(depth)} not ok; they disagree on {len(differ)}: {differ}', flush=True)
-        print(f'forest wander seed {seed}: blind first at {w["blindAt"][:4]}; THROUGH first at {w["throughAt"][:4]}', flush=True)
+        print(f'forest wander seed {seed}: blind first at {w["blindAt"][:4]}; THROUGH first at {w["throughAt"][:4]}; CLOSE first at {w["closeAt"][:6]}', flush=True)
         assert w['ticks'] > 60 * 200, f'too little wandered: {facts}'
         assert w['turnsOver'] == 0, f'the picture jumped (more than 4° in a tick by itself): {w["turnAt"]}'
-        assert fine, f'the depth test found the hero unseen too often: {seen}'
+        assert fine, f'the depth test found the hero unseen, or the eye in his hood, too often: {seen}'
         done(page, 'wander', **facts)
 
 
@@ -2189,6 +2235,8 @@ def check_outside(browser, url, out):
     print(f'cave outside: inner draws seen from outside {found}; pictures in {frames_dir}', flush=True)
     assert not any(found.values()), f'the inside of the cave is drawn from outside: {found}'
     done(page, 'outside', found=found)
+# The eye's distance to his chest (1.2 m over his feet), m: CLOSE under 2.
+CHEST = '() => { const s = __lab.sight(); return Math.round(Math.hypot(s.eye[0] - s.hero[0], s.eye[1] - s.hero[1] - 1.2, s.eye[2] - s.hero[2]) * 100) / 100; }'
 
 
 def check_lean(browser, url, out):
@@ -2228,7 +2276,7 @@ def check_lean(browser, url, out):
         page.evaluate("() => __lab.forest('hall')")
         page.evaluate('() => __lab.advance(60)')
         page.wait_for_timeout(2000)
-        depth = {'rest': {}, 'turn': {}}
+        depth, close = {'rest': {}, 'turn': {}}, {'rest': {}, 'turn': {}}
         for k, p in enumerate(points):
             page.evaluate('p => __lab.stand({ at: { x: p.x, z: p.z }, face: { fx: p.fx, fz: p.fz } })', p)
             # Pressed into it: a moment of walking at it.
@@ -2239,9 +2287,11 @@ def check_lean(browser, url, out):
                 page.evaluate('() => __lab.advance(6)')
                 page.screenshot(path=str(strips['turn'] / name))
                 depth['turn'][name] = seen_verdict(page.evaluate('() => __lab.heroSeen()'))
+                close['turn'][name] = page.evaluate(CHEST)
                 page.evaluate('() => __lab.advance(42)')
                 page.screenshot(path=str(strips['rest'] / name))
                 depth['rest'][name] = seen_verdict(page.evaluate('() => __lab.heroSeen()'))
+                close['rest'][name] = page.evaluate(CHEST)
             assert not page.problems, f'errors: {page.problems[:5]}'
         rest, _ = blind_strip(strips['rest'])
         turning, _ = blind_strip(strips['turn'])
@@ -2252,7 +2302,10 @@ def check_lean(browser, url, out):
         print(f'forest lean on {head}: {len(points)} places; depth test at rest {by_depth["rest"]}, while turning {by_depth["turn"]}; pictures in {base}', flush=True)
         print(f'forest lean: blindeye (second opinion) at rest {rest}; while turning {turning}', flush=True)
         print(f'forest lean: not seen at rest by depth: {bad_rest}; blindeye and depth disagree: {differ}', flush=True)
+        near = {name: sorted((n, d) for n, d in close[name].items() if d < 2) for name in close}
+        print(f'forest lean: CLOSE (the eye within 2 m of his chest): at rest {near["rest"]}; while turning {near["turn"]}', flush=True)
         assert by_depth['rest']['ok'] == len(depth['rest']), f'at rest the depth test does not see the hero in {bad_rest}'
+        assert len(near['rest']) <= .03 * len(close['rest']), f'at rest the eye stands in his hood: {near["rest"]}'
         assert turning['frames'] and not turning['inside'], f'while turning the eye stands inside a thing in {turning["inside"]} pictures: {turning}'
         done(page, 'lean', places=len(points), head=head, depth=by_depth, rest=rest, turning=turning, disagree=differ)
 
@@ -2271,7 +2324,7 @@ def main():
     try:
         with sync_playwright() as p:
             browser = p.chromium.launch(channel='chrome', headless=True, args=FLAGS)
-            for name in args.parts or ['keys', 'sprint', 'pad', 'touch', 'camera', 'focus', 'vigil', 'vigil_touch', 'ftue', 'begin', 'skip', 'second', 'menu', 'pause', 'lost', 'reloads', 'power', 'moves', 'shaders', 'isle', 'glide', 'ground']:
+            for name in args.parts or ['keys', 'sprint', 'pad', 'touch', 'camera', 'focus', 'vigil', 'vigil_touch', 'ftue', 'begin', 'skip', 'second', 'menu', 'pause', 'lost', 'reloads', 'power', 'moves', 'shaders', 'isle', 'glide', 'ground', 'day']:
                 start = time.monotonic()
                 try:
                     globals()[f'check_{name}'](browser, f'http://127.0.0.1:{port}/', args.out)

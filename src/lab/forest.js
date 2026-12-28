@@ -10,7 +10,7 @@ import { KINDS, indexOf, placeOf, whole } from '../toys.js';
 import { levelOf } from '../levels/index.js';
 import { MUSHROOMS, RIDDLE } from '../levels/isle/forest/toys.js';
 import { BACK } from '../levels/isle/forest/script.js';
-import { BED, EMBER, GLADE, inBed } from '../levels/isle/forest/land.js';
+import { BED, EDGES, EMBER, GLADE, RIM_WALLS, inBed } from '../levels/isle/forest/land.js';
 import { ROOTS, STATIONS, TORCHES, onBoard, points } from '../levels/isle/forest/antler.js';
 import { PLACES, sample } from '../levels/isle/forest/antlerPath.js';
 import { ROAD_LINES, ROOMS } from '../levels/isle/forest/rooms.js';
@@ -325,6 +325,29 @@ export function wanderer(run, memory) {
     w.i++; w.best = Infinity; w.since = w.start = run.tick; w.jumped = false; w.dashed = false; w.blows = 0;
     p = TOUR[w.i % TOUR.length];
   } else if (d < w.best - .3) { w.best = d; w.since = run.tick; }
+  // A person's habit (my own hands, 28 Dec): now and then he walks into a wall for a second or two and then turns along
+  // it. Every 10 s on the ground, away from a jump or a strike: into the nearest trunk, root or rim within 7 m for 1.5 s,
+  // then 1.5 s along it.
+  if (!p.jump && !p.strike && !hero.air) {
+    const press = w.press;
+    if (press && run.tick < press.until) {
+      const along = run.tick > press.until - 90;
+      return along ? { x: -press.dz, z: press.dx } : { x: press.dx, z: press.dz };
+    }
+    if (run.tick - (w.pressedAt ?? 0) > 600) {
+      w.pressedAt = run.tick;
+      let best = null;
+      for (const c of [...EDGES.filter(e => !e.box && e.r && e.name !== 'elder'), ...RIM_WALLS]) {
+        const gap = Math.hypot(c.x - hero.x, c.z - hero.z) - c.r;
+        if (gap < 7 && (!best || gap < best.gap)) best = { gap, c };
+      }
+      if (best) {
+        const dx = best.c.x - hero.x, dz = best.c.z - hero.z, n = Math.hypot(dx, dz) || 1;
+        w.press = { dx: dx / n, dz: dz / n, until: run.tick + 180 };
+        return { x: dx / n, z: dz / n };
+      }
+    }
+  }
   if (p.strike && d < 1) {
     const fx = p.strike[0] - hero.x, fz = p.strike[1] - hero.z, f = Math.hypot(fx, fz) || 1, free = hero.state === 'move';
     if (free && run.tick % 20 === 0) w.blows = (w.blows ?? 0) + 1;

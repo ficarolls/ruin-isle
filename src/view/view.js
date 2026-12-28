@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { defaultWorld, shared, stone, toon, viewState } from './light.js';
-import { makeMood } from './mood.js';
+import { makeMood, air } from './mood.js';
 import { STAGES } from './stages/index.js';
 import { makeHero } from './hero.js';
 import { lightGlow } from './shard.js';
@@ -1073,6 +1073,19 @@ export async function createView(canvas, rig, { quality = null, picture = 'auto'
       };
     },
     setMood(value, seconds = 0) { mood.set(value, seconds); },
+    /** For checks: the sun the air now holds and the one the run's hour wants (null where the stage has no hours). */
+    day(run) {
+      const want = stage?.moodOf?.(run) ?? null;
+      return { sun: air.uSun.value.toArray(), want: want?.sun ?? null };
+    },
+    /** The run's own day back after a scene's light (the shore's, the menu's): the hour the stage wants for it, or its
+     *  base light. Unlike setMood it also says which mood stands, so the hour is asked again in the next frames (laid
+     *  under the stage's base light, the hour never came back: a violet haze over the whole first flight). */
+    dayBack(run, seconds = 0) {
+      const own = stage?.moodOf?.(run) ?? null;
+      moodNow = own;
+      mood.set(own ?? stage.mood, seconds);
+    },
     setHourOverride(value, run) {
       if (!stage?.setHourOverride || run?.level !== stage.name) throw new Error('Hours are available on the isle only (?level=isle&lab).');
       stage.setHourOverride(value);
@@ -1110,6 +1123,12 @@ export async function createView(canvas, rig, { quality = null, picture = 'auto'
         case 'firstLook': rig.glance(new THREE.Vector3(e.x, e.y, e.z)); break;
         // Back in the Hearth after another fire: the eye turns to the camp fire with the lit windows behind it.
         case 'hearthLook': rig.glance(new THREE.Vector3(e.x, e.y, e.z), { long: 3, back: 9, up: 3.4 }); break;
+        // The Hearth's camp fire takes: the eye turns to it (a player walking on to the people missed it behind him).
+        case 'stoneKnock': effects.knock?.(e); break;
+        case 'warmCatch': effects.warmBreath?.(e); break;
+        // The tall one wakes in his sight: her stone breaks in dust, and the eye turns to her.
+        case 'heartWakes': effects.knock?.(e); effects.knock?.({ ...e, y: e.y - .6 }); rig.glance(new THREE.Vector3(e.x, e.y, e.z), { long: 2.4, back: 7, up: 2.2 }); break;
+        case 'hearthFire': rig.glance(new THREE.Vector3(e.x, (e.y ?? run.hero.y) + 1.4, e.z), { long: 2.6, back: 8, up: 3 }); break;
         // Back from a memory: the eye stands behind him as he stands (the meadow turns him to the Hearth's way).
         case 'memory': if (e.over) rig.reset(run.hero); break;
         case 'deedLook': rig.glance(new THREE.Vector3(e.x, e.y, e.z), { long: e.long, lens: 52 }); break;

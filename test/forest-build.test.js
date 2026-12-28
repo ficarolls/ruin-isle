@@ -15,10 +15,10 @@ test('the forest land builds whole, inside and from outside', async () => {
   try {
     const buf = readFileSync(new URL('../public/forest.glb', import.meta.url));
     const gltf = await new Promise((ok, no) => new GLTFLoader().parse(buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength), '', ok, no));
-    const began = performance.now(), group = new THREE.Group(), land = await buildLand(group, toon, { forest: gltf }, false), took = performance.now() - began;
-    // (its time on this computer, told; a phone takes several times as long, so it must stay small; the bar is loose,
-    //  as other lanes' runs share the computer)
-    console.log(`forest land built in ${Math.round(took)} ms`);
+    const began = process.cpuUsage(), group = new THREE.Group(), land = await buildLand(group, toon, { forest: gltf }, false), spent = process.cpuUsage(began), took = (spent.user + spent.system) / 1000;
+    // (its time on this computer, told; a phone takes several times as long, so it must stay small; the processor's own
+    //  time, not the wall's: npm test runs files side by side, and other lanes' runs share the computer)
+    console.log(`forest land built in ${Math.round(took)} ms of processor time`);
     assert.ok(took < 6000, `the forest land took ${Math.round(took)} ms to build`);
     group.traverse(o => { if (o.isMesh) assert.ok(o.geometry?.attributes?.position?.count > 0, `${o.name} has no geometry`); });
     land.update({ hero: { x: -110, y: 14, z: -219 }, part: 'forest', lit: [], tick: 1 });

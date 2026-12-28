@@ -145,15 +145,22 @@ function roofEdge(i, x, z) {
   const q = out(h, Math.max(-ea, Math.min(ea, p.a)), Math.max(-ef, Math.min(ef, p.f)));
   return { ...q, y: roofTop(i, q.x, q.z) };
 }
+/** The belfry floor's edge toward a point: where a plank from a roof rests on it. */
+function belfryEdge(x, z) {
+  const t = TOWER_SHELL.frame, d = Math.hypot(x - t.x, z - t.z) || 1, r = TOWER.half - .3;
+  return { x: t.x + (x - t.x) / d * r, z: t.z + (z - t.z) / d * r, y: GROUND + BELFRY };
+}
 /**
  * Planks from roof to roof over the gaps, so the roofs make a run round the square (all but the landing's gap in the
- * south, and the gap from the tall house to the belfry, which wants the spear's lunge): `[from, to, width]`, houses by
- * index; a wide one is a covered passage, walked under too.
+ * south): `[from, to, width]`, houses by index (`'belfry'`: the tower's bell floor); a wide one is a covered passage,
+ * walked under too. The tall house's plank to the belfry: in three glides the Live Test never reached its chest.
  */
-export const PLANKS = [[1, 2, .7], [6, 7, .7], [8, 9, 2.4]];
+export const PLANKS = [[1, 2, .7], [6, 7, .7], [8, 9, 2.4], [0, 'belfry', .7]];
 function plankBoard([i, j, width]) {
-  const a0 = roofEdge(i, HOUSES[j].x, HOUSES[j].z), b0 = roofEdge(j, HOUSES[i].x, HOUSES[i].z);
-  const a = roofEdge(i, b0.x, b0.z), b = roofEdge(j, a.x, a.z);
+  const edge = (k, x, z) => k === 'belfry' ? belfryEdge(x, z) : roofEdge(k, x, z);
+  const at = k => k === 'belfry' ? TOWER_SHELL.frame : HOUSES[k];
+  const a0 = edge(i, at(j).x, at(j).z), b0 = edge(j, at(i).x, at(i).z);
+  const a = edge(i, b0.x, b0.z), b = edge(j, a.x, a.z);
   const len = Math.hypot(b.x - a.x, b.z - a.z);
   if (len < .3) return null;
   return { plank: [i, j], hl: len / 2 + .35, hw: width / 2, pose: { x: (a.x + b.x) / 2, z: (a.z + b.z) / 2, y: (a.y + b.y) / 2, yaw: Math.atan2(b.z - a.z, b.x - a.x), pitch: Math.atan2(b.y - a.y, len), roll: 0 } };
