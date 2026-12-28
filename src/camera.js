@@ -305,14 +305,17 @@ export function createCamera() {
       }
       // (in a vista, standing far back, a wall at his back lifts the eye at most 12°: past that it goes round where
       //  swingTight asks, never to a look straight down from 13 m over him: a bell right behind him on the shore's deck)
-      squeeze = ease(squeeze, Math.max(0, Math.min(climb, far ? pitch + 12 * RAD : climb) - pitch), 5, dt);
+      // During the hunt the runner still needs the sky on a steep descent. Ease the automatic
+      // climb as usual and let the same clip and pit tests below handle the actual obstacles.
+      const chase = place.chase?.(run, yaw) ?? null;
+      const climbLimit = chase?.climb ?? (far ? 12 * RAD : Infinity);
+      squeeze = ease(squeeze, Math.max(0, Math.min(climb - pitch, climbLimit)), 5, dt);
       // A flier is never seen from under: the eye keeps above him, and climbs higher when a wall stands behind.
       // On when the wall pulls the eye in under 60% of its length, off only past 85%: lifting it must not switch it off.
       risen = glide > .3 && (risen ? free < length * .85 : free < length * .6);
       rise = ease(rise, risen ? 1 : 0, 4, dt);
       // The hunt (a place asks: chase): the eye turns toward the King's hand at its side, stands higher or lower (lift),
       // looks higher (raise, m) and wider (wider, degrees), so the hand is in the picture (src/view/stages/isle/hunt.js).
-      const chase = place.chase?.(run, yaw) ?? null;
       let high = (chase?.lift ?? 0) + Math.min(steady ? 50 * RAD : 75 * RAD, (aloft > 0 ? Math.max(pitch + squeeze, aloft * 10 * RAD) : pitch + squeeze) + rise * 30 * RAD);
       let cp = Math.cos(high), dx = -Math.sin(yaw) * cp, dy = Math.sin(high), dz = -Math.cos(yaw) * cp;
       offset.set(dx, dy, dz);

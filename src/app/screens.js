@@ -253,6 +253,7 @@ export function createScreens(ui, { send, pick, guard, onHover, changeSettings, 
     toggle(ui.caption, 'on', !!line);
     attr(ui.caption, 'data-line', name);
     if (!line) return;
+    attr(ui.caption, 'data-cue', line.name ?? '');
     attr(ui.caption, 'data-who', line.who);
     // Flick's face beside his words, in the mood of the line (the isle): he lives in a lantern nobody sees into.
     toggle(ui.caption, 'face', !!line.mood);

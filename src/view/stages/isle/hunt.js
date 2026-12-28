@@ -5,6 +5,7 @@
 // and their embers flare on a reach (when); the Ward's burn and a snag throw it back with its embers dimmed (why it let
 // go). Only the King burns orange: his embers in the cracks; the smoke is black, never violet (that is the sickness).
 import * as THREE from 'three';
+import { HUNT } from '../../../levels/isle/hearth/village.js';
 import { HOURS } from './mood.js';
 import { AIR, NOISE } from '../../light.js';
 import { summit } from '../../../levels/isle/far/index.js';
@@ -21,6 +22,8 @@ const FROM_EYE = new THREE.Vector3(EYE.x, EYE.y - 2, EYE.z + 180).normalize();
 const DARK = { ...HOURS[4], stormEye: 1, unbent: true, blend: 3, sun: FROM_EYE.toArray(), sunlight: [.2, .23, .32], skylight: [.11, .12, .16],
   bounce: [.06, .07, .1], night: [1, 0, 1, 0] };
 const TAU = Math.PI * 2;
+// The hand is drawn 13 m from wrist to fingertip (hand.glb is 17): near, at its blow, it must fit into the picture.
+const SIZE = 13 / 17;
 // What flies from under the palm: the field's snow and the dark earth under it.
 const SNOW = [.82, .85, .92], EARTH = [.22, .17, .13];
 const clamp01 = x => Math.max(0, Math.min(1, x));
@@ -47,7 +50,7 @@ varying vec3 vHand; varying float vTip;`;
 // the hand however it moves.
 const HAND_VERTEX = 'vHand = position; vTip = aTip;';
 const HAND_ALBEDO = /* glsl */`
-if (hash1(floor(gl_FragCoord.xy) + 7.) > smoothstep(2., 7., length(vAt - cameraPosition))) discard;
+if (hash1(floor(gl_FragCoord.xy) + 7.) > smoothstep(3., 9., length(vAt - cameraPosition))) discard;
 vec3 ink = diffuseColor.rgb, q = vHand * .45;
 float smoke = vnoise(q.xz * 1.5 + vec2(q.y * 1.7, -uTime * .5)) * .62 + vnoise(q.xy * 4.2 + vec2(q.z * 3.1, -uTime * .9)) * .38;
 // The forearm goes into the sleeve: eaten from the elbow toward the wrist, and all of it when it goes.
@@ -63,10 +66,10 @@ glow += ember * hot * uHeat * beat * (1. + uFlare * 1.4) * mix(.1, 1., smoothste
 // Seams that crawl slowly over it, brighter as it wants: it is all fire under the skin.
 float seam = abs(vnoise(q.xy * 1.9 + vec2(q.z * 1.6, uTime * .05)) - .5) + abs(vnoise(q.zy * 2.7 - uTime * .04) - .5) * .5;
 float crack = smoothstep(.05, .008, seam);
-glow += vec3(2.1, .42, .05) * crack * uHeat * (.3 + uFlare * .9) * beat;
+glow += vec3(2.1, .42, .05) * crack * uHeat * (.22 + uFlare * .9) * beat;
 // The fingertips: the claws' embers in their cracks, a dull heat at rest, the warning when they flare.
 float claw = vTip * vTip * vTip;
-glow += vec3(2.6, .95, .18) * claw * uHeat * beat * (crack * (.6 + uFlare * 2.) + (smoothstep(.12, .03, seam) * .25 + .05) * (.3 + uFlare * 1.6));
+glow += vec3(2.6, .95, .18) * claw * uHeat * beat * (crack * (.35 + uFlare * 2.2) + (smoothstep(.12, .03, seam) * .25 + .05) * (.08 + uFlare * 1.9));
 // Where the smoke eats it, its edge burns.
 glow += vec3(2.4, .66, .10) * smoothstep(.05, .0, wisp - eaten + .04) * smoothstep(.15, .4, eaten) * (.03 + uGone) * uHeat;`;
 const HAND_AFTER = /* glsl */`
@@ -82,7 +85,7 @@ uniform vec3 uP0, uP1, uP2, uP3;
 vec3 bez(float t) { float s = 1. - t; return s * s * s * uP0 + 3. * s * s * t * uP1 + 3. * s * t * t * uP2 + t * t * t * uP3; }
 vec3 bezD(float t) { float s = 1. - t; return normalize(3. * s * s * (uP1 - uP0) + 6. * s * t * (uP2 - uP1) + 3. * t * t * (uP3 - uP2)); }
 // Its half width: full over the forearm, thinner toward the sky.
-float wide(float t) { return mix(6.2, 1.8, pow(t, .45)) * (1. + .3 * (1. - smoothstep(.0, .18, t))); }`;
+float wide(float t) { return mix(5., 1.6, pow(t, .45)) * (1. + .3 * (1. - smoothstep(.0, .18, t))); }`;
 const SLEEVE_VERTEX = /* glsl */`
 attribute vec3 aAlong; varying vec3 vAt; varying vec2 vUv; varying float vLayer;
 uniform float uTime;
@@ -190,22 +193,30 @@ function turn(j, ax, a, ay = 0, b = 0) {
   if (b) j.bone.quaternion.multiply(turnB.setFromAxisAngle(j[ay], b));
 }
 
+// The sleeve arcs in from the open side of the road. The far palm hangs just off the line
+// to the Hearth, so its fingers read against the sky even on a narrow screen.
+function forestBend(run) {
+  // The forest road first runs east under the arch, then turns toward the roofs.
+  return run.hunt.from === 'forest' ? smooth(62, 100, Math.hypot(HUNT.circle.x - run.hero.x, HUNT.circle.z - run.hero.z)) : 0;
+}
+
+function bearing(run) {
+  return Math.atan2(HUNT.circle.x - run.hero.x, HUNT.circle.z - run.hero.z) + (run.hunt.side ?? 1) * (.04 + .29 * forestBend(run));
+}
+
 export const huntView = {
-  /**
-   * The eye in the hunt (src/camera.js asks): turned up to 25 degrees toward the side the hand stalks on (as far as it
-   * has room), 8 degrees higher, 4 m farther back (about 11.5 m, 14.5 m on a tall screen, eased in as the dark falls),
-   * looking 1.5 m higher and 14 degrees wider, while it is near him (not in the dark's first coming, nor after the
-   * circle), so the hand over him is in the picture. The keys walk by the eye's heading as for any turn aside; a key
-   * held keeps its way.
-   */
+  // Draw back as the dark falls. Leave a little room on either side before turning.
   chase(run, yaw) {
     const h = run.hunt;
     if (!h || run.tale?.hunt !== 'active' || run.status !== 'play' || h.phase === 'burn') return null;
-    // As the dark falls the eye only draws back; it turns to the hand once the hand is near.
-    if (h.phase === 'dark' && h.t < 120) return { aside: 0, lift: 0, raise: 0, wider: 0, back: 4 };
-    const rel = Math.atan2(h.hand.x - run.hero.x, h.hand.z - run.hero.z) - yaw, side = Math.sin(rel) >= 0 ? 1 : -1;
-    // Tuned by the warnings' frame count (src/lab/control.js huntWatch); a lower eye was squeezed against the banks.
-    return { aside: side * 25 * Math.PI / 180, lift: 8 * Math.PI / 180, raise: 1.5, wider: 14, back: 4 };
+    // Follow the distant bearing, never the palm as it sweeps past the eye. A small correction
+    // leaves the runner looking along the road, even while the hand draws back after a blow.
+    const rel = bearing(run) - yaw;
+    const angle = Math.atan2(Math.sin(rel), Math.cos(rel));
+    const turn = Math.sign(angle) * Math.max(0, Math.abs(angle) - .16);
+    const k = h.phase === 'dark' ? smooth(60, 150, h.t) : 1;
+    return { aside: k * Math.max(-.42, Math.min(.42, turn)), lift: -k * .08, raise: k * 2, wider: k * 22, back: 5,
+      climb: (36 - 30 * k) * Math.PI / 180 };
   },
   name: 'hunt',
   files: ['hand'],
@@ -251,6 +262,7 @@ export const huntView = {
     const hand = new THREE.Group();
     hand.add(model);
     hand.rotation.order = 'YXZ';
+    hand.scale.setScalar(SIZE);
     skin.computeBoundingSphere();
     skin.boundingSphere.radius *= 1.3;
 
@@ -308,6 +320,7 @@ export const huntView = {
 
     // ---- what the picture keeps between frames
     const was = { tick: -1, of: null, x: 0, z: 0, h: 0 }, now = { x: 0, z: 0, h: 0 };
+    const launch = new THREE.Vector3();
     const look = { yaw: null, open: 0, claws: 1, fist: 0, heat: 1, flare: 0, pitch: .7, droop: .25 };
     const target = new THREE.Vector3(), mark = new THREE.Vector3(), elbow = new THREE.Vector3(), arm = new THREE.Vector3(), n = new THREE.Vector3();
     let clock = 0, rumble = 0, lastGround = () => null;
@@ -323,7 +336,12 @@ export const huntView = {
       hand() {
         const marks = [palmMark, elbowMark, rig.bones.Hand, ...rig.fingers.map(f => f.joints[2].bone), rig.thumb[2].bone];
         return marks.map(m => m.getWorldPosition(new THREE.Vector3()));
-      }
+      },
+      /** The test's seven points: wrist, palm, then the tips of thumb and four fingers. */
+      points() {
+        return [rig.bones.Hand, palmMark, ...['Thumb', ...FINGERS].map(n => rig.bones[`Hand${n}4`])].map(m => m.getWorldPosition(new THREE.Vector3()));
+      },
+      skin
     };
 
     /** What the hand wants to look like now: its pose, its fire, its tilt, a jerk back; and where it is drawn. */
@@ -331,6 +349,12 @@ export const huntView = {
       const t = run.tuning.hunt, w = { open: 0, claws: 1, fist: 0, heat: 1, flare: 0, pitch: .9, droop: .3, back: 0, up: 0, shake: 0, drift: 1, gone: 0, rise: 0, rate: 4 };
       switch (h.phase) {
         case 'dark': Object.assign(w, { heat: .85, pitch: 1.1, droop: .45 }); break;
+        case 'stalk': case 'lift': case 'rise': {
+          // Far, it breathes: its fingers open and close slowly, like something deciding (dim: embers only).
+          const o = .4 * (.5 + .5 * Math.sin(clock * .9)) * (h.phase === 'stalk' ? 1 : .4);
+          Object.assign(w, { open: o, claws: 1 - o, heat: .85 });
+          break;
+        }
         case 'take': {
           // Down on the thing it takes, a fist round it, up again; drawn there, the rules keep it where it was.
           const down = smooth(0, 24, tt) * (1 - smooth(t.takeHold - 22, t.takeHold, tt));
@@ -403,7 +427,11 @@ export const huntView = {
         // Drawn between the last two ticks, as the hero is (a tick behind the rules).
         if (h.tick !== was.tick || h !== was.of) {
           // A new attempt (a new record) or a jump in its ticks starts from where it is, not from the last one.
-          if (was.tick < 0 || h !== was.of || h.tick !== was.tick + 1) Object.assign(now, h.hand);
+          if (was.tick < 0 || h !== was.of || h.tick !== was.tick + 1) {
+            Object.assign(now, h.hand);
+            was.lay = false;
+            launch.set(0, 0, 0);
+          }
           was.of = h;
           was.x = now.x; was.z = now.z; was.h = now.h;
           now.x = h.hand.x; now.z = h.hand.z; now.h = h.hand.h;
@@ -414,6 +442,35 @@ export const huntView = {
         const k = still ? 1 : mix, tt = Math.max(0, h.t - 1 + k);
         let x = was.x + (now.x - was.x) * k, z = was.z + (now.z - was.z) * k, y = was.h + (now.h - was.h) * k;
         const w = want(h, tt, run);
+        // Move the far silhouette, leaving the reach used for broken wood and the locked touch intact.
+        // Ease onto the arc on the way back. Freeze its origin at the lock, not at Tavi's next step.
+        const show = h.still !== h.tick;
+        const returning = h.phase === 'lift' && was.lay && h.aim;
+        const acrossSky = show && (h.phase === 'stalk' || h.phase === 'reach' || h.phase === 'snag') ? 1
+          : show && h.phase === 'lift' ? smooth(0, t.lift, tt) : 0;
+        // Retrace the blow above the road instead of following the wide sweep of the rules' hand.
+        if (returning) { x = h.aim.x; z = h.aim.z; }
+        // Once it lets go, draw the wrist away as it rises. It clears the runner even
+        // when the long eye has just been pushed towards him by the trees.
+        if (show && (returning || h.phase === 'stuck' && !h.caught)) {
+          const away = 4 * (returning ? 1 : smooth(6, 22, tt)), a = bearing(run);
+          x += Math.sin(a) * away;
+          z += Math.cos(a) * away;
+        }
+        const fall = h.phase === 'reach' && h.aim ? clamp01((tt - t.lock) / (t.reach - t.lock)) : 0;
+        if (acrossSky) {
+          const a = bearing(run);
+          if (!fall || !launch.lengthSq()) launch.set(run.hero.x + Math.sin(a) * t.behind, run.hero.y + 3 * forestBend(run), run.hero.z + Math.cos(a) * t.behind);
+          const aim = h.aim ?? launch;
+          x += (launch.x + (aim.x - launch.x) * fall - x) * acrossSky;
+          z += (launch.z + (aim.z - launch.z) * fall - z) * acrossSky;
+        }
+        const high = acrossSky * (1 - fall * fall);
+        // After the slam it lets go of the ground at once and rises (picture only: the rules keep it there while it lies),
+        // so he runs on under it, not into it; then it is drawn back.
+        if (h.phase === 'stuck') y += 11 * smooth(6, 26, tt);
+        else if (returning) y = 11 + (y - 11) * acrossSky;
+        was.lay = h.phase === 'stuck' || h.phase === 'lift' && was.lay;
         if (w.take && h.taken) { x += (h.taken.x - x) * w.take; z += (h.taken.z - z) * w.take; y *= 1 - w.take; }
         // The pose eases: heavy, slow, quicker when it strikes or is burnt.
         const ease = still ? 1 : 1 - Math.exp(-w.rate * dt);
@@ -424,7 +481,7 @@ export const huntView = {
         // Its strike comes down across the eye's line, never onto the eye: from the lock (and while it lies, or beats
         // him down) its fingers point across the picture, a little toward the eye's side, and its back and sleeve lie
         // on the far side, toward where it came from.
-        const across = h.phase === 'reach' ? smooth(t.lock - 8, t.lock, tt) : ['stuck', 'beat'].includes(h.phase) ? 1 : 0;
+        const across = h.phase === 'reach' ? smooth(t.lock - 8, t.lock, tt) : ['stuck', 'beat'].includes(h.phase) ? 1 : h.phase === 'lift' ? 1 - smooth(10, 24, tt) : 0;
         const cam = frame.camera?.position;
         if (across > 0 && cam) {
           let fx = hero.x - cam.x, fz = hero.z - cam.z;
@@ -464,7 +521,9 @@ export const huntView = {
         hand.position.set(0, 0, 0);
         hand.updateMatrixWorld(true);
         palmMark.getWorldPosition(mark);
-        target.set(x, ground + y, z);
+        // Measure the high arc above the road under Tavi. A ravine or a ridge under the far palm
+        // must not drag it behind the roofs or jerk it up. At contact the ground at the lock wins.
+        target.set(x, ground + y + high * (launch.y + 8 - ground), z);
         hand.position.copy(target).sub(mark);
         hand.updateMatrixWorld(true);
         handU.uHeat.value = look.heat;
@@ -484,8 +543,9 @@ export const huntView = {
 
         // ---- the shadow: the eye of the storm stands behind the hand (north, high), so the palm's shadow falls before
         // it, along the light, sliding over the ground; once a reach locks it goes to where it will strike and grows.
-        const lowness = 1 - clamp01(y / (t.over + 10));
-        const toEye = n.subVectors(EYE, target).normalize(), along = Math.min(40, y / Math.max(.2, toEye.y));
+        const height = Math.max(0, target.y - ground);
+        const lowness = 1 - clamp01(height / (t.over + 10));
+        const toEye = n.subVectors(EYE, target).normalize(), along = Math.min(40, height / Math.max(.2, toEye.y));
         let px = x - toEye.x * along, pz = z - toEye.z * along;
         if (h.phase === 'reach') {
           // The warning: from its first tick the shadow slides to where the palm is going (where he will be, as the
@@ -496,7 +556,7 @@ export const huntView = {
           if (h.aim) { px += (h.aim.x - px) * locked; pz += (h.aim.z - pz) * locked; }
         }
         const size = (.75 + .25 * lowness) * (1 + .15 * look.open);
-        shade.scale.set(12 * size, 1, 18 * size);
+        shade.scale.set(12 * SIZE * size, 1, 18 * SIZE * size);
         shadowU.uDark.value = Math.min(.95, .5 + .4 * lowness * lowness + .2 * look.flare) * (1 - w.gone);
         shadowU.uSharp.value = lowness;
         shadowU.uOpen.value = look.open;
@@ -504,7 +564,7 @@ export const huntView = {
         const under = frame?.ground?.(px, pz) ?? ground;
         const gx = (frame?.ground?.(px + 3, pz) ?? under) - (frame?.ground?.(px - 3, pz) ?? under);
         const gz = (frame?.ground?.(px, pz + 3) ?? under) - (frame?.ground?.(px, pz - 3) ?? under);
-        shade.position.set(px + sx * 4 * size, under + .12, pz + sz * 4 * size);
+        shade.position.set(px + sx * 4 * SIZE * size, under + .12, pz + sz * 4 * SIZE * size);
         shade.rotation.set(Math.atan2(gz, 6), look.yaw, -Math.atan2(gx, 6), 'YXZ');
         picture.shadow.set(px, under + .1, pz);
 

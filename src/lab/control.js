@@ -137,6 +137,20 @@ export function createLab(game) {
     return { x: hero.x, z: hero.z, foes: ids };
   }
 
+  // First obstacle on the ray from his chest through the eye, out to twelve metres.
+  function eyeWhy(run, eye) {
+    const place = game.view?.stage?.camera, parts = game.view?.stage?.parts ?? [];
+    if (!place?.blocked) return null;
+    const from = new THREE.Vector3(run.hero.x, run.hero.y + 1.35, run.hero.z), way = eye.position.clone().sub(from).normalize();
+    for (let d = .4; d < 12; d += .3) {
+      const p = from.clone().addScaledVector(way, d), why = place.blocked(p.x, p.y, p.z, run);
+      if (!why) continue;
+      const who = why === 'eyeBlock' ? parts.filter(v => v.eyeBlock?.(p.x, p.y, p.z, run)).map(v => v.name).join('+') : '';
+      return `${why}${who ? ':' + who : ''} at ${d.toFixed(1)} m (${p.x.toFixed(1)}, ${p.y.toFixed(1)}, ${p.z.toFixed(1)})`;
+    }
+    return 'free';
+  }
+
   function recordingFor(run) {
     if (!recorder || recordingRun !== run) recorder = createRecorder(run, { rolling: true, engine: window.navigator?.userAgent ?? 'node' });
     else recorder.sync();
@@ -476,22 +490,8 @@ export function createLab(game) {
       game.rig.hold.on = false;
       window.__lab.court('hunt');
       const bot = huntBot(style), picture = globalThis.__huntPicture, eye = game.rig.camera, v = new THREE.Vector3();
-      const framed = p => { v.copy(p).project(eye); return v.z < 1 && Math.abs(v.x) <= 1 && Math.abs(v.y) <= 1; };
+      const framed = p => { v.copy(p).project(eye); return Math.abs(v.z) <= 1 && Math.abs(v.x) <= 1 && Math.abs(v.y) <= 1; };
       const where = h => h.x < -74 ? 'forest' : h.x < -26 ? 'field' : 'village';
-      // What refuses the eye: along the line from his chest out through the eye, to 12 m, the first test that says no
-      // (the isle camera's inside: land, gradient, closed, rock-box, disc, eyeBlock (and whose), platform) and where.
-      const eyeWhy = run => {
-        const place = game.view?.stage?.camera, parts = game.view?.stage?.parts ?? [];
-        if (!place?.blocked) return null;
-        const from = new THREE.Vector3(run.hero.x, run.hero.y + 1.35, run.hero.z), way = eye.position.clone().sub(from).normalize();
-        for (let d = .4; d < 12; d += .3) {
-          const p = from.clone().addScaledVector(way, d), why = place.blocked(p.x, p.y, p.z, run);
-          if (!why) continue;
-          const who = why === 'eyeBlock' ? parts.filter(v => v.eyeBlock?.(p.x, p.y, p.z, run)).map(v => v.name).join('+') : '';
-          return `${why}${who ? ':' + who : ''} at ${d.toFixed(1)} m (${p.x.toFixed(1)}, ${p.y.toFixed(1)}, ${p.z.toFixed(1)})`;
-        }
-        return 'free';
-      };
       const warnings = [];
       let now = null, frames = 0;
       driving = () => bot(game.run);
@@ -506,7 +506,7 @@ export function createLab(game) {
             now.ticks++;
             if (picture.shadowPoints().some(framed)) now.shadow++;
             // Where the shadow and he stand in the picture (x, y from -1 to 1) at three ticks of it, to see why it was missed.
-            if (h.t % 12 === 6) { const at = p => (v.copy(p).project(eye), [+v.x.toFixed(2), +v.y.toFixed(2)]); (now.seen ??= []).push({ t: h.t, shadow: at(picture.shadow), hero: at(new THREE.Vector3(run.hero.x, run.hero.y + 1, run.hero.z)), palm: at(picture.hand()[0]), aside: +(game.rig.heading - game.rig.yaw).toFixed(2), eye: +eye.position.distanceTo(new THREE.Vector3(run.hero.x, run.hero.y + 1, run.hero.z)).toFixed(1), why: eyeWhy(run) }); }
+            if (h.t % 12 === 6) { const at = p => (v.copy(p).project(eye), [+v.x.toFixed(2), +v.y.toFixed(2)]); (now.seen ??= []).push({ t: h.t, shadow: at(picture.shadow), hero: at(new THREE.Vector3(run.hero.x, run.hero.y + 1, run.hero.z)), palm: at(picture.hand()[0]), aside: +(game.rig.heading - game.rig.yaw).toFixed(2), eye: +eye.position.distanceTo(new THREE.Vector3(run.hero.x, run.hero.y + 1, run.hero.z)).toFixed(1), why: eyeWhy(run, eye) }); }
             if (picture.hand().some(framed)) now.hand++;
           }
           if (stop && h && h.phase === stop.phase && h.t >= (stop.t ?? 0) && (!stop.field || where(run.hero) === 'field')) break;
@@ -518,6 +518,111 @@ export function createLab(game) {
       }
       const run = game.run;
       return { style, frames, done: run.tale?.hunt === 'done', tries: run.hunt?.tries ?? null, phase: run.hunt?.phase ?? null,
+        warnings: warnings.map(({ key, ...w }) => w) };
+    },
+    /**
+     * Lab (isle-hunt): the hunt's picture test. A hunt player of src/lab/hunt.js runs it in live pictures (one
+     * drawn each tick), from the forest's bank (`from: 'bank'`, court hunt) or from the field (`from: 'field'`: begun
+     * where he stands at x -60, z -212, as tools/hunt.mjs's field). Each tick the wrist, palm and five fingertips are
+     * projected with the camera, the hand's share of the picture is counted, and the hero is checked against the depth of the world.
+     *   stalk: ticks with all seven points in the frame;
+     *   each warning (reach ticks 0..39): ticks with the palm and at least three tips in, the shadow in;
+     *   every phase (stalk, warnings, lies: stuck, back: lift): ticks with more than 35 % covered (not counting the 6
+     *   ticks round the slam), hero tests failed.
+     * `stop` ({ phase, t }) ends it there. An optional capture(phase, t, reaches) can record a single continuous run.
+     */
+    async huntTest(style = 'walker', { from = 'bank', ticks = 3000, stop = null, capture = null } = {}) {
+      if (!held) throw new Error('Pause live play before running the hunt.');
+      const { huntBot } = await import('./hunt.js');
+      game.rig.hold.on = false;
+      window.__lab.court('hunt');
+      const run0 = game.run;
+      if (from === 'field') {
+        place(run0, { at: { x: -60, z: -212 }, face: { fx: 1, fz: .3 }, powers: ['spear', 'flame'] });
+        Object.assign(run0.tale, { hunt: 'active', huntFrom: 'forest' });
+        run0.hunt = null;
+      }
+      const bot = huntBot(style), picture = globalThis.__huntPicture, eye = game.rig.camera, v = new THREE.Vector3();
+      const framed = p => { v.copy(p).project(eye); return Math.abs(v.z) <= 1 && Math.abs(v.x) <= 1 && Math.abs(v.y) <= 1; };
+      const road = [], obscured = [];
+      let previousYaw = null, maxTurn = 0;
+      const other = { ticks: 0, covered: 0, most: 0, hidden: 0, tested: 0 };
+      const stalk = { ticks: 0, framed: 0, all: 0, covered: 0, most: 0, hidden: 0, tested: 0, seen: [] }, back = { ticks: 0, covered: 0, most: 0, hidden: 0, tested: 0 };
+      const lies = { ticks: 0, covered: 0, most: 0, hidden: 0, tested: 0 };
+      const warnings = [];
+      let now = null, frames = 0;
+      driving = () => bot(game.run);
+      try {
+        for (; frames < ticks; frames++) {
+          game.advance(FRAME, true);
+          const run = game.run, h = run.hunt;
+          if (run.tale?.hunt === 'done') break;
+
+          if (h && (h.phase === 'stalk' && h.t === 20 || Math.abs(run.hero.x + 72) < 2 && frames % 10 === 0)) {
+            const hero = run.hero, p = picture.points()[1];
+            road.push({ x: hero.x.toFixed(1), z: hero.z.toFixed(1), handY: (p.y - hero.y).toFixed(1),
+              yaw: game.rig.yaw.toFixed(2), aside: (game.rig.heading - game.rig.yaw).toFixed(2),
+              distance: eye.position.distanceTo(v.set(hero.x, hero.y + 1, hero.z)).toFixed(1), why: eyeWhy(run, eye) });
+          }
+          if (h && capture) await capture(h.phase, h.t, h.reaches);
+          if (stop && h && h.phase === stop.phase && h.t >= (stop.t ?? 0)) break;
+          if (!h || !picture?.shown) continue;
+          const slam = h.phase === 'reach' && h.t >= 37 || h.phase === 'stuck' && h.t <= 2;
+          const test = game.view.heroSeen(picture.skin), palm = test.palm;
+          const cover = palm.seen / palm.pixels;
+          // Keep the projection test separately. Count the pose only when at least three quarters
+          // of its in-frame silhouette survives the depth test against crowns, roofs and rock.
+          const clear = palm.whole > 0 && palm.seen >= .75 * palm.whole;
+          if (h.phase === 'stalk' && h.t === 20) road.at(-1).palm = palm;
+          const hidden = !test?.whole || test.seen / test.whole < .25;
+          const yaw = game.rig.heading;
+          if (previousYaw !== null) {
+            const delta = yaw - previousYaw;
+            maxTurn = Math.max(maxTurn, Math.abs(Math.atan2(Math.sin(delta), Math.cos(delta))));
+          }
+          previousYaw = yaw;
+          if ((hidden || cover > .35 && !slam) && obscured.length < 100) {
+            obscured.push({ phase: h.phase, t: h.t, x: +run.hero.x.toFixed(1), visible: test.seen, whole: test.whole,
+              cover: +cover.toFixed(2), why: eyeWhy(run, eye) });
+          }
+          const note = row => {
+            row.ticks++;
+            if (cover > .35 && !slam) row.covered++;
+            row.most = Math.max(row.most, +cover.toFixed(2));
+            row.tested++;
+            if (hidden) row.hidden++;
+          };
+          if (h.phase === 'stalk') {
+            note(stalk);
+            const pts = picture.points();
+            if (pts.every(framed)) {
+              stalk.framed++;
+              if (clear) stalk.all++;
+            }
+            // Where the seven points stand (x, y from -1 to 1), now and then: to see which way a missed one went.
+            if (h.t === 20 && stalk.seen.length < 6) stalk.seen.push(pts.map(p => (v.copy(p).project(eye), [+v.x.toFixed(2), +v.y.toFixed(2)])));
+          } else if (h.phase === 'reach') {
+            const key = `${h.tries}:${h.tick - h.t}`;
+            if (now?.key !== key) warnings.push(now = { key, at: run.tick, x: Math.round(run.hero.x), ticks: 0, near: 0, framed: 0, shadow: 0, covered: 0, most: 0, hidden: 0, tested: 0 });
+            const [, palm, ...tips] = picture.points();
+            if (framed(palm) && tips.filter(framed).length >= 3) {
+              now.framed++;
+              if (clear) now.near++;
+            }
+            if (picture.shadowPoints().some(framed)) now.shadow++;
+            note(now);
+          } else if (h.phase === 'stuck') note(lies);
+          else if (h.phase === 'lift') note(back);
+          else note(other);
+          if (frames % 60 === 59) await new Promise(resolve => setTimeout(resolve, 0));
+        }
+      } finally {
+        driving = null;
+        game.advance(0);
+      }
+      const run = game.run, share = (a, b) => b ? +(a / b).toFixed(2) : null;
+      return { style, from, road, obscured, maxTurn: +(maxTurn * 180 / Math.PI).toFixed(2), frames, done: run.tale?.hunt === 'done', tries: run.hunt?.tries ?? null,
+        stalk: { ...stalk, allShare: share(stalk.all, stalk.ticks) }, lies, back, other,
         warnings: warnings.map(({ key, ...w }) => w) };
     },
     court(kind = 'watcher') {

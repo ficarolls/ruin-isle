@@ -857,7 +857,7 @@ export async function createView(canvas, rig, { quality = null, picture = 'auto'
     /** Lab only: how much of the hero the eye truly sees, by the depth test, not by colours: the world drawn into a
      *  small picture (depth only, the rims' soft cut-out left out: it never hides him), then the hero in one key colour
      *  over it. `{ seen, whole }` in pixels of 160x90; whole is his size there with nothing in front. */
-    heroSeen() {
+    heroSeen(hand = null) {
       if (!stage || !hero) return null;
       const W = 160, H = 90, cam = rig.camera;
       seeing.target ??= new THREE.WebGLRenderTarget(W, H, { depthBuffer: true });
@@ -868,19 +868,40 @@ export async function createView(canvas, rig, { quality = null, picture = 'auto'
       // the foes, the effects or the sun.
       const mine = new Set(scene.children.filter(o => o !== stage.group && o !== foes.group && o !== effects.group && !o.isLight && o !== sun.target));
       const kept = scene.children.map(o => [o, o.visible]), soft = [];
-      // Left out of the world's depth: the soft rims (cut round the eye), and what only half hides (leaf cards cut by
-      // their alpha, see-through things): drawn whole by one plain material they would hide him where the picture does not.
+      // In the hunt keep the cutouts in the leaf cards, trunks and arches. A plain depth
+      // material would fill in the gaps. The toys shader places logs and crates in world space.
+      const originals = new Map();
       stage.group.traverse(o => {
         const m = Array.isArray(o.material) ? o.material[0] : o.material;
-        if (o.visible && (o.name === 'forest-rims' || o.isMesh && (m?.alphaTest > 0 || m?.transparent || m?.depthWrite === false))) { soft.push(o); o.visible = false; }
+        if (hand && o.visible && o.isMesh && (m?.alphaTest > 0 || o.name === 'forest-rims' || o.name === 'toys-things') && m.depthWrite && !m.transparent) {
+          if (!originals.has(m)) originals.set(m, [m.allowOverride, m.colorWrite]);
+          m.allowOverride = m.colorWrite = false;
+        } else if (o.visible && (o === hand || o.name === 'forest-rims' || o.isMesh && (m?.alphaTest > 0 || m?.transparent || m?.depthWrite === false))) {
+          soft.push(o); o.visible = false;
+        }
       });
       const was = { target: renderer.getRenderTarget(), override: scene.overrideMaterial, background: scene.background, auto: renderer.autoClear,
         shadows: renderer.shadowMap.autoUpdate, hero: hero.group.visible, world: hero.world?.visible, clear: renderer.getClearColor(new THREE.Color()), alpha: renderer.getClearAlpha() };
-      const count = () => { renderer.readRenderTargetPixels(seeing.target, 0, 0, W, H, seeing.pixels); let n = 0; for (let i = 0; i < W * H; i++) if (seeing.pixels[i * 4] > 200) n++; return n; };
+      const count = (channel = 0) => {
+        renderer.readRenderTargetPixels(seeing.target, 0, 0, W, H, seeing.pixels);
+        let n = 0;
+        for (let i = channel; i < seeing.pixels.length; i += 4) if (seeing.pixels[i] > 200) n++;
+        return n;
+      };
       renderer.shadowMap.autoUpdate = false; renderer.autoClear = false; scene.background = null;
-      renderer.setRenderTarget(seeing.target); renderer.setClearColor(0x000000, 1); renderer.clear(true, true, true);
+      renderer.setRenderTarget(seeing.target); renderer.setClearColor(0x000000, 0); renderer.clear(true, true, true);
       hero.group.visible = false; if (hero.world) hero.world.visible = false;
       scene.overrideMaterial = seeing.depth; renderer.render(scene, cam);
+      for (const [m, [override, color]] of originals) { m.allowOverride = override; m.colorWrite = color; }
+      // Draw the actual hand against that depth, then without the world. Its shader cuts the smoke
+      // and the holes for Tavi. Keep its depth for the hero test, counting its pixels by alpha.
+      let palm = null;
+      if (hand) {
+        hand.visible = true;
+        renderer.render(hand, cam);
+        palm = { seen: count(3), pixels: W * H };
+        renderer.clear(true, false, false);
+      }
       hero.group.visible = true;
       for (const [o] of kept) o.visible = mine.has(o);
       if (hero.world) hero.world.visible = was.world;
@@ -888,12 +909,17 @@ export async function createView(canvas, rig, { quality = null, picture = 'auto'
       const seen = count();
       renderer.clear(true, true, true); renderer.render(scene, cam);
       const whole = count();
+      if (hand) {
+        renderer.clear(true, true, true);
+        renderer.render(hand, cam);
+        palm.whole = count(3);
+      }
       for (const [o, v] of kept) o.visible = v;
       for (const o of soft) o.visible = true;
       hero.group.visible = was.hero; if (hero.world) hero.world.visible = was.world;
       scene.overrideMaterial = was.override; scene.background = was.background; renderer.autoClear = was.auto; renderer.shadowMap.autoUpdate = was.shadows;
       renderer.setClearColor(was.clear, was.alpha); renderer.setRenderTarget(was.target);
-      return { seen, whole };
+      return palm ? { seen, whole, palm } : { seen, whole };
     },
     /** Lab only: the first drawn mesh on the line from `a` to `b` ({x, y, z}), by name and distance from `a`, or null. */
     firstHit(a, b) {

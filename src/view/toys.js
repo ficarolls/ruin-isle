@@ -242,6 +242,8 @@ vec4 toyA = toyRow(0), toyB = toyRow(1), toyC = toyRow(2);
 mat3 toyM = toyTurn(toyB, toyC);
 ${THINGS_VERTEX}`;
 const THINGS_ALBEDO = /* glsl */`
+// The long hunt camera passes under the hanging logs. Fade the pieces against the lens.
+if (uSee.w > 0. && hash1(floor(gl_FragCoord.xy)) > smoothstep(2., 6., length(vAt - cameraPosition))) discard;
 vec3 c = vTint * (.92 + .16 * vnoise(vAt.xz * 3.1 + vAt.y * 2.3));
 // Burning wood chars from the bottom up and its cracks glow gold.
 if (vPart > .5 && vPart < 1.5 && vHeat > 0.) {
@@ -740,9 +742,9 @@ export function makeToys(kit, level, ground) {
   // A level without things still gets an empty mesh, so its picture is built the same way.
   const geometry = pieces.length ? mergeGeometries(pieces) : new THREE.BufferGeometry();
   for (const g of pieces) g.dispose();
-  const uniforms = { uToys: { value: texture } };
+  const uniforms = { uToys: { value: texture }, uSee: { value: new THREE.Vector4() } };
   const material = toon({ key: 'toys', head: 'varying vec3 vTint; varying float vPart; varying float vHeat; varying float vGlow; varying vec3 vLocal;\n',
-    vertexHead: THINGS_HEAD, normal: THINGS_NORMAL, vertex: THINGS_VERTEX, albedo: THINGS_ALBEDO, uniforms });
+    vertexHead: THINGS_HEAD, normal: THINGS_NORMAL, vertex: THINGS_VERTEX, albedo: THINGS_ALBEDO, uniforms, see: true });
   const mesh = new THREE.Mesh(geometry, material);
   mesh.customDepthMaterial = depth({ key: 'toys', vertexHead: 'vec3 vTint; float vPart; float vHeat; float vGlow; vec3 vLocal;\n' + THINGS_HEAD, vertex: THINGS_SHADOW, uniforms });
   mesh.castShadow = mesh.receiveShadow = true;
@@ -1056,6 +1058,7 @@ export function makeToys(kit, level, ground) {
   function update(run, frame) {
     lastRun = run;
     showParts(run);
+    uniforms.uSee.value.set(run.hero.x, run.hero.y + .8, run.hero.z, run.tale?.hunt === 'active' ? 1.8 : 0);
     const dt = Math.min(.05, frame.dt || 0), mix = frame.mix ?? 1;
     if (run.tick !== seenTick || run.world !== wasWorld) {
       // A new tick of the rules: what was after is now before.
