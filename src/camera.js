@@ -36,10 +36,10 @@ export function createCamera() {
   const hold = { on: false, at: new THREE.Vector3(), to: new THREE.Vector3(), lens: 24 };
   const heroAt = new THREE.Vector3(), blend = { king: 0, guardian: 0 }, target = { king: 0, guardian: 0 };
   let rest = 0, untouched = 0, keepSpeed = 0, keeping = false, turns = 0, alongWay = false, covered = 0, coverSwing = false, manualCover = false;
-  let portrait = false, place, ground, foot = 0, tall = 1, pitHigh = 0, pitAside = 0;
+  let portrait = false, place, ground, foot = 0, tall = 1, pitHigh = 0, pitAside = 0, pitPitch = 0;
   // A stage may tilt a tall screen differently (portrait.pitch): there the floor would otherwise fill half the picture.
   const base = () => portrait && place.portrait.pitch !== undefined ? place.portrait.pitch : place.pitch;
-  let settling = 0;
+  let settling = 0, frame = 0;
   const last = { on: false, warp: null };
   /**
    * The eye's place for a hero put somewhere else at once: the yaw it had, if from there the eye has room at its usual
@@ -104,7 +104,7 @@ export function createCamera() {
       hand = 0;
       foot = hero.y;
       pivot.set(hero.x, hero.y + EYE * tall, hero.z);
-      spread = foe = squeeze = vista = glide = aloft = rise = roll = rush = fast = lift = near = under = pitHigh = 0;
+      spread = foe = squeeze = vista = glide = aloft = rise = roll = rush = fast = lift = near = under = pitHigh = pitPitch = 0;
       close = false;
       risen = false;
       turnAt = null;
@@ -292,7 +292,7 @@ export function createCamera() {
       // hand holds it: a free line at his height beside him, never the eye pressed on a trunk or lifted over him.
       // Not while his hand turns the eye (.3 s after it lets go), nor while he walks: the way he holds must not curve.
       // The side it turns to is kept until he is free again, so nearly equal rooms do not rock it.
-      const tight = !still && back < Math.min(2.4, length * .35) && hand < 1.7 && pace0 < .3 && !!place.swingTight?.(run);
+      const tight = !still && !pitHigh && back < Math.min(2.4, length * .35) && hand < 1.7 && pace0 < .3 && !!place.swingTight?.(run);
       if (back > length * .6) tightSide = 0;
       if (tight || back < length * .75 && !hand && (wide || steady && walking) && !still) {
         // Still tight: swing to the side where there is more room (on a narrow way, toward its open side).
@@ -335,16 +335,20 @@ export function createCamera() {
         const lowOpen = () => TURNS.some(turn => Math.abs(turn) <= 1.2 && Math.abs(aside + turn) <= 2.2 && (() => { const w = yaw + aside + turn; offset.set(-Math.sin(w) * cp, dy, -Math.cos(w) * cp); return place.clip(pivot, offset, length, run) >= Math.min(3, length * .5); })());
         // (and in any case when it is right at his head, under 1.2 m: over a head-high bramble or a sleeping body behind
         //  him, rather than in his hood while the aside goes round)
-        if (!pitHigh && !far && (limit < 1.2 || limit < 2 && !lowOpen())) {
-          // (the side over the rim nearest to where it looks now: round him in steps, each at three heights)
-          search: for (const turn of TURNS) for (const deg of [55, 65, 75]) {
+        if (!pitHigh && !far && (limit < 1.2 || limit < 2 && (free < 2 || !lowOpen()))) {
+          // Over a rim first. Under a low root or a sleeping body the steeper rays all hit the
+          // ceiling, so also try a way out below it before giving up and sitting on his head.
+          search: for (const turn of TURNS) for (const deg of [55, 65, 75, 45, 30, 15, 5]) {
             const a = deg * RAD, c = Math.cos(a), w = yaw + aside + turn;
             offset.set(-Math.sin(w) * c, Math.sin(a), -Math.cos(w) * c);
             if (place.clip(pivot, offset, length, run) >= Math.max(3, 1.5 / c)) { pitHigh = a; pitAside = wrap(aside + turn); break search; }
           }
         }
       } else pitHigh = 0;
-      lift = ease(lift, place.swingTight?.(run) ? (pitHigh ? 1 : 0) : above > limit + 1.2 ? 1 : 0, 4, dt);
+      // On a hand turn both angles take the chosen line together. Easing only the pitch while
+      // the azimuth jumps would put the eye in the obstruction it just found a way around.
+      const liftTo = place.swingTight?.(run) ? !!pitHigh : above > limit + 1.2;
+      lift = pitHigh && handNow ? 1 : ease(lift, liftTo ? 1 : 0, pitHigh && pitHigh < 55 * RAD ? 9 : 4, dt);
       // ...and there it never stands steeper than keeps 1 m between it and the upright through him
       // (the cap itself eases, at most 1.2 rad/s, so lowering the eye never jumps the picture)
       if (place.swingTight?.(run) && !still) {
@@ -361,8 +365,11 @@ export function createCamera() {
           limit = place.clip(pivot, offset, length, run);
         }
       }
+      // Ease out from the same angle. Switching from a low passage to the default 70° here
+      // would send the eye up into the ceiling the first frame that the plain line clears.
+      if (pitHigh || !place.swingTight?.(run) || lift <= .005) pitPitch = pitHigh;
       if (lift > .005) {
-        high += ((pitHigh || over) - high) * lift;
+        high += ((pitPitch || over) - high) * lift;
         cp = Math.cos(high); dx = -Math.sin(yaw) * cp; dy = Math.sin(high); dz = -Math.cos(yaw) * cp;
         offset.set(dx, dy, dz);
         limit = place.clip(pivot, offset, length, run);
@@ -395,7 +402,7 @@ export function createCamera() {
         if (pitHigh) wantAside = pitAside;
         // (over a pit's rim it goes round faster, 3 rad/s, still under the picture's own 3.8° a tick)
         const round = (pitHigh ? 3 : 1.8) * dt;
-        aside = handNow ? wantAside : aside + clamp(wrap(wantAside - aside), -round, round);
+        aside = handNow ? wantAside : wrap(aside + clamp(wrap(wantAside - aside), -round, round));
       } else aside += clamp(-aside, -1.8 * dt, 1.8 * dt);
       if (Math.abs(aside) > 1e-4) {
         const a = yaw + aside;
@@ -404,7 +411,6 @@ export function createCamera() {
         limit = place.clip(pivot, offset, length, run);
       }
       offset.set(dx, dy, dz);
-      Object.assign(seen, { back, limit, above, lift, squeeze, high, length, aside, saves: lastTurn.saves, free, pit: pitHigh });
       if (place.swingTight?.(run) && !still) {
         // In a place that asks (the forest's rooms) the eye never jumps in: it comes in at most .3 m a tick, and it
         // starts early, from the room it will have where he is going (his place in .35 s), so its turn stays under the
@@ -428,6 +434,8 @@ export function createCamera() {
         free = limit < free ? ease(free, limit, 24, dt) : ease(free, limit, 3, dt);
         if (free > limit + .25) free = limit + .25;
       }
+      // The interval used by the turn limiter and the actual length of this frame's follow arm.
+      Object.assign(seen, { back, limit, above, lift, squeeze, high, length, aside, free, pit: pitHigh, dt, frame: ++frame });
       trauma = Math.max(0, trauma - dt * 1.9);
       push = Math.max(0, push - dt * 5);
       const k = calm ? 0 : trauma * trauma;
@@ -578,6 +586,16 @@ export function createCamera() {
             if (camera.position.distanceTo(lastTurn.chest) < Math.min(2.4, lastTurn.went.distanceTo(lastTurn.chest))) camera.position.copy(lastTurn.went);
             camera.lookAt(look);
             if (camera.quaternion.angleTo(lastTurn.q) > most) camera.quaternion.copy(lastTurn.q.clone().rotateTowards(camera.quaternion, most));
+          }
+          // A last pull out of a solid can shorten the arm by several metres in one picture.
+          // If holding the old position lost him, keep the limited turn and slide the eye back
+          // along that view from his chest. Stop at the first wall, just as on the follow arm.
+          if (out()) {
+            heroAt.set(x, y + tall, z);
+            offset.set(0, 0, 1).applyQuaternion(camera.quaternion);
+            const reach = place.clip(heroAt, offset, clamp(camera.position.distanceTo(heroAt), 2.4, length), run);
+            freeAt.copy(heroAt).addScaledVector(offset, reach);
+            if (reach >= .8 && !place.blocked(freeAt.x, freeAt.y, freeAt.z, run)) camera.position.copy(freeAt);
           }
           // (not when the eye is shut in at his head, under 1.5 m: there no turn can frame him, and turning only spins
           //  the picture; a short bad view is better than a jumping one)

@@ -5,12 +5,16 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import '../src/sim.js';
+import { createRun } from '../src/sim.js';
+import { LEVELS } from '../src/levels/index.js';
+import { createCamera } from '../src/camera.js';
+import { eyeFor } from '../src/view/stages/isle/camera.js';
 import { toon } from '../src/view/light.js';
 import { drawnBody } from '../src/levels/isle/body.js';
 import { BOUNDS, GRID, land as ground, rawLand } from '../src/levels/isle/forest/land.js';
 import { SHEET_Z1 } from '../src/levels/isle/forest/sheet.js';
 import { buildLand } from '../src/view/stages/isle/forest/land.js';
+import { forestView } from '../src/view/stages/isle/forest/index.js';
 
 // Inspect the actual triangles on both sides of the change of view. Every length of the Hearth
 // edge must meet both the drawn village surface and the top of the bank, even away from the road.
@@ -51,7 +55,7 @@ function checkBank(mesh) {
   }
 }
 
-test('the forest land builds whole, inside and from outside', async () => {
+test('the forest land builds whole, inside and from outside', async t => {
   const keep = THREE.TextureLoader.prototype.loadAsync;
   THREE.TextureLoader.prototype.loadAsync = async () => new THREE.Texture();
   try {
@@ -65,7 +69,51 @@ test('the forest land builds whole, inside and from outside', async () => {
     group.traverse(o => { if (o.isMesh) assert.ok(o.geometry?.attributes?.position?.count > 0, `${o.name} has no geometry`); });
     land.update({ hero: { x: -110, y: 14, z: -219 }, part: 'forest', lit: [], tick: 1 });
     checkBank(group.getObjectByName('forest-land'));
-    land.update({ hero: { x: 0, y: 14, z: 40 }, part: 'meadow', lit: [], tick: 2 });
     checkBank(group.getObjectByName('forest-hill'));
+    await t.test('the chase eye tests the visible hill on leaving the wood', () => {
+      // On the way to the Hearth the hill replaces the wood at x = -72. Its hidden trunks used to
+      // stop the chase eye even after the hero crossed that seam (seed 7, portrait).
+      const exit = { hero: { x: -71.4, y: 3.24, z: -211.2 }, part: 'forest', lit: [], tick: 2 };
+      land.update(exit);
+      assert.ok(land.out);
+      for (const [x, y, z] of [[-72.6, 5.6, -211.3], [-72.4, 5.4, -211.3], [-71.9, 5.9, -211], [-72.1, 6.2, -211]]) {
+        assert.equal(forestView.eyeBlock(x, y, z, exit), '');
+      }
+      // A vertex of the hill itself still stops the eye.
+      const hill = group.getObjectByName('forest-hill').geometry.attributes.position;
+      const vertex = new THREE.Vector3();
+      for (let i = 0; i < hill.count; i++) {
+        vertex.fromBufferAttribute(hill, i);
+        if (vertex.y > 5 && vertex.x > -90) break;
+      }
+      assert.equal(forestView.eyeBlock(vertex.x, vertex.y, vertex.z, exit), 'hill');
+      land.update({ hero: { x: 0, y: 14, z: 40 }, part: 'meadow', lit: [], tick: 2 });
+    });
+    await t.test('the eye finds a way out below the root over the brook', () => {
+      // The full grid includes the arch over the pool. The simpler grid in forest-eye-walks does not.
+      const run = createRun({ level: 'isle', seed: 7 });
+      run.tale.phase = 'isle';
+      LEVELS.isle.goTo(run, 'forest', []);
+      const eye = eyeFor(LEVELS.isle, [forestView]);
+      for (const [x, z] of [[-138.26, -212.85], [-138, -218.46]]) {
+        const y = LEVELS.isle.land(x, z);
+        for (const yaw of [.3, -.67, -1.07, 2]) {
+          Object.assign(run.hero, { x, y, z, px: x, py: y, pz: z, vx: 0, vy: 0, vz: 0, fx: Math.sin(yaw), fz: Math.cos(yaw) });
+          const rig = createCamera(), chest = new THREE.Vector3(x, y + 1.2, z);
+          rig.resize(1280, 720);
+          rig.place(eye, () => y);
+          rig.reset(run.hero);
+          rig.turn(0, .4 - rig.pitch);
+          let close = 0;
+          for (let tick = 0; tick < 120; tick++) {
+            rig.update(run, x, y, z, 1 / 60, false);
+            assert.equal(rig.seen.frame, tick + 1);
+            assert.equal(rig.seen.dt, 1 / 60);
+            close = rig.camera.position.distanceTo(chest) < 2 ? close + 1 : 0;
+            assert.ok(close <= 42, `under the root at ${x},${z}, yaw ${yaw}: over .7 s within 2 m`);
+          }
+        }
+      }
+    });
   } finally { THREE.TextureLoader.prototype.loadAsync = keep; }
 });

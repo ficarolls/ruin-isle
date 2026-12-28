@@ -1,11 +1,11 @@
 // The forest's picture: its frame for the stage. The land and its big forms are land.js, its light light.js (isle-wood);
 // Old Antler, Pip and the scene of the power are beings.js (isle-forest).
 import * as THREE from 'three';
-import { BED, BOUNDS, FLOOR, GLADE } from '../../../../levels/isle/forest/land.js';
+import { BED, BOUNDS, FLOOR, GLADE, RAMP } from '../../../../levels/isle/forest/land.js';
 import { THINGS } from '../../../../levels/isle/forest/toys.js';
 import { makeEyeGrid } from '../../../eyegrid.js';
 import { flameHeroPose, flameShot, makeAntler, makeFlameScene, makePip, makeRise, makeSmoke, riseShot } from './beings.js';
-import { buildLand, drawnLand, eyeInTrunk, forestSight } from './land.js';
+import { buildLand, drawnLand, eyeInHill, eyeInTrunk, forestSight } from './land.js';
 import { bend, lights } from './light.js';
 
 /**
@@ -61,15 +61,20 @@ export const forestView = {
   foes: { thornling: 4, pretender: 2, soldier: 2 },
   files: ['husk', 'forest', 'antler', 'thornling', 'mimic', 'pip', 'flick', 'whiteflame'],
   // The eye keeps out of what the wood draws (its grid) and of the things that stand, fall and break (thingBlock).
-  // The hero's own space (1 m round him, up to his waist) is never solid to the grid: what he stands among (a root's
-  // hump, a fern) must not pull the eye into him. At the eye's height the grid always holds (the Elder's bark).
   // `core`: only the drawing itself, not the grid's margin (isle camera.js: a line that begins in the margin may leave it).
   // (his own space, 1 m round him up past his head, is never a trunk or the sleeper to the eye: its line starts at his
   //  head, and leaning on Antler asleep the sleeper's grid cells round the body refused it from the first .4 m)
   eyeBlock(x, y, z, run, core = false) {
+    if (run?.hero) {
+      const sight = forestSight(run);
+      if (sight !== 'inside') return sight === 'hill' && eyeInHill(x, y, z) ? 'hill' : '';
+    }
     const h = run?.hero, own = !!h && (x - h.x) ** 2 + (z - h.z) ** 2 < 1 && y > h.y - .5 && y < h.y + 2.1, r = core ? .05 : .45;
     // (by name, as the isle eye's own tests answer: what refuses the eye is the first thing to know when it sits wrong)
-    if (!own && eyeInTrunk(x, y, z, r)) return 'trunk';
+    // Beneath the walk-up root the brook runs between the bark overhead and its bank. A second
+    // margin around the occupied half-metre cells closes that gap entirely. Keep the cells themselves.
+    const underRoot = h && h.y < FLOOR && (h.x - RAMP.x) ** 2 + (h.z - RAMP.z) ** 2 < (RAMP.r1 + 2) ** 2;
+    if (!own && eyeInTrunk(x, y, z, underRoot ? .05 : r)) return 'trunk';
     if (!own && sleeper.on && (core ? sleeper.grid.at(x, y, z) : sleeper.grid.touches(x, y, z, r))) return 'sleeper';
     const thing = run?.part === 'forest' ? forestView.thingBlock?.(run, x, y, z) : '';
     return thing ? `thing:${thing}` : '';
