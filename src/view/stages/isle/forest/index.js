@@ -1,11 +1,11 @@
 // The forest's picture: its frame for the stage. The land and its big forms are land.js, its light light.js (isle-wood);
 // Old Antler, Pip and the scene of the power are beings.js (isle-forest).
 import * as THREE from 'three';
-import { BED, BOUNDS, FLOOR, GLADE, RAMP } from '../../../../levels/isle/forest/land.js';
+import { BED, BOUNDS, FLOOR, GLADE } from '../../../../levels/isle/forest/land.js';
 import { THINGS } from '../../../../levels/isle/forest/toys.js';
 import { makeEyeGrid } from '../../../eyegrid.js';
 import { flameHeroPose, flameShot, makeAntler, makeFlameScene, makePip, makeRise, makeSmoke, riseShot } from './beings.js';
-import { buildLand, drawnLand, eyeInHill, eyeInTrunk, forestSight } from './land.js';
+import { buildLand, drawnLand, eyeInHill, eyeInTrunk, forestSight, underRoot } from './land.js';
 import { bend, lights } from './light.js';
 
 /**
@@ -73,8 +73,7 @@ export const forestView = {
     // (by name, as the isle eye's own tests answer: what refuses the eye is the first thing to know when it sits wrong)
     // Beneath the walk-up root the brook runs between the bark overhead and its bank. A second
     // margin around the occupied half-metre cells closes that gap entirely. Keep the cells themselves.
-    const underRoot = h && h.y < FLOOR && (h.x - RAMP.x) ** 2 + (h.z - RAMP.z) ** 2 < (RAMP.r1 + 2) ** 2;
-    if (!own && eyeInTrunk(x, y, z, underRoot ? .05 : r)) return 'trunk';
+    if (!own && eyeInTrunk(x, y, z, h && underRoot(h) ? .05 : r)) return 'trunk';
     if (!own && sleeper.on && (core ? sleeper.grid.at(x, y, z) : sleeper.grid.touches(x, y, z, r))) return 'sleeper';
     const thing = run?.part === 'forest' ? forestView.thingBlock?.(run, x, y, z) : '';
     return thing ? `thing:${thing}` : '';
