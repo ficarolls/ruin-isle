@@ -55,6 +55,15 @@ function thingBlock(run, x, y, z) {
 const SLEEPING = new Set(['sleep', 'lying', 'rest']);
 const sleeper = { on: false, key: null, at: 0, laid: 0, grid: makeEyeGrid({ x0: BED.x0 - 16, x1: BED.x1 + 16, y0: FLOOR - 8, y1: FLOOR + 24, z0: BED.z0 - 16, z1: BED.z1 + 16 }, .5) };
 
+// A search for an open angle can try the same chest against dozens of rays.
+function nearSleeper(h) {
+  if (sleeper.x !== h.x || sleeper.y !== h.y || sleeper.z !== h.z) {
+    sleeper.x = h.x; sleeper.y = h.y; sleeper.z = h.z;
+    sleeper.near = sleeper.grid.touches(h.x, h.y + 1.2, h.z, 3);
+  }
+  return sleeper.near;
+}
+
 export const forestView = {
   name: 'forest',
   // The forest's foes, the most that stand at once (one group awake at a time; soldiers from two fires).
@@ -75,7 +84,13 @@ export const forestView = {
     // margin around the occupied half-metre cells closes that gap entirely. Keep the cells themselves.
     const open = h && underRoot(h);
     if (!own && eyeInTrunk(x, y, z, open ? .05 : r, open)) return 'trunk';
-    if (!own && sleeper.on && (core ? sleeper.grid.at(x, y, z) : sleeper.grid.touches(x, y, z, r))) return 'sleeper';
+    if (!own && sleeper.on && (core ? sleeper.grid.at(x, y, z) : sleeper.grid.touches(x, y, z, r))) {
+      // Only the horns project past both edges of the bed. When Tavi walks
+      // under one, let the sight line cross its full thickness. Cutting the
+      // ray off at a fixed distance from him can leave the eye inside it.
+      const horn = (x < BED.x0 || x > BED.x1) && (z < BED.z0 || z > BED.z1);
+      if (core || !horn || !h || run.story?.antler?.mode !== 'sleep' || !nearSleeper(h)) return 'sleeper';
+    }
     const thing = run?.part === 'forest' ? forestView.thingBlock?.(run, x, y, z) : '';
     return thing ? `thing:${thing}` : '';
   },
@@ -145,15 +160,17 @@ export const forestView = {
         scene.update(run, s);
         rise.update(run, s);
         antler.update(run, s);
-        const lies = SLEEPING.has(s.antler?.mode), key = lies ? `${s.antler.mode}:${s.antler.since}` : null;
+        // The glade can turn half a circle while the same Sleep clip keeps playing.
+        const lies = SLEEPING.has(s.antler?.mode), key = lies ? `${s.antler.mode}:${s.antler.since}:${s.antler.turns}` : null;
         // (laid as he lies down, and once more half a second later, when his pose has surely been drawn)
         if (key !== sleeper.key) { sleeper.key = key; sleeper.at = run.tick; sleeper.laid = 0; }
         if (lies && sleeper.laid < 2 && run.tick - sleeper.at >= sleeper.laid * 30) {
           sleeper.laid++;
           sleeper.grid.clear();
+          sleeper.x = null;
           antler.group.updateMatrixWorld(true);
-          // The posts open a sight window during sleep. Only the solid body and turf obstruct the eye.
-          antler.group.traverseVisible(o => { if (o.isMesh && !o.material.userData.sightCut) sleeper.grid.add(o); });
+          // The eye may pass through the posts. The bark still blocks it even where Tavi shows through.
+          antler.group.traverseVisible(o => { if (o.isMesh && !o.material.userData.eyePass) sleeper.grid.add(o); });
         }
         if (!lies && sleeper.laid) { sleeper.grid.clear(); sleeper.laid = 0; }
         sleeper.on = lies;

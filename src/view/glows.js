@@ -1,5 +1,15 @@
 // Glows the game and the lab's cast page share (no imports: the lab bundles its own three.js).
 
+// Project the bark onto Tavi's plane. A branch beside the eye then opens only
+// the same small oval as a trunk beside him. Keep the outline and the wind-up.
+export const BARK_WINDOW = `
+  vec3 line = uSee.xyz - cameraPosition, ray = vAt - cameraPosition;
+  float share = dot(ray, line) / max(dot(line, line), .0001);
+  if (share > 0. && share < 1.) {
+    float rim = length((ray / share - line) * vec3(1., .54, 1.));
+    if (rim < .50 || (rim < .68 && hash1(floor(gl_FragCoord.xy)) > smoothstep(.50, .68, rim))) discard;
+  }`;
+
 // The Watcher (public/watcher.glb): his eyes and seams glow violet while he is sick, his eyes gold once he wakes.
 // His four places (`_piece`, tools/watcher.py) break away by `uBroken` (one component each): the skin above each
 // place's cut (`uCut`, a plane in his rest pose, `_rest`) is not drawn, and the closed rock under it (`_piece` negative)
