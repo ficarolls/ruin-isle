@@ -147,7 +147,9 @@ const script = {
     }
     // On the Hearth's square: the end of what can be played for now. Flick's line, and a quiet card over the living
     // picture (main.js). (isle-forest moves it to the last fire that can be lit.)
-    if (warm && story.landed && !story.ended && !hero.air && flat(hero, SQUARE) < SQUARE.r) {
+    // Not while the King's hand hunts, nor in the calm after it (its own words go first: isle-hunt).
+    const hunted = run.tale?.hunt === 'active' || run.tale?.backAt != null && run.tale.clock - run.tale.backAt < 8 * 60;
+    if (warm && story.landed && !story.ended && !hunted && !hero.air && flat(hero, SQUARE) < SQUARE.r) {
       story.ended = true;
       events.push({ type: 'say', line: 'hearthEnd', always: true }, { type: 'chapterEnd', lit: run.lit.length });
     }

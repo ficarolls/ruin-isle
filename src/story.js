@@ -131,6 +131,8 @@ export function endHunt(run, events = []) {
   const tale = taleOf(run);
   if (tale.hunt !== 'active') return false;
   tale.hunt = 'done';
+  // Its closing words (the King's, Tavi's, Flick's) go first: the same calm as after a memory.
+  tale.backAt = tale.clock;
   events.push({ type: 'hunt', state: 'done' }, { type: 'save', why: 'hunt' });
   return true;
 }
