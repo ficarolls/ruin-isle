@@ -922,14 +922,35 @@ export const shoreView = {
   // Both runs of her back fall faster than the usual eye line. Lift that
   // line above the saddle, keeping the player's own yaw and steering.
   shot(run, rig, at) {
-    if (run.part !== 'shore' || run.story.fight?.state !== 'won' || run.story.fight.lift) return;
+    const { shot } = rig;
+    if (shot.hole) { shot.hole = false; shot.free = false; shot.on = 0; }
+    if (run.part !== 'shore') return;
     const { x, y, z } = at;
+    // As the near lip turns the eye sideways at rest the Dawn can leave a narrow
+    // picture. Look more steeply over the lip, along the same heading as the stick.
+    if (rig.camera.aspect < .65 && run.story.dawn === 'lying' && !run.powers.dawn) {
+      const dx = HOLE.x - x, dz = HOLE.z - z, r = Math.hypot(dx, dz);
+      const weight = THREE.MathUtils.clamp(Math.min((HOLE.r + .65 - r) / 4.2, (r - 1.8) / 1.8), 0, 1);
+      if (!weight) return;
+      const { heading } = rig, fx = Math.sin(heading), fz = Math.cos(heading);
+      const across = Math.abs(dx * fz - dz * fx);
+      const side = THREE.MathUtils.smoothstep(across, 1, 3.7);
+      const back = 3.9 - 1.6 * (rig.pitch - Math.PI / 10);
+      shot.at.set(x - fx * back, y + 10.6 + 3.1 * side, z - fz * back);
+      shot.to.set(x + fx * .8, y + 1, z + fz * .8);
+      shot.lens = 58 + 17 * side;
+      shot.hole = true;
+      shot.free = true;
+      shot.on = weight;
+      return;
+    }
+    if (run.story.fight?.state !== 'won' || run.story.fight.lift) return;
     const crest = THREE.MathUtils.smoothstep(-z, 427, 432) * THREE.MathUtils.smoothstep(53 - x, 0, 5);
     const toe = THREE.MathUtils.smoothstep(-z, 417, 421) * THREE.MathUtils.smoothstep(x, 15, 24)
       * THREE.MathUtils.smoothstep(39 - x, 0, 4);
     const weight = Math.max(crest, toe) * THREE.MathUtils.smoothstep(y, -1, .25);
     if (!weight) return;
-    const { shot, yaw } = rig, fx = Math.sin(yaw), fz = Math.cos(yaw);
+    const { yaw } = rig, fx = Math.sin(yaw), fz = Math.cos(yaw);
     shot.at.set(x - fx * 4.5, y + 9.8, z - fz * 4.5);
     shot.to.set(x + fx * .9, y + .65, z + fz * .9);
     shot.lens = 57;
