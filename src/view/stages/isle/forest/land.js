@@ -111,12 +111,14 @@ function landColour(x, z) {
  *  and the walked one are one surface. A fine box's edge takes the coarse surface, so the two meet without a crack. */
 const corners = new Map();
 const corner = (x, z) => { const k = Math.round(x * 4) * 65536 + Math.round(z * 4); let h = corners.get(k); if (h === undefined) corners.set(k, h = rawLand(x, z, false)); return h; };
-/** The 2 m grid's surface: the triangle the point lies in (split as the mesh is); null over the sea. */
-function coarse(x, z) {
+const SEA_BED = -4;
+/** The 2 m grid's surface. Only the view extends the last triangle into the sea. */
+function coarse(x, z, shore = false) {
   const S = GRID.step, u = (x - BOUNDS.x0) / S, v = (z - BOUNDS.z0) / S, i = Math.floor(u), j = Math.floor(v), fu = u - i, fv = v - j;
   const at = (a, b) => corner(BOUNDS.x0 + a * S, BOUNDS.z0 + b * S);
-  const h00 = at(i, j), h10 = at(i + 1, j), h01 = at(i, j + 1), h11 = at(i + 1, j + 1);
-  if ([h00, h10, h01, h11].includes(null)) return null;
+  const heights = [at(i, j), at(i + 1, j), at(i, j + 1), at(i + 1, j + 1)];
+  if (shore ? heights.every(y => y === null) : heights.includes(null)) return null;
+  const [h00, h10, h01, h11] = shore ? heights.map(y => y ?? SEA_BED) : heights;
   return fu + fv <= 1 ? h00 + (h10 - h00) * fu + (h01 - h00) * fv : h11 + (h01 - h11) * (1 - fu) + (h10 - h11) * (1 - fv);
 }
 /** A corner of a fine box: the land's own height, or on the box's edge the coarse surface it must meet. */
@@ -128,7 +130,7 @@ function gridGeometry(x0, z0, nx, nz, step, height, skip = () => false) {
   for (let j = 0; j <= nz; j++) for (let i = 0; i <= nx; i++) {
     const x = x0 + i * step, z = z0 + j * step, y = height(x, z);
     ys.push(y);
-    pos.push(x, y ?? -4, z);
+    pos.push(x, y ?? SEA_BED, z);
     col.push(...(y === null ? GROUND.bed : landColour(x, z)));
   }
   for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) {
@@ -826,8 +828,9 @@ function placements() {
 
 // ---------------------------------------------------------------- the eye against what is drawn
 
-/** The drawn land: the rules' land itself (one grid, land.js GRID), the great tree's root on it; null over the sea. */
-export const drawnLand = (x, z) => ruleLand(x, z);
+// Beyond the last step the rules give no footing, but gridGeometry still draws
+// the partly wet squares down to the seabed. The eye must clear that slope.
+export const drawnLand = (x, z) => ruleLand(x, z) ?? (inBox(x, z) && !fineAt(x, z) ? coarse(x, z, true) : null);
 const EYE_TRUNKS = [...GIANTS.map(([x, z, r]) => ({ x, z, r, y: (land(x, z) ?? FLOOR) - .3, tall: knee(x, z) ? .09 : 1.15 })),
   { x: ROOT_MASS.x, z: ROOT_MASS.z, r: MASS_SCALE, y: (land(ROOT_MASS.x, ROOT_MASS.z) ?? FLOOR) - .4, tall: 1.75 },
   { x: ELDER.x, z: ELDER.z, r: ELDER.r, y: (land(ELDER.x + ELDER.r + 2, ELDER.z) ?? FLOOR) - .3, tall: 1.5 }];
