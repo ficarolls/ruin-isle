@@ -453,7 +453,7 @@ export const huntView = {
         // Once it lets go, draw the wrist away as it rises. It clears the runner even
         // when the long eye has just been pushed towards him by the trees.
         if (show && (returning || h.phase === 'stuck' && !h.caught)) {
-          const away = 4 * (returning ? 1 : smooth(6, 22, tt)), a = bearing(run);
+          const away = 13 * (returning ? 1 : smooth(6, 18, tt)), a = bearing(run);
           x += Math.sin(a) * away;
           z += Math.cos(a) * away;
         }
@@ -468,7 +468,7 @@ export const huntView = {
         const high = acrossSky * (1 - fall * fall);
         // After the slam it lets go of the ground at once and rises (picture only: the rules keep it there while it lies),
         // so he runs on under it, not into it; then it is drawn back.
-        if (h.phase === 'stuck') y += 11 * smooth(6, 26, tt);
+        if (h.phase === 'stuck') y += 11 * smooth(h.caught ? 6 : 9, 26, tt);
         else if (returning) y = 11 + (y - 11) * acrossSky;
         was.lay = h.phase === 'stuck' || h.phase === 'lift' && was.lay;
         if (w.take && h.taken) { x += (h.taken.x - x) * w.take; z += (h.taken.z - z) * w.take; y *= 1 - w.take; }
