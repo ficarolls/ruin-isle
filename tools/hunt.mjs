@@ -3,7 +3,7 @@
 //   node tools/hunt.mjs [--seeds 6]
 // (cutter: cuts the woodcutter's rope in passing; the hand must be held by what it dropped)
 // Rules held: who turns or rolls on its reach (walker) gets to the circle at the first try; whoever only runs the road
-// (runner, plain, clumsy) gets there with at most four catches; who stands (idle) is caught and runs again within 3 s; the
+// (runner, plain, clumsy) gets there caught at most twice on one leg of the way; who stands (idle) is caught and runs again within 3 s; the
 // hand is never nearer than 6 m but in its reach and where it lands (and as it lifts off from there).
 import { createRun, step } from '../src/sim.js';
 import { LEVELS } from '../src/levels/index.js';
@@ -42,11 +42,11 @@ for (const [name, way] of Object.entries(WAYS)) {
       const line = HUNT_FROM[way.part]?.line, start = bot === 'idle' && line && !way.from ? { ...way, at: { x: line.x + line.fx * 2, z: line.z + line.fz * 2 } } : way;
       const run = pending(seed, start), play = huntBot(bot);
       let held = false, nearAt = '', caught = 0, least = Infinity, again = [], lastCatch = null, ticks = 0, reaches = 0;
-      const far = [];
+      const far = [], legs = {};
       const limit = bot === 'idle' ? 40 * 60 : 180 * 60;
       for (; ticks < limit && run.tale.hunt !== 'done'; ticks++) {
         for (const e of step(run, play(run))) {
-          if (e.type === 'hunt' && e.state === 'caught') { caught++; lastCatch = run.tick; }
+          if (e.type === 'hunt' && e.state === 'caught') { caught++; lastCatch = run.tick; legs[run.hunt?.passed ?? 0] = (legs[run.hunt?.passed ?? 0] ?? 0) + 1; }
           if (e.type === 'snag') held = true;
           if (e.type === 'hunt' && e.state === 'reach') reaches++;
           if (e.type === 'hunt' && e.state === 'again' && lastCatch !== null) again.push(run.tick - lastCatch);
@@ -58,9 +58,10 @@ for (const [name, way] of Object.entries(WAYS)) {
           if (d < least) { least = d; nearAt = `${h.phase} at tick ${run.tick}`; }
         }
       }
+      const worstLeg = Math.max(0, ...Object.values(legs));
       const fault = rule => faults.push(`${rule} (way ${name}, bot ${bot}, seed ${seed}, tick ${run.tick})`);
       if (bot === 'walker' && (run.tale.hunt !== 'done' || caught)) fault(`a dodger did not reach the circle at the first try (${caught} catches)`);
-      if ((bot === 'runner' || bot === 'plain' || bot === 'clumsy') && (run.tale.hunt !== 'done' || caught > 4)) fault(`a road runner did not reach the circle within four catches (${caught})`);
+      if ((bot === 'runner' || bot === 'plain' || bot === 'clumsy') && (run.tale.hunt !== 'done' || worstLeg > 2)) fault(`a road runner did not reach the circle, or was caught ${worstLeg} times on one leg`);
       if (bot === 'idle' && !caught) fault('who stands was not caught');
       // Who cuts the woodcutter's rope in passing is saved by it: the hand is held (logs, or the burning rope).
       if (bot === 'cutter' && !held) fault('the cut rope held nothing');

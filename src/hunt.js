@@ -304,9 +304,10 @@ export function huntStep(run, events) {
     case 'stalk':
       stalk(run, hand, t);
       if (snagged(run, events)) break;
-      // A quiet mercy, never told: caught twice on this leg of the way, its first reach comes a second later (and aims
-      // where he is); four times, it only follows and tears until he is on the next leg.
-      if (mercy(h) < 4 && h.t >= t.stalk + (mercy(h) >= 2 && !h.reaches ? 60 : 0) && dist(hero, hand) < t.reachFrom) {
+      // A quiet mercy, never told: a catch teaches once. Caught once on this leg of the way, its next reach comes a
+      // second later, and its reaches on this leg aim where he is; twice, it only follows, opens and tears until he
+      // passes the next point.
+      if (mercy(h) < 2 && h.t >= t.stalk + (mercy(h) >= 1 && !h.reaches ? 60 : 0) && dist(hero, hand) < t.reachFrom) {
         setPhase(h, 'reach');
         h.glow = { head: heading(hero), rolled: false };
         events.push({ type: 'hunt', state: 'reach', x: hand.x, z: hand.z });
@@ -324,7 +325,7 @@ export function huntStep(run, events) {
         // It aims where he is going, half way: who keeps his line is caught, who turns or rolls on it is not.
         if (h.t === t.lock) {
           // The first reach of the first attempt is the lesson: it aims where he is, not where he goes.
-          const lesson = !h.tries && !h.reaches || mercy(h) >= 2;
+          const lesson = !h.tries && !h.reaches || mercy(h) >= 1;
           const vx = hero.x - (hero.px ?? hero.x), vz = hero.z - (hero.pz ?? hero.z), ahead = lesson ? 0 : (t.reach - t.lock) * t.lead;
           h.aim = { x: hero.x + vx * ahead, z: hero.z + vz * ahead };
           h.lockedFrom = { x: hand.x, z: hand.z, h: hand.h };

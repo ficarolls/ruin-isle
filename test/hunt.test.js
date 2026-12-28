@@ -70,7 +70,7 @@ test('who stands is caught by the hand, the book names it, and he runs again fro
   assert.ok(caught.at < 12 * 60, `soon (${(caught.at / 60).toFixed(1)} s)`);
   const down = seen.find(e => e.type === 'down');
   assert.deepEqual([down.way, down.by], ['blow', 'hand']);
-  assert.equal(nameFall({ way: down.way, by: down.by, run }), 'hand', 'The Hand: "He knows where I am."');
+  assert.equal(nameFall({ way: down.way, by: down.by, run }), 'hand', 'The Hand: "I stood in its shadow."');
   const again = seen.find(e => e.type === 'hunt' && e.state === 'again');
   assert.ok(again.at - caught.at < 3 * 60, `running again after ${again.at - caught.at} ticks`);
   assert.equal(run.status, 'play');
@@ -243,7 +243,7 @@ test('the hunt\'s yard: one cut of the rope drops the logs across the way, and t
   for (let t = 0; t < 30 * 60 && run.tale.hunt === 'active' && !seen.some(e => e.type === 'snag' && e.kind === 'heavy'); t++) seen.push(...step(run, bot(run)));
   assert.ok(seen.some(e => e.type === 'snag' && e.kind === 'heavy'), `held by the logs (${seen.filter(e => e.type === 'snag').map(e => e.kind)})`);
 });
-test('a quiet mercy: whoever only runs along the road reaches the circle with at most four catches, from every way in', () => {
+test('a quiet mercy: whoever only runs along the road is caught at most twice on a leg and reaches the circle, from every way in', () => {
   for (const start of [{}, { field: true }]) {
     for (const seed of [1, 2]) {
       const run = pending(seed, start);
