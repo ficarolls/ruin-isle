@@ -11,6 +11,14 @@ import { afterBlow, aim, floor, newShadow, offStair, overHole, refused, specOf, 
 import * as colossus from './colossus.js';
 
 export const radians = degrees => degrees * Math.PI / 180;
+
+/**
+ * A kind of foe with a way of its own (the forest's thornling and pretender): `step(run, e, events)` takes its tick
+ * before the crowd's (true: it moved itself), `hurt(run, e, amount)` changes what a blow does to it. Kept on a function,
+ * so a place may make its kind known while the modules are still being loaded.
+ */
+export function ownWay(type, way) { (ownWay.of ??= {})[type] = way; }
+const ownOf = e => ownWay.of?.[e.type];
 export const distance = (a, b) => Math.hypot(b.x - a.x, b.z - a.z);
 export const position = ({ x, z }) => ({ x, z });
 export const facing = ({ fx, fz }) => ({ fx, fz });
@@ -128,6 +136,7 @@ const FOE_SALT = 0x78f5bd19;
 
 export function damage(run, e, amount, events, fire) {
   if (e.state === 'catch' || e.state === 'caught' || e.state === 'still' || e.state === 'finish' || e.type === 'shadow' && run.level === 'vigil' && e.state === 'roar') return 0;
+  amount = ownOf(e)?.hurt?.(run, e, amount) ?? amount;
   const hit = e.type === 'colossus' && events.findLast(h => h.type === 'hit' && h.id === e.id && h.damage === undefined);
   const scale = e.type === 'colossus' ? colossus.vulnerability(run, e, events) : e.state === 'tired' ? run.tuning[e.type].vulnerable : 1;
   const damage = amount * scale * (hit ? colossus.hitPart(run, e, hit, amount, events) : 1);
@@ -549,6 +558,9 @@ export function moveEnemies(run, events) {
     if (e.type === 'colossus') colossus.recover(run, e, events);
     if (e.ring !== undefined && e.state === 'tell') crowdTravel(run, e);
     if (e.ring !== undefined) e.circling = false;
+    // The place's own word on a foe's way this tick (the forest: back into its room, or away from a hero beyond the rim).
+    if (e.state === 'move' && LEVELS[run.level]?.foeStep?.(run, e, events)) continue;
+    if (ownOf(e)?.step?.(run, e, events)) continue;
     if (e.state !== 'move') continue;
     if (e.type === 'colossus') {
       if (colossus.stalk(run, e, events)) { e.request ??= run.tick; requests.push(e); }
@@ -640,7 +652,10 @@ export function separateHero(run) {
     settle(hero, radius, run.gates, extra);
     // The point keeps the hero's height: on the isle a solid stops only what shares its height.
     const staticPoint = settle({ ...position(hero), y: hero.y }, radius, run.gates, run.solids);
-    const pressed = discs.find(disc => distance(staticPoint, disc) < disc.r + radius - 1e-6);
+    // Pushed out of a body into a wall of land (a big foe walking him against a rise): that is pressed too, so he goes to
+    // the nearest clear shoulder instead of back inside the body.
+    const pressed = discs.find(disc => distance(staticPoint, disc) < disc.r + radius - 1e-6) ??
+      (walled(staticPoint) ? discs.find(disc => distance(start, disc) < disc.r + radius - 1e-6) : undefined);
     if (!pressed && !walled(staticPoint)) Object.assign(hero, position(staticPoint));
     else if (!pressed) Object.assign(hero, start);
     else {

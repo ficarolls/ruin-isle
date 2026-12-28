@@ -330,7 +330,7 @@ void main() {
     lights.length = 0;
     for (const { view, light } of lightSources) {
       if (view.lights) {
-        for (const own of view.lights(run)) lights.push(own);
+        for (const own of view.lights(run) ?? []) lights.push(own);
       } else if (run.lit?.includes(view.name)) lights.push(light);
     }
     // The camp fire and four bowls can all be lit. Keep the four sources closest to the picture.
@@ -451,6 +451,8 @@ void main() {
     // The sun's shadow box, half its side. A phone's narrow picture sees little of the land more than 26 m off, and a
     // smaller box drops the far small casters from its shadow pass (each a draw) and sharpens the near shadows.
     name: isle.name, group, mood, camera, views, reach: kit.phone ? 26 : 34, sea: SEA,
+    // The part pictures themselves, for the lab (__lab.sight reads the forest's eyeBlock).
+    parts,
     // The isle's first hour has the sun on the sea's edge: its light grazes every slope.
     ...(hours ? { shadowBias: [-.0016, .14] } : {}),
     ...(hours ? {
@@ -458,8 +460,9 @@ void main() {
       moodBlend: 8,
       setHourOverride(value) { hourOverride = value; }
     } : {}),
-    /** The shore scene of the morning after the night, when the part that holds it (the meadow) is drawn whole. */
-    get shore() { return shown?.own?.shore ?? null; },
+    /** A scene's look of the hero: the shore's of the morning after the night, when the part that holds it (the meadow)
+     *  is drawn whole; else a built part's own (the forest's scene of the power lifts the burning blade). */
+    get shore() { return shown?.own?.shore ?? own.reduce((look, part) => look ?? part?.shore ?? null, null); },
     bodyOf: run => parts.reduce((own, view) => own ?? view.body?.(run) ?? null, null),
     /** A scene's pose of the hero, picture only (view.js reads it): the first part's that gives one. */
     heroPose: (run, at, mix) => parts.reduce((own, view) => own ?? view.heroPose?.(run, at, mix) ?? null, null),

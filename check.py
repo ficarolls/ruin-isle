@@ -2,10 +2,18 @@
 
 npm run build, then: uv run --no-project --with playwright python check.py [--out DIR] [part ...]
 Parts: keys pad touch camera focus vigil vigil_touch ftue begin skip second menu pause lost reloads power shaders.
+forest (asked by name only) lets the lab's walker play the forest live to its fire, up to 8 minutes, and leaves a strip of
+the walk: a picture every FOREST_EVERY seconds of game time (default 10) in FOREST_FRAMES, else --out/forest-walk, else
+.local/check/forest-walk, with an index.html that lays them out.
+antler (asked by name only) lets the careful bot fight Old Antler live and measures the eye, up to 7 minutes.
+lean (asked by name only) presses the hero against giants, roots and rims of the forest, the eye turned all round.
+wander (asked by name only) lets the wanderer roam every room and deck of the forest 6 minutes, the eye turning, and
+judges the blind picture.
 power builds the lab page (dist-lab) and plays it on its own loopback port.
 Without a part all of them run. Starts and stops its own server.
 """
 import argparse
+from contextlib import suppress
 import json
 import math
 import os
@@ -15,7 +23,7 @@ import subprocess
 import sys
 import time
 
-from playwright.sync_api import sync_playwright
+from playwright.sync_api import sync_playwright, TimeoutError as PlaywrightTimeout
 
 HERE = pathlib.Path(__file__).resolve().parent
 # A browser that lets no sound play before a press, as a fresh Chrome or Safari usually does (Playwright's headless Chrome
@@ -381,6 +389,10 @@ def open_page(browser, url, size=(1440, 900), touch=False, pad=False, second=Fal
     page.on('pageerror', lambda e: page.problems.append(str(e)))
     if os.environ.get('RUIN_FORCE_PAGE_ERROR'):
         page.add_init_script(FORCED_ERROR)
+    # RUIN_FORCE_LOAD_ERROR=1 throws as the page opens, before the game's own script: proves a load error ends the check
+    # at once with its message.
+    if os.environ.get('RUIN_FORCE_LOAD_ERROR'):
+        page.add_init_script("window.addEventListener('DOMContentLoaded', () => { throw new Error('forced load error (RUIN_FORCE_LOAD_ERROR)'); });")
     if pad:
         page.add_init_script(PAD)
     if init:
@@ -393,8 +405,40 @@ def open_page(browser, url, size=(1440, 900), touch=False, pad=False, second=Fal
         page.add_init_script(f"sessionStorage.setItem('ruin-isle.resume', {json.dumps(resume)})")
     if trace:
         page.add_init_script(STATE_TRACE)
+    # What a page that never opens was doing (the driver, 27 Dec: three forest runs died on a 40 s load): every console
+    # line with its time, the files still loading, and when loading last moved.
+    page.log, page.pending, page.moved, page.thrown = [], {}, [time.monotonic()], []
+    began = time.monotonic()
+    page.on('pageerror', lambda e: page.thrown.append(f'{time.monotonic() - began:.1f}s {e}'))
+    page.on('console', lambda m: page.log.append(f'{time.monotonic() - began:6.1f}s {m.type}: {m.text[:200]}'))
+    page.on('request', lambda r: (page.pending.__setitem__(r.url, time.monotonic() - began), page.moved.__setitem__(0, time.monotonic())))
+    def finished(r):
+        page.pending.pop(r.url, None)
+        page.moved[0] = time.monotonic()
+    page.on('requestfinished', finished)
+    page.on('requestfailed', lambda r: (page.log.append(f'{time.monotonic() - began:6.1f}s failed: {r.url} {r.failure}'), finished(r)))
     page.goto(url)
-    wait_state(page, *states)
+    try:
+        # A page error while it loads ends the check at once, with its message (the build of a place threw: the game
+        # shows "The island could not be loaded" and would wait out the 40 s for nothing).
+        while True:
+            errors = page.thrown + [line for line in page.log if ' error: ' in line]
+            if errors:
+                raise AssertionError(f'page error while loading, {time.monotonic() - began:.1f} s in: {errors[:3]}')
+            try:
+                wait_state(page, *states, timeout=500)
+                break
+            except PlaywrightTimeout:
+                if time.monotonic() - began > 40:
+                    raise
+    except Exception:
+        state = page.evaluate('() => ({ state: window.__game?.state ?? null, ready: document.readyState, step: window.__game?.loading ?? null })')
+        print(f'LOAD TIMEOUT after {time.monotonic() - began:.1f} s: {state}; last file movement {time.monotonic() - page.moved[0]:.1f} s ago; '
+              f'still loading {[(u.split("/")[-1], round(t, 1)) for u, t in page.pending.items()][:12]}; problems {page.problems[:8]}', flush=True)
+        print('LOAD console:\n  ' + '\n  '.join(page.log[-25:]), flush=True)
+        raise
+    page.load_seconds = round(time.monotonic() - began, 1)
+    print(f'page open in {page.load_seconds} s ({url.split("/")[-1][:60]})', flush=True)
     page.wait_for_timeout(1000)
     return page
 
@@ -1413,15 +1457,18 @@ def check_glide(browser, url, out):
 def check_ground(browser, url, out):
     """No walk on air and no walk through stone: under every place of the isle meadow and the Hearth the rules let one
     walk and a player is led over (tools/ground-points.mjs: the court, the breach, the ledge, the meadow's trodden way;
-    the Hearth's square, its ways, the glide's landing, its edge to the sea) the picture draws a surface within 15 cm
+    the Hearth's square, its ways, the glide's landing, its edge to the sea; the forest's rooms and ways, and where its
+    rules close them something must be drawn at body height) the picture draws a surface within 15 cm
     under the feet, and no drawn stone stands at body height (.6 to 1.8 m) over it (__lab.surfaces: stone, decks and rock
     as drawn, the land where its shader lifts it). test/drawn-walls.test.js holds the ruins' own stone the same way."""
     built = subprocess.run(['node', 'build.mjs', '--lab'], cwd=HERE, capture_output=True, text=True, timeout=180)
     assert built.returncode == 0, f'lab build failed: {(built.stderr or built.stdout)[-400:]}'
     places = {}
-    for area in ('meadow', 'hearth'):
+    for area in ('meadow', 'hearth', 'forest', 'forest-blocked'):
         made = subprocess.run(['node', 'tools/ground-points.mjs', area], cwd=HERE, capture_output=True, text=True, timeout=120)
         assert made.returncode == 0, made.stderr[-400:]
+        if made.stderr.strip():
+            print(made.stderr.strip(), flush=True)
         places[area] = json.loads(made.stdout)
     sys.path.insert(0, str(HERE / 'tools'))
     from site_server import site
@@ -1440,6 +1487,15 @@ def check_ground(browser, url, out):
         page.evaluate("() => __lab.court('flight')")
         page.evaluate('() => __lab.advance(180)')
         for area, points in places.items():
+            if area == 'forest':
+                # The forest's picture comes with the hero in it (its hall).
+                page.evaluate("() => __lab.forest('hall')")
+                page.evaluate('() => __lab.advance(120)')
+                page.wait_for_timeout(3000)
+                # GROUND_HIDE=name,... (the probe's own control): those drawings taken out, so it must find them missing.
+                for name in filter(None, os.environ.get('GROUND_HIDE', '').split(',')):
+                    print(f'ground: {name} taken out of the picture: {page.evaluate("n => __lab.unshow(n)", name)} objects', flush=True)
+                page.evaluate('() => __lab.advance(2)')
             if area == 'hearth':
                 # The Hearth's picture comes with the hero near it.
                 page.evaluate("() => __lab.stand({ at: { x: 0, z: -162 }, face: { fx: 0, fz: -1 } })")
@@ -1459,20 +1515,41 @@ def check_ground(browser, url, out):
                 seen = now
                 page.evaluate('() => __lab.advance(30)')
             assert settled, f'{area}: the picture never stood still for two measures (10 s)'
+            if area == 'forest-blocked':
+                # The other way round: where the rules close a room (a trunk, a root), something must be drawn at body
+                # height (the third blind player met open-looking ground that was rock).
+                # WOULD HE FIT (the driver's question, the player's own): a closed place is a fault only where a body of
+                # his radius (.35 m, knee to head) could stand in the drawing without touching a closed body; between
+                # roots narrower than he is he sees why he cannot go in (__lab.drawnAt fit; inside a body counts too).
+                inside = drawn_at(page, points, open=list(OPEN), fit=.35)
+                phantom = [(x, z, y, 0) for (x, z, y), d, held in zip(points, body, inside) if (d is None or d <= y + .6) and not held]
+                found[area] = (len(points), [], [], phantom)
+                continue
             air = [(x, z, y, d) for (x, z, y), d in zip(points, under) if d is None or d < y - .15]
             stone = [(x, z, y, d) for (x, z, y), d in zip(points, body) if d is not None and d > y + .6]
+            # Inside a drawn trunk a ray from above sees nothing: a walked point inside a drawn solid is stone too.
+            inside = drawn_at(page, points, near=0, open=list(OPEN)) if area.startswith('forest') else [None] * len(points)
+            walled = [(x, z, y, y + 1, held[0]) for (x, z, y), held in zip(points, inside) if held and held[0] not in SOFT]
+            # Inside by fewer than three of the four ways: a mesh meant to be closed that may be open (isle-wood's).
+            doubt = sorted({held[0] for held in inside if held and held[1] < 3 and held[0] not in SOFT})
+            if doubt:
+                print(f'ground {area}: inside by fewer than three ways (closed meshes that may be open): {doubt}', flush=True)
             if stone:
                 # What the picture draws there, by mesh name, so a fault says where to look.
                 named = page.evaluate('p => __lab.surfaces(p, { from: 1.8, far: 1.2, names: true })', [[x, z, y] for x, z, y, _ in stone])
-                stone = [(x, z, y, d, n[1]) for (x, z, y, d), n in zip(stone, named)]
-            found[area] = (len(points), air, stone)
+                stone = [(x, z, y, d, n[1]) for (x, z, y, d), n in zip(stone, named) if n[1] not in SOFT]
+            seen_at = {(x, z) for x, z, *_ in stone}
+            stone += [p for p in walled if (p[0], p[1]) not in seen_at]
+            found[area] = (len(points), air, stone, [])
     def report(places, what):
         where = {}
         for x, z, y, d, *name in places:
             where.setdefault(f'{round(x / 4) * 4},{round(z / 4) * 4}', []).append(f'{what(y, d)} at {x:g},{z:g}' + (f' ({name[0]})' if name else ''))
         return '; '.join(f'near {k}: {len(v)} ({v[0]})' for k, v in sorted(where.items(), key=lambda kv: -len(kv[1])))
     lines = []
-    for area, (count, air, stone) in found.items():
+    for area, (count, air, stone, phantom) in found.items():
+        if phantom:
+            lines.append(f'{area}: {len(phantom)} of {count} closed by the rules with nothing drawn at body height: {report(phantom, lambda y, d: "nothing drawn")}')
         # The ledge beyond the breach's outer face (x < -14.4) is drawn by the rock's lane with its stair foot
         # (game/isle-stair): named apart until that lands, never let through.
         ledge = [p for p in air if area == 'meadow' and p[0] < -14.4 and p[2] < 3]
@@ -1485,6 +1562,35 @@ def check_ground(browser, url, out):
             lines.append(f'{area}: {len(stone)} of {count} under drawn stone: {report(stone, lambda y, d: f"stone {d - y:.2f} m up")}')
     assert not lines, ' | '.join(lines)
     done(page, 'ground', places={a: f[0] for a, f in found.items()})
+
+def drawn_at(page, points, **options):
+    """__lab.drawnAt in pieces of 400 points (one call over thousands of rays through the merged forest ran the page
+    out)."""
+    out = []
+    for k in range(0, len(points), 400):
+        out += page.evaluate('([p, o]) => __lab.drawnAt(p, o)', [points[k:k + 400], {**options, 'fresh': k == 0}])
+    return out
+
+
+# Drawn meshes that are open shells, by name with the reason: never asked "am I inside you?" (__lab.drawnAt), only
+# whether they pass within .3 m. Seen from behind, a sheet is no body.
+OPEN = {
+    # isle-wood's list (27 Dec). Every other forest mesh is closed round, open only where it is sunk into the moss.
+    'forest-land': 'one sheet',
+    'forest-water': 'one sheet',
+    'forest-hill': 'one sheet, drawn only from outside',
+    'forest-small': 'cards and open blades (its stones are closed and under .6 m)',
+    'forest-gold': 'leaf cards are open planes (its gold puffs hang 4.7 m and more up)',
+    'forest-shafts': 'light, not solid',
+    'forest-glowing': 'light, not solid',
+}
+
+# Drawn things a body walks through by design, by mesh name, each with its reason: never counted as stone.
+SOFT = {
+    # isle-wood's floor plants in one draw: leaf clumps (up to ~.9 m), reeds, ferns, grass tufts, vines. Its small
+    # stones in the same draw stay under .6 m, so they never stand at body height.
+    'forest-small': 'plants walked through',
+}
 
 def check_day(browser, url, out):
     """The isle's hour after the start of a run: Continue at the crag's top and in the Hearth after the first fire. In
@@ -1543,6 +1649,499 @@ def check_isle(browser, url, out):
     done(page, 'isle', card=name, back_s=back, book=count)
 
 
+def depth_strip(depth):
+    """isle-wood's judge by the depth test (__lab.heroSeen at each picture: the world's depth, then the hero in one key
+    colour over it; no colour can lie): seen (6 pixels of 160x90 or more), through (drawn, but behind something), off
+    (not in the picture at all); the unseen share and the longest run of them."""
+    kinds = ['seen' if d and d['seen'] >= 6 else 'through' if d and d['whole'] >= 6 else 'off' for _, d in depth]
+    run = longest = 0
+    for k in kinds:
+        run = run + 1 if k != 'seen' else 0
+        longest = max(longest, run)
+    total = len(kinds)
+    return {'frames': total, 'seen': kinds.count('seen'), 'through': kinds.count('through'), 'off': kinds.count('off'),
+            'unseen_share': round((total - kinds.count('seen')) / max(1, total), 3), 'in_a_row': longest}
+
+
+def blind_strip(folder, limit=.02):
+    """isle-wood's picture judge (tools/blindeye.py, pictures only) over a strip: the frames where the hero is not seen
+    (HIDDEN, INSIDE; THROUGH, his silhouette drawn through a body, counts as seen), their share, and the longest run of
+    them; the driver's bar: at most `limit` of the frames, never two in a row."""
+    got = subprocess.run(['uv', 'run', '--quiet', str(HERE / 'tools' / 'blindeye.py'), str(folder)], cwd=HERE, capture_output=True, text=True, timeout=600)
+    verdicts = [line.split()[-1] for line in got.stdout.splitlines() if line.strip().endswith(('ok', 'THROUGH', 'HIDDEN', 'INSIDE'))]
+    bad = [v in ('HIDDEN', 'INSIDE') for v in verdicts]
+    run = longest = 0
+    for b in bad:
+        run = run + 1 if b else 0
+        longest = max(longest, run)
+    total = len(verdicts)
+    facts = {'frames': total, 'blind': sum(bad), 'inside': verdicts.count('INSIDE'), 'hidden': verdicts.count('HIDDEN'),
+             'share': round(sum(bad) / max(1, total), 3), 'in_a_row': longest}
+    return facts, total > 0 and sum(bad) <= limit * total and longest < 2
+
+
+# Counted in the page every frame while the walker drives: the eye inside the forest's own eye rule, the hero hidden
+# from it by a trunk or the drawn land (__lab.sight), the longest such stretch, and where each first happened.
+SIGHT_WATCH = """(() => {
+  const w = window.__sight = { frames: 0, ticks: 0, inside: 0, hidden: 0, run: 0, longest: 0, longestAt: null, insideAt: [], last: null };
+  const loop = () => {
+    requestAnimationFrame(loop);
+    const s = __lab.sight();
+    if (!s) return;
+    w.frames++;
+    // The turn is judged per time, as a person feels it and the eye limits it (3.8° × dt × 60): a picture that took two
+    // ticks' time may turn twice as far (the driver, 28 Dec).
+    const nowMs = performance.now(), frame = w.lastMs === undefined ? 1 / 60 : (nowMs - w.lastMs) / 1000;
+    w.lastMs = nowMs;
+    const dt = w.last === null ? 0 : Math.max(0, s.tick - w.last);
+    w.last = s.tick;
+    if (s.state !== 'playing' || s.status !== 'play' || s.film || s.part !== 'forest') { w.run = 0; wayWas = null; return; }
+    // The picture's turn in one tick, outside the hand's own turns and a settle (isle-wood's jump gate: never over 4°).
+    const v = __lab.viewWay();
+    if (wayWas && dt === 1 && v.turns === wayWas.turns && !v.settle) {
+      const dot = v.d[0] * wayWas.d[0] + v.d[1] * wayWas.d[1] + v.d[2] * wayWas.d[2], t = Math.acos(Math.min(1, Math.max(-1, dot))) * 180 / Math.PI / Math.min(3, Math.max(.5, frame * 60));
+      // A scene's own shot may cut (the scene of the power): told apart, not gated here.
+      if (v.shot > 0 || wayWas.shot > 0) { if (t > 4) w.shotCuts++; }
+      else w.turnMax = Math.max(w.turnMax, t);
+      if (t > 4 && !(v.shot > 0 || wayWas.shot > 0)) { w.turnsOver++; if (w.turnAt.length < 40) w.turnAt.push({ tick: s.tick, deg: Math.round(t * 10) / 10, eye: s.eye, hero: s.hero, yaw: Math.round(v.yaw * 100) / 100, was: Math.round(wayWas.yaw * 100) / 100, shot: v.shot, aside: Math.round((v.seen.aside ?? 0) * 100) / 100, limit: Math.round((v.seen.limit ?? 0) * 100) / 100, lift: Math.round((v.seen.lift ?? 0) * 100) / 100 }); }
+    }
+    wayWas = v;
+    w.ticks += dt;
+    if (s.inside) { w.inside += dt; if (w.insideAt.length < 5 && dt) w.insideAt.push({ eye: s.eye, hero: s.hero, tick: s.tick }); }
+    if (s.hidden) {
+      w.hidden += dt; w.run += dt;
+      if (w.run > w.longest) { w.longest = w.run; w.longestAt = { eye: s.eye, hero: s.hero, tick: s.tick }; }
+    } else w.run = 0;
+  };
+  requestAnimationFrame(loop);
+})()"""
+
+
+def check_forest(browser, url, out):
+    """The forest played live: from its way in the lab's walker steers the real page (__lab.drive) to the lit forest
+    fire, as test/isle-forest.test.js plays it in node. No page or console error, the tick never stands still for 2 s
+    while playing, the fire lit within 8 minutes. The eye is measured and told, not yet judged: ticks with the camera
+    where the forest's eye rule forbids it, ticks with the hero hidden behind a trunk or under the drawn land, the
+    longest such stretch."""
+    built = subprocess.run(['node', 'build.mjs', '--lab'], cwd=HERE, capture_output=True, text=True, timeout=180)
+    assert built.returncode == 0, f'lab build failed: {(built.stderr or built.stdout)[-400:]}'
+    sys.path.insert(0, str(HERE / 'tools'))
+    from site_server import site
+    with site(HERE / 'dist-lab') as lab:
+        page = open_page(browser, lab + '?lab=1&level=isle&seed=7', size=(1280, 720), states=('playing', 'menu', 'shore'))
+        for _ in range(60):
+            if page.evaluate('() => __game.state') not in ('water', 'shore'):
+                break
+            page.evaluate('() => __lab.advance(15, { draw: false })')
+        if page.evaluate('() => __game.state') == 'menu':
+            page.keyboard.press('Enter')
+            page.evaluate('() => __lab.advance(5)')
+        page.evaluate("() => __lab.forest('entry')")
+        page.evaluate('() => __lab.advance(60)')
+        page.evaluate(SIGHT_WATCH)
+        page.evaluate('() => __lab.live(true)')
+        page.evaluate("() => __lab.drive('walker')")
+        began = time.monotonic()
+        last_tick, still_since, longest_still, slowest_answer = None, began, 0.0, 0.0
+        states, trail, lit = set(), [], False
+        # A strip of the live walk, always: a picture every FOREST_EVERY seconds of game time (default 10) in FOREST_FRAMES,
+        # else in --out's forest-walk, else in .local/check/forest-walk; with a page that lays them out in a row (index.html).
+        frames_dir = os.environ.get('FOREST_FRAMES') or str((out or HERE / '.local' / 'check') / 'forest-walk')
+        every, shot_at, shots = float(os.environ.get('FOREST_EVERY', '2')), -1, []
+        pathlib.Path(frames_dir).mkdir(parents=True, exist_ok=True)
+        for old in pathlib.Path(frames_dir).glob('walk-*.png'):
+            old.unlink()
+        while time.monotonic() - began < 480:
+            asked = time.monotonic()
+            now = page.evaluate("""() => { const r = k => __lab.state(k), h = r('hero'); return { tick: r('tick'), state: r('state'),
+              status: r('status'), part: r('part'), lit: r('lit') ?? [], hero: [h.x, h.z].map(n => Math.round(n * 10) / 10) }; }""")
+            answered = time.monotonic()
+            slowest_answer = max(slowest_answer, answered - asked)
+            states.add(now['state'])
+            if now['tick'] != last_tick:
+                last_tick, still_since = now['tick'], answered
+            elif now['state'] == 'playing':
+                longest_still = max(longest_still, answered - still_since)
+                assert answered - still_since <= 2, f'froze: tick {last_tick} stood still {answered - still_since:.1f} s while playing at {now["hero"]} ({now["part"]})'
+            assert answered - asked <= 2, f'froze: the page took {answered - asked:.1f} s to answer at tick {now["tick"]}'
+            if not trail or answered - trail[-1][0] >= 30:
+                trail.append((answered, now['tick'], now['part'], now['hero']))
+            if now['tick'] // round(every * 60) > shot_at:
+                shot_at = now['tick'] // round(every * 60)
+                name = f"walk-{now['tick']:06d}-{now['hero'][0]:.0f}_{now['hero'][1]:.0f}.png"
+                page.screenshot(path=str(pathlib.Path(frames_dir) / name))
+                shots.append((name, now['tick']))
+            assert not page.problems, f'errors at tick {now["tick"]}: {page.problems[:5]}'
+            if 'forest' in now['lit']:
+                lit = True
+                break
+            page.wait_for_timeout(250)
+        played = round(time.monotonic() - began)
+        page.evaluate("() => __lab.drive(null)")
+        (pathlib.Path(frames_dir) / 'index.html').write_text('<!doctype html><meta charset="utf-8"><title>forest walk</title>'
+            '<style>body{margin:0;background:#111;color:#ccc;font:12px sans-serif;display:grid;grid-template-columns:repeat(4,1fr);gap:4px}'
+            'figure{margin:0}img{width:100%;display:block}</style>' + ''.join(
+                f'<figure><img src="{n}"><figcaption>{t / 60:.0f} s</figcaption></figure>' for n, t in shots), encoding='utf-8')
+        w = page.evaluate('() => window.__sight')
+        story = page.evaluate("""() => { const r = k => __lab.state(k), s = r('story'), h = r('hero'); return { part: r('part'),
+          status: r('status'), step: r('step'), hero: [h.x, h.y, h.z].map(n => Math.round(n * 10) / 10), hearts: h.hearts, ring: s.ring,
+          flame: s.flame, antler: s.antler?.mode, torches: s.torches, roots: s.roots }; }""")
+        facts = {'lit': lit, 'played_s': played, 'tick': last_tick, 'still_s': round(longest_still, 2), 'slowest_answer_s': round(slowest_answer, 2),
+                 'states': sorted(states), 'frames': w['frames'], 'forest_ticks': w['ticks'],
+                 'eye_inside_ticks': w['inside'], 'eye_inside_first': w['insideAt'],
+                 'hero_hidden_ticks': w['hidden'], 'hero_hidden_longest_s': round(w['longest'] / 60, 2), 'hero_hidden_longest_at': w['longestAt']}
+        print(f'forest eye: inside {w["inside"]} of {w["ticks"]} ticks; hero hidden {w["hidden"]} ticks, longest {w["longest"] / 60:.2f} s at {w["longestAt"]}', flush=True)
+        assert lit, f'the forest fire not lit after {played} s: {story}; trail {[(t, p, h) for _, t, p, h in trail]}; facts {facts}'
+        facts['end'] = story
+        eye, fine = blind_strip(frames_dir)
+        facts['blindeye'] = eye
+        print(f'forest blindeye: {eye}', flush=True)
+        assert fine, f'the picture judge found the hero unseen too often: {eye}'
+        assert w['turnsOver'] == 0, f'the picture jumped (more than 4° in a tick by itself): {w["turnAt"]}'
+        done(page, 'forest', **facts)
+
+
+
+# Counted in the page every frame of Old Antler's live fight: the hero hidden behind a trunk or the drawn land, his chest
+# out of the frame, the ground under his feet unseen (the marks under him land there); the same within 6 m of his body.
+ANTLER_WATCH = """(() => {
+  const w = window.__eye = { frames: 0, ticks: 0, hidden: 0, unframed: 0, feet: 0, nearTicks: 0, nearFeet: 0, nearHidden: 0, dither: 0, ditherWide: 0, between: 0, gap: [], at: [] };
+  let last = null;
+  const loop = () => {
+    requestAnimationFrame(loop);
+    const s = __lab.sight();
+    if (!s) return;
+    w.frames++;
+    const dt = last === null ? 0 : Math.max(0, s.tick - last);
+    last = s.tick;
+    if (s.state !== 'playing' || s.status !== 'play' || s.film || !s.foe || s.foe.state === 'shift') return;
+    w.ticks += dt;
+    const close = s.foe.gap < 6, miss = s.hidden || !s.framed || !s.feetSeen;
+    if (s.hidden) w.hidden += dt;
+    if (!s.framed) w.unframed += dt;
+    if (!s.feetSeen) w.feet += dt;
+    if (close) { w.nearTicks += dt; if (!s.feetSeen) w.nearFeet += dt; if (s.hidden) w.nearHidden += dt; }
+    if (s.through > 0) w.dither += dt;
+    if (s.between) w.between += dt;
+    if (s.through > .1) w.ditherWide += dt;
+    if (dt && w.frames % 30 === 0) w.gap.push([Math.round(s.foe.gap), Math.round(Math.hypot(s.eye[0] - s.hero[0], s.eye[2] - s.hero[2])), Math.round(s.eye[1] - s.hero[1])]);
+    if (miss && dt && w.at.length < 8) w.at.push({ tick: s.tick, eye: s.eye, hero: s.hero, foe: s.foe, hidden: s.hidden, framed: s.framed, feet: s.feetSeen, near: s.near });
+  };
+  requestAnimationFrame(loop);
+})()"""
+
+
+def check_antler(browser, url, out):
+    """Old Antler's fight played live by the careful bot from his rise: no page or console error, and the eye measured in
+    every tick of the fight (not his part changes, not a film): the hero hidden, his chest out of the frame, the ground
+    under his feet unseen; the driver's bar is hidden 0 and the feet seen in every tick. Judged: no error, the hero never
+    hidden, the feet seen in every tick within 6 m of him."""
+    built = subprocess.run(['node', 'build.mjs', '--lab'], cwd=HERE, capture_output=True, text=True, timeout=180)
+    assert built.returncode == 0, f'lab build failed: {(built.stderr or built.stdout)[-400:]}'
+    sys.path.insert(0, str(HERE / 'tools'))
+    from site_server import site
+    with site(HERE / 'dist-lab') as lab:
+        page = open_page(browser, lab + '?lab=1&level=isle&seed=7', size=(1280, 720), states=('playing', 'menu', 'shore'))
+        for _ in range(60):
+            if page.evaluate('() => __game.state') not in ('water', 'shore'):
+                break
+            page.evaluate('() => __lab.advance(15, { draw: false })')
+        if page.evaluate('() => __game.state') == 'menu':
+            page.keyboard.press('Enter')
+            page.evaluate('() => __lab.advance(5)')
+        page.evaluate("() => __lab.forest('fight')")
+        page.evaluate('() => __lab.advance(30)')
+        page.evaluate(ANTLER_WATCH)
+        page.evaluate('() => __lab.live(true)')
+        page.evaluate("() => __lab.drive('careful')")
+        began, won = time.monotonic(), False
+        # A picture every 8 s of the fight (--out's antler-fight, else .local/check/antler-fight).
+        frames_dir, shot_at = (out or HERE / '.local' / 'check') / 'antler-fight', -1
+        frames_dir.mkdir(parents=True, exist_ok=True)
+        for old in frames_dir.glob('fight-*.png'):
+            old.unlink()
+        while time.monotonic() - began < 420:
+            now = page.evaluate("() => { const s = __lab.state('story'); return { won: !!s.fight?.won, mode: s.antler?.mode, tick: __lab.state('tick') }; }")
+            assert not page.problems, f'errors at tick {now["tick"]}: {page.problems[:5]}'
+            if now['tick'] // 120 > shot_at:
+                shot_at = now['tick'] // 120
+                page.screenshot(path=str(frames_dir / f"fight-{now['tick']:06d}.png"))
+            if now['won']:
+                won = True
+                break
+            page.wait_for_timeout(500)
+        page.evaluate("() => __lab.drive(null)")
+        w = page.evaluate('() => window.__eye')
+        near = [g for g in w['gap'] if g[0] < 12]
+        far = sorted(g[1] for g in near) if near else [0]
+        up = sorted(g[2] for g in near) if near else [0]
+        facts = {'won': won, 'played_s': round(time.monotonic() - began), **{k: w[k] for k in ('frames', 'ticks', 'hidden', 'unframed', 'feet', 'nearTicks', 'nearFeet', 'nearHidden', 'dither', 'ditherWide', 'between')},
+                 'eye_off_median_m': far[len(far) // 2], 'eye_up_median_m': up[len(up) // 2], 'misses': w['at']}
+        print(f'antler eye: {w["ticks"]} fight ticks; hidden {w["hidden"]}, unframed {w["unframed"]}, feet unseen {w["feet"]}; '
+              f'within 6 m {w["nearTicks"]}: feet unseen {w["nearFeet"]}, hidden {w["nearHidden"]}; seen through {w["dither"]} ticks '
+              f'({100 * w["dither"] / max(1, w["ticks"]):.1f} %), over 10 % of the picture {w["ditherWide"]}; his body between the eye and the hero {w["between"]} ({100 * w["between"] / max(1, w["ticks"]):.1f} %); within 12 m the eye {facts["eye_off_median_m"]} m off, {facts["eye_up_median_m"]} m up (medians)', flush=True)
+        assert w['ticks'] > 600, f'too little of his fight seen: {facts}'
+        assert w['hidden'] == 0 and w['nearFeet'] == 0, f'the eye lost the hero or the ground under him: {facts}'
+        assert w['dither'] <= w['ticks'] * .1 and w['ditherWide'] <= w['ticks'] * .05, f'too much of him seen through: {facts}'
+        # The limit is 6 % (the driver accepted the measured 5.1 % on 27 Dec); the wish is 2 % (docs/testing.md).
+        assert w['between'] <= w['ticks'] * .06, f'his body stood between the eye and the hero too often: {facts}'
+        eye, fine = blind_strip(frames_dir)
+        facts['blindeye'] = eye
+        print(f'antler blindeye: {eye}', flush=True)
+        assert fine, f'the picture judge found the hero unseen too often: {eye}'
+        assert w['turnsOver'] == 0, f'the picture jumped (more than 4° in a tick by itself): {w["turnAt"]}'
+        done(page, 'antler', **facts)
+
+
+# The wanderer's watch, every frame: the picture's own turns, the eye nearer than 1.2 m to something drawn (told), and
+# every SEEN_EVERY ticks the DEPTH TEST of the hero (__lab.heroSeen, isle-wood's: the world's depth, then the hero in one
+# key colour; not colours of the picture): seen, THROUGH (in the picture but behind something) or BLIND (not in it).
+# Each stretch is timed in ticks. (The old "flat" count, 60 % of a small copy without an edge, is gone: it measured the
+# forest's soft look, not whether the hero is seen.)
+SEEN_EVERY = 6
+SEEN_PIXELS = 6
+WANDER_WATCH = """(() => {
+  const w = window.__wander = { frames: 0, ticks: 0, hidden: 0, near: 0, turnMax: 0, turnsOver: 0, shotCuts: 0, frameSaves: 0, turnAt: [],
+    close: 0, closeRun: 0, closeLongest: 0, closeAt: [],
+    sampled: 0, blind: 0, through: 0, blindRun: 0, throughRun: 0, blindLongest: 0, throughLongest: 0, blindAt: [], throughAt: [] };
+  let wayWas = null, last = null, seenAt = 0, sampleAt = -1e9;
+  const loop = () => {
+    requestAnimationFrame(loop);
+    const s = __lab.sight();
+    if (!s) return;
+    w.frames++;
+    // The turn is judged per time, as a person feels it and the eye limits it (3.8° × dt × 60): a picture that took two
+    // ticks' time may turn twice as far (the driver, 28 Dec).
+    const nowMs = performance.now(), frame = w.lastMs === undefined ? 1 / 60 : (nowMs - w.lastMs) / 1000;
+    w.lastMs = nowMs;
+    const dt = last === null ? 0 : Math.max(0, s.tick - last);
+    last = s.tick;
+    if (s.state !== 'playing' || s.status !== 'play' || s.film || s.part !== 'forest') { w.blindRun = w.throughRun = 0; wayWas = null; return; }
+    // The picture's turn in one tick, outside the hand's own turns and a settle (isle-wood's jump gate: never over 4°).
+    const v = __lab.viewWay();
+    if (wayWas && dt === 1 && v.turns === wayWas.turns && !v.settle) {
+      const dot = v.d[0] * wayWas.d[0] + v.d[1] * wayWas.d[1] + v.d[2] * wayWas.d[2], t = Math.acos(Math.min(1, Math.max(-1, dot))) * 180 / Math.PI / Math.min(3, Math.max(.5, frame * 60));
+      // A scene's own shot may cut (the scene of the power): told apart, not gated here.
+      if (v.shot > 0 || wayWas.shot > 0) { if (t > 4) w.shotCuts++; }
+      else w.turnMax = Math.max(w.turnMax, t);
+      if (t > 4 && !(v.shot > 0 || wayWas.shot > 0)) { w.turnsOver++; if (w.turnAt.length < 40) w.turnAt.push({ tick: s.tick, deg: Math.round(t * 10) / 10, eye: s.eye, hero: s.hero, yaw: Math.round(v.yaw * 100) / 100, was: Math.round(wayWas.yaw * 100) / 100, shot: v.shot, aside: Math.round((v.seen.aside ?? 0) * 100) / 100, limit: Math.round((v.seen.limit ?? 0) * 100) / 100, lift: Math.round((v.seen.lift ?? 0) * 100) / 100 }); }
+    }
+    w.frameSaves = Math.max(w.frameSaves, v.seen.saves ?? 0);
+    wayWas = v;
+    w.ticks += dt;
+    if (s.hidden) w.hidden += dt;
+    if (__lab.eyeNear(1.2)) w.near += dt;
+    // CLOSE: the eye nearer than 2 m to his chest (the driver, 28 Dec: the eye in his hood, three times in one walk by
+    // hand, while heroSeen said seen; he fills the picture).
+    const chest = Math.hypot(s.eye[0] - s.hero[0], s.eye[1] - s.hero[1] - 1.2, s.eye[2] - s.hero[2]);
+    if (chest < 2) { w.close += dt; w.closeRun += dt; if (w.closeRun > w.closeLongest) w.closeLongest = w.closeRun; if (w.closeAt.length < 12 && w.closeRun === dt) w.closeAt.push({ tick: s.tick, eye: s.eye, hero: s.hero, chest: Math.round(chest * 100) / 100 }); }
+    else w.closeRun = 0;
+    if (s.tick - sampleAt >= EVERY) {
+      const step = Math.min(s.tick - sampleAt, EVERY);
+      sampleAt = s.tick;
+      const k = __lab.heroSeen();
+      if (k) {
+        w.sampled += step;
+        const blind = k.whole < PIXELS, through = !blind && k.seen < PIXELS;
+        if (blind) { w.blind += step; w.blindRun += step; if (w.blindRun > w.blindLongest) { w.blindLongest = w.blindRun; } if (w.blindAt.length < 12 && w.blindRun === step) w.blindAt.push({ tick: s.tick, eye: s.eye, hero: s.hero }); } else w.blindRun = 0;
+        if (through) { w.through += step; w.throughRun += step; if (w.throughRun > w.throughLongest) w.throughLongest = w.throughRun; if (w.throughAt.length < 12 && w.throughRun === step) w.throughAt.push({ tick: s.tick, eye: s.eye, hero: s.hero }); } else w.throughRun = 0;
+      }
+    }
+    if (s.tick - seenAt > 60) { seenAt = s.tick; __lab.fillHearts(); }
+  };
+  requestAnimationFrame(loop);
+})()""".replace('EVERY', str(SEEN_EVERY)).replace('PIXELS', str(SEEN_PIXELS))
+
+
+def seen_bar(w):
+    """The driver's bar on the depth test: blind at most 5 % of the ticks and never over 1 s at once; THROUGH at most
+    8 % and never over 2 s."""
+    n = max(1, w['sampled'])
+    facts = {'sampled': w['sampled'], 'blind': round(w['blind'] / n, 3), 'blind_longest_s': round(w['blindLongest'] / 60, 2),
+             'through': round(w['through'] / n, 3), 'through_longest_s': round(w['throughLongest'] / 60, 2)}
+    fine = w['sampled'] > 0 and w['blind'] <= .05 * n and w['blindLongest'] <= 60 and w['through'] <= .08 * n and w['throughLongest'] <= 120
+    if 'close' in w:
+        # CLOSE: the eye within 2 m of his chest at most 3 % of the time, never over .7 s at once.
+        t = max(1, w['ticks'])
+        facts.update(close=round(w['close'] / t, 3), close_longest_s=round(w['closeLongest'] / 60, 2))
+        fine = fine and w['close'] <= .03 * t and w['closeLongest'] <= 42
+    return facts, fine
+
+
+def seen_verdict(k):
+    """One picture by the depth test: ok, THROUGH or BLIND."""
+    return 'BLIND' if not k or k['whole'] < SEEN_PIXELS else 'THROUGH' if k['seen'] < SEEN_PIXELS else 'ok'
+
+
+def disagree(folder, depth):
+    """Where blindeye (pictures' colours, the second opinion) and the depth test differ: {picture: (blindeye, depth)}."""
+    got = subprocess.run(['uv', 'run', '--quiet', str(HERE / 'tools' / 'blindeye.py'), str(folder)], cwd=HERE, capture_output=True, text=True, timeout=600)
+    eye = {line.split()[0]: line.split()[-1] for line in got.stdout.splitlines() if line.strip().endswith(('ok', 'THROUGH', 'HIDDEN', 'INSIDE'))}
+    norm = lambda v: 'ok' if v == 'ok' else 'THROUGH' if v == 'THROUGH' else 'BLIND'
+    return {name: (eye.get(name), d) for name, d in depth.items() if name in eye and norm(eye[name]) != d}
+
+
+def check_wander(browser, url, out):
+    """The forest's WANDERER (the driver's order after the third blind player): not the walker on the road but a bot that
+    roams every room and the way above for 6 minutes while the eye turns round now and then, as a person's hand does.
+    Judged by the depth test (__lab.heroSeen, seen_bar: blind at most 5 % and never over 1 s, THROUGH at most 8 % and
+    never over 2 s), no page error, and the picture never turning more than 4° in a tick by itself. FOREST_SEED (7) is the
+    run's seed. Its strip: a picture every 2 s in --out's forest-wander/HEAD-seedN, else .local/check/..., judged again
+    by blindeye (colours, the second opinion) with every picture where the two disagree."""
+    built = subprocess.run(['node', 'build.mjs', '--lab'], cwd=HERE, capture_output=True, text=True, timeout=180)
+    assert built.returncode == 0, f'lab build failed: {(built.stderr or built.stdout)[-400:]}'
+    sys.path.insert(0, str(HERE / 'tools'))
+    from site_server import site
+    seed = int(os.environ.get('FOREST_SEED', '7'))
+    head = subprocess.run(['git', 'rev-parse', '--short=8', 'HEAD'], cwd=HERE, capture_output=True, text=True).stdout.strip() or 'head'
+    frames_dir = (out or HERE / '.local' / 'check') / 'forest-wander' / f'{head}-seed{seed}'
+    frames_dir.mkdir(parents=True, exist_ok=True)
+    for old in frames_dir.glob('wander-*.png'):
+        old.unlink()
+    with site(HERE / 'dist-lab') as lab:
+        page = open_page(browser, lab + f'?lab=1&level=isle&seed={seed}', size=(1280, 720), states=('playing', 'menu', 'shore'))
+        for _ in range(60):
+            if page.evaluate('() => __game.state') not in ('water', 'shore'):
+                break
+            page.evaluate('() => __lab.advance(15, { draw: false })')
+        if page.evaluate('() => __game.state') == 'menu':
+            page.keyboard.press('Enter')
+            page.evaluate('() => __lab.advance(5)')
+        page.evaluate("() => __lab.forest('hall')")
+        page.evaluate('() => __lab.advance(30)')
+        page.evaluate(WANDER_WATCH)
+        page.evaluate('() => __lab.live(true)')
+        page.evaluate("() => __lab.drive('wanderer')")
+        began, shot_at, turn_at, k, depth = time.monotonic(), -1, 0.0, 0, {}
+        while time.monotonic() - began < 360:
+            tick = page.evaluate("() => __lab.state('tick')")
+            assert not page.problems, f'errors at tick {tick}: {page.problems[:5]}'
+            now = time.monotonic() - began
+            if now - turn_at > 2.5:
+                turn_at, k = now, k + 1
+                page.evaluate(f'() => __lab.turnView({[.9, -1.3, .5, -.6, 1.6, -.4][k % 6]}, {[.05, -.08, .1, 0, -.05, .06][k % 6]})')
+            if tick // 120 > shot_at:
+                shot_at = tick // 120
+                name = f'wander-{tick:06d}.png'
+                page.screenshot(path=str(frames_dir / name))
+                depth[name] = seen_verdict(page.evaluate('() => __lab.heroSeen()'))
+            page.wait_for_timeout(250)
+        page.evaluate("() => __lab.drive(null)")
+        w = page.evaluate('() => window.__wander')
+        seen, fine = seen_bar(w)
+        facts = {'seed': seed, 'ticks': w['ticks'], 'hidden': w['hidden'], 'near': w['near'], 'turnMax': round(w['turnMax'], 1), 'turnsOver': w['turnsOver'], 'shotCuts': w['shotCuts'], 'frameSaves': w['frameSaves'], **seen}
+        facts['blindAt'], facts['throughAt'], facts['turnAt'], facts['closeAt'] = w['blindAt'], w['throughAt'], w['turnAt'], w['closeAt']
+        eye, _ = blind_strip(frames_dir)
+        differ = disagree(frames_dir, depth)
+        facts['blindeye'], facts['disagree'] = eye, differ
+        (frames_dir / 'depth.json').write_text(json.dumps(depth), encoding='utf-8')
+        print(f'forest wander seed {seed}: {w["ticks"]} ticks; depth test {seen}; picture turned at most {w["turnMax"]:.1f}° in a tick by itself, {w["turnsOver"]} ticks over 4° (and {w["shotCuts"]} in the shots of a scene, not gated); the frame rule turned past the limit {w["frameSaves"]} times: {json.dumps(w["turnAt"])}', flush=True)
+        print(f'forest wander seed {seed}: blindeye (second opinion) {eye}; strip by depth {sum(v != "ok" for v in depth.values())} of {len(depth)} not ok; they disagree on {len(differ)}: {differ}', flush=True)
+        print(f'forest wander seed {seed}: blind first at {w["blindAt"][:4]}; THROUGH first at {w["throughAt"][:4]}; CLOSE first at {w["closeAt"][:6]}', flush=True)
+        assert w['ticks'] > 60 * 200, f'too little wandered: {facts}'
+        assert w['turnsOver'] == 0, f'the picture jumped (more than 4° in a tick by itself): {w["turnAt"]}'
+        assert fine, f'the depth test found the hero unseen, or the eye in his hood, too often: {seen}'
+        done(page, 'wander', **facts)
+
+
+# The eye's distance to his chest (1.2 m over his feet), m: CLOSE under 2.
+CHEST = '() => { const s = __lab.sight(); return Math.round(Math.hypot(s.eye[0] - s.hero[0], s.eye[1] - s.hero[1] - 1.2, s.eye[2] - s.hero[2]) * 100) / 100; }'
+
+
+def check_lean(browser, url, out):
+    """The eye when the hero LEANS on what stands in the forest: pressed against three giants, two roots and three rooms'
+    rims (tools/lean-points.mjs), the eye turned all round in eight steps at each. Judged by the picture alone
+    (tools/blindeye.py), in two strips apart (the driver's rule: the hand wins while it turns the eye, the eye turns aside
+    about .3 s after it rests):
+      rest  turned, let go, .8 s later: the hero seen in every picture by the depth test (__lab.heroSeen: 0 BLIND,
+            0 THROUGH). The gate.
+      turn  .1 s after the hand turned it: the eye may come close but never stands inside a thing (blindeye's INSIDE 0,
+            the depth test cannot tell inside from behind); the rest told.
+    blindeye is the second opinion on both strips; every picture where it and the depth test disagree is listed.
+    The raw pictures stay in --out's forest-lean/HEAD (else .local/check/forest-lean/HEAD), to be judged again later."""
+    built = subprocess.run(['node', 'build.mjs', '--lab'], cwd=HERE, capture_output=True, text=True, timeout=180)
+    assert built.returncode == 0, f'lab build failed: {(built.stderr or built.stdout)[-400:]}'
+    made = subprocess.run(['node', 'tools/lean-points.mjs'], cwd=HERE, capture_output=True, text=True, timeout=120)
+    assert made.returncode == 0, made.stderr[-400:]
+    points = json.loads(made.stdout)
+    head = subprocess.run(['git', 'rev-parse', '--short=8', 'HEAD'], cwd=HERE, capture_output=True, text=True).stdout.strip() or 'head'
+    sys.path.insert(0, str(HERE / 'tools'))
+    from site_server import site
+    base = (out or HERE / '.local' / 'check') / 'forest-lean' / head
+    strips = {name: base / name for name in ('rest', 'turn')}
+    for folder in strips.values():
+        folder.mkdir(parents=True, exist_ok=True)
+        for old in folder.glob('lean-*.png'):
+            old.unlink()
+    with site(HERE / 'dist-lab') as lab:
+        page = open_page(browser, lab + '?lab=1&level=isle&seed=7', size=(1280, 720), states=('playing', 'menu', 'shore'))
+        for _ in range(60):
+            if page.evaluate('() => __game.state') not in ('water', 'shore'):
+                break
+            page.evaluate('() => __lab.advance(15, { draw: false })')
+        if page.evaluate('() => __game.state') == 'menu':
+            page.keyboard.press('Enter')
+            page.evaluate('() => __lab.advance(5)')
+        page.evaluate("() => __lab.forest('hall')")
+        page.evaluate('() => __lab.advance(60)')
+        page.wait_for_timeout(2000)
+        depth, close = {'rest': {}, 'turn': {}}, {'rest': {}, 'turn': {}}
+        for k, p in enumerate(points):
+            page.evaluate('p => __lab.stand({ at: { x: p.x, z: p.z }, face: { fx: p.fx, fz: p.fz } })', p)
+            # Pressed into it: a moment of walking at it.
+            page.evaluate('() => __lab.advance(90)')
+            for turn in range(8):
+                name = f'lean-{k:02d}-{p["what"]}-{turn}.png'
+                page.evaluate('() => __lab.turnView(Math.PI / 4, 0)')
+                page.evaluate('() => __lab.advance(6)')
+                page.screenshot(path=str(strips['turn'] / name))
+                depth['turn'][name] = seen_verdict(page.evaluate('() => __lab.heroSeen()'))
+                close['turn'][name] = page.evaluate(CHEST)
+                page.evaluate('() => __lab.advance(42)')
+                page.screenshot(path=str(strips['rest'] / name))
+                depth['rest'][name] = seen_verdict(page.evaluate('() => __lab.heroSeen()'))
+                close['rest'][name] = page.evaluate(CHEST)
+            assert not page.problems, f'errors: {page.problems[:5]}'
+        rest, _ = blind_strip(strips['rest'])
+        turning, _ = blind_strip(strips['turn'])
+        count = lambda d: {v: list(d.values()).count(v) for v in ('ok', 'THROUGH', 'BLIND')}
+        by_depth = {name: count(depth[name]) for name in depth}
+        differ = {name: disagree(strips[name], depth[name]) for name in strips}
+        bad_rest = sorted(n for n, v in depth['rest'].items() if v != 'ok')
+        print(f'forest lean on {head}: {len(points)} places; depth test at rest {by_depth["rest"]}, while turning {by_depth["turn"]}; pictures in {base}', flush=True)
+        print(f'forest lean: blindeye (second opinion) at rest {rest}; while turning {turning}', flush=True)
+        print(f'forest lean: not seen at rest by depth: {bad_rest}; blindeye and depth disagree: {differ}', flush=True)
+        near = {name: sorted((n, d) for n, d in close[name].items() if d < 2) for name in close}
+        print(f'forest lean: CLOSE (the eye within 2 m of his chest): at rest {near["rest"]}; while turning {near["turn"]}', flush=True)
+        assert by_depth['rest']['ok'] == len(depth['rest']), f'at rest the depth test does not see the hero in {bad_rest}'
+        assert len(near['rest']) <= .03 * len(close['rest']), f'at rest the eye stands in his hood: {near["rest"]}'
+        assert turning['frames'] and not turning['inside'], f'while turning the eye stands inside a thing in {turning["inside"]} pictures: {turning}'
+        done(page, 'lean', places=len(points), head=head, depth=by_depth, rest=rest, turning=turning, disagree=differ)
+
+# Chrome's own log for the whole run, cut by part: a part that falls keeps its slice in .local/check/<part>/chrome.log,
+# a part that passes keeps nothing. On a crash of the page its last lines and the memory of this Chrome are printed, so a
+# rare "Target crashed" is read the first time it comes.
+CHECK_LOGS = HERE / '.local' / 'check'
+
+
+def chrome_memory(log):
+    """This run's Chrome: its main process (the one with our log file in its command line) and the processes it started
+    (page, GPU, utility): type, pid, private and working MB."""
+    if os.name != 'nt':
+        found = subprocess.run(['ps', '-eo', 'pid,ppid,rss,args'], capture_output=True, text=True).stdout.splitlines()
+        main = {line.split()[0] for line in found if str(log) in line}
+        return [line for line in found if line.split()[0] in main or line.split()[1:2] and line.split()[1] in main][:16]
+    script = ("$all = Get-CimInstance Win32_Process -Filter \"Name='chrome.exe'\"; "
+              "$main = @($all | Where-Object { $_.CommandLine -like '*" + str(log) + "*' } | ForEach-Object { $_.ProcessId }); "
+              "$all | Where-Object { $main -contains $_.ProcessId -or $main -contains $_.ParentProcessId } | ForEach-Object { "
+              "$t = if ($_.CommandLine -match '--type=([a-z-]+)') { $Matches[1] } else { 'browser' }; "
+              "'{0} {1} private {2} MB, working {3} MB' -f $t, $_.ProcessId, [math]::Round($_.PrivatePageCount/1MB), [math]::Round($_.WorkingSetSize/1MB) }")
+    try:
+        found = subprocess.run(['powershell', '-NoProfile', '-Command', script], capture_output=True, text=True, timeout=60)
+    except (OSError, subprocess.SubprocessError) as error:
+        return [f'(could not ask: {error})']
+    return found.stdout.splitlines()
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument('--out', type=pathlib.Path)
@@ -1555,23 +2154,45 @@ def main():
         port = s.getsockname()[1]
     server = subprocess.Popen(['node', str(HERE / 'serve.mjs')], env={**os.environ, 'PORT': str(port), 'HOST': '127.0.0.1'}, stdout=subprocess.DEVNULL)
     failed = 0
+    CHECK_LOGS.mkdir(parents=True, exist_ok=True)
+    log = CHECK_LOGS / f'chrome-{os.getpid()}.log'
     try:
         with sync_playwright() as p:
-            browser = p.chromium.launch(channel='chrome', headless=True, args=FLAGS)
+            browser = p.chromium.launch(channel='chrome', headless=True, args=[*FLAGS, '--enable-logging', '--v=0', f'--log-file={log}'])
             for name in args.parts or ['keys', 'sprint', 'pad', 'touch', 'camera', 'focus', 'vigil', 'vigil_touch', 'ftue', 'begin', 'skip', 'second', 'menu', 'pause', 'lost', 'reloads', 'power', 'moves', 'shaders', 'isle', 'glide', 'ground', 'day']:
                 start = time.monotonic()
+                offset = log.stat().st_size if log.exists() else 0
+                for old in (CHECK_LOGS / name).glob('*'):
+                    old.unlink()                                  # a part that passes keeps no log of an earlier fall
                 try:
                     globals()[f'check_{name}'](browser, f'http://127.0.0.1:{port}/', args.out)
                 except Exception as error:  # noqa: BLE001 - every part reports, the exit code tells
                     failed += 1
                     elapsed = f' after {time.monotonic() - start:.1f} s' if name in ('vigil', 'vigil_touch') else ''
                     print(f'FAIL {name}{elapsed}: {error}', flush=True)
+                    # A crash of the page reads "Target crashed"; one that takes Chrome with it, "connection closed".
+                    crashed = any(word in str(error).lower() for word in ('crashed', 'connection closed', 'target closed'))
+                    memory = chrome_memory(log) if crashed else []
+                    with open(log, 'rb') as file:
+                        file.seek(offset)
+                        lines = file.read().decode('utf-8', 'replace').splitlines()
+                    kept = CHECK_LOGS / name
+                    kept.mkdir(parents=True, exist_ok=True)
+                    (kept / 'chrome.log').write_text('\n'.join(lines) + '\n', encoding='utf-8')
+                    print(f'  Chrome\'s log of this part: {kept / "chrome.log"}', flush=True)
+                    if crashed:
+                        print('  last lines of it:\n    ' + '\n    '.join(lines[-20:]), flush=True)
+                        print('  this Chrome now:\n    ' + ('\n    '.join(memory) or 'no process of it is left'), flush=True)
                 finally:
                     for context in browser.contexts:
-                        context.close()
-            browser.close()
+                        with suppress(Exception):                 # a crashed Chrome has no context left to close
+                            context.close()
+            with suppress(Exception):
+                browser.close()
     finally:
         server.terminate()
+        with suppress(OSError):                                   # a Chrome that fell may still hold its log a moment
+            log.unlink(missing_ok=True)
     sys.exit(1 if failed else 0)
 
 

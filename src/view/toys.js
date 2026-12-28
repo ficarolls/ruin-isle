@@ -15,9 +15,12 @@ const WOOD = [.36, .22, .12], WOOD_DARK = [.21, .13, .08], WOOD_PALE = [.48, .33
 const CLAY = [.64, .47, .36], CLAY_DARK = [.48, .33, .25], CRUST = [.66, .41, .19], CRUMB = [.86, .72, .5];
 const STONE = [.36, .36, .38], STONE_DARK = [.3, .3, .33], PALE_STONE = [.62, .61, .58];
 const IRON = [.17, .17, .19], ROPE = [.62, .54, .38], LEAF = [.36, .45, .31], LEAF_DARK = [.26, .34, .24], BARK = [.33, .25, .2];
+// The forest's own small trees (the felling, the glade): gold crowns as the wood's own (isle-wood's gold leaves); green
+// read as grey balloons in its teal shade.
+const MOSS_LEAF = [.66, .48, .18], MOSS_LEAF_DARK = [.5, .34, .12];
 const CRYSTAL = [.52, .72, .92], GOURD = [.3, .33, .2], GOURD_DARK = [.2, .22, .14], GRASS = [.26, .34, .19];
 // Parts a vertex may be: what the shader does with it.
-const PLAIN = 0, CHAR = 1, SHINE = 2, SEAM = 3, CRACK = 4, FIRE_BOWL = 5, LEAVES = 6, TRUNK = 7;
+const PLAIN = 0, CHAR = 1, SHINE = 2, SEAM = 3, CRACK = 4, FIRE_BOWL = 5, LEAVES = 6, TRUNK = 7, LAMP = 8;
 const ROWS = 3, SLOTS = 256, STATIC = SLOTS - 1;
 
 // ---------------------------------------------------------------- shapes, built once
@@ -39,6 +42,8 @@ function centred(g, height) {
 const box = (w, h, d, x = 0, y = 0, z = 0) => new THREE.BoxGeometry(w, h, d).translate(x, y + h / 2, z);
 const cyl = (r0, r1, h, n = 10, y = 0) => new THREE.CylinderGeometry(r1, r0, h, n).translate(0, y + h / 2, 0);
 /** A soft round lump: smooth normals, so the toon light rounds it instead of cutting facets. */
+/** The forest's things are many on one screen (isle-forest): their rounded parts at a lower detail. */
+const FOREST = thing => thing.id >= 2000 && thing.id < 3000;
 function blob(r, x, y, z, detail = 2) {
   const g = mergeVertices(new THREE.IcosahedronGeometry(r, detail).deleteAttribute('uv').deleteAttribute('normal'));
   return g.translate(x, y, z);
@@ -90,7 +95,8 @@ function shapeOf(thing) {
       const trunk = wobble(cyl(.44, .2, 5.8, 10), s, .06);
       const crowns = [[0, 6.4, 0, 2.1], [1.2, 5.7, .5, 1.5], [-1.1, 6, -.6, 1.6], [.3, 7.9, -.3, 1.4], [-.4, 5.3, 1.2, 1.3], [.8, 6.8, -1.1, 1.3], [-.9, 7.3, .6, 1.2]];
       return [shaped(trunk, BARK, TRUNK), shaped(cyl(.12, .07, 1.6, 6).rotateZ(.7).translate(.4, 3.6, 0), BARK, TRUNK),
-        ...crowns.map(([x, y, z, r], i) => centred(shaped(wobble(blob(r, x, y, z), s + i, .14), i % 2 ? LEAF_DARK : LEAF, LEAVES), y - r * .3))];
+        ...crowns.map(([x, y, z, r], i) => centred(shaped(wobble(blob(r, x, y, z, FOREST(thing) ? 1 : 2), s + i, .14),
+          FOREST(thing) ? i % 2 ? MOSS_LEAF_DARK : MOSS_LEAF : i % 2 ? LEAF_DARK : LEAF, LEAVES), y - r * .3))];
     }
     case 'column': return [
       shaped(box(1.7, .35, 1.7), STONE_DARK), shaped(wobble(cyl(.66, .6, 5.2, 12, .35), s, .015), PALE_STONE, CRACK),
@@ -130,6 +136,34 @@ function shapeOf(thing) {
       return [shaped(along ? box(thing.length, .16, thing.width, 0, .42) : box(thing.width, .16, thing.length, 0, .42), WOOD_PALE)];
     }
     case 'smoke': return [];
+    // The forest's (isle-forest), plain until its picture step: a dead tree bare and pale, a mushroom's cap, a mat of
+    // moss, a clump of thorns, a bed of embers.
+    case 'deadwood': {
+      // It leans the way it will fall (`lean`, a direction of 16): the riddle shows where the bridge for the fire lies.
+      const lean = (thing.lean ?? 0) * Math.PI / 8, tilt = g => g.rotateZ(.2).rotateY(Math.PI - lean);
+      return [shaped(tilt(wobble(cyl(.46, .16, 7.6, 8), s, .08)), WOOD_PALE, TRUNK),
+        shaped(tilt(cyl(.1, .05, 2, 5).rotateZ(-.8).translate(-.6, 4.8, 0)), WOOD_PALE, TRUNK), shaped(tilt(cyl(.08, .04, 1.6, 5).rotateZ(.9).translate(.5, 5.6, .2)), WOOD_PALE, TRUNK)];
+    }
+    // A mushroom must be seen before it throws (the first blind player never saw one): a wide bright cap with pale spots.
+    case 'mushroom': return [shaped(cyl(.4, .32, .3, 8), PALE_STONE), shaped(wobble(blob(1.15, 0, .3, 0, 1).scale(1, .34, 1), s, .06), [.95, .45, .12], LAMP),
+      ...[0, 1, 2, 3, 4].map(i => shaped(wobble(blob(.13, Math.cos(i * 1.26 + s) * .62, .47, Math.sin(i * 1.26 + s) * .62, 0), s + i, .01), [.98, .9, .74]))];
+    // Wet moss is dark green and stands up in a soft hump: what stops the fire reads at once.
+    case 'moss': return [0, 1, 2].map(i => shaped(wobble(blob(.62 - i * .1, Math.cos(i * 2.3 + s) * .35, .22 + i * .08, Math.sin(i * 2.3 + s) * .35, 1), s + i, .14), i % 2 ? [.05, .2, .09] : [.08, .26, .12]));
+    // Thorns: dark, spiky, dry: what burns.
+    // A bramble: a dark knot of stems bristling with pale spikes (what looks like thorns must be thorns; round soft blobs
+    // read as grey balloons in the forest's shade).
+    case 'thorn': {
+      const knot = [0, 1].map(i => shaped(wobble(blob(.5 + i * .12, Math.cos(i * 2.1 + s) * .2, .6 + i * .5, Math.sin(i * 2.1 + s) * .2, 1), s + i, .3), [.2, .13, .08], CHAR));
+      const spikes = Array.from({ length: 14 }, (_, i) => {
+        const a = i * 2.399 + s, up = .25 + (i % 5) * .32, out = new THREE.Vector3(Math.cos(a), .35 + (i % 3) * .25, Math.sin(a)).normalize();
+        const g = cyl(.07, 0, .55 + (i % 4) * .12, 4).applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), out))
+          .translate(Math.cos(a) * .45, up + .2, Math.sin(a) * .45);
+        return shaped(g, [.72, .6, .4], CHAR);
+      });
+      return [...knot, ...spikes];
+    }
+    // A bed of embers: a low heap of glowing coals.
+    case 'embers': return [shaped(wobble(blob(1, 0, .02, 0), s, .2).scale(1, .22, 1), [.3, .12, .05], FIRE_BOWL)];
     default: return [shaped(box(.6, .6, .6), STONE)];
   }
 }
@@ -202,6 +236,8 @@ if (vPart > .5 && vPart < 1.5 && vHeat > 0.) {
   c = mix(c, vec3(.06, .05, .045), smoothstep(.0, .7, vHeat) * (.7 + .3 * m));
   glow = vec3(2.1, 1.2, .4) * vHeat * smoothstep(.72, .9, n) * (.5 + .5 * m) * (.7 + .3 * sin(uTime * 9. + vAt.y * 3.));
 }
+// A felled forest tree (glow 1): its leaves dry to a pale gold, mottled.
+if (vPart > 5.5 && vPart < 6.5 && vGlow > .5) c = mix(c, vec3(.62, .47, .2) * (.85 + .3 * vnoise(vAt.xz * 3. + vAt.y * 2.)), .85);
 // A tree's fire climbs from its foot (heat 0..1 is the front, 2 burnt out): black bark below a bright ragged edge that
 // eats upward; above it the leaves are still green until it reaches them, and then they are gone.
 if (vPart > 5.5 && vHeat > 0.) {
@@ -236,6 +272,8 @@ if (vPart > 3.5 && vPart < 4.5) {
   glow = vec3(.35, .3, .18) * crack * (.4 + vGlow);
 }
 if (vPart > 4.5 && vPart < 5.5) glow = vec3(1.6, 1., .35) * smoothstep(.85, .95, vLocal.y) * .6;
+// A lamp (the forest's mushrooms): its own warm light, which the ash of an unlit place does not take.
+if (vPart > 7.5) glow = vTint * .85;
 diffuseColor.rgb = c;`;
 
 // ---------------------------------------------------------------- flames
@@ -319,7 +357,7 @@ function makeGrass(fields, memory, phone, ground) {
   }
   blade.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
   blade.setAttribute('aTip', new THREE.Float32BufferAttribute(tip, 1));
-  const spots = [];
+  const spots = [], dries = [];
   const density = phone ? 8 : 16;
   let seed = 1;
   const random = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
@@ -328,14 +366,17 @@ function makeGrass(fields, memory, phone, ground) {
     for (let i = 0; i < n; i++) {
       const x = f.x0 + random() * (f.x1 - f.x0), z = f.z0 + random() * (f.z1 - f.z0);
       const y = ground(x, z);
-      if (y !== null) spots.push(x, y, z, random() * 6.28);
+      // A field marked `dry` (the forest's) is pale gold: what burns there looks it.
+      if (y !== null) { spots.push(x, y, z, random() * 6.28); dries.push(f.dry ? 1 : 0); }
     }
   }
   const geometry = new THREE.InstancedBufferGeometry();
   geometry.setAttribute('position', blade.attributes.position);
   geometry.setAttribute('aTip', blade.attributes.aTip);
   const all = new Float32Array(spots), shown = new THREE.InstancedBufferAttribute(new Float32Array(spots), 4);
+  const allDry = new Float32Array(dries), dry = new THREE.InstancedBufferAttribute(new Float32Array(dries), 1);
   geometry.setAttribute('aSpot', shown);
+  geometry.setAttribute('aDry', dry);
   geometry.instanceCount = spots.length / 4;
   // Tufts a hand high are drawn only within NEAR metres of the eye: farther they are a pixel, and the ground's own
   // green carries the field. The list is written again when the eye has moved MOVE metres.
@@ -348,11 +389,14 @@ function makeGrass(fields, memory, phone, ground) {
     for (let k = 0; k < all.length; k += 4) {
       if (Math.hypot(all[k] - eye.x, all[k + 1] - eye.y, all[k + 2] - eye.z) >= NEAR) continue;
       out[n * 4] = all[k]; out[n * 4 + 1] = all[k + 1]; out[n * 4 + 2] = all[k + 2]; out[n * 4 + 3] = all[k + 3];
+      dry.array[n] = allDry[k / 4];
       n++;
     }
     geometry.instanceCount = n;
     shown.clearUpdateRanges();
     shown.needsUpdate = true;
+    dry.clearUpdateRanges();
+    dry.needsUpdate = true;
   };
   const { bounds } = memory;
   const material = new THREE.ShaderMaterial({
@@ -360,8 +404,8 @@ function makeGrass(fields, memory, phone, ground) {
     uniforms: { uMemory: { value: memory.texture }, uTime: { value: 0 }, uBounds: { value: new THREE.Vector4(bounds.x0, bounds.z0, bounds.x1 - bounds.x0, bounds.z1 - bounds.z0) },
       uSun: { value: new THREE.Vector3(.5, .8, .3).normalize() } },
     vertexShader: /* glsl */`
-attribute float aTip; attribute vec4 aSpot; uniform sampler2D uMemory; uniform float uTime; uniform vec4 uBounds;
-varying float vTip; varying vec4 vMem; varying float vShade;
+attribute float aTip; attribute vec4 aSpot; attribute float aDry; uniform sampler2D uMemory; uniform float uTime; uniform vec4 uBounds;
+varying float vTip; varying vec4 vMem; varying float vShade; varying float vDry;
 void main() {
   vec2 uv = (aSpot.xz - uBounds.xy) / uBounds.zw;
   vec4 m = texture2D(uMemory, uv); vMem = m;
@@ -375,13 +419,14 @@ void main() {
   p.y *= tall * (.8 + .4 * fract(aSpot.w * 3.7));
   float sway = sin(uTime * 1.7 + aSpot.x * .4 + aSpot.z * .3) * .12 + sin(uTime * 3.1 + aSpot.x) * .04;
   p.x += sway * aTip * tall * (1. - m.b * .6) + m.a * sin(uTime * 14. + aSpot.z * 3.) * .05 * aTip;
-  vTip = aTip; vShade = .8 + .4 * fract(aSpot.w * 7.1);
+  vTip = aTip; vShade = .8 + .4 * fract(aSpot.w * 7.1); vDry = aDry;
   gl_Position = projectionMatrix * viewMatrix * vec4(p + aSpot.xyz, 1.);
 }`,
     fragmentShader: /* glsl */`
-varying float vTip; varying vec4 vMem; varying float vShade;
+varying float vTip; varying vec4 vMem; varying float vShade; varying float vDry;
 void main() {
   vec3 base = vec3(${GRASS.join(', ')}) * vShade * mix(.45, 1.15, vTip) + vec3(.1, .09, .02) * vTip * vShade;
+  base = mix(base, vec3(.78, .6, .28) * vShade * mix(.55, 1.2, vTip), vDry);
   base = mix(base, base * vec3(.62, .72, .85), vMem.b);
   base = mix(base, vec3(.05, .045, .04), vMem.g);
   vec3 c = mix(base, vec3(.12, .08, .05), vMem.a * .7) + vec3(1.4, .8, .25) * vMem.a * vTip * vTip * .7;
@@ -623,6 +668,23 @@ void main() {
  * The world's things of a level, for a stage to add: `group` to its scene, `update(run, frame)` each frame,
  * `event(e, run)` for each event, `reset(run)` when a run starts. `kit` is the view's kit; `ground(x, z)` the stage's.
  */
+/**
+ * Which parts' things are drawn, in `shown` (kept from frame to frame): the part the hero is in, and every part whose
+ * box lies within NEAR m of him; one shown stays until he is SLACK m farther (nothing blinks on a border). A part with a
+ * thing in motion within NEAR m of him (a thrown barrel, a rolling log) is shown whatever. No hero: all of them.
+ */
+export const NEAR_PARTS = { near: 60, slack: 10 };
+export function nearParts(hero, here, boxes, shown, moving = []) {
+  for (const [name, box] of boxes) {
+    if (!hero || !box || name === here) { shown.add(name); continue; }
+    const d = Math.hypot(Math.max(box.x0 - hero.x, 0, hero.x - box.x1), Math.max(box.z0 - hero.z, 0, hero.z - box.z1));
+    const busy = moving.some(m => m.part === name && Math.hypot(m.x - hero.x, m.z - hero.z) < NEAR_PARTS.near);
+    if (busy || d <= NEAR_PARTS.near) shown.add(name);
+    else if (d > NEAR_PARTS.near + NEAR_PARTS.slack) shown.delete(name);
+  }
+  return shown;
+}
+
 export function makeToys(kit, level, ground) {
   const index = indexOf(level);
   const group = new THREE.Group();
@@ -640,25 +702,28 @@ export function makeToys(kit, level, ground) {
   const set = (slot, row, a, b, c, d) => state.set([a, b, c, d], (row * SLOTS + slot) * 4);
   set(STATIC, 0, 0, 0, 0, 1); set(STATIC, 2, 0, 1, 0, 0);
 
-  // One geometry for every thing: its pieces carry their slot and the height they turn about.
-  const pieces = [];
-  for (const thing of things) {
+  // One geometry for every thing (one draw), its pieces in the order of the level's parts: its pieces carry their slot
+  // and the height they turn about. Only the parts the hero is in or near are drawn, and cast shadows (the draw's
+  // range covers them; isle-wood measured the forest's toys costing the meadow 17,000 triangles twice over on the
+  // phone). See `nearParts`.
+  const partOf = new Map(), parts = Object.entries(level.toys ?? {});
+  for (const [name, part] of parts) for (const t of part.things) partOf.set(t.id, name);
+  const order = parts.map(([name]) => name), pieces = [], partPieces = new Map(order.map(name => [name, []]));
+  for (const thing of [...things].sort((p, q) => order.indexOf(partOf.get(p.id)) - order.indexOf(partOf.get(q.id)))) {
     const slot = slots.get(thing.id), pivot = thing.kind === 'barrel' ? .46 : thing.kind === 'seesaw' ? .5 : 0;
-    for (const g of shapeOf(thing)) {
-      const n = g.attributes.position.count;
-      g.setAttribute('aSlot', new THREE.Float32BufferAttribute(new Array(n).fill(slot), 1));
-      g.setAttribute('aPivot', new THREE.Float32BufferAttribute(new Array(n).fill(pivot), 1));
-      g.setAttribute('aCentre', new THREE.Float32BufferAttribute(new Array(n).fill(g.userData.centre ?? 0), 1));
-      pieces.push(g);
-    }
-    for (const g of fixedOf(thing, byId)) {
-      const n = g.attributes.position.count;
-      g.setAttribute('aSlot', new THREE.Float32BufferAttribute(new Array(n).fill(STATIC), 1));
-      g.setAttribute('aPivot', new THREE.Float32BufferAttribute(new Array(n).fill(0), 1));
-      g.setAttribute('aCentre', new THREE.Float32BufferAttribute(new Array(n).fill(0), 1));
-      pieces.push(g);
+    const mine = partPieces.get(partOf.get(thing.id)) ?? [];
+    for (const g of [...shapeOf(thing).map(g => [g, slot, pivot, g.userData.centre ?? 0]), ...fixedOf(thing, byId).map(g => [g, STATIC, 0, 0])]) {
+      const [geo, at, turn, centre] = g, n = geo.attributes.position.count;
+      geo.setAttribute('aSlot', new THREE.Float32BufferAttribute(new Array(n).fill(at), 1));
+      geo.setAttribute('aPivot', new THREE.Float32BufferAttribute(new Array(n).fill(turn), 1));
+      geo.setAttribute('aCentre', new THREE.Float32BufferAttribute(new Array(n).fill(centre), 1));
+      pieces.push(geo);
+      mine.push(geo);
     }
   }
+  // Each part's span of the merged draw (in indices if the pieces have them, else in vertices), in the parts' order.
+  const indexed = pieces.length > 0 && !!pieces[0].index, spans = [];
+  { let start = 0; for (const name of order) { const count = partPieces.get(name).reduce((n, g) => n + (indexed ? g.index.count : g.attributes.position.count), 0); spans.push({ name, start, count }); start += count; } }
   // A level without things still gets an empty mesh, so its picture is built the same way.
   const geometry = pieces.length ? mergeGeometries(pieces) : new THREE.BufferGeometry();
   for (const g of pieces) g.dispose();
@@ -674,6 +739,19 @@ export function makeToys(kit, level, ground) {
   // simplifier would weld and drop whole toys. Its shadow stays its own.
   mesh.userData.noShadowTwin = true;
   group.add(mesh);
+  const boxes = new Map(parts.map(([name, part]) => [name, part.bounds ?? null]));
+  const shownParts = new Set(order);
+  /** Draws only the span from the first to the last part shown (one draw; a part between two shown ones comes along). */
+  const showParts = run => {
+    const moving = [];
+    for (const thing of things) { const a = before.get(thing.id), b = after.get(thing.id); if (a && b && (a.x !== b.x || a.z !== b.z || a.y !== b.y)) moving.push({ x: b.x, z: b.z, part: partOf.get(thing.id) }); }
+    nearParts(run?.hero ?? null, run?.part ?? null, boxes, shownParts, moving);
+    const on = spans.filter(sp => shownParts.has(sp.name) && sp.count);
+    if (!on.length) { geometry.setDrawRange(0, 0); mesh.visible = false; return; }
+    mesh.visible = true;
+    const first = on[0].start, last = on.at(-1).start + on.at(-1).count;
+    geometry.setDrawRange(first, last - first);
+  };
 
   const flames = makeFlames(128);
   const fields = Object.values(level.toys).flatMap(part => part.fields ?? []);
@@ -709,6 +787,8 @@ export function makeToys(kit, level, ground) {
       const d = w.fallen[thing.id], spec = t[kind.falls];
       p.tilt = Math.PI / 2; p.dir = d * Math.PI / 8;
       if (w.charred.includes(thing.id)) p.heat = 2;
+      // A felled forest tree's leaves go dry gold (glow, unused by trees, carries it to the shader).
+      if (thing.kind === 'tree' && FOREST(thing)) p.glow = 1;
       // A felled thing lies on its side; across the road it crumbled into a low heap.
       p.sink = -kind.r * .15;
       if (spec.rubble !== undefined && runRubble(thing, d)) { p.scale = .45; p.sink = -.25; }
@@ -957,6 +1037,7 @@ export function makeToys(kit, level, ground) {
 
   function update(run, frame) {
     lastRun = run;
+    showParts(run);
     const dt = Math.min(.05, frame.dt || 0), mix = frame.mix ?? 1;
     if (run.tick !== seenTick || run.world !== wasWorld) {
       // A new tick of the rules: what was after is now before.

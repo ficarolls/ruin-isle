@@ -10,45 +10,45 @@ import { inBoxFrame } from '../../../geometry.js';
 const NEAR = [[.5, 0], [-.5, 0], [0, .5], [0, -.5]];
 
 /** The eye of a level, with the part pictures that may give a vista: `vista(run) -> { aim } | null`. */
-export function eyeFor(level, views = []) {
+/** `options.grace` false: no margin grace in clip (the tests that prove the grace needed use it). */
+export function eyeFor(level, views = [], options = {}) {
   const rocks = level.colliders.filter(c => c.box && c.name !== 'closed' && !c.name?.startsWith('platform-') && c.high !== undefined);
   // The Hearth's houses and its people, round solids with a height: the eye stays out of them too.
   const discs = level.colliders.filter(c => !c.box && c.r && c.high !== undefined && /^(house|figure)-/.test(c.name ?? ''));
 
-  /** Whether a point is inside the land or a platform. `t` is the tick for the moving ones. */
-  function inside(x, y, z, t, run) {
+  /** Whether a point is inside the land or a platform: '' when free, else the name of the first test that refuses it
+   *  (the lab's probe counts them). `t` is the tick for the moving ones. */
+  function inside(x, y, z, t, run, core = false) {
     // Round the rock's way the eye keeps out of the drawn rock itself (meadow/full/eyerock.js, laid from the loaded
     // mesh): its wall is the picture's. Where no rock is drawn there, the land (the ledge, the meadow) still counts.
     const drawn = nearCrag(x, z) ? drawnRock.inside?.(x, y, z) : undefined;
-    if (drawn === true) return true;
+    if (drawn === true) return 'rock';
     if (drawn === false) {
-      if (!drawnRock.hasRock(x, z)) { const ground = level.land(x, z); if (ground !== null && y < ground + .3) return true; }
+      if (!drawnRock.hasRock(x, z)) { const ground = level.land(x, z); if (ground !== null && y < ground + .3) return 'land'; }
     } else {
       // Until the mesh is laid: in the way's room (cut .6 m past its edge, 3 m up) only its floor counts; elsewhere the
       // rules' coarse rock, .6 m over it on the crag (its drawn rock stands proud of the rules' top).
       const room = nearCrag(x, z) ? wayRoom(x, z, y) : null;
-      if (room !== null && y < room + 3) return y < room + .6;
+      if (room !== null && y < room + 3) return y < room + .6 ? 'way' : '';
       const ground = level.land(x, z);
-      if (ground !== null && y < ground + (nearCrag(x, z) ? .6 : .3)) return true;
-      // The rock's picture stands a little proud of its land: keep the eye half a metre off a wall above it. Not where a
-      // part's picture is its land exactly (the Hearth's plinths): beside one the eye was squeezed into the hero's head.
-      if (!views.some(view => view.exactLand?.(x, z))) {
-        for (const [dx, dz] of NEAR) { const g = level.land(x + dx, z + dz); if (g !== null && y < g - .5) return true; }
-      }
+      if (ground !== null && y < ground + (nearCrag(x, z) ? .6 : .3)) return 'land';
+      // The rock's picture stands a little proud of its land: keep the eye half a metre off a wall above it.
+      // (not where a part draws its land exactly as the rules have it: the forest's one grid, the Hearth's plinths)
+      if (!views.some(view => view.exactLand?.(x, z))) for (const [dx, dz] of NEAR) { const g = level.land(x + dx, z + dz); if (g !== null && y < g - .5) return 'gradient'; }
     }
-    for (const b of level.closed) if (x > b.x0 - .5 && x < b.x1 + .5 && z > b.z0 && z < b.z1) return true;
+    for (const b of level.closed) if (x > b.x0 - .5 && x < b.x1 + .5 && z > b.z0 && z < b.z1) return 'closed';
     for (const r of rocks) {
       // An open gate is no wall to the eye either.
       if (r.gate && run?.gates?.[r.gate] === 'open') continue;
       if (r.turn) {
         const [lx, lz] = inBoxFrame(r, x, z);
-        if (Math.abs(lx) < r.hx + .2 && Math.abs(lz) < r.hz + .2 && y < r.high + .3) return true;
-      } else if (x > r.x - r.hx && x < r.x + r.hx + .4 && z > r.z - r.hz && z < r.z + r.hz && y < r.high + .3) return true;
+        if (Math.abs(lx) < r.hx + .2 && Math.abs(lz) < r.hz + .2 && y < r.high + .3) return 'rock-box';
+      } else if (x > r.x - r.hx && x < r.x + r.hx + .4 && z > r.z - r.hz && z < r.z + r.hz && y < r.high + .3) return 'rock-box';
     }
-    for (const d of discs) if (y < d.high + .3 && (x - d.x) ** 2 + (z - d.z) ** 2 < (d.r + .3) ** 2) return true;
+    for (const d of discs) if (y < d.high + .3 && (x - d.x) ** 2 + (z - d.z) ** 2 < (d.r + .3) ** 2) return 'disc';
     // What a part's picture puts where the rules have nothing solid (the meadow's fire bowl).
-    if (views.some(view => view.eyeBlock?.(x, y, z))) return true;
-    return level.platforms(t).some(p => over(p, x, z) && y > p.low - .3 && y < p.top + .3);
+    if (views.some(view => view.eyeBlock?.(x, y, z, run, core))) return 'eyeBlock';
+    return level.platforms(t).some(p => over(p, x, z) && y > p.low - .3 && y < p.top + .3) ? 'platform' : '';
   }
 
   function room(x, z, dx, dz, far, run) {
@@ -82,15 +82,36 @@ export function eyeFor(level, views = []) {
       frame.steady = !!way;
       if (way) { frame.aim = way.aim; frame.aimRate = 1.6; } else frame.aimRate = undefined;
       // A guardian in his fight (the Stone Watcher): the eye keeps him in the picture, slowly, as the old bosses.
-      frame.foe = run.enemies.find(e => e.guardian && !['sleep', 'awake'].includes(e.state)) ?? null;
+      // A long one (Old Antler) is placed by his part's picture: the middle of his body and the hero's gap to it.
+      const foe = run.enemies.find(e => e.guardian && !['sleep', 'awake'].includes(e.state)) ?? null;
+      let body = null;
+      if (foe) for (const view of views) if ((body = view.foeBody?.(run, foe))) break;
+      frame.foe = body ? { ...foe, x: body.x, z: body.z, gap: body.gap } : foe;
       return frame;
     },
     room,
+    /** Whether a wall at his back turns the eye aside even under the hand (a part's picture asks: the forest's rooms). */
+    swingTight: run => views.some(view => view.swingTight?.(run)),
+    /** Whether the eye at a point would stand inside something (src/camera.js's last test each tick). */
+    // (near him, within 1.3 m of his pivot, a part that asks tests only the drawing itself, as clip's grace does)
+    blocked: (x, y, z, run) => inside(x, y, z, run.tick, run, !!run?.hero && views.some(view => view.swingTight?.(run)) && Math.hypot(x - run.hero.x, y - run.hero.y - 1.35, z - run.hero.z) < 1.3),
+    /** The lab's probe: the free room along a way from (x, z) at his chest's height. */
+    roomAt: (x, z, dx, dz, far, run) => room(x, z, dx, dz, far, run),
     // The room's wider lens comes and goes over some frames, not at once.
     look: (run, position, at, portrait, lens) => lens + (wider += ((frame.room?.lens ?? 0) - wider) * .08),
     clip(pivot, direction, length, run) {
+      // Where a part asks (swingTight, the forest), a line that begins inside the drawn grid's margin (he leans on the
+      // bark, his pivot within its .8 m) may leave it: up to 1.3 m out, a sample refused only by the margin, not by the
+      // drawing itself (the core test), lets the line go on, until the first wholly free one.
+      const grace = options.grace !== false && !!views.some(view => view.swingTight?.(run));
+      let free = !grace;
       for (let s = .4; s < length; s += .3) {
         const x = pivot.x + direction.x * s, y = pivot.y + direction.y * s, z = pivot.z + direction.z * s;
+        if (!free) {
+          if (!inside(x, y, z, run.tick, run)) { free = true; continue; }
+          if (s < 1.3 && !inside(x, y, z, run.tick, run, true)) continue;
+          free = true;
+        }
         // Close in front of a post or a deck rather than behind it: a hidden hero is worse than a near one.
         // (against a wall closer than that, nearer still: at .8 m the eye stood inside the wall the hero leant on)
         if (inside(x, y, z, run.tick, run)) return s - .4 >= .8 ? s - .4 : inside(pivot.x + direction.x * .8, pivot.y + direction.y * .8, pivot.z + direction.z * .8, run.tick, run) ? .35 : .8;

@@ -3,7 +3,7 @@
 import { BRIDGE_FOOT } from '../../../../levels/isle/hearth/village.js';
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { forest, cave, shore, summit } from '../../../../levels/isle/far/index.js';
+import { cave, shore, summit } from '../../../../levels/isle/far/index.js';
 import { FILM } from '../../../../levels/isle/meadow/script.js';
 import { crystalsOf } from './models.js';
 /** One far place from public/far.glb (tools/far.py): its meshes as one, each vertex tinted by its role; round where

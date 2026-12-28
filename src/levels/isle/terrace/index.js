@@ -55,8 +55,8 @@ export const terrace = {
   name: 'terrace',
   bounds: { x0: 270, x1: 395, z0: 270, z1: 395 },
   land, anchor: { x: START.x, z: START.z, y: TERRACE.y, fx: TOWARD.x, fz: TOWARD.z },
-  // A scene of the story controller (story.js waits for it instead of skipping the memory).
-  memory: true,
+  // The scenes of the story controller by the memory's number (story.js waits for these and skips the others).
+  memory: { 1: {} },
   script: {
     steps: ['memory'], story,
     enter(run, events) {

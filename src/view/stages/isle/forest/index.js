@@ -1,0 +1,135 @@
+// The forest's picture: its frame for the stage. The land and its big forms are land.js, its light light.js (isle-wood);
+// Old Antler, Pip and the scene of the power are beings.js (isle-forest).
+import * as THREE from 'three';
+import { BED, BOUNDS, FLOOR, GLADE } from '../../../../levels/isle/forest/land.js';
+import { makeEyeGrid } from '../../../eyegrid.js';
+import { flameHeroPose, flameShot, makeAntler, makeFlameScene, makePip, makeRise, makeSmoke, riseShot } from './beings.js';
+import { buildLand, drawnLand, eyeInTrunk, forestSight } from './land.js';
+import { bend, lights } from './light.js';
+
+/**
+ * The forest's living circles: its fire on Old Antler's back wakes the whole forest (reach 170); before it, the four
+ * torches on his back, all burning, wake his glade alone (ARENA m round it, over the rise's seconds): green ground,
+ * brown trunks, gold light, the best fight in colour while the forest behind stays ash. A defeat keeps the torches (and
+ * the circle); leaving the forest puts them out (script.js leave), and the glade sleeps again.
+ */
+const BOX = { x0: BOUNDS.x0, z0: BOUNDS.z0, x1: BOUNDS.x1, z1: -158 }, ARENA = 34;
+function forestFire(run) {
+  if (run.lit?.includes('forest')) return { x: GLADE.x, y: FLOOR + 4, z: GLADE.z, reach: 170, box: BOX };
+  const s = run.part === 'forest' ? run.story : run.parts?.forest?.story;
+  return s?.torches?.every(Boolean) ? { x: GLADE.x, y: FLOOR + 4, z: GLADE.z, reach: ARENA, box: BOX } : null;
+}
+
+/** Old Antler for the eye: the middle of his body (his board's, not his root's) and the hero's gap to it, measured to
+ *  the line along his length (a capsule as long as his back, as wide as his body). */
+function foeBody(run, e) {
+  const s = run.part === 'forest' ? run.story : null, b = s?.board;
+  if (e.guard !== 'antler' || !b?.pose) return null;
+  const { x, z, yaw } = b.pose, ax = Math.cos(yaw), az = Math.sin(yaw), h = run.hero;
+  const u = Math.max(-b.hl, Math.min(b.hl, (h.x - x) * ax + (h.z - z) * az));
+  return { x, z, gap: Math.hypot(h.x - (x + ax * u), h.z - (z + az * u)) - e.radius };
+}
+
+/**
+ * The forest's things for the eye (isle-wood's eyeBlock asks it after its grid): what the rules hold solid now, the
+ * standing trees, felled logs, thorns, braziers, mushrooms (run.solids: circles and boxes with their heights), with a
+ * margin of .3 m. Cheap: a distance test per solid, the solids of the run only.
+ */
+function thingBlock(run, x, y, z) {
+  for (const c of run?.solids ?? []) {
+    // (not the rooms' rim trunks: they are drawn soft, opened round the line to him, so the eye may stand in that row
+    //  and give way back through it rather than come into his hood; the hall's south edge, 28 Dec)
+    if (c.name === 'rim-trunk') continue;
+    if (y < (c.low ?? -Infinity) - .3 || y > (c.high ?? Infinity) + .3) continue;
+    if (c.r !== undefined ? (x - c.x) ** 2 + (z - c.z) ** 2 < (c.r + .3) ** 2 : Math.abs(x - c.x) < (c.hx ?? 0) + .3 && Math.abs(z - c.z) < (c.hz ?? 0) + .3) return true;
+  }
+  return false;
+}
+
+// Old Antler asleep is a rock to the eye (the driver: while he sleeps he is no foe, his hide a hill): his body in the
+// pose he lies in, laid into a grid of its own when he lies down; the grid is let go the tick he wakes.
+const SLEEPING = new Set(['sleep', 'lying', 'rest']);
+const sleeper = { on: false, key: null, at: 0, laid: 0, grid: makeEyeGrid({ x0: BED.x0 - 16, x1: BED.x1 + 16, y0: FLOOR - 8, y1: FLOOR + 24, z0: BED.z0 - 16, z1: BED.z1 + 16 }, .5) };
+
+export const forestView = {
+  name: 'forest',
+  // The forest's foes, the most that stand at once (one group awake at a time; soldiers from two fires).
+  foes: { thornling: 4, pretender: 2, soldier: 2 },
+  files: ['husk', 'forest', 'antler', 'thornling', 'mimic', 'pip', 'flick', 'whiteflame'],
+  // The eye keeps out of what the wood draws (its grid) and of the things that stand, fall and break (thingBlock).
+  // The hero's own space (1 m round him, up to his waist) is never solid to the grid: what he stands among (a root's
+  // hump, a fern) must not pull the eye into him. At the eye's height the grid always holds (the Elder's bark).
+  // `core`: only the drawing itself, not the grid's margin (isle camera.js: a line that begins in the margin may leave it).
+  eyeBlock(x, y, z, run, core = false) {
+    const h = run?.hero, own = !!h && (x - h.x) ** 2 + (z - h.z) ** 2 < 1 && y > h.y - .5 && y < h.y + 1.3, r = core ? .05 : .45;
+    return !own && (eyeInTrunk(x, y, z, r) || !!sleeper.on && (core ? sleeper.grid.at(x, y, z) : sleeper.grid.touches(x, y, z, r))) || !!(run?.part === 'forest' && forestView.thingBlock?.(run, x, y, z));
+  },
+  // The land as drawn, for the lab's sight (src/lab/control.js): the lab page must not import the view's files twice.
+  drawn: drawnLand,
+  // In the wood's small rooms a trunk or the Elder at his back turns the eye aside (src/camera.js swingTight).
+  swingTight: run => run.part === 'forest',
+  // Its land is drawn on the rules' own grid: the eye needs no margin off it (isle camera.js exactLand). Nor 4 m out
+  // from its east side, by the way in: there the rules' wood rises at the box's edge where the picture's outside folds
+  // down to the moss, and the margin refused every place of the eye beside him (his hood at the mouth, 28 Dec).
+  exactLand: (x, z) => x >= BOUNDS.x0 && x <= BOUNDS.x1 + 4 && z >= BOUNDS.z0 && z <= -158,
+  // Its fire on Old Antler's back in his glade: the colour wave runs from there over the whole forest.
+  fire: forestFire,
+  foeBody,
+  thingBlock,
+  bend,
+  lights,
+  // The scene of the power and the hero in it (beings.js, isle-forest's).
+  shot: (run, rig, at, real, calm) => { if (!flameShot(run, rig, at, real, calm, eyeInTrunk)) riseShot(run, rig, at, real, calm, eyeInTrunk); },
+  heroPose: flameHeroPose,
+  async build({ toon, phone }, files) {
+    const group = new THREE.Group();
+    const land = await buildLand(group, toon, files, phone);
+    // The burning tree's hollow and fire, the person of light of the power's scene, what falls and flies in the rise
+    // and the fire on his back's pillars (beings.js, isle-forest's).
+    // They live under one group of their own, which is drawn only while the hero is inside the wood.
+    const beings = new THREE.Group();
+    beings.name = 'forest-beings';
+    group.add(beings);
+    const scene = makeFlameScene(files, toon), rise = makeRise(toon);
+    beings.add(scene.group, rise.group);
+    const antler = makeAntler(files.antler, toon);
+    beings.add(antler.group);
+    const pip = makePip(files.pip, toon);
+    beings.add(pip.group);
+    const smoke = makeSmoke(toon);
+    beings.add(smoke.group);
+    return {
+      group,
+      /** The scene of the power's look of the hero (make.js `shore`, view.js dress): the burning blade lifted. */
+      get shore() { const look = scene.look; return look ? { look } : null; },
+      update(run) {
+        // In a part that never sees the wood (a memory's terrace, far over the sea) nothing of it draws; from the
+        // meadow and the Hearth only its hill, its ground and the Elder (land.js), none of its beings.
+        const away = forestSight(run) === 'none';
+        group.visible = !away;
+        if (away) return;
+        land.update(run);
+        beings.visible = !land.out;
+        const s = run.parts?.forest && (run.part === 'forest' ? run.story : run.parts.forest.story);
+        if (!s?.board) { sleeper.on = false; return; }
+        scene.update(run, s);
+        rise.update(run, s);
+        antler.update(run, s);
+        const lies = SLEEPING.has(s.antler?.mode), key = lies ? `${s.antler.mode}:${s.antler.since}` : null;
+        // (laid as he lies down, and once more half a second later, when his pose has surely been drawn)
+        if (key !== sleeper.key) { sleeper.key = key; sleeper.at = run.tick; sleeper.laid = 0; }
+        if (lies && sleeper.laid < 2 && run.tick - sleeper.at >= sleeper.laid * 30) {
+          sleeper.laid++;
+          sleeper.grid.clear();
+          antler.group.updateMatrixWorld(true);
+          antler.group.traverse(o => { if (o.isMesh && o.visible) sleeper.grid.add(o); });
+        }
+        if (!lies && sleeper.laid) { sleeper.grid.clear(); sleeper.laid = 0; }
+        sleeper.on = lies;
+        pip.update(run);
+        smoke.update(run, s);
+      }
+    };
+  }
+};
+

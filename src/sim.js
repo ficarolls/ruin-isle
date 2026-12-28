@@ -12,7 +12,7 @@ import { fallFoes, keepFoesOn } from './footing.js';
 import { addGuardian, defineGuardian, moveGuardians } from './guardian.js';
 import { bindIsle } from './levels/isle/make.js';
 import { harm, settleHarm } from './harm.js';
-import { bindRules } from './toys.js';
+import { bindRules, softSupport } from './toys.js';
 import { endMemory, found, initIsle, readIsle, restoreIsle, talePhase } from './story.js';
 import { lostPhase } from './lost.js';
 import { addEnemy } from './enemies.js';
@@ -1267,9 +1267,13 @@ function isleVertical(run, at) {
   if (speed <= 0 && under && y <= under.y + 1e-9) {
     const height = hero.top - under.y;
     if (hero.cloak) at.events.push({ type: 'cloak', open: false, x: hero.x, z: hero.z, y: under.y });
-    Object.assign(hero, { y: under.y, vy: 0, air: 0, leap: false, airDash: false, on: under.id, top: under.y, cloak: 0 });
+    Object.assign(hero, { y: under.y, vy: 0, air: 0, leap: false, airDash: false, on: under.id, top: under.y, cloak: 0, landAt: run.tick });
     at.events.push({ type: 'land', ...position(hero), y: under.y, hard: speed < -tuning.jump.hard, height });
-    fallHarm(run, height, at.events);
+    // A mushroom catches the fall and throws him up again (toys.js); one that threw him lets him fall back to its own
+    // level unharmed.
+    const thrown = hero.thrownFrom !== undefined && under.y <= hero.thrownFrom + .5;
+    hero.thrownFrom = undefined;
+    if (!softSupport(run, under.id) && !thrown) fallHarm(run, height, at.events);
     return true;
   }
   hero.y = y;
@@ -1323,7 +1327,9 @@ function isleBack(run, events) {
     hero.safe = { x, z, y, support: floor(run, x, z, y)?.id ?? 0 };
   }
   Object.assign(hero, { x, z, y, px: x, pz: z, py: y, vx: 0, vz: 0, vy: 0, air: 0, leap: false, airDash: false, top: y, cloak: 0,
-    immune: Math.max(hero.immune, run.tuning.fall.immune), state: 'move', stateTick: 0, ramp: 0, haste: 0, roll: false });
+    immune: Math.max(hero.immune, run.tuning.fall.immune), state: 'move', stateTick: 0, ramp: 0, haste: 0, roll: false,
+    // Put back elsewhere at once: the eye takes its place there too (camera.js h.warp), it does not swing after him.
+    warp: run.tick });
   dropPresses(run);
   events.push({ type: 'back', x, z });
   // The sea costs a heart, through harm: a hero thrown in by a blow is down by that blow.
@@ -1406,7 +1412,10 @@ export const ISLE_PHASES = {
     at.z = hero.z;
   },
   foes(run, at) {
-    run.solids = levelOf(run).solids(run);
+    // A place may give its foes walls of their own (`solids(run, 'foes')`: the forest's rims, which stop the hero only
+    // inside the rooms but foes always); the hero's walls are back before bodies push him.
+    const level = levelOf(run);
+    run.solids = level.solids(run, 'foes');
     // Foes stand, keep off edges by their own will and fall when thrown: footing.js. The carry phase moves them by e.on.
     if (arsenal.taviOn(run)) fallFoes(run, at.events);
     moveEnemies(run, at.events);
@@ -1414,6 +1423,7 @@ export const ISLE_PHASES = {
       moveGuardians(run, at.events);
       keepFoesOn(run);
     }
+    run.solids = level.solids(run);
     passBodies(run);
   },
   heroBlows(run, at) {

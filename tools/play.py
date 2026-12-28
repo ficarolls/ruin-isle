@@ -9,6 +9,10 @@
                              [--calm] [--url-extra a=b] [--no-build]
   uv run tools/play.py look
   uv run tools/play.py do "forward 1.2, jump, left+strike 0.3" [--picture] [--live]
+                             (forward/back/left/right mean the picture as it was when the command began, to its
+                             end; a turn in it takes the way afresh. The eye may have swung since your last look:
+                             look first, then give the command. `turn` turns the boy, not the eye.
+                             look and do also say what was heard since the last look: "You hear: ...")
   uv run tools/play.py press KEY [times] | tap X,Y | tap "Button name"
   uv run tools/play.py hold KEY seconds | menu up|down|left|right|confirm|pause
   uv run tools/play.py state [path] | events [n] | sound | errors
@@ -292,6 +296,14 @@ def event_words(event):
     if kind in ('windup', 'swing') and event.get('move'):
         return f"{'Readied' if kind == 'windup' else 'Swung'} the {event['move']} ({event.get('weapon')})"
     return what.get(kind)
+
+
+# What a cue sounds like to a person, for `look` and `do` ("You hear: ..."); '' leaves out what is always there.
+HEARD = {
+    'shoreBellHigh': 'a small bright bell', 'shoreBellLow': 'a great deep bell', 'shoreBellDull': 'a dull knock of a bell',
+    'bell': 'a bell far off in the wind', 'surge': 'far off, a deep surge of the sea', 'stone': 'a hard clank',
+    'gulls': 'gulls', 'splash': 'a splash', 'step': '', 'steps': '', 'footstep': '',
+}
 
 
 class Hands:
@@ -584,6 +596,9 @@ class Session:
     def act(self, orders, live):
         start = time.monotonic()
         spent = 0
+        # The way the move keys mean is taken from the picture when the command begins and held to its end: the eye
+        # swinging behind a run or after a blow does not bend a long order (a `turn` in it takes the way afresh).
+        self.lab('holdWay', True)
         try:
             for i, order in enumerate(orders, 1):
                 state = self.lab('state', 'state')
@@ -627,9 +642,25 @@ class Session:
                         return f"Stopped at segment {i}: {result['reason']}."
         finally:
             self.hands.clear()
+            self.lab('holdWay', False)
         return f'Advanced {spent} frames ({spent / 60:.2f} s).'
 
     LOOKS = ('firstLook', 'wayLook', 'scene', 'film')
+
+    def heard_since(self):
+        """The cues heard since the last call, in words (HEARD), the loudest first; unknown cues by their own name."""
+        now = self.page.evaluate('() => window.__sound?.heard ?? null') or {}
+        was, self.heard_was = getattr(self, 'heard_was', None), dict(now)
+        if was is None:
+            return []
+        fresh = {name: n - was.get(name, 0) for name, n in now.items() if n > was.get(name, 0)}
+        words = []
+        for name, n in sorted(fresh.items(), key=lambda kv: -kv[1]):
+            word = HEARD.get(name)
+            if word == '':
+                continue
+            words.append((word or name.replace('_', ' ')) + (f' (x{n})' if n > 1 else ''))
+        return words[:8]
 
     def watch_looks(self):
         """After a step of a command: a look or a film that began is pictured about a second in (its middle)."""
@@ -707,6 +738,8 @@ class Session:
             except ValueError as error:
                 raise PlayError(f'yard takes JSON: {error}') from error
             reply['message'] = 'Placed: ' + json.dumps(self.lab('yard', setup))
+        elif command == 'forest':
+            self.lab('forest', args['kind'])
         elif command == 'court':
             # An isle scene to begin at (src/lab/control.js court): watcher, wave-1, wave-2, bowl, memory, flight.
             self.lab('court', args['kind'])
@@ -746,8 +779,12 @@ class Session:
             reply['message'] = f'Tapped {target}.'
         else:
             raise PlayError('Unknown command.')
-        if command in ('look', 'do', 'run', 'press', 'hold', 'menu', 'tap', 'yard', 'court'):
+        if command in ('look', 'do', 'run', 'press', 'hold', 'menu', 'tap', 'yard', 'court', 'forest'):
             reply['look'] = self.lab('look')
+            # The ears a person has: what was heard since the last look, in words, from the sound's own cue list.
+            heard = self.heard_since()
+            if heard:
+                reply['look'] += '\nYou hear: ' + '; '.join(heard) + '.'
         if command in ('do', 'run', 'press', 'hold', 'menu', 'tap'):
             reply['happened'] = self.notes(since)
         if self.look_due:
@@ -1045,6 +1082,7 @@ def parser():
     commands.add_parser('tap').add_argument('target')
     commands.add_parser('state').add_argument('path', nargs='?')
     commands.add_parser('yard', help='''place Tavi in the yard's playground: '{"at": {"x": -18.3, "z": 22.5}, "face": {"fx": -1, "fz": 0}, "powers": ["hammer"], "foes": [["blob", 17, -14, "sleep"]]}' ''').add_argument('setup')
+    commands.add_parser('forest', help='begin in the forest (with --at isle): entry, hall, riddle, ember, glade, rise, fight').add_argument('kind', choices=['entry', 'hall', 'riddle', 'ember', 'glade', 'rise', 'fight', 'lit', 'river', 'healed', 'bank'])
     commands.add_parser('court', help='begin at a scene of the isle (with --at isle): watcher, wave-1, wave-2, bowl, memory, flight, hearth (landed after the first flight)').add_argument('kind', choices=['watcher', 'wave-1', 'wave-2', 'bowl', 'memory', 'flight', 'hearth'])
     commands.add_parser('events').add_argument('n', type=int, nargs='?', default=50)
     p = commands.add_parser('save-recording')

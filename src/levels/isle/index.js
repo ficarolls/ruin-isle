@@ -4,7 +4,8 @@
 import { makeIsle, newPart } from './make.js';
 import { meadow } from './meadow/index.js';
 import { hearth } from './hearth/index.js';
-import { cave, forest, shore, summit } from './far/index.js';
+import { cave, shore, summit } from './far/index.js';
+import { forest } from './forest/index.js';
 import { terrace } from './terrace/index.js';
 
 export { newPart };

@@ -27,6 +27,9 @@ import { addEnemy } from '../enemies.js';
 import { floor } from '../levels/ground.js';
 import { LEVELS } from '../levels/index.js';
 import { HEARTH } from '../levels/isle/hearth/land.js';
+import { script as forestScript } from '../levels/isle/forest/script.js';
+import { EMBER } from '../levels/isle/forest/land.js';
+import { BOUNDS as FOREST_BOX, ELDER, GIANTS, ROOT_MASS, rampAt } from '../levels/isle/forest/land.js';
 import './trial.js';
 
 const FRAME = 1000 / 60;
@@ -43,6 +46,19 @@ function nameOf(el) {
   const labels = el.getAttribute('aria-labelledby')?.split(/\s+/).map(id => textOf(document.getElementById(id))).join(' ');
   return clean(labels || el.getAttribute('aria-label') || textOf(el) || el.value || el.title);
 }
+
+// The forest as it hides the hero from the eye: the trunks at their true radius (the giants, the great tree, the Elder),
+// the land as isle-wood's picture draws it (its grid, 1 m at the riddle), and the drawn walk-up root over its ramp.
+const TRUNKS = [...GIANTS.map(([x, z, r]) => ({ x, z, r })), ROOT_MASS, ELDER];
+// The drawn land comes from the forest's view (forestView.drawn): the lab page holds no second copy of three.
+let drawnLand = () => null;
+const inForestSolid = (x, y, z) => {
+  if (TRUNKS.some(t => (x - t.x) ** 2 + (z - t.z) ** 2 < t.r * t.r)) return true;
+  if (!(x >= FOREST_BOX.x0 && x <= FOREST_BOX.x1 && z >= FOREST_BOX.z0 && z <= -160)) return false;
+  if (y < (drawnLand(x, z) ?? -Infinity)) return true;
+  const top = rampAt(x, z);
+  return top !== null && y < top && y > top - 3.2;
+};
 
 function screenOf(game) {
   const boss = document.getElementById('boss'), fill = boss?.querySelector('#boss-fill');
@@ -88,6 +104,9 @@ function condition(text) {
 export function createLab(game) {
   THREE = game.three;
   let held = true, driving = null, eventId = 0;
+  // tools/play.py `do`: the way the keys mean, taken from the picture when the command begins and held to its end
+  // (a turn the command orders takes it afresh); null: the game's own rule (main.js heldYaw).
+  let wayHold = null;
   let recorder, recordingRun;
   const log = [];
   /** Puts Tavi at a spot of a level of parts with powers and waiting foes; the recording starts again from here. */
@@ -212,12 +231,18 @@ export function createLab(game) {
     held: () => game.view.held(),
     surfaces: (points, how) => game.view.surfaces(points, how),
     find: name => game.view.find(name),
+    /** How much of the hero the eye truly sees (the depth test): { seen, whole } pixels of a 160x90 picture. */
+    heroSeen: () => game.view.heroSeen(),
+    drawnAt: (points, options) => game.view.drawnAt(points, options),
+    /** Lab only: every object of the stage with this name taken out of the picture (check.py ground's control). */
+    unshow(name) { let n = 0; game.view?.stage?.group?.traverse(o => { if (o.name === name) { o.visible = false; n++; } }); return n; },
     /** Leaves the draws whose path contains `part` (or `#materialId`) out of the picture, to find what is what; '' ends it. */
     hide: part => game.view.hideDraws(part),
     /** The lighter shadow bodies: `shadows()` lists them, `shadows(false)` gives every body its own shadow back. */
     shadows(on) { const list = game.view.twins(on); game.advance(0); return list; },
     // three.js comes in only when a cast model is asked for: the game warns of a second copy otherwise.
     cast: async spec => (await import('./cast.js')).showCast(game, spec),
+    holdWay: on => { wayHold = on ? { yaw: game.rig.heading ?? game.rig.yaw, turns: game.rig.turns } : null; return !!on; },
     // The bodies alone, for a look at the blows without their sparks and trails: __lab.effects(false).
     effects: on => { game.view.showEffects(on); game.advance(0); return Boolean(on); },
     // The faces (src/view/face.js): a feeling as morph weights, and where the eyes look (-1..1 across and up).
@@ -341,6 +366,58 @@ export function createLab(game) {
     },
     /** The meadow's court on the isle with one of its fights: 'watcher', 'wave-1' or 'wave-2' (as src/lab/fights.js);
      *  'won' (the Watcher just beaten), 'bowl', 'memory', 'flight', 'hearth' (landed, before the square's end). */
+    /** The forest after the meadow's fire, spear in hand (isle-forest): 'entry' (the Hearth's edge), 'hall', 'riddle',
+     *  'ember' (the ring burnt open), 'glade' (flame held), 'rise' (three torches lit, on his back by the fourth),
+     *  'fight' (his first part, on his back). */
+    forest(kind = 'hall') {
+      const run = game.run;
+      if (!run || run.level !== 'isle') throw new Error('The forest is on the isle (?level=isle&lab).');
+      if (run.tale) run.tale.phase = 'isle';
+      run.lit = ['meadow'];
+      if (run.part !== 'forest') LEVELS.isle.goTo(run, 'forest', []);
+      run.enemies = [];
+      run.marks = [];
+      // Each scene starts from a fresh forest: its notes new, its lasting things whole, its fires out.
+      run.story = forestScript.story(run);
+      const w = run.world;
+      if (w) {
+        for (const id of Object.keys(w.fallen)) if (id >= 2000 && id < 3000) delete w.fallen[id];
+        w.broken = w.broken.filter(id => id < 2000 || id >= 3000);
+        w.cells = { burning: [], spent: {}, wet: {} };
+        for (const id of Object.keys(w.toys)) if (id >= 2000 && id < 3000) delete w.toys[id];
+        w.rev++;
+      }
+      run.stepName = 'wood';
+      // 'lit': the hall after the forest's fire, in its colours (for pictures of the place as it lives).
+      if (kind === 'lit') { run.lit = ['meadow', 'forest']; kind = 'hall'; }
+      const spots = { entry: [-90, -217], hall: [-122, -222], riddle: [-117, -203.5], ember: [EMBER.x + 6, EMBER.z], glade: [-168, -226], river: [-136, -262],
+        // isle-wood: the riddle's bank by the torch, 06's frame (the water, the dead tree, the burning tree, the root mass).
+        bank: [-127, -203.5] };
+      const s = run.story, powers = ['spear', ...['glade', 'rise', 'fight'].includes(kind) ? ['flame'] : []];
+      if (['ember', 'glade', 'rise', 'fight'].includes(kind)) {
+        s.ring = true;
+        // The ring of thorns burnt open, as the riddle leaves it.
+        if (run.world) { for (let id = 2060; id <= 2071; id++) if (!run.world.broken.includes(id)) run.world.broken.push(id); run.world.rev++; }
+      }
+      if (['glade', 'rise', 'fight'].includes(kind)) s.flame = 'taken';
+      // 'healed': after his fight, lying in his bed with the forest's fire on his back, his moss warm.
+      if (kind === 'healed') {
+        Object.assign(s, { ring: true, flame: 'taken', torches: [true, true, true, true], fight: { won: true } });
+        Object.assign(s.antler, { mode: 'rest', clip: 'Rest', since: run.tick });
+        s.board.fixed = true;
+        run.lit = ['meadow', 'forest'];
+        const p = s.board.pose;
+        return place(run, { at: { x: p.x + 14, z: p.z + 6 }, face: { fx: -1, fz: -.4 }, powers: ['spear', 'flame'] });
+      }
+      if (kind === 'rise' || kind === 'fight') {
+        s.torches = [true, true, true, kind === 'fight'];
+        const p = s.board.pose;
+        const r = place(run, { at: { x: p.x - Math.cos(p.yaw) * 5, z: p.z - Math.sin(p.yaw) * 5 }, face: { fx: Math.cos(p.yaw), fz: Math.sin(p.yaw) }, powers });
+        return r;
+      }
+      const [x, z] = spots[kind] ?? spots.hall;
+      return place(run, { at: { x, z }, face: { fx: -1, fz: 0 }, powers });
+    },
     court(kind = 'watcher') {
       const run = game.run;
       if (!run || run.level !== 'isle') throw new Error('The court is on the isle (?level=isle&lab).');
@@ -465,6 +542,112 @@ export function createLab(game) {
       game.advance(0);
       return n;
     },
+    /**
+     * Where the eye stands against the forest, now: the camera and the hero, whether the forest's own eye rule
+     * (forestView.eyeBlock) holds the camera's point, and whether the line from the camera to his chest (1.2 m up)
+     * passes through a trunk or under the drawn land; whether his chest is in the frame and the ground under his feet is
+     * seen (framed, nothing between); the eye's `near` and the guardian in his fight. `film`: a scene's eye, not play's.
+     */
+    sight() {
+      const run = game.run, c = game.rig.camera.position, h = run?.hero;
+      if (!h) return null;
+      const forest = game.view?.stage?.parts?.find(v => v.name === 'forest');
+      if (forest?.drawn) drawnLand = forest.drawn;
+      const chest = { x: h.x, y: h.y + 1.2, z: h.z }, d = Math.hypot(chest.x - c.x, chest.y - c.y, chest.z - c.z);
+      const blocked = to => {
+        const d = Math.hypot(to.x - c.x, to.y - c.y, to.z - c.z);
+        for (let s = .2; s < d - .3; s += .2) {
+          const f = s / d;
+          if (inForestSolid(c.x + (to.x - c.x) * f, c.y + (to.y - c.y) * f, c.z + (to.z - c.z) * f)) return true;
+        }
+        return false;
+      };
+      // In the picture: in front of the eye and inside the frame (a little margin for the HUD's edges).
+      const framed = to => { const p = c.clone().set(to.x, to.y, to.z).project(game.rig.camera); return p.z < 1 && Math.abs(p.x) < .96 && Math.abs(p.y) < .96; };
+      const hidden = blocked(chest);
+      // The ground under his feet, where a foe's mark under him lands: seen when framed and no trunk or land between.
+      // At the ankle: the drawn land's 2 m grid stands up to .3 m off the rules' land between its points.
+      const feet = { x: h.x, y: h.y + .3, z: h.z };
+      const r = n => Math.round(n * 100) / 100;
+      const foe = run.enemies?.find(e => e.guardian && !['sleep', 'awake'].includes(e.state));
+      // The share of the picture seen through a great foe (light.js SEE): its window, a disc of 1.4 m round the hero,
+      // where his body (a capsule along his length, the story's board) crosses the line from the eye to the hero.
+      let through = 0, between = false;
+      const w = game.rig.under ?? 0, board = run.story?.board;
+      // On the ground only: on his back the hero stands on him, not behind him.
+      if (foe && h.y - (foe.y ?? 0) < (foe.tall ?? 6) * .4) {
+        const yaw = board?.pose?.yaw ?? 0, half = board?.hl ?? foe.radius, ax = Math.cos(yaw), az = Math.sin(yaw);
+        const a = { x: (board?.pose?.x ?? foe.x) - ax * half, z: (board?.pose?.z ?? foe.z) - az * half }, b = { x: a.x + ax * 2 * half, z: a.z + az * 2 * half };
+        // Nearest approach of the two segments in the ground plane, sampled (the eye's line ends a step short of the hero).
+        // Under his belly (BELLY of his height) the line passes between his legs, not through him.
+        const belly = (foe.y ?? 0) + (foe.tall ?? 6) * .45;
+        for (let i = 0; i <= 20 && !between; i++) {
+          const t = i / 20 * .92, px = c.x + (chest.x - c.x) * t, pz = c.z + (chest.z - c.z) * t, py = c.y + (chest.y - c.y) * t;
+          const u = Math.max(0, Math.min(1, ((px - a.x) * (b.x - a.x) + (pz - a.z) * (b.z - a.z)) / (4 * half * half || 1)));
+          between = py > belly && Math.hypot(px - (a.x + (b.x - a.x) * u), pz - (a.z + (b.z - a.z) * u)) < foe.radius;
+        }
+        if (between && w > .01) {
+          const cam = game.rig.camera, d = Math.hypot(chest.x - c.x, chest.y - c.y, chest.z - c.z), px = 1.4 / d / Math.tan(cam.fov * Math.PI / 360);
+          through = Math.min(1, Math.PI * px * px / (4 * cam.aspect)) * w;
+        }
+      }
+      return { tick: run.tick, part: run.part, status: run.status, state: game.state, film: !!(run.film || game.scene),
+        eye: [r(c.x), r(c.y), r(c.z)], hero: [r(h.x), r(h.y), r(h.z)], inside: !!forest?.eyeBlock(c.x, c.y, c.z), hidden,
+        framed: framed(chest), feetSeen: framed(feet) && !blocked(feet), near: r(game.rig.near ?? 0), through: r(through), between,
+        foe: foe ? { gap: r(Math.hypot(foe.x - h.x, foe.z - h.z) - foe.radius), state: foe.state, part: foe.part } : null };
+    },
+    /** Turns the eye as the player's hand does (radians): the wanderer's look round (check.py wander). */
+    turnView(dx = 0, dy = 0) { game.rig.turn(dx, dy); return game.rig.yaw; },
+    /** What closes a spot to the eye: from (x, y, z), the first drawn mesh within `reach` m in 16 ways round at the eye's
+     *  usual slope, and straight up (isle-wood's probe of tight places). */
+    around(x, y, z, reach = 4, slope = .3) {
+      const out = [];
+      for (let k = 0; k < 16; k++) {
+        const a = k / 16 * 2 * Math.PI, c = Math.cos(slope);
+        out.push([Math.round(a * 100) / 100, game.view.firstHit({ x, y, z }, { x: x + Math.sin(a) * c * reach, y: y + Math.sin(slope) * reach, z: z + Math.cos(a) * c * reach })]);
+      }
+      out.push(['up', game.view.firstHit({ x, y, z }, { x, y: y + reach, z })]);
+      return out;
+    },
+    /** The first drawn mesh on the line a → b ({x, y, z}), both sides, and whether its face is met from behind. */
+    hit: (a, b) => game.view.firstHit(a, b),
+    /** The picture's way along the ground (from the camera itself) and the count of the hand's turns: the wander's jump gate. */
+    viewWay() { const d = game.rig.camera.getWorldDirection(game.rig.camera.position.clone()); return { way: Math.atan2(d.x, d.z), d: [d.x, d.y, d.z], turns: game.rig.turns, settle: !!game.run?.settle, yaw: game.rig.yaw, shot: game.rig.shot?.on ?? 0, seen: { ...game.rig.seen } }; },
+    /** The hero's hearts full again (the wanderer's walk is not a fight). */
+    fillHearts() { const h = game.run?.hero; if (h) h.hearts = h.maxHearts; return h?.hearts ?? null; },
+    /**
+     * Whether something drawn stands within `reach` m before the eye (the forest's eye rule, the drawn land and its
+     * things), sampled along its line of sight and round the eye itself: the blind-picture test's "nearer than 1.2 m".
+     */
+    eyeNear(reach = 1.2) {
+      const run = game.run, cam = game.rig.camera, c = cam.position, forest = game.view?.stage?.parts?.find(v => v.name === 'forest');
+      if (!run || !forest?.eyeBlock) return false;
+      const d = c.clone(), v = c.clone();
+      cam.getWorldDirection(d);
+      for (let s = 0; s <= reach + 1e-6; s += reach / 6) {
+        v.copy(c).addScaledVector(d, s);
+        if (forest.eyeBlock(v.x, v.y, v.z, run) || forest.thingBlock?.(run, v.x, v.y, v.z)) return true;
+      }
+      return false;
+    },
+    /** What stops the eye behind the hero along its yaw (isle-wood's probe): at each distance, the forest's grid, its
+     *  things, or free; and where the eye stands now. */
+    eyeWhy() {
+      const run = game.run, rig = game.rig, c = rig.camera.position, h = run?.hero, place = game.view?.stage?.camera;
+      if (!h || !place?.blocked) return null;
+      const r = n => Math.round(n * 100) / 100, chest = { x: h.x, y: h.y + 1.1, z: h.z };
+      const dx = -Math.sin(rig.yaw), dz = -Math.cos(rig.yaw), py = h.y + 1.35;
+      // The first refused sample on the follow line behind him (as clip() samples, from .4 m), and why.
+      let first = null;
+      for (let s = .4; s < 7.6 && !first; s += .3) {
+        const why = place.blocked(h.x + dx * s, py + s * Math.sin(rig.pitch), h.z + dz * s, run);
+        if (why) first = `${r(s)}:${why}`;
+      }
+      return { tick: run.tick, part: run.part, eye: [r(c.x), r(c.y), r(c.z)], hero: [r(h.x), r(h.y), r(h.z)], air: !!h.air,
+        dist: r(Math.hypot(c.x - h.x, c.y - h.y - 1.35, c.z - h.z)), yaw: r(rig.yaw), pitch: r(rig.pitch),
+        eyeWhy: place.blocked(c.x, c.y, c.z, run) || '', first, room: r(place.roomAt(h.x, h.z, dx, dz, 8, run)),
+        seen: Object.fromEntries(Object.entries(rig.seen ?? {}).map(([k, v]) => [k, r(v)])), hit: game.view.firstHit(c, chest) };
+    },
     /** Tavi stands at `at` {x, z} of any level of parts (the meadow's tower, the crag), as the yard command puts him. */
     stand(options = {}) {
       const run = game.run;
@@ -530,6 +713,11 @@ export function createLab(game) {
   return {
     get held() { return held; },
     order: run => driving?.(run),
+    way: () => {
+      if (!wayHold) return null;
+      if (game.rig.turns !== wayHold.turns) Object.assign(wayHold, { yaw: game.rig.heading ?? game.rig.yaw, turns: game.rig.turns });
+      return wayHold.yaw;
+    },
     // Sync before the sim can drop presses itself.
     stepping: run => recordingFor(run),
     stepped: (run, order, events) => record(run, events, r => r.order(run, order, events)),

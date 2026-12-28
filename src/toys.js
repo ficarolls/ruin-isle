@@ -24,6 +24,11 @@ export const MATTER = {
   bush: { sword: 'break', spear: 'break', fire: 'burn', hammer: 'break' },
   wood: { sword: 'break', spear: 'break', fire: 'burn', hammer: 'break', fall: 'break' },
   tree: { sword: 'fell', fire: 'burn', hammer: 'fell' },
+  deadwood: { sword: 'fell', fire: 'burn', hammer: 'fell' },
+  // Wet moss: cut away by any edge or crushed; while it lies, the grass under it does not burn (the forest's riddle).
+  moss: { sword: 'break', spear: 'break', hammer: 'break' },
+  // Thorns: too thick for steel, they burn.
+  thorn: { sword: 'spark', spear: 'spark', hammer: 'spark', fire: 'burn' },
   rope: { sword: 'break', spear: 'break', fire: 'burn' },
   clay: { sword: 'break', spear: 'break', hammer: 'break', dawn: 'ring', fall: 'break' },
   cracked: { sword: 'spark', spear: 'spark', hammer: 'break', fall: 'break' },
@@ -68,7 +73,16 @@ export const KINDS = {
   cannon: { matter: 'iron', r: 1.2, h: 1.1, solid: 'box', top: 1.1 },
   brazier: { matter: 'flame', r: .35, h: .9, solid: 'circle' },
   post: { matter: 'fixed', r: .2, h: 9, solid: 'circle' },
-  seesaw: { matter: 'fixed', r: 5, h: .5, top: .5 }
+  seesaw: { matter: 'fixed', r: 5, h: .5, top: .5 },
+  // The forest's (four-fires): a dead tree that leans (`lean`, a direction index) falls the way it leans, give or take
+  // a sixteenth, and once down it burns along its length, over water too; moss that keeps the grass under it from
+  // burning; thorns; a mushroom that throws whoever stands on it `launch` metres up and catches a fall without harm;
+  // embers that smoulder for good, lighting their own cell again whenever it is out.
+  deadwood: { matter: 'deadwood', r: .45, h: 8, solid: 'circle', tough: { sword: 4 }, lasting: true, falls: 'log', fuel: true, burnsDown: true },
+  moss: { matter: 'moss', r: 1, h: .4, damp: true },
+  thorn: { matter: 'thorn', r: .8, h: 2.2, solid: 'circle', lasting: true },
+  mushroom: { matter: 'fixed', r: 1.1, h: .6, top: .45, launch: 13.5 },
+  embers: { matter: 'flame', r: 1, h: .3, solid: 'circle', smoulder: true }
 };
 
 const DT = 1 / 60, GRAVITY = 22.5;
@@ -95,6 +109,18 @@ export function indexOf(level) {
     if (part.road) roads.push(part.road);
   }
   const byId = new Map(things.map(t => [t.id, t]));
+  // Cells under moss, by the moss that covers them: they do not burn while it lies.
+  const damp = new Map();
+  for (const t of things) {
+    if (!KINDS[t.kind]?.damp) continue;
+    const r = KINDS[t.kind].r;
+    for (let i = Math.floor((t.x - r) / cell); i * cell < t.x + r; i++) for (let j = Math.floor((t.z - r) / cell); j * cell < t.z + r; j++) {
+      if (Math.hypot((i + .5) * cell - t.x, (j + .5) * cell - t.z) > r) continue;
+      const k = key(i, j);
+      if (!damp.has(k)) damp.set(k, []);
+      damp.get(k).push(t);
+    }
+  }
   const fuel = new Map();
   for (const f of fields) {
     for (let i = Math.floor(f.x0 / cell); i * cell < f.x1; i++) for (let j = Math.floor(f.z0 / cell); j * cell < f.z1; j++) {
@@ -103,13 +129,41 @@ export function indexOf(level) {
       fuel.set(key(i, j), { puzzle: Boolean(f.puzzle) });
     }
   }
-  index = { things, byId, fuel, water, roads, cell };
+  index = { things, byId, fuel, water, roads, cell, damp };
   indexes.set(level, index);
   return index;
 }
 
 const key = (i, j) => `${i},${j}`;
 const inside = (r, x, z) => x >= r.x0 && x <= r.x1 && z >= r.z0 && z <= r.z1;
+
+const logFuel = new WeakMap();
+/**
+ * The fuel of cell `k`: the level's dry grass, or a fallen dead tree lying over it (its cells along its band, at the
+ * height of its top, over water too). `{ puzzle, y }`, y only for a log; null where nothing burns. Moss that lies keeps
+ * the grass under it from burning.
+ */
+export function fuelOf(run, index, k) {
+  const grass = index.fuel.get(k);
+  if (grass && index.damp.get(k)?.some(t => whole(run, t))) return null;
+  if (grass) return grass;
+  const w = worldOf(run);
+  let logs = logFuel.get(w);
+  if (!logs || logs.rev !== w.rev) {
+    logs = { rev: w.rev, cells: new Map() };
+    for (const id of Object.keys(w.fallen)) {
+      const thing = index.byId.get(Number(id));
+      if (!thing || !KINDS[thing.kind].fuel) continue;
+      const spec = run.tuning.toys[KINDS[thing.kind].falls], band = bandOf(thing, w.fallen[id], spec), y = thing.y + spec.top;
+      for (let s = .5; s < spec.length; s += .5) {
+        const c = key(Math.floor((thing.x + band.fx * s) / index.cell), Math.floor((thing.z + band.fz * s) / index.cell));
+        if (!logs.cells.has(c)) logs.cells.set(c, { puzzle: true, y });
+      }
+    }
+    logFuel.set(w, logs);
+  }
+  return logs.cells.get(k) ?? null;
+}
 
 /** The world's state: kept for good (`fallen`, `broken`) and busy now (`cells`, `toys`). */
 export const newWorld = () => ({ fallen: {}, broken: [], charred: [], cells: { burning: [], spent: {}, wet: {} }, toys: {}, touch: {}, rev: 0 });
@@ -337,7 +391,7 @@ function grassHit(run, index, blow, tool, ctx, events) {
     if (!rules.touches(shape, { x, z, low: y, high: y + .8 }, cell * .5)) continue;
     const k = key(i, j);
     if (index.water.some(r => inside(r, x, z) && shapeLow(shape) <= r.y + .3)) water = true;
-    if (!index.fuel.has(k)) continue;
+    if (!fuelOf(run, index, k)) continue;
     grass = true;
     if (w.cells.burning.some(b => b.k === k) && blow.by === 'hero' && tool !== 'dawn') rules.kindle(run, events);
     if (blow.flame && tool !== 'dawn') light(run, index, i, j, blow.by === 'hero' ? { ...ctx, ox: x, oz: z } : ctx, events);
@@ -477,6 +531,11 @@ export function breakThing(run, thing, how, events, by = null) {
 export function fell(run, thing, d, ctx, events) {
   const st = stateOf(run, thing.id);
   if (st.fall || !whole(run, thing)) return;
+  // A leaning tree falls the way it leans, give or take a sixteenth: toward the side the blow pushed.
+  if (thing.lean !== undefined) {
+    const off = ((d - thing.lean + 24) % 16) - 8;
+    d = (thing.lean + Math.max(-1, Math.min(1, off)) + 16) % 16;
+  }
   st.fall = { dir: d, at: run.tick, by: ctx.by ?? null, ox: ctx.ox, oz: ctx.oz };
   delete st.burn;
   bump(run);
@@ -494,6 +553,14 @@ function land(run, index, thing, events) {
   events.push({ type: 'thud', id: thing.id, kind: thing.kind, dir: st.fall.dir, ...mid, rubble: onRoad(index, band), power: kind.falls === 'column' ? 1 : .7 });
   events.push({ type: 'noise', ...mid, y: thing.y, r: 16 });
   const reach = (body, radius) => bandGap(band, body.x, body.z) <= radius && overlap({ low: thing.y - .5, high: thing.y + 2.5 }, body);
+  // A dead tree that fell burning lights its own length where it lands: its fire goes on along the log.
+  // The first cell of its length that has not burned yet takes the fire (its foot's cell may have burned out already).
+  if (kind.fuel && st.fall.ox !== undefined) {
+    for (let s = 1; s < spec.length; s += 1) {
+      const i = Math.floor((thing.x + band.fx * s) / index.cell), j = Math.floor((thing.z + band.fz * s) / index.cell);
+      if (light(run, index, i, j, { by: by, ox: st.fall.ox, oz: st.fall.oz }, events)) break;
+    }
+  }
   hurtBodies(run, reach, { hearts: spec.hearts, foe: spec.foe, way: 'fall', source: thing.kind, id: thing.id, since: st.fall.at, by, weight: spec.weight, x: thing.x, z: thing.z }, events);
   for (const other of index.things) {
     if (other === thing || !whole(run, other)) continue;
@@ -544,12 +611,12 @@ function hurtBodies(run, reach, hurt, events, push) {
  */
 export function light(run, index, i, j, ctx, events) {
   const t = run.tuning.toys, { cell } = index, k = key(i, j), cells = worldOf(run).cells;
-  const fuel = index.fuel.get(k);
+  const fuel = fuelOf(run, index, k);
   if (!fuel || cells.spent[k] || (cells.wet[k] ?? 0) > run.tick || cells.burning.some(b => b.k === k)) return false;
   const x = (i + .5) * cell, z = (j + .5) * cell;
   if (ctx.ox === undefined || Math.hypot(x - ctx.ox, z - ctx.oz) > t.reach + 1e-9) return false;
   if (cells.burning.length >= t.cells) {
-    const oldest = cells.burning.findIndex(b => !index.fuel.get(b.k).puzzle);
+    const oldest = cells.burning.findIndex(b => !fuelOf(run, index, b.k)?.puzzle);
     if (oldest < 0) return false;
     cells.spent[cells.burning[oldest].k] = 1;
     cells.burning.splice(oldest, 1);
@@ -560,6 +627,8 @@ export function light(run, index, i, j, ctx, events) {
   return true;
 }
 
+/** Fire under the hero: a second's grace over the toys' warning (ticks), the step it throws him out (m), the rest after. */
+export const FIRE_GRACE = 30, FIRE_STEP = 1.2, FIRE_REST = 90;
 /** One tick of every fire: cells spread and go out, burn whoever stands in them, light the things on them. */
 function burnCells(run, index, events) {
   const t = run.tuning.toys, cells = worldOf(run).cells, { cell } = index, { hero } = run;
@@ -578,10 +647,23 @@ function burnCells(run, index, events) {
     if (age === t.spread) for (const [di, dj] of SIDES) light(run, index, b.i + di, b.j + dj, ctx, events);
     // It may have been put out to make room for its own neighbour.
     if (!cells.burning.includes(b)) continue;
-    const x0 = b.i * cell, z0 = b.j * cell, y = rules.groundOf(run).height(x0 + cell / 2, z0 + cell / 2), flame = fireSpan(y);
+    // A log burns at its own top, not on the water under it.
+    const x0 = b.i * cell, z0 = b.j * cell;
+    const y = fuelOf(run, index, b.k)?.y ?? rules.groundOf(run).height(x0 + cell / 2, z0 + cell / 2), flame = fireSpan(y);
     const within = body => body.x >= x0 && body.x < x0 + cell && body.z >= z0 && body.z < z0 + cell && overlap(flame, body);
-    if (within({ x: hero.x, z: hero.z, y: hero.y, tall: TALL })) {
-      hurtHero(run, { hearts: 1, way: 'fire', source: 'fire', id: b.k, since: b.seen ?? b.at, by: b.by, x: hero.x, z: hero.z }, events);
+    // Embers that smoulder for good warm, never burn: the cell under them hurts nobody (the second blind player).
+    // Burning grass under him (the driver, 28 Dec: three hearts in five seconds for solving a riddle punished the clever):
+    // a cell newly alight waits a second before it hurts (FIRE_GRACE over the toys' warning), costs ONE heart, throws him
+    // a step out toward the unburnt side, and then leaves him alone FIRE_REST ticks.
+    if (within({ x: hero.x, z: hero.z, y: hero.y, tall: TALL }) && !smoulderCell(index, b.k) && !(hero.fireRest > run.tick)) {
+      const took = hurtHero(run, { hearts: 1, way: 'fire', source: 'fire', id: b.k, since: (b.seen ?? b.at) + FIRE_GRACE, by: b.by, x: hero.x, z: hero.z }, events);
+      if (took) {
+        let ax = 0, az = 0;
+        for (const o of cells.burning) { const dx = hero.x - (o.i + .5) * cell, dz = hero.z - (o.j + .5) * cell, d = Math.hypot(dx, dz); if (d < 4) { ax += dx / (d + .5); az += dz / (d + .5); } }
+        const n = Math.hypot(ax, az);
+        if (n > 1e-6 && !['held', 'fallen', 'down'].includes(hero.state)) rules.groundOf(run).slide(hero, ax / n * FIRE_STEP, az / n * FIRE_STEP, run.tuning.hero.radius, run.gates, run.solids);
+        hero.fireRest = run.tick + FIRE_REST;
+      }
       rules.kindle(run, events);
     }
     for (const e of run.enemies) {
@@ -664,6 +746,7 @@ export function toysPhase(run, at) {
     run.hero.litUntil = run.tick;
     events.push({ type: 'quench', x: run.hero.x, z: run.hero.z });
   }
+  smoulder(run, index, events);
   burnCells(run, index, events);
   burningFoes(run, index, events);
   for (const id of Object.keys(w.toys).map(Number)) {
@@ -671,12 +754,63 @@ export function toysPhase(run, at) {
     if (thing && st) busy(run, index, thing, st, events);
   }
   flung(run, events);
+  bounce(run, index, events);
   for (const e of events) {
     if (e.type !== 'land' || e.height < run.tuning.toys.seesaw.hard) continue;
     const seesaw = index.byId.get(run.hero.on);
     if (seesaw?.kind === 'seesaw') launch(run, seesaw, run.hero, events);
   }
 }
+
+/** Whether cell `k` is the bed of smouldering embers. */
+function smoulderCell(index, k) {
+  index.smoulderKeys ??= new Set(index.things.filter(t => KINDS[t.kind]?.smoulder).map(t => key(Math.floor(t.x / index.cell), Math.floor(t.z / index.cell))));
+  return index.smoulderKeys.has(k);
+}
+
+/** How near the hero smouldering embers burn. */
+const SMOULDER_NEAR = 80;
+
+/** Embers that smoulder for good light their own cell again whenever it is out: a fire that is always there. */
+function smoulder(run, index, events) {
+  const cells = worldOf(run).cells;
+  for (const thing of index.smoulder ??= index.things.filter(t => KINDS[t.kind]?.smoulder)) {
+    // Only where the hero may see it: far off it waits, and wakes as he comes.
+    if (Math.hypot(thing.x - run.hero.x, thing.z - run.hero.z) > SMOULDER_NEAR) continue;
+    const i = Math.floor(thing.x / index.cell), j = Math.floor(thing.z / index.cell), k = key(i, j);
+    if (cells.burning.some(b => b.k === k)) continue;
+    delete cells.spent[k];
+    light(run, index, i, j, { by: null, ox: thing.x, oz: thing.z }, events);
+  }
+}
+
+/** The vertical speed that carries a body `metres` up under the hero's gravity. */
+const upTo = metres => Math.sqrt(2 * GRAVITY * metres);
+
+/**
+ * A mushroom: whoever WALKS onto it it throws a soft hop (HOP m) and lets stand after it; whoever comes down on it
+ * from a jump or a fall it throws its whole `launch` up (the third blind player was thrown 31 m by walking past one).
+ */
+export const HOP = 4;
+function bounce(run, index, events) {
+  const { hero } = run, thing = hero.on !== null && hero.on !== undefined ? index.byId.get(hero.on) : null;
+  // Off it, or up from it by his own jump: the next landing on it is a landing.
+  if (hero.restOn != null && (hero.air || hero.on !== hero.restOn)) hero.restOn = null;
+  if (!thing || !KINDS[thing.kind].launch || hero.air || hero.state === 'held' || run.status !== 'play') return;
+  const landed = hero.landAt >= run.tick - 1, fromHop = hero.hopFrom === thing.id;
+  hero.hopFrom = null;
+  // Down from its own hop: he stands on it (a jump from there is a jump onto it).
+  if (landed && fromHop) { hero.restOn = thing.id; return; }
+  if (hero.restOn === thing.id) return;
+  const full = landed;
+  // Thrown from here: a fall back down to the mushroom's own level costs nothing (sim.js), a missed ledge is no death.
+  Object.assign(hero, { vy: upTo(full ? thing.launch ?? KINDS[thing.kind].launch : HOP), air: 1, on: null, top: hero.y, leap: true, thrownFrom: hero.y,
+    hopFrom: full ? null : thing.id });
+  events.push({ type: 'launch', x: hero.x, z: hero.z, by: thing.kind, thing: thing.id, hop: !full });
+}
+
+/** Whether a support catches a fall without harm (a mushroom). */
+export const softSupport = (run, id) => Boolean(KINDS[indexOf(rules.levelOf(run))?.byId.get(id)?.kind]?.launch);
 
 /** Whether the hero's parry will answer this blow of `e` this tick: blows.js `counter` without its doing. */
 function answered(run, e, mark) {
@@ -693,7 +827,7 @@ function busy(run, index, thing, st, events) {
     const at = placeOf(run, thing);
     if (st.burn <= run.tick) {
       delete st.burn;
-      if (thing.kind === 'tree') {
+      if (kind.falls === 'tree' || kind.burnsDown) {
         // Burnt through: black and bare for good, and it falls away from where its fire came.
         const w = worldOf(run);
         if (!w.charred.includes(thing.id)) w.charred.push(thing.id);
