@@ -1661,13 +1661,17 @@ SIGHT_WATCH = """(() => {
     const s = __lab.sight();
     if (!s) return;
     w.frames++;
+    // The turn is judged per time, as a person feels it and the eye limits it (3.8° × dt × 60): a picture that took two
+    // ticks' time may turn twice as far (the driver, 28 Dec).
+    const nowMs = performance.now(), frame = w.lastMs === undefined ? 1 / 60 : (nowMs - w.lastMs) / 1000;
+    w.lastMs = nowMs;
     const dt = w.last === null ? 0 : Math.max(0, s.tick - w.last);
     w.last = s.tick;
     if (s.state !== 'playing' || s.status !== 'play' || s.film || s.part !== 'forest') { w.run = 0; wayWas = null; return; }
     // The picture's turn in one tick, outside the hand's own turns and a settle (isle-wood's jump gate: never over 4°).
     const v = __lab.viewWay();
     if (wayWas && dt === 1 && v.turns === wayWas.turns && !v.settle) {
-      const dot = v.d[0] * wayWas.d[0] + v.d[1] * wayWas.d[1] + v.d[2] * wayWas.d[2], t = Math.acos(Math.min(1, Math.max(-1, dot))) * 180 / Math.PI;
+      const dot = v.d[0] * wayWas.d[0] + v.d[1] * wayWas.d[1] + v.d[2] * wayWas.d[2], t = Math.acos(Math.min(1, Math.max(-1, dot))) * 180 / Math.PI / Math.min(3, Math.max(.5, frame * 60));
       // A scene's own shot may cut (the scene of the power): told apart, not gated here.
       if (v.shot > 0 || wayWas.shot > 0) { if (t > 4) w.shotCuts++; }
       else w.turnMax = Math.max(w.turnMax, t);
@@ -1877,13 +1881,17 @@ WANDER_WATCH = """(() => {
     const s = __lab.sight();
     if (!s) return;
     w.frames++;
+    // The turn is judged per time, as a person feels it and the eye limits it (3.8° × dt × 60): a picture that took two
+    // ticks' time may turn twice as far (the driver, 28 Dec).
+    const nowMs = performance.now(), frame = w.lastMs === undefined ? 1 / 60 : (nowMs - w.lastMs) / 1000;
+    w.lastMs = nowMs;
     const dt = last === null ? 0 : Math.max(0, s.tick - last);
     last = s.tick;
     if (s.state !== 'playing' || s.status !== 'play' || s.film || s.part !== 'forest') { w.blindRun = w.throughRun = 0; wayWas = null; return; }
     // The picture's turn in one tick, outside the hand's own turns and a settle (isle-wood's jump gate: never over 4°).
     const v = __lab.viewWay();
     if (wayWas && dt === 1 && v.turns === wayWas.turns && !v.settle) {
-      const dot = v.d[0] * wayWas.d[0] + v.d[1] * wayWas.d[1] + v.d[2] * wayWas.d[2], t = Math.acos(Math.min(1, Math.max(-1, dot))) * 180 / Math.PI;
+      const dot = v.d[0] * wayWas.d[0] + v.d[1] * wayWas.d[1] + v.d[2] * wayWas.d[2], t = Math.acos(Math.min(1, Math.max(-1, dot))) * 180 / Math.PI / Math.min(3, Math.max(.5, frame * 60));
       // A scene's own shot may cut (the scene of the power): told apart, not gated here.
       if (v.shot > 0 || wayWas.shot > 0) { if (t > 4) w.shotCuts++; }
       else w.turnMax = Math.max(w.turnMax, t);
