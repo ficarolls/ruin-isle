@@ -189,6 +189,12 @@ function poseListener(run, s, L, dt) {
   L.update(dt);
 }
 
+// Clearance to the Listener's long body in the camera's view, before the minimum for the low angle.
+function flankGap(h, e) {
+  const u = Math.max(-3.5, Math.min(3.5, (h.x - e.x) * e.fx + (h.z - e.z) * e.fz));
+  return Math.hypot(h.x - (e.x + e.fx * u), h.z - (e.z + e.fz * u)) - e.radius;
+}
+
 export const caveView = {
   name: 'cave',
   // The pillar of light of its fire, before the hall's bowl is lit: the fire's place over the vault.
@@ -215,18 +221,20 @@ export const caveView = {
    *  (a capsule 7 m long, as wide as her), as Old Antler's (src/camera.js keeps a duel's distance by it). */
   foeBody(run, e) {
     if (e.guard !== 'listener') return null;
-    const h = run.hero, u = Math.max(-3.5, Math.min(3.5, (h.x - e.x) * e.fx + (h.z - e.z) * e.fz));
     // She has no belly to stand under (it hangs low): the eye never goes in under her (camera.js UNDER, 2 m).
-    return { x: e.x, z: e.z, gap: Math.max(2.2, Math.hypot(h.x - (e.x + e.fx * u), h.z - (e.z + e.fz * u)) - e.radius) };
+    return { x: e.x, z: e.z, gap: Math.max(2.2, flankGap(run.hero, e)) };
   },
   /** In her hall the eye stands farther back and higher in her duel (its rock round it is soft, `soft`), and goes round
    *  faster. */
   duelShell(run, portrait) {
     const h = run.hero;
     if (run.part !== 'cave' || Math.hypot(h.x - HALL.x, h.z - HALL.z) > HALL.r || Math.abs(h.y - HALL.y) > 3) return null;
-    // One fights her by circling her flank: the eye goes round onto the duel line 2.4 times as fast, at most 80° a
-    // second, toward where he will be in .8 s.
-    const round = { drift: 2.4, cap: 80, lead: .8 };
+    // He can press into her flank while sliding along it. Leading by his full velocity then puts the eye
+    // on the wrong side of her. Look up to .8 s ahead, but only as far as the space he has left.
+    const e = run.enemies.find(f => f.guard === 'listener');
+    const speed = Math.hypot(h.vx, h.vz);
+    const room = e ? Math.max(0, flankGap(h, e) - run.tuning.hero.radius) : 0;
+    const round = { drift: 2.4, cap: 80, lead: speed > 0 ? Math.min(.8, room / speed) : 0 };
     return portrait ? { back: 4, up: 4, ...round } : { back: 3.5, up: 5, ...round };
   },
   soft(x, y, z, run) {

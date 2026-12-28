@@ -221,6 +221,9 @@ function meadowBlow(name) {
  */
 const CAVE_BEFORE = [null, ['meadow'], ['meadow', 'forest'], ['meadow', 'forest', 'shore']];
 const CAVE_ROOMS = { gallery: { x: 156, z: -214, fx: 0, fz: -1 }, shore: { x: 146, z: -259, fx: 1, fz: 0 }, ante: { x: 136, z: -292, fx: 0, fz: -1 } };
+// A lone digger hears either a noise at the seal (far enough to burrow) or a few steps in (close enough to walk).
+// With two diggers the farther one already burrows from the usual start.
+const AT_SEAL = { x: 138, z: -290.5, fx: 0, fz: -1 };
 const CAVE_FOES = { ringer: ['dive', 'cry'], digger: ['swipe', 'slam', 'rise'] };
 /** The Listener, the cave second (`fires` 1) or later: the hero steps into her hall, the door shuts behind him, she
  *  wakes on her far ring. `listener-1` is her first part alone (won at its border), `listener` the whole fight. */
@@ -253,7 +256,8 @@ function caveGroup(group, fires) {
     Object.assign(run.story.seal, { open: true });
     // The other groups are gone: only this one wakes, when the hero stands in its room.
     for (const name of Object.keys(run.story.groups)) if (name !== group) run.story.groups[name].state = 'cleared';
-    const at = CAVE_ROOMS[group], y = LEVELS.isle.land(at.x, at.z);
+    const at = group === 'ante' && fires < 3 && run.seed % 2 ? AT_SEAL : CAVE_ROOMS[group];
+    const y = LEVELS.isle.land(at.x, at.z);
     Object.assign(run.hero, { x: at.x, z: at.z, y, px: at.x, pz: at.z, py: y, top: y, fx: at.fx, fz: at.fz, safe: { x: at.x, z: at.z, y, support: 0 } });
     // The group wakes in its first tick; the bots do not creep: the fight begins as the hero's loud entry wakes it.
     step(run, {});

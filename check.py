@@ -2143,7 +2143,7 @@ LISTENER_WATCH = """(() => {
 def check_listener(browser, url, out):
     """The Listener's duel eye (isle-cave): the `skilled` bot plays her first part for LISTENER_SECONDS of game time (60)
     from a quiet pocket of her hall. The depth test every SEEN_EVERY ticks (__lab.heroSeen, her see-through counted apart
-    as FOE); the driver's bar: blind at most 5 % and never over 1 s; FOE and THROUGH reported, their bar set by the strip.
+    as FOE); blind at most 5 % and never over 1 s, FOE at most 20 % and never over 1.5 s.
     A picture every second in --out's listener-duel (else .local/check/...), judged again by blindeye (second opinion)."""
     built = subprocess.run(['node', 'build.mjs', '--lab'], cwd=HERE, capture_output=True, text=True, timeout=180)
     assert built.returncode == 0, f'lab build failed: {(built.stderr or built.stdout)[-400:]}'
@@ -2195,6 +2195,7 @@ def check_listener(browser, url, out):
         print(f'listener duel: strip by depth {dict((v, list(depth.values()).count(v)) for v in ("ok", "FOE", "THROUGH", "BLIND"))}; blindeye (second opinion) {eye}; they disagree on {len(differ)}: {differ}', flush=True)
         assert w['sampled'] > 60 * 30, f'too little played: {facts}'
         assert w['blind'] <= .05 * n and w['longest']['blind'] <= 60, f'the hero unseen too often: {facts}'
+        assert w['foe'] <= .2 * n and w['longest']['foe'] <= 90, f'the Listener blocks the hero too often: {facts}'
         done(page, 'listener', **facts, blindeye=eye)
 
 
