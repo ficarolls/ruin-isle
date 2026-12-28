@@ -22,24 +22,31 @@ export function outsideTop(x, z, BOUNDS) {
 /**
  * The sheet's top at (x, z), world height, or null off the land: the wood's own floor (its closed wall's foot, wallAt)
  * plus the crowns' height, folding down to the moss toward the meadow and the Hearth (20 m), the glade's sky, the way
- * in and the coast (12 m). `at`: { land(x, z), BOUNDS, GLADE, FLOOR }.
+ * in and the coast (12 m). `at`: { land(x, z), BOUNDS, GLADE, FLOOR, off(x, z)?, z1? } (off: no land there, by default
+ * land gives null, a rules' memo of it keeps the coast's 24 looks cheap; z1: its north edge, SHEET_Z1).
  */
-export function sheetTop(x, z, { land, BOUNDS, GLADE, FLOOR }) {
+export function sheetTop(x, z, { land, BOUNDS, GLADE, FLOOR, off = (a, b) => land(a, b) === null, z1 = SHEET_Z1 }) {
   const y = land(x, z);
   if (y === null) return null;
   const d = outside(x, z), ground = d > 0 ? Math.min(y, Math.max(FLOOR, y - wallAt(d))) : y;
-  const border = Math.min(BOUNDS.x1 - x, SHEET_Z1 - z, x - BOUNDS.x0, z - BOUNDS.z0) / 20, sky = Math.max(0, Math.hypot(x - GLADE.x, z - GLADE.z) - (GLADE.r - 6)) / 10;
+  const border = Math.min(BOUNDS.x1 - x, z1 - z, x - BOUNDS.x0, z - BOUNDS.z0) / 20, sky = Math.max(0, Math.hypot(x - GLADE.x, z - GLADE.z) - (GLADE.r - 6)) / 10;
   let coast = 12;
-  for (let r = 3; r < coast; r += 3) for (let a = 0; a < 8; a++) if (land(x + Math.cos(a * .785) * r, z + Math.sin(a * .785) * r) === null) { coast = Math.min(coast, r); break; }
+  for (let r = 3; r < coast; r += 3) for (let a = 0; a < 8; a++) if (off(x + Math.cos(a * .785) * r, z + Math.sin(a * .785) * r)) { coast = Math.min(coast, r); break; }
   const way = x > -114 ? Math.max(0, Math.abs(z + 217) - 3) / 8 : 1, e = Math.min(1, border, sky, way, coast / 12), f = Math.sqrt(Math.max(0, 1 - (1 - e) ** 2));
   return ground - 1 + (outsideTop(x, z, BOUNDS) - 3) * f;
 }
+/** How far in from where it folds (x, z) stands, 0 to 1 (1: on top), without the coast: the rules slide down it by this. */
+export function sheetEdge(x, z, { BOUNDS, GLADE, z1 = SHEET_Z1 }) {
+  const border = Math.min(BOUNDS.x1 - x, z1 - z, x - BOUNDS.x0, z - BOUNDS.z0) / 20, sky = Math.max(0, Math.hypot(x - GLADE.x, z - GLADE.z) - (GLADE.r - 6)) / 10;
+  const way = x > -114 ? Math.max(0, Math.abs(z + 217) - 3) / 8 : 1;
+  return Math.min(1, border, sky, way);
+}
 /** How far down its side the sheet has folded at (x, z): 0 on top, 1 at the moss (the view darkens its side by it). */
-export function sheetDown(x, z, { land, BOUNDS, GLADE }) {
-  const border = Math.min(BOUNDS.x1 - x, SHEET_Z1 - z, x - BOUNDS.x0, z - BOUNDS.z0) / 20, sky = Math.max(0, Math.hypot(x - GLADE.x, z - GLADE.z) - (GLADE.r - 6)) / 10;
+export function sheetDown(x, z, { land, BOUNDS, GLADE, off = (a, b) => land(a, b) === null, z1 = SHEET_Z1 }) {
+  const border = Math.min(BOUNDS.x1 - x, z1 - z, x - BOUNDS.x0, z - BOUNDS.z0) / 20, sky = Math.max(0, Math.hypot(x - GLADE.x, z - GLADE.z) - (GLADE.r - 6)) / 10;
   let coast = 12;
-  if (land(x, z) === null) coast = 0;
-  else for (let r = 3; r < coast; r += 3) for (let a = 0; a < 8; a++) if (land(x + Math.cos(a * .785) * r, z + Math.sin(a * .785) * r) === null) { coast = Math.min(coast, r); break; }
+  if (off(x, z)) coast = 0;
+  else for (let r = 3; r < coast; r += 3) for (let a = 0; a < 8; a++) if (off(x + Math.cos(a * .785) * r, z + Math.sin(a * .785) * r)) { coast = Math.min(coast, r); break; }
   const way = x > -114 ? Math.max(0, Math.abs(z + 217) - 3) / 8 : 1, e = Math.min(1, border, sky, way, coast / 12);
   return 1 - Math.sqrt(Math.max(0, 1 - (1 - e) ** 2));
 }

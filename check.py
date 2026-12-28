@@ -1903,8 +1903,16 @@ SEEN_PIXELS = 6
 WANDER_WATCH = """(() => {
   const w = window.__wander = { frames: 0, ticks: 0, hidden: 0, near: 0, turnMax: 0, turnsOver: 0, shotCuts: 0, frameSaves: 0, turnAt: [],
     close: 0, closeRun: 0, closeLongest: 0, closeAt: [],
-    sampled: 0, blind: 0, through: 0, blindRun: 0, throughRun: 0, blindLongest: 0, throughLongest: 0, blindAt: [], throughAt: [] };
+    sampled: 0, blind: 0, through: 0, blindRun: 0, throughRun: 0, blindLongest: 0, throughLongest: 0, blindAt: [], throughAt: [], probes: [] };
   let wayWas = null, last = null, seenAt = 0, sampleAt = -1e9;
+  // The page's own reasons where a CLOSE or THROUGH run begins and where a CLOSE run passes its bar (.7 s): the refusing
+  // test of the eye's place and line (eyeWhy), the free length round his chest (around), what the eye-to-chest line
+  // passes through, and the eye's numbers. Node's grid lacks the page's small things (isle-wood, 28 Dec).
+  const probe = (kind, s) => {
+    if (w.probes.length >= 24) return;
+    const h = s.hero, chest = { x: h[0], y: h[1] + 1.1, z: h[2] }, e = { x: s.eye[0], y: s.eye[1], z: s.eye[2] };
+    w.probes.push({ kind, tick: s.tick, why: __lab.eyeWhy(), around: __lab.around(chest.x, chest.y, chest.z), hit: __lab.hit(e, chest), seen: { ...__lab.viewWay().seen } });
+  };
   const loop = () => {
     requestAnimationFrame(loop);
     const s = __lab.sight();
@@ -1934,7 +1942,8 @@ WANDER_WATCH = """(() => {
     // CLOSE: the eye nearer than 2 m to his chest (the driver, 28 Dec: the eye in his hood, three times in one walk by
     // hand, while heroSeen said seen; he fills the picture).
     const chest = Math.hypot(s.eye[0] - s.hero[0], s.eye[1] - s.hero[1] - 1.2, s.eye[2] - s.hero[2]);
-    if (chest < 2) { w.close += dt; w.closeRun += dt; if (w.closeRun > w.closeLongest) w.closeLongest = w.closeRun; if (w.closeAt.length < 12 && w.closeRun === dt) w.closeAt.push({ tick: s.tick, eye: s.eye, hero: s.hero, chest: Math.round(chest * 100) / 100 }); }
+    if (chest < 2) { w.close += dt; w.closeRun += dt; if (w.closeRun > w.closeLongest) w.closeLongest = w.closeRun; if (w.closeAt.length < 12 && w.closeRun === dt) w.closeAt.push({ tick: s.tick, eye: s.eye, hero: s.hero, chest: Math.round(chest * 100) / 100 });
+      if (w.closeRun === dt) probe('close', s); else if (w.closeRun - dt < 42 && w.closeRun >= 42) probe('close-long', s); }
     else w.closeRun = 0;
     if (s.tick - sampleAt >= EVERY) {
       const step = Math.min(s.tick - sampleAt, EVERY);
@@ -1944,7 +1953,7 @@ WANDER_WATCH = """(() => {
         w.sampled += step;
         const blind = k.whole < PIXELS, through = !blind && k.seen < PIXELS;
         if (blind) { w.blind += step; w.blindRun += step; if (w.blindRun > w.blindLongest) { w.blindLongest = w.blindRun; } if (w.blindAt.length < 12 && w.blindRun === step) w.blindAt.push({ tick: s.tick, eye: s.eye, hero: s.hero }); } else w.blindRun = 0;
-        if (through) { w.through += step; w.throughRun += step; if (w.throughRun > w.throughLongest) w.throughLongest = w.throughRun; if (w.throughAt.length < 12 && w.throughRun === step) w.throughAt.push({ tick: s.tick, eye: s.eye, hero: s.hero }); } else w.throughRun = 0;
+        if (through) { w.through += step; w.throughRun += step; if (w.throughRun > w.throughLongest) w.throughLongest = w.throughRun; if (w.throughAt.length < 12 && w.throughRun === step) w.throughAt.push({ tick: s.tick, eye: s.eye, hero: s.hero }); if (w.throughRun === step) probe('through', s); } else w.throughRun = 0;
       }
     }
     if (s.tick - seenAt > 60) { seenAt = s.tick; __lab.fillHearts(); }
@@ -2028,6 +2037,8 @@ def check_wander(browser, url, out):
             page.wait_for_timeout(250)
         page.evaluate("() => __lab.drive(null)")
         w = page.evaluate('() => window.__wander')
+        (frames_dir / 'probes.json').write_text(json.dumps(w.get('probes', []), indent=1), encoding='utf-8')
+        print(f'forest wander seed {seed}: {len(w.get("probes", []))} probes of the eye where CLOSE or THROUGH began, in {frames_dir / "probes.json"}', flush=True)
         seen, fine = seen_bar(w)
         facts = {'seed': seed, 'ticks': w['ticks'], 'hidden': w['hidden'], 'near': w['near'], 'turnMax': round(w['turnMax'], 1), 'turnsOver': w['turnsOver'], 'shotCuts': w['shotCuts'], 'frameSaves': w['frameSaves'], **seen}
         facts['blindAt'], facts['throughAt'], facts['turnAt'], facts['closeAt'] = w['blindAt'], w['throughAt'], w['turnAt'], w['closeAt']
