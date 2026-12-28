@@ -74,10 +74,11 @@ function stageOf(run, blocked = sideOf?.blocked ?? (() => false)) {
   const flick = at(k, .35 - .4), white = at(k, .35 + .4, -.15);
   return {
     h, o, D, S, M, flick, white,
-    // Peek: on the hollow from beside Tavi, at the height of his face.
-    hollowEye: at(-.4, .7, -.05),
+    // Open over his clear shoulder. On the other side the shaft of the spear on his
+    // back cuts right across the hollow and Flick, even when the camera itself is free.
+    hollowEye: at(-.45, .85 * sideOf.side, .08),
     // StepOut: the two flames from behind Tavi's shoulder, the trunk and its hollow behind them.
-    twoEye: at(-.5, 1.25, .2),
+    twoEye: at(-.5, 1.1 * sideOf.side, .2),
     // LookOver: over Flick's shoulder onto the White Flame looking him over.
     // (from the tree's side, so Flick stands at the frame's edge and Tavi watches behind the White Flame)
     lookEye: { x: flick.x - S.x * .9 + D.x * .35, y: y + .1, z: flick.z - S.z * .9 + D.z * .35 },
@@ -98,7 +99,8 @@ function flameAt(run, t) {
   const st = stageOf(run), { o, h } = st, face = (from, to) => Math.atan2(to.x - from.x, to.z - from.z);
   const atFlick = face(st.white, st.flick), atTavi = face(st.white, h), i = beatAt(t), [from, clip, long] = BEATS[i];
   const next = BEATS[i + 1]?.[0] ?? SCENE.end, k = (t - from) / Math.max(.01, next - from), time = Math.min(long, (t - from) * (long / Math.max(.01, next - from)));
-  const inHollow = { x: o.x, y: o.y - .3, z: o.z };
+  // The bark is faceted. Keep the face just outside the lip on every approach.
+  const inHollow = { x: o.x + o.fx * .2, y: o.y - .3, z: o.z + o.fz * .2 };
   // Turned to Flick, but open to the eye of the beat (a three-quarter face, never edge-on).
   const toward = eye => face(st.white, lerp3(st.flick, eye, .45));
   let p = st.white, yaw = atFlick, size = 1;
@@ -131,7 +133,7 @@ function flickAt(run, t) {
 }
 
 /** The eye and lens of each beat: wide screens the shore meeting's 36 mm, tall ones 50 (more of the body in a narrow frame). */
-const LENS = { wide: { hollow: 36, two: 34, look: 40, back: 40, bow: 34, lift: 30 }, tall: { hollow: 50, two: 46, look: 54, back: 54, bow: 46, lift: 42 } };
+const LENS = { wide: { hollow: 32, two: 30, look: 40, back: 40, bow: 34, lift: 30 }, tall: { hollow: 50, two: 46, look: 54, back: 54, bow: 46, lift: 42 } };
 
 /**
  * The scene of the power, a held shot for each beat (cut, softened over a tenth of a second): the hollow, the two
@@ -154,7 +156,7 @@ export function flameShot(run, rig, at, real, calm, blocked = () => false) {
   const lens = LENS[rig.camera.aspect < 1 ? 'tall' : 'wide'], mid = (a, b, up = 0) => ({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 + up, z: (a.z + b.z) / 2 });
   let eye, look, mm;
   if (t < SCENE.out) { eye = st.hollowEye; look = { x: st.o.x, y: st.o.y - .2, z: st.o.z }; mm = lens.hollow; }
-  else if (t < SCENE.look) { eye = st.twoEye; look = mid(st.flick, f, -.05); mm = lens.two; }
+  else if (t < SCENE.look) { eye = st.twoEye; look = mid(st.flick, f, .10); mm = lens.two; }
   else if (t < SCENE.turn) { eye = st.lookEye; look = { x: st.white.x, y: st.white.y + .05, z: st.white.z }; mm = lens.look; }
   else if (t < SCENE.bow) { eye = st.backEye; look = { x: st.flick.x, y: st.flick.y + .05, z: st.flick.z }; mm = lens.back; }
   else if (t < SCENE.blade) { eye = st.bowEye; look = mid(st.white, { x: st.h.x, y: st.h.y + 1.45, z: st.h.z }); mm = lens.bow; }
