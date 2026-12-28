@@ -8,6 +8,7 @@ import { sample } from '../../../../levels/isle/forest/antlerPath.js';
 import { GLOW_FLAME, auraMaterial } from '../../../flick.js';
 import { HOURS } from '../mood.js';
 import { shared } from '../../../light.js';
+import { BARK_WINDOW } from '../../../glows.js';
 import { GLADE_DRY } from '../../../../levels/isle/forest/toys.js';
 
 export const ANTLER_PROPS = {
@@ -516,10 +517,16 @@ if (uSleep > .5) {
   if (hash1(floor(gl_FragCoord.xy)) < cut) discard;
 }`
     } : {} });
-    if (alive) post.userData.sightCut = true;
+    if (alive) {
+      post.userData.sightCut = true;
+      post.userData.eyePass = true;
+    }
     return post;
   }
-  return toon({ key: `${key}-${o.name}`, map: o.material.map, color: o.material.map ? 0xffffff : o.material.color, uniforms, see, ...alive ? { ash: false, albedo: dust } : {} });
+  const body = toon({ key: `${key}-${o.name}`, map: o.material.map, color: o.material.map ? 0xffffff : o.material.color, uniforms, see,
+    ...alive ? { ash: false, head: 'uniform float uSleep;\n', albedo: dust + `\nif (uSleep > .5) {${BARK_WINDOW}}` } : {} });
+  if (alive) body.userData.sightCut = true;
+  return body;
 }
 
 const LOOPS = new Set(['Sleep', 'Idle', 'Walk', 'Run', 'Rest', 'Tired', 'Kneel', 'Charge']);
@@ -545,7 +552,7 @@ export function makeAntler(gltf, toon) {
     group,
     update(run, s) {
       const st = s.antler, root = st.root;
-      uniforms.uSleep.value = st.mode === 'sleep' ? 1 : 0;
+      uniforms.uSleep.value = st.mode === 'sleep' && run.part === 'forest' && s.flame !== 'scene' ? 1 : 0;
       group.position.set(root.x, root.y, root.z);
       group.rotation.y = root.yaw;
       const clip = clips[st.clip] ?? clips.Idle;

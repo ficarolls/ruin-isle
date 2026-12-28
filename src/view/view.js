@@ -766,6 +766,11 @@ export async function createView(canvas, rig, { quality = null, picture = 'auto'
         if (m?.userData.sightCut && m.allowOverride) cuts.add(m);
         else if (m?.alphaTest > 0 || m?.transparent || m?.depthWrite === false) soft.push(o);
       });
+      // The walking tree lives outside the stage. Keep all other foe depth,
+      // including transparent materials, as in the ordinary depth pass.
+      foes.group.traverseVisible(o => {
+        if (o.isMesh && o.material.userData?.sightCut && o.material.allowOverride) cuts.add(o.material);
+      });
       // Only the joined body and cape. The spear tip alone can pass the pixel
       // threshold behind a pillar, even with the whole player hidden.
       hero.group.traverseVisible(o => {

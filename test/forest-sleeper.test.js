@@ -9,17 +9,20 @@ import { createRun } from '../src/sim.js';
 import { LEVELS } from '../src/levels/index.js';
 import { floor } from '../src/levels/ground.js';
 import { toon } from '../src/view/light.js';
+import { makeModelFoe } from '../src/view/castfoes.js';
 import { eyeFor } from '../src/view/stages/isle/camera.js';
 import { forestView } from '../src/view/stages/isle/forest/index.js';
 
 // The grid depends on Antler's skinned pose. A plain land build has no antlers.
-async function sleepingForest() {
-  const files = {}, loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
+async function model(name) {
+  const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
   loader.register(() => ({ name: 'without-images', loadTexture: async () => new THREE.Texture() }));
-  for (const name of ['forest', 'antler', 'pip', 'whiteflame']) {
-    const file = readFileSync(new URL(`../public/${name}.glb`, import.meta.url));
-    files[name] = await loader.parseAsync(file.buffer.slice(file.byteOffset, file.byteOffset + file.length), '');
-  }
+  const file = readFileSync(new URL(`../public/${name}.glb`, import.meta.url));
+  return loader.parseAsync(file.buffer.slice(file.byteOffset, file.byteOffset + file.length), '');
+}
+async function sleepingForest() {
+  const files = {};
+  for (const name of ['forest', 'antler', 'pip', 'whiteflame']) files[name] = await model(name);
   const load = THREE.TextureLoader.prototype.loadAsync;
   THREE.TextureLoader.prototype.loadAsync = async () => new THREE.Texture();
   try { return await forestView.build({ toon, phone: false }, files); }
@@ -63,5 +66,46 @@ test('the returning eye clears the sleeping antlers and keeps the board in view'
     cam.updateMatrixWorld();
     const feet = new THREE.Vector3(h.x, h.y, h.z).project(cam);
     assert.ok(Math.max(Math.abs(feet.x), Math.abs(feet.y)) < .96 && feet.z < 1, `feet out at ${tick}`);
+  }
+});
+
+test('the sleeper keeps his turned horn in the camera grid while Tavi shows through', async () => {
+  const forest = await sleepingForest(), run = createRun({ level: 'isle', seed: 7 });
+  run.tale.phase = 'isle';
+  run.lit = ['meadow'];
+  LEVELS.isle.goTo(run, 'forest', []);
+  // Wander 7 at 4810, after the glade's first half turn.
+  Object.assign(run.hero, { x: -188.39, y: 14.51, z: -243.13 });
+  Object.assign(run.story.antler, { since: 1, turns: 1, root: { x: -195.4, y: 9.6, z: -232, yaw: Math.PI * 2 } });
+  for (const tick of [4781, 4811]) { run.tick = tick; forest.update(run); }
+  forest.group.updateMatrixWorld(true);
+  const antler = forest.group.getObjectByName('forest-antler');
+  const [bark, turf, posts] = [1, 2, 3].map(i => antler.getObjectByName(`AntlerBody_${i}`));
+  assert.ok(bark.material.userData.sightCut);
+  assert.ok(!turf.material.userData.sightCut);
+  assert.deepEqual([bark, turf, posts].map(o => !!o.material.userData.eyePass), [false, false, true]);
+  const { uSleep } = bark.material.userData.uniforms;
+  assert.equal(uSleep.value, 1);
+  const eye = new THREE.Vector3(-182.954, 18.887, -238.621);
+  const line = new THREE.Vector3(-188.39, 15.41, -243.13).sub(eye);
+  const [horn] = new THREE.Raycaster(eye, line.normalize(), 0, 3).intersectObject(bark, false);
+  assert.ok(horn);
+  assert.equal(forestView.eyeBlock(...horn.point.toArray(), run), 'sleeper');
+  Object.assign(run.story.antler, { mode: 'wake', clip: 'Wake', since: run.tick });
+  forest.update(run);
+  assert.equal(uSleep.value, 0);
+  assert.equal(forestView.eyeBlock(...horn.point.toArray(), run), '');
+});
+
+test('the walking tree opens a sight line during its tell, never in the forest shots', async () => {
+  const gltf = await model('mimic');
+  const tree = makeModelFoe('pretender', gltf);
+  const body = tree.group.getObjectByName('MimicBody');
+  assert.ok(body.material.userData.sightCut);
+  const { uMimic } = body.material.userData.uniforms;
+  const tell = { state: 'tell', stateTicks: 60, move: 'roots' };
+  for (const [flame, mode, open] of [['waiting', 'sleep', 1], ['scene', 'sleep', 0], ['taken', 'wake', 0], ['taken', 'sleep', 1]]) {
+    tree.update(tell, 1 / 60, 8, { part: 'forest', story: { flame, antler: { mode } } });
+    assert.equal(uMimic.value, open);
   }
 });

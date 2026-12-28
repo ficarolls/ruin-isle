@@ -6,7 +6,7 @@ import * as THREE from 'three';
 import { clone } from 'three/addons/utils/SkeletonUtils.js';
 import { toon } from './light.js';
 import { makeDebris } from './toys.js';
-import { GLOW_DARK, pieceDepth } from './glows.js';
+import { BARK_WINDOW, GLOW_DARK, pieceDepth } from './glows.js';
 
 // The Watcher's glow and his broken pieces: src/view/glows.js (the lab's cast page draws him with the same).
 const GLOW_VIOLET = { albedo: `
@@ -51,14 +51,19 @@ export function cutUniforms(pieces) {
 export function makeModelFoe(name, gltf) {
   const info = FOES[name], uniforms = { uBurn: { value: 0 }, uGone: { value: 0 }, uSick: { value: 1 }, uFight: { value: 0 }, uBroken: { value: new THREE.Vector4() }, uWound: { value: 0 }, uBlaze: { value: 0 }, uHit: { value: 0 }, uHitAt: { value: new THREE.Vector3() }, ...cutUniforms(gltf.scene.userData?.[FOES[name].file]?.pieces) };
   const model = clone(gltf.scene), group = new THREE.Group(), spin = new THREE.Group(), materials = [];
+  const mimic = name === 'pretender';
+  if (mimic) uniforms.uMimic = { value: 0 };
   model.traverse(o => {
     if (!o.isMesh) return;
     const glow = info.glow ?? {};
     // A body of plain vertex colours (the thornling's `Props`) keeps them.
     const painted = o.material.name === 'Props' && !!o.geometry.attributes.color;
     o.material = toon({ key: `foe-${name}-${o.material.name}`, map: o.material.map, color: o.material.map ? 0xffffff : o.material.color,
-      fade: true, uniforms, vertexColors: painted, head: BURN + (glow.head ?? ''), vertexHead: glow.vertexHead ?? '', vertex: glow.vertex ?? '',
-      albedo: (painted ? 'diffuseColor.rgb = vStone.rgb;\n' : '') + (glow.albedo ?? '') + BURN_ALBEDO });
+      fade: true, uniforms, vertexColors: painted, vertexHead: glow.vertexHead ?? '', vertex: glow.vertex ?? '',
+      head: BURN + (glow.head ?? '') + (mimic ? 'uniform vec4 uSee; uniform float uMimic;\n' : ''),
+      albedo: (painted ? 'diffuseColor.rgb = vStone.rgb;\n' : '') + (glow.albedo ?? '') + BURN_ALBEDO +
+        (mimic ? `\nif (uMimic > .5) {${BARK_WINDOW}}` : '') });
+    if (mimic) o.material.userData.sightCut = true;
     materials.push(o.material);
     if (o.geometry.attributes._piece) o.customDepthMaterial = pieceDepth(THREE, uniforms);
     o.castShadow = o.receiveShadow = true;
@@ -142,6 +147,7 @@ export function makeModelFoe(name, gltf) {
       look = 0; still = 0; nodT = 0; nodded = false; looked = null; lastHero = null;
     },
     update(e, dt, t, run) {
+      if (mimic) uniforms.uMimic.value = run?.part === 'forest' && run.story.flame !== 'scene' && run.story.antler?.mode !== 'wake' ? 1 : 0;
       if (playing) playing.weight = 1;
       this.posed(e, dt, t);
       bite?.(e, t);
