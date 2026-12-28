@@ -2,6 +2,7 @@
 // Old Antler, Pip and the scene of the power are beings.js (isle-forest).
 import * as THREE from 'three';
 import { BED, BOUNDS, FLOOR, GLADE } from '../../../../levels/isle/forest/land.js';
+import { THINGS } from '../../../../levels/isle/forest/toys.js';
 import { makeEyeGrid } from '../../../eyegrid.js';
 import { flameHeroPose, flameShot, makeAntler, makeFlameScene, makePip, makeRise, makeSmoke, riseShot } from './beings.js';
 import { buildLand, drawnLand, eyeInTrunk, forestSight } from './land.js';
@@ -35,11 +36,14 @@ function foeBody(run, e) {
  * standing trees, felled logs, thorns, braziers, mushrooms (run.solids: circles and boxes with their heights), with a
  * margin of .3 m. Cheap: a distance test per solid, the solids of the run only.
  */
+// Thin things the eye may stand in as in leaves (the driver, 28 Dec): the thorns, a knot of stems drawn head-high; solid
+// for him, not for the eye behind him (the wanderer pushed into the ring round the burning tree, the eye in his hood).
+const SOFT_THINGS = new Set(THINGS.filter(t => t.kind === 'thorn').map(t => `toy-${t.id}`));
 function thingBlock(run, x, y, z) {
   for (const c of run?.solids ?? []) {
     // (not the rooms' rim trunks: they are drawn soft, opened round the line to him, so the eye may stand in that row
     //  and give way back through it rather than come into his hood; the hall's south edge, 28 Dec)
-    if (c.name === 'rim-trunk') continue;
+    if (c.name === 'rim-trunk' || SOFT_THINGS.has(c.name)) continue;
     if (y < (c.low ?? -Infinity) - .3 || y > (c.high ?? Infinity) + .3) continue;
     if (c.r !== undefined ? (x - c.x) ** 2 + (z - c.z) ** 2 < (c.r + .3) ** 2 : Math.abs(x - c.x) < (c.hx ?? 0) + .3 && Math.abs(z - c.z) < (c.hz ?? 0) + .3) return c.name ?? 'solid';
   }
@@ -60,8 +64,10 @@ export const forestView = {
   // The hero's own space (1 m round him, up to his waist) is never solid to the grid: what he stands among (a root's
   // hump, a fern) must not pull the eye into him. At the eye's height the grid always holds (the Elder's bark).
   // `core`: only the drawing itself, not the grid's margin (isle camera.js: a line that begins in the margin may leave it).
+  // (his own space, 1 m round him up past his head, is never a trunk or the sleeper to the eye: its line starts at his
+  //  head, and leaning on Antler asleep the sleeper's grid cells round the body refused it from the first .4 m)
   eyeBlock(x, y, z, run, core = false) {
-    const h = run?.hero, own = !!h && (x - h.x) ** 2 + (z - h.z) ** 2 < 1 && y > h.y - .5 && y < h.y + 1.3, r = core ? .05 : .45;
+    const h = run?.hero, own = !!h && (x - h.x) ** 2 + (z - h.z) ** 2 < 1 && y > h.y - .5 && y < h.y + 2.1, r = core ? .05 : .45;
     // (by name, as the isle eye's own tests answer: what refuses the eye is the first thing to know when it sits wrong)
     if (!own && eyeInTrunk(x, y, z, r)) return 'trunk';
     if (!own && sleeper.on && (core ? sleeper.grid.at(x, y, z) : sleeper.grid.touches(x, y, z, r))) return 'sleeper';

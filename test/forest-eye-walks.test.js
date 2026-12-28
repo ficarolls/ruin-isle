@@ -109,8 +109,9 @@ test('running up the way in, the eye never comes nearer than 2 m to his chest', 
 // box's edge, and the eye's margin off a rising land refused every place beside him, so it sat in his hood. Pressed
 // there 2 s in 16 ways, the eye stays 2 m off his chest at least 97 % of the time, and never under it for .7 s.
 // And at the hall's south edge (look 1102): there the rooms' rim trunks, solid in the rules, refused the eye a place
-// in their soft row, and walking back at it he came into its face.
-for (const [name, x, z, fx, fz] of [['the outer wall at the mouth', -71.95, -219.69, -.78, -.63], ["the hall's south edge", -101.14, -226.68, -.93, -.36]]) test(`pressed against ${name}, the eye keeps out of his hood`, () => {
+// in their soft row, and walking back at it he came into its face. And in the ring of thorns: thin, drawn head-high,
+// solid for him, they refused the eye behind him (the wanderer pushes into them).
+for (const [name, x, z, fx, fz] of [['the outer wall at the mouth', -71.95, -219.69, -.78, -.63], ["the hall's south edge", -101.14, -226.68, -.93, -.36], ['the ring of thorns at the burning tree', -155.21, -191.57, 0, 1]]) test(`pressed against ${name}, the eye keeps out of his hood`, () => {
   let all = 0, close = 0, longest = 0;
   for (let k = 0; k < 16; k++) {
     const run = forestRun(), at = floor(run, x, z, 16).y;

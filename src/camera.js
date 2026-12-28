@@ -333,7 +333,9 @@ export function createCamera() {
         //  shore's deck a bell at his back stood it up 13 m over him with open air beside)
         const TURNS = [0, .4, -.4, .8, -.8, 1.2, -1.2, 1.6, -1.6, 2, -2, 2.4, -2.4, 2.8, -2.8, Math.PI];
         const lowOpen = () => TURNS.some(turn => Math.abs(turn) <= 1.2 && Math.abs(aside + turn) <= 2.2 && (() => { const w = yaw + aside + turn; offset.set(-Math.sin(w) * cp, dy, -Math.cos(w) * cp); return place.clip(pivot, offset, length, run) >= Math.min(3, length * .5); })());
-        if (limit < 2 && !pitHigh && !lowOpen()) {
+        // (and in any case when it is right at his head, under 1.2 m: over a head-high bramble or a sleeping body behind
+        //  him, rather than in his hood while the aside goes round)
+        if (!pitHigh && !far && (limit < 1.2 || limit < 2 && !lowOpen())) {
           // (the side over the rim nearest to where it looks now: round him in steps, each at three heights)
           search: for (const turn of TURNS) for (const deg of [55, 65, 75]) {
             const a = deg * RAD, c = Math.cos(a), w = yaw + aside + turn;
@@ -402,7 +404,7 @@ export function createCamera() {
         limit = place.clip(pivot, offset, length, run);
       }
       offset.set(dx, dy, dz);
-      Object.assign(seen, { back, limit, above, lift, squeeze, high, length, aside, saves: lastTurn.saves });
+      Object.assign(seen, { back, limit, above, lift, squeeze, high, length, aside, saves: lastTurn.saves, free, pit: pitHigh });
       if (place.swingTight?.(run) && !still) {
         // In a place that asks (the forest's rooms) the eye never jumps in: it comes in at most .3 m a tick, and it
         // starts early, from the room it will have where he is going (his place in .35 s), so its turn stays under the
@@ -417,7 +419,10 @@ export function createCamera() {
         for (let k = 0; k < 10 && place.blocked(aheadAt.x, aheadAt.y, aheadAt.z, run); k++) aheadAt.y += .25;
         // (where he will be is inside a wall he walks at, he will not get there: that place says nothing; the mushroom
         //  well's floor, where it held the eye in his hood for seconds)
-        const ahead = Math.hypot(goX, goZ) > .5 && !place.blocked(aheadAt.x, aheadAt.y, aheadAt.z, run) ? place.clip(aheadAt, offset, length, run) : limit, target = Math.min(limit, ahead + .4);
+        const ahead = Math.hypot(goX, goZ) > .5 && !place.blocked(aheadAt.x, aheadAt.y, aheadAt.z, run) ? place.clip(aheadAt, offset, length, run) : limit;
+        // (the look ahead brings the eye in early, but never into his hood: under 2.4 m only the line where he stands now
+        //  may take it; in the well it held the eye at 1.4 m with 4 m of line behind him)
+        const target = Math.min(limit, Math.max(ahead + .4, Math.min(limit, 2.4)));
         free = handNow ? target : target < free ? Math.max(target, ease(free, target, 24, dt), free - 18 * dt) : ease(free, target, free < 2.4 || target > free * 2 ? 8 : 3, dt);
       } else {
         free = limit < free ? ease(free, limit, 24, dt) : ease(free, limit, 3, dt);
@@ -526,7 +531,9 @@ export function createCamera() {
       // it comes back toward the hero to the nearest free point.
       // The point it comes back to must be free too: where the pivot is inside (under a low root), it goes down toward
       // his chest until it is free.
+      seen.pulled = false;
       if (place.blocked?.(camera.position.x, camera.position.y, camera.position.z, run)) {
+        seen.pulled = true;
         freeAt.copy(pivot);
         for (let down = 0; down < EYE * tall - .9 * tall && place.blocked(freeAt.x, freeAt.y, freeAt.z, run); down += .1) freeAt.y = pivot.y - down - .1;
         offset.subVectors(camera.position, freeAt);
