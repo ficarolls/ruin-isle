@@ -2,7 +2,7 @@
 // he comes down into the trench; it is forgotten whole if he leaves the shore or the trench before she wakes (rule 3).
 // The walls are the sea standing either side: the trench's own sides hold him in the rules (the reef 4 m over it to the
 // west, the rock to the east), so running into one pushes him back with a splash and costs nothing; the danger is she.
-import { beginLift, ride } from './lift.js';
+import { beginLift, ride, SUMMIT } from './lift.js';
 import { mouthStep } from './mouth.js';
 import { standAgain } from '../../../toys.js';
 import { CENTER, CLOSE, HALF, inset, squeeze } from './narrow.js';
@@ -24,7 +24,7 @@ export function retryTide(run, events) {
   const e = addGuardian(run, 'tide', { x: x - HALF - FIELD.deep, y, z }, events);
   Object.assign(e, { hp: e.maxHp * (2 / 3), part: 1, calm: run.tick + 60 });
   tideOf(e).stalked = 0;
-  Object.assign(f, { state: 'on', id: e.id, pearls: [], closed: 1, splashAt: -1e9, tries: f.tries + 1 });
+  Object.assign(f, { state: 'on', id: e.id, part: e.part, pearls: [], closed: 1, splashAt: -1e9, tries: f.tries + 1 });
   standAgain(run, 'tide');
   events.push({ type: 'tideFight', state: 'on', id: e.id, retry: true });
 }
@@ -32,7 +32,7 @@ export function retryTide(run, events) {
 export function forgetTide(run) {
   const f = run.story.fight;
   if (f?.state !== 'on') return;
-  Object.assign(f, { state: 'idle', id: null, reached: false, closed: 0, pearls: [] });
+  Object.assign(f, { state: 'idle', id: null, part: 0, reached: false, closed: 0, pearls: [] });
   standAgain(run, 'tide');
 }
 
@@ -52,14 +52,20 @@ export function fightStep(run, events) {
     // The first try teaches (LESSON); after a defeat she comes at her full pace: he knows her by then.
     f.tries = (f.tries ?? 0) + 1;
     e.lesson = f.tries === 1;
-    Object.assign(f, { state: 'on', id: e.id });
+    Object.assign(f, { state: 'on', id: e.id, part: e.part });
     // Saved as it begins: a defeat comes back knowing it was tried (no lesson the second time).
     events.push({ type: 'tideFight', state: 'on', id: e.id }, { type: 'save', why: 'tideFight' });
     return;
   }
-  if (f.state === 'won') return ride(run, f, events);
+  if (f.state === 'won') {
+    f.atBowl = hero.y >= SUMMIT.y - .5 && !run.lit.includes('shore');
+    return ride(run, f, events);
+  }
   if (f.state !== 'on') return;
   if (!her) { forgetTide(run); return; }
+  // Hear the next part as the walls start moving. Both shifts pass
+  // the same widths, and the guardian's counter changes at their end.
+  f.part = her.part + (her.state === 'shift' ? 1 : 0);
   if (woken(her)) {
     her.fireWeak = false;
     beginLift(run, f, events);

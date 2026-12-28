@@ -1,4 +1,5 @@
 import { createMusic } from './music.js';
+import { stage as tideStage } from '../levels/isle/shore/tide.js';
 import { note } from './synth.js';
 
 export const TEMPO = 72;
@@ -114,8 +115,27 @@ export const SCENES = {
   memory: { parts: { isleHush: .25 }, ambience: { wind: .15 } },
   // The cave (isle-cave): almost silence, the hush low and far; held: a bell listens at his face, all else sinks away.
   caveHush: { parts: { isleHush: .16 }, ambience: { wind: .06 } },
-  caveHeld: { parts: {}, ambience: { wind: .11 } }
+  caveHeld: { parts: {}, ambience: { wind: .11 } },
+  // Only the recorded loops here. If one cannot load, the sea and wind
+  // continue without asking for the prologue's synthesis buffers.
+  coast: { parts: {}, ambience: { sea: .7, wind: .24 } },
+  ebb: { parts: {}, ambience: { sea: .55, wind: .28 } },
+  reef: { parts: {}, ambience: { sea: .35, wind: .37 } },
+  whiteLine: { parts: {}, ambience: { sea: 1, wind: .5 } },
+  tideWall: { parts: {}, ambience: { sea: .8, wind: .33 } },
+  tideCross: { parts: {}, ambience: { sea: .75, wind: .4 } },
+  tideMouth: { parts: {}, ambience: { sea: .65, wind: .45 } },
+  tideLift: { parts: {}, ambience: { sea: .7, wind: .25 } },
+  cage: { parts: {}, ambience: { wind: .11 } }
 };
+
+function shoreScene({ fight, tide } = {}) {
+  if (fight?.state === 'on') return ['tideWall', 'tideCross', 'tideMouth'][fight.part] ?? 'tideWall';
+  if (fight?.state === 'won' && (fight.lift || fight.atBowl || fight.asked)) return 'tideLift';
+  if (tide?.phase !== 'low') return 'coast';
+  const stage = tideStage(tide);
+  return stage === 'ebb' ? 'ebb' : stage === 'out' ? 'reef' : 'whiteLine';
+}
 
 const vigilScenes = { bridge: 'storm', horde: 'fight', colossus: 'fight', king: 'shadow', fall: 'fallen' };
 export function sceneOf({ state, level, step, waking, part, lit = 0, film, story }) {
@@ -127,7 +147,8 @@ export function sceneOf({ state, level, step, waking, part, lit = 0, film, story
   if (level === 'isle' || level === 'yard') {
     // The film of the first fire: silence until the column takes (2.8 s), then the theme.
     if (film === 'sunrise') return (story?.film ?? 0) < 168 ? 'silence' : 'shore';
-    if (film === 'memory' || part === 'terrace') return 'memory';
+    if (film === 'memory' || part === 'terrace') return story?.n === 4 ? 'cage' : 'memory';
+    if (part === 'shore') return shoreScene(story);
     // The forest's scene of the power: a hush while the two flames meet, the theme as Tavi lifts the burning sword.
     if (part === 'forest' && story?.flame === 'scene') return (story.flameTick ?? 0) < 312 ? 'silence' : 'shore';
     if (part === 'meadow' && (step === 'watcher' || step === 'court' && story?.wave > 0)) return 'fight';
@@ -158,7 +179,7 @@ export function createScore(engine, music = {}) {
   }
   function apply(now = false) {
     if (!engine.open) return;
-    immediate = now || wanted === 'silence' || wanted === null;
+    immediate = now || wanted === 'silence' || wanted === 'cage' || wanted === null;
     const time = engine.now();
     transition = immediate ? time : nextBar(time);
     const scene = SCENES[wanted] ?? SCENES.silence;
