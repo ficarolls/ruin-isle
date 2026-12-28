@@ -6,7 +6,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { makeFires } from '../../vigil/fire.js';
-import { SPOTS, BOUNDS, CROWN, FLOATER, FLOATER_AT, GRID, GUT, HALL, HOLE, LEDGE, MAST, RAMPS, RING, TOWER, TRENCH, fineAt, land, pondAt, rampAt, ringCorner } from '../../../../levels/isle/shore/land.js';
+import { SPOTS, BOUNDS, CROWN, FLOATER, FLOATER_AT, GRID, GUT, HALL, HOLE, LEDGE, MAST, RAMPS, REEF, RING, TOWER, TRENCH, fineAt, land, pondAt, rampAt, ringCorner } from '../../../../levels/isle/shore/land.js';
 import { BELLS, FIXED, RAMP_RUN, notesOf, rampPose } from '../../../../levels/isle/shore/index.js';
 import { TIMES, levels, stage } from '../../../../levels/isle/shore/tide.js';
 const TIMES_WARN = TIMES.warn;
@@ -16,6 +16,7 @@ import { MOUTH } from '../../../../levels/isle/shore/mouth.js';
 import { CENTER, WRECKS, inset, rise } from '../../../../levels/isle/shore/narrow.js';
 import { TIDE_HITS } from '../../../../levels/isle/shore/tide-guardian.js';
 import { shoreFolk } from './folk.js';
+import { strandRock } from './headlands.js';
 import { makeMotherTide } from './mother.js';
 
 /** The colours of the blocks, in the plain pictures' range (the ash takes most of their colour; the colour wave of the
@@ -78,6 +79,7 @@ function landGeometry() {
     g.computeVertexNormals();
     parts.push(g);
   }
+  parts.push(strandRock(facets));
   return mergeGeometries(parts);
 }
 
@@ -173,7 +175,25 @@ function wreckParts() {
 function thingsGeometry() {
   const parts = FIXED.filter(p => p.name !== 'vault').flatMap(p => p.name && WRECK_NAMES.has(p.name) ? hullParts(p) : [block(p.x0, p.x1, Math.max(p.low, -6), p.top, p.z0, p.z1, TINT.deck)]);
   parts.push(...wreckParts());
-  // The mast on its isle, and the hall's ruined walls are the land's.
+  // The nest and its rigging follow the reef's own sloping walk.
+  const mastX = MAST.x, footZ = MAST.z + 18, height = MAST.nest - REEF.y, span = 18 - MAST.half;
+  const rung = (side, t, lift) => [mastX + side * 1.06, REEF.y + t * height + lift, footZ - t * span];
+  for (let i = 0; i <= 34; i++) {
+    const t = i / 34;
+    parts.push(beam(rung(-1, t, .015), rung(1, t, .015), .12, i % 3 ? TINT.deck : TINT.hull));
+  }
+  for (const side of [-1, 1]) {
+    for (const lift of [0, .83]) parts.push(beam(rung(side, 0, lift), rung(side, 1, lift), .095, TINT.rope));
+    for (let i = 0; i <= 8; i++) {
+      const t = i / 8;
+      parts.push(beam(rung(side, t, -.1), rung(side, t, .94), .14, TINT.hull));
+    }
+    const at = (z, y) => [mastX + side * MAST.half, MAST.nest + y, MAST.z + z];
+    parts.push(beam(at(-2.5, .8), at(2.5, .8), .14, TINT.rope));
+    for (const z of [-2.5, 0, 2.5]) parts.push(beam(at(z, -.4), at(z, .92), .2, TINT.hull));
+    parts.push(beam(at(2.5, .8), [mastX, MAST.nest + 6.8, MAST.z], .095, TINT.rope));
+  }
+  parts.push(beam([mastX, MAST.nest + 6, MAST.z - 3], [mastX, MAST.nest + 7, MAST.z + 3], .24, TINT.hull));
   parts.push(block(MAST.x - .3, MAST.x + .3, MAST.nest, MAST.nest + 9, MAST.z - .3, MAST.z + .3, TINT.deck));
   // A bronze rim on basalt at the very point where the story accepts the light.
   const { x, y, z } = SPOTS.bowl;
@@ -275,9 +295,12 @@ const FLOOR_LIGHT = /* glsl */`
   // Water-worn joints on the Crown and the eastern cliff above the trench.
   // The lowest courses catch reflected light as the saddle crosses the sea.
   bool crown = pXZ.x >= ${CROWN.x0 - 1.1} && pXZ.x <= ${CROWN.x1 + 1.1} &&
-               pXZ.y >= ${CROWN.z0 - 1.1} && pXZ.y < ${CROWN.z1}.;
+               pXZ.y >= ${CROWN.z0 - 1.7} && pXZ.y < ${CROWN.z1}.;
   bool eastCliff = abs(pXZ.x - ${TRENCH.x1}.) < 2. && pXZ.y < ${LEDGE.z1}.;
-  if ((crown || eastCliff) && vN.y < .85) {
+  bool cliffEdge = abs(pXZ.x) > 149. || pXZ.y < ${BOUNDS.z0}. || (pXZ.x >= ${TRENCH.x1}. && pXZ.y < ${GUT.z0}.);
+  // The grid shares normals across the toe of a cliff. Leave the flat cell to the sand.
+  bool rockFace = vAt.y > ${TRENCH.y + .001} || !(crown || eastCliff);
+  if ((crown || eastCliff || cliffEdge) && rockFace && vN.y < .85) {
     float side = pXZ.x + pXZ.y;
     vec2 rock = vec2(side, vAt.y);
     float chips = vnoise(rock * 3.) * .12 + vnoise(rock * .85) * .24;
@@ -289,8 +312,18 @@ const FLOOR_LIGHT = /* glsl */`
     vec3 stone = mix(vec3(.105,.124,.175), vec3(.41,.35,.32), grain * .54 + chips);
     stone *= .72 + .28 * joint + .17 * smoothstep(.86, .99, fract(bed));
     float spray = 1. - smoothstep(.1, 3., vAt.y - level + chips);
-    outgoingLight = mix(stone, vec3(.052, .135, .165), spray * .78);
+    float warm = .5 + .5 * dot(normalize(vN), uSun);
+    stone *= mix(vec3(.48,.51,.68), vec3(1.14,.91,.79), warm);
+    vec3 strata = mix(vec3(.155,.132,.18), stone, .45 + .22 * n1);
+    float shelves = smoothstep(.53,.9, vN.y + chips * .55);
+    strata = mix(strata, vec3(.19,.195,.123), shelves);
+    vec3 wet = mix(vec3(.038,.093,.136), vec3(.079,.19,.2), warm);
+    outgoingLight = mix(outgoingLight, mix(strata, wet, spray * .69), .81);
     outgoingLight += vec3(.075, .21, .2) * spray * smoothstep(.7,.91,vnoise(rock * vec2(.6, 2.) - uTime * .55));
+    if (crown && uTrenchInset >= 0.) {
+      float surf = 1. - smoothstep(.02,.33, vAt.y + 9. - chips - .18 * sin(side * 3. + uTime * 2.));
+      outgoingLight += vec3(.035,.19,.21) * surf * (.1 + n2);
+    }
   }
   // A burst or a turn along the walls can put the portrait boom inside
   // the east bank or the Crown. Cut just the submerged face between
@@ -299,7 +332,7 @@ const FLOOR_LIGHT = /* glsl */`
     bool east = pXZ.x >= ${TRENCH.x1 - .05} && pXZ.x < cameraPosition.x &&
                 pXZ.y > ${TRENCH.z0}. && pXZ.y < ${TRENCH.z1}.;
     // The last half-metre cell ramps from sand to the top of the Crown.
-    bool south = pXZ.y >= ${CROWN.z0 - .5} && pXZ.y < cameraPosition.z &&
+    bool south = pXZ.y >= ${CROWN.z0 - 1.7} && pXZ.y < cameraPosition.z &&
                  pXZ.x > ${CROWN.x0 - 1}. && pXZ.x < ${CROWN.x1 + 1}.;
     if (east || south) discard;
   }
@@ -309,12 +342,15 @@ const FLOOR_LIGHT = /* glsl */`
     discard;
   }
   // Light thrown back by the two walls, rippling in a thin film on the trench floor.
-  if (uTrenchInset >= 0. && vAt.y < ${TRENCH.y + .1} && pXZ.y < ${TRENCH.z1}. && pXZ.y > ${TRENCH.z0}. && pXZ.x > ${TRENCH.x0}. && pXZ.x < ${TRENCH.x1}.) {
+  if (uTrenchInset >= 0. && vAt.y < ${TRENCH.y + .001} && pXZ.y < ${TRENCH.z1}. && pXZ.y > ${TRENCH.z0}. && pXZ.x > ${TRENCH.x0}. && pXZ.x < ${TRENCH.x1}.) {
     // Trace the sky's reflection only as far as the nearest standing
     // bank. A shallow look catches its foot, a steeper one its bright lip.
     vec4 box = uTideCut + vec4(uTrenchInset, 0., -uTrenchInset, 0.);
     vec2 edge = min(pXZ - box.xy, box.zw - pXZ);
     float bank = min(edge.x, pXZ.y - uTideCut.y);
+    // Short runs of foam catch in the notch against the Crown.
+    float toe = uTideCut.w - pXZ.y - .48;
+    bank = min(bank, toe + .17 + .68 * vnoise(pXZ * .9));
     vec2 toBank = mix(box.zw, box.xy, step(vec2(0.), v.xz)) - pXZ;
     vec2 reach = abs(toBank) / max(abs(v.xz), vec2(.001));
     float path = min(reach.x, v.z > .0 ? reach.y : 1e3);
@@ -360,13 +396,43 @@ const FLOOR_LIGHT = /* glsl */`
       outgoingLight += mix(vec3(.45,.78,.85), ray, .54) * (lace * (.18 + .68 * shimmer) + water * shimmer * .47);
     }
   }
-  if (uDawn.w > 0.) {
+  // Shallow pools break the glare on the exposed reef. A thin bright
+  // edge on the seaward side separates the wet sand from standing water.
+  if (seaFloor > .01 && under < .99 && level0 > .01 && uTrenchInset < 0. && vAt.y > -8.) {
+    float ripple = vnoise(pXZ * vec2(.91, 1.6) + n2 * 1.7);
+    float tidePool = n2 * .49 + n1 * .33 + ripple * .18;
+    float water = smoothstep(.54, .61, tidePool);
+    float rim = 1. - smoothstep(.006, .026, abs(tidePool - .57));
+    float openAir = seaFloor * level0 * (1. - under) * (1. - shoreWater);
+    vec3 reflection = mix(vec3(.07,.085,.12), skyR, .23 + .39 * fres);
+    float sparkle = smoothstep(.68, .95, ripple + .18 * streak);
+    outgoingLight = mix(outgoingLight, reflection, openAir * (.06 + .32 * water));
+    outgoingLight += vec3(1.,.83,.56) * openAir * (.028 * rim + .31 * sparkle * (water + rim)) * (.22 + .78 * sh) * (.4 + .6 * sunR);
+  }
+  // Weathered timbers on the outside of the steep climb to the nest.
+  if (abs(pXZ.x - ${MAST.x}.) < 3. && pXZ.y > ${MAST.z - 3}. && pXZ.y < ${MAST.z + 18}. && vAt.y > ${REEF.y + .14}) {
+    float row = vAt.y * 1.52 + .1 * n2;
+    float split = smoothstep(.02, .09, fract(row));
+    float timber = .73 + .19 * hash1(vec2(floor(row), 7.)) + .12 * vnoise(vec2(pXZ.y, row * 9.));
+    float post = 1. - smoothstep(.035,.057, abs(fract((pXZ.y - ${MAST.z}.) / 3.1) - .5));
+    float brace = 1. - smoothstep(.025,.046, abs(fract((pXZ.y + vAt.y) / 4.1) - .5));
+    vec3 wood = mix(vec3(.098,.058,.048), vec3(.37,.23,.14), split * timber);
+    outgoingLight = mix(outgoingLight, wood * (1. - .57 * max(post, brace)) * (.57 + .43 * sh), .83);
+  }
+  if (uDawn.w > 0. && distance(pXZ, uDawn.xz) < 17.) {
     vec3 toD = uDawn.xyz - vAt; float dD = length(toD);
     float fallD = max(0., 1. - dD / 17.); fallD *= fallD;
     float wrapD = clamp((dot(n, toD / max(dD, .001)) + .25) / 1.25, 0., 1.);
     float angD = atan(vAt.z - uDawn.z, vAt.x - uDawn.x);
     float raysD = .45 + .55 * pow(.5 + .5 * sin(angD * 9. + vnoise(vec2(angD * 2.5, 1.)) * 5.), 3.);
-    outgoingLight += vec3(1., .7, .32) * fallD * wrapD * raysD * 1.3 * uDawn.w * (1. - under);
+    float ridge = vnoise(pXZ * 1.9 + vAt.y);
+    float basin = 1. - smoothstep(6., 9., length(toD.xz));
+    float vein = smoothstep(.37, .84, ridge) * basin;
+    float rim = abs(length(toD.xz) - ${HOLE.r}. + (ridge - .5) * .65);
+    float rockSalt = (1. - smoothstep(.03,.53,rim)) * smoothstep(.16,.8,n2 + ridge * .36);
+    outgoingLight += vec3(.33,.21,.12) * rockSalt * uDawn.w * (1. - under);
+    outgoingLight *= 1. - .36 * vein;
+    outgoingLight += vec3(1., .7, .32) * (1. - .43 * vein) * fallD * wrapD * raysD * 1.3 * uDawn.w * (1. - under);
   }
 }`;
 
@@ -384,7 +450,7 @@ void main() {
   vec3 foot = (modelMatrix * vec4(0., 0., 0., 1.)).xyz;
   vec2 toward = cameraPosition.xz - foot.xz;
   float away = length(toward);
-  vNear = smoothstep(14., 30., away);
+  vNear = smoothstep(7., 45., away);
   vec2 across = away > .01 ? vec2(toward.y, -toward.x) / away : vec2(1., 0.);
   // While the sea lies out it is the goal: a third wider.
   float width = mix(3.6, 5.5, position.y) * (1. + .35 * uOut);
@@ -395,12 +461,17 @@ void main() {
 uniform float uOn, uOut, uTime; varying vec2 vBeam; varying float vNear;
 void main() {
   float x = abs(vBeam.x), y = vBeam.y;
-  float core = exp(-x * x * 9.), skirt = (1. - smoothstep(.05, 1., x)) * (1. - x);
+  // Flare out across the rim, then gather into the distant beacon.
+  float spread = 1. + 2.8 * exp(-y * 8.);
+  float core = exp(-x * x * 9. / spread), skirt = (1. - smoothstep(.05, 1., x)) * (1. - x);
   float shimmer = 1. + .12 * sin(y * 17. - uTime * .9);
-  float fade = pow(1. - y, 2.2) * smoothstep(0., .12, y) * vNear * uOn;
+  float fade = pow(1. - y, 2.2) * smoothstep(0., .12, y) * uOn;
+  fade *= vNear + .19 * (1. - smoothstep(.08, .31, y)) * (1. - vNear);
   // Out of the water the low sun and the white clouds behind it washed it out (the driver): stronger and warmer then.
   vec3 hot = mix(vec3(.62, .42, .17), vec3(1., .6, .2), uOut), warm = mix(vec3(.26, .16, .06), vec3(.42, .22, .06), uOut);
-  gl_FragColor = vec4((hot * core + warm * skirt) * shimmer * fade * (1. + .9 * uOut), 1.);
+  float shafts = pow(.5 + .5 * sin(atan(vBeam.x * .16, y + .04) * 30. + .2 * uTime), 4.);
+  float rays = (1. - smoothstep(.1, .42, y)) * (1. - smoothstep(.48, 1., x));
+  gl_FragColor = vec4((hot * core + warm * skirt + hot * shafts * rays * .63) * shimmer * fade * (1. + .9 * uOut), 1.);
 }`
   });
   const mesh = new THREE.Mesh(geometry, material);
@@ -424,7 +495,8 @@ void main() {
   glow.name = 'shore-shaft-foot';
   glow.renderOrder = 7;
   mesh.add(glow);
-  glow.position.set(0, .08, 0);
+  // The shaft lights the sand below the slab, never the coplanar top of it.
+  glow.position.set(0, .025, 0);
   return { mesh, glow, on: material.uniforms.uOn, out: material.uniforms.uOut };
 }
 

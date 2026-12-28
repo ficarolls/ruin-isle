@@ -457,7 +457,7 @@ void main() {
   float original = clamp((position.x - ${c.x.toFixed(2)}) / ${(c.z - c.x).toFixed(2)}, 0., 1.);
   float x = position.x + mix(uCorridor.x - ${c.x.toFixed(2)}, uCorridor.z - ${c.z.toFixed(2)}, original);
   if (kind.x > 1.5) {
-    vLip = 0.;
+    vLip = position.y;
     vFace = kind.x;
     vOut = vec2(0.);
     vAt = vec3(x, mix(uWallY.x + (kind.x < 2.5 ? .115 : -.04), wallTop(), position.y), position.z);
@@ -508,9 +508,12 @@ varying vec3 vAt; varying float vFace, vLip; varying vec2 vOut;
 // The walls' own glass: her sea's turquoise, a little of the hour's water in it.
 const vec3 WALL_DEEP = vec3(.015, .24, .30), WALL_CLEAR = vec3(.28, .86, .80);
 void main() {
-  if (vFace > 1.5) {
+  // Looking west from the sand the short return against the Crown
+  // catches the same light and foam as the face, right up to the rock.
+  bool end = vFace > 2.5 && vFace < 3.5;
+  if (end && (uWallHero.w == 0. || cameraPosition.z >= uCorridor.w)) discard;
+  if (vFace > 1.5 && !end) {
     if (uWallHero.w == 0.) discard;
-    if (vFace > 2.5 && vFace < 3.5 && cameraPosition.z >= uCorridor.w) discard;
     if (vFace > 4.5 && vFace < 5.5 && cameraPosition.z <= vAt.z) discard;
     if (vFace > 5.5 && (cameraPosition.x - vAt.x) * (uCorridor.x + uCorridor.z - 2. * vAt.x) <= 0.) discard;
     float depth = length(vAt.xz - clamp(vAt.xz, uCorridor.xy, uCorridor.zw));
@@ -538,7 +541,7 @@ void main() {
     bool inside = foot.x > uCorridor.x && foot.x < uCorridor.z && foot.y > uCorridor.y;
     if (inside || vAt.y >= uWallHero.y - 1.) discard;
   }
-  vec3 n = normalize(mix(vec3(-vOut.x, 0., -vOut.y), vec3(-vOut.x * .3, 1., -vOut.y * .3), step(.5, vFace)));
+  vec3 n = end ? vec3(0., 0., -1.) : normalize(mix(vec3(-vOut.x, 0., -vOut.y), vec3(-vOut.x * .3, 1., -vOut.y * .3), step(.5, vFace)));
   vec3 v = normalize(vAt - cameraPosition);
   // When the eye is almost parallel to the bank the ripples can still cross his face.
   // Cut only the sliver in front of his silhouette, leaving the swell behind him.
@@ -585,7 +588,7 @@ void main() {
     c += beam * (.03 + stripe * .27 + .11 * smoothstep(.65, .93, chop)) * (.37 + up);
   }
   // Her shadow in the water: dark where the ray passes her, softer and fainter the deeper she swims.
-  if (uWallDetail.x > 0. && vFace < .5) {
+  if (uWallDetail.x > 0. && (vFace < .5 || end)) {
     vec3 exitAt = vAt + v * wallExit(vAt + v * .02, v);
     vec2 s = serpentNear(vAt, exitAt);
     float soft = .16 + s.y * .13, fade = exp(-s.y * .05);
