@@ -200,7 +200,8 @@ function rampGeometry() {
   }
   // The slot under the bridge, between the root's top end and its own foot one turn below (rules: rampAt fills it
   // inside r0 at the top's height): a block of root from the bark out to r0, its face toward the foot closed.
-  const base = pos.length / 3, wedge = [[inner, UPPER + .02], [RAMP.r0, UPPER + .02], [RAMP.r0 + .25, FLOOR - .4], [inner, FLOOR - .4]], m = 4, ws = 4;
+  // Taper the foot inward so a shoulder on the inner edge of the first step clears it.
+  const base = pos.length / 3, wedge = [[inner, UPPER + .02], [RAMP.r0, UPPER + .02], [RAMP.r0 - .45, FLOOR - .4], [inner, FLOOR - .4]], m = 4, ws = 4;
   for (let i = 0; i <= ws; i++) {
     const a = (a1 + (a0 + 360 - a1) * i / ws) * Math.PI / 180;
     for (const [r, y] of wedge) { pos.push(RAMP.x + Math.cos(a) * r, y, RAMP.z + Math.sin(a) * r); uv.push(r, 2 + i * .2); col.push(.30, .13, .056, 1); }
@@ -732,7 +733,7 @@ function placements() {
     low.push(m4(x + dx / d * r * .85, y, z + dz / d * r * .85, 1, 1, 1, Math.atan2(-dz, dx)));
   }
   // The bank's near frame (06): three big leaves and two mossy stones by his feet, in the picture's lower corners.
-  for (const [x, z, k] of [[-123.6, -202.2, 1.7], [-124.4, -209, 1.5], [-125.8, -201.2, 1.3]]) leaves.push(m4(x, (land(x, z) ?? FLOOR) - .05, z, k, k, k, hash(x, z) * 6.28));
+  for (const [x, z, k] of [[-123.6, -202.2, .8], [-124.4, -209, 1.5], [-125.8, -201.2, 1.3]]) leaves.push(m4(x, (land(x, z) ?? FLOOR) - .05, z, k, k, k, hash(x, z) * 6.28));
   for (const [x, z, k] of [[-125.2, -207.6, .55], [-124.1, -200.6, .4]]) stones.push(m4(x, (land(x, z) ?? FLOOR) - k * .45, z, k * 1.3, k, k, hash(z, x) * 6.28));
   // The glade: roots breaking through the ground at its edge (low humps one steps over), leaves, a few flat stones.
   for (let k = 0; k < 14; k++) {
@@ -823,22 +824,33 @@ const EYE_TRUNKS = [...GIANTS.map(([x, z, r]) => ({ x, z, r, y: (land(x, z) ?? F
 const inRampRoot = (x, y, z) => { const top = rampAt(x, z); return top !== null && y < top + .4 && y > top - 3.2; };
 const inBox = (x, z) => x >= BOUNDS.x0 && x <= BOUNDS.x1 && z >= BOUNDS.z0 && z <= -160;
 /** The drawn solid things of the wood as the eye's grid (src/view/eyegrid.js), laid when the wood is built. */
-let grid = null, hillGrid = null;
-/** The narrow reach of the brook beneath the walk-up root. */
-export const underRoot = h => h.y < FLOOR && (h.x - RAMP.x) ** 2 + (h.z - RAMP.z) ** 2 < (RAMP.r1 + 2) ** 2;
+let grid = null, hillGrid = null, treeGrid = null;
+/** The brook and the start of the spiral, up to the crowns of the sculpt's buttresses. */
+export function underRoot(h) {
+  // The eye can still be behind the low arch as he wades out on the west bank.
+  const reach = h.y < FLOOR && h.x < RAMP.x ? RAMP.x - POOL.x0 + 2 : RAMP.r1 + 2;
+  return h.y < FLOOR + 3.5 && (h.x - RAMP.x) ** 2 + (h.z - RAMP.z) ** 2 < reach * reach;
+}
 // Beyond the seam only the hill, its gate and the Elder are drawn. The inside's trunks and roots
 // must stop blocking the eye on the very frame those meshes disappear (the chase to the Hearth).
 export function eyeInHill(x, y, z) {
   return hillGrid?.at(x, y, z);
 }
 /** The eye's grid laid from outside (the node tests lay the wood's near meshes themselves). */
-export const setEyeGrid = g => { grid = g; };
+export const setEyeGrid = g => { grid = g; treeGrid = null; };
 /** Whether the eye at (x, y, z) would touch anything the wood draws: with the grid, a sphere of .45 m against the very
  *  meshes drawn; before it is laid, the trunks' radii. The land always by its drawn grid. */
-export const eyeInTrunk = (x, y, z, r = .45) => (grid ? (r < .1 ? grid.at(x, y, z) : grid.touches(x, y, z, r)) : EYE_TRUNKS.some(t => {
-  const h = (y - t.y) / t.tall, r = t.r * trunkRadius(h) + .3;
-  return h >= 0 && (x - t.x) ** 2 + (z - t.z) ** 2 < r * r;
-}) || inRampRoot(x, y, z)) || inBox(x, z) && y < (drawnLand(x, z) ?? -Infinity) + (r < .1 ? 0 : .4);
+export function eyeInTrunk(x, y, z, r = .45, open = false) {
+  if (inBox(x, z) && y < (drawnLand(x, z) ?? -Infinity) + (r < .1 ? 0 : .4)) return true;
+  if (grid) {
+    const hits = g => r < .1 ? g.at(x, y, z) : g.touches(x, y, z, r);
+    return hits(grid) || !!(!open && treeGrid && hits(treeGrid));
+  }
+  return EYE_TRUNKS.some(t => {
+    const h = (y - t.y) / t.tall, radius = t.r * trunkRadius(h) + .3;
+    return h >= 0 && (x - t.x) ** 2 + (z - t.z) ** 2 < radius * radius;
+  }) || inRampRoot(x, y, z);
+}
 
 /** The burning tree's branch tips, where its flames grow as leaves (beings.js): tools/forest.py ember_trunk prints them
  *  (EMBER_TIPS, about the tree's foot), placed as the tree is (EMBER, FLOOR - .2). */
@@ -1243,7 +1255,20 @@ export async function buildLand(group, toon, files, phone = false) {
   // The great tree by the bank (06's hero object): the sculpt itself; its lamps glow with the others below.
   const [gx, gz] = GREAT >= 0 ? GIANTS[GREAT] : [-132, -214];
   const greatAt = m4(gx, (land(gx, gz) ?? FLOOR) - .4, gz, GREAT_SCALE, GREAT_SCALE, GREAT_SCALE, 0);
-  const greatTree = new THREE.Mesh(geo('GreatTree', true).applyMatrix4(greatAt), bark);
+  // The walkable spiral replaces the sculpt's south buttress. Tuck the buttress into
+  // the trunk so that the first blue lamps stand on the path, not inside the wood.
+  const tree = geo('GreatTree', true).applyMatrix4(greatAt), points = tree.attributes.position;
+  for (let i = 0; i < points.count; i++) {
+    const dx = points.getX(i) - gx, dz = points.getZ(i) - gz, r = Math.hypot(dx, dz);
+    if (dz <= 0 || r <= RAMP.core) continue;
+    const a = Math.atan2(dz, dx);
+    const fold = (1 - smoothstepJs(FLOOR + 7, FLOOR + 12, points.getY(i))) * smoothstepJs(.86, 1.27, a) * (1 - smoothstepJs(1.92, 2.35, a));
+    const k = 1 - fold * (1 - RAMP.core / r);
+    points.setX(i, gx + k * dx);
+    points.setZ(i, gz + k * dz);
+  }
+  tree.computeVertexNormals();
+  const greatTree = new THREE.Mesh(tree, bark);
   greatTree.castShadow = greatTree.receiveShadow = true;
   greatTree.name = 'forest-great-tree';
   group.add(greatTree);
@@ -1265,7 +1290,14 @@ export async function buildLand(group, toon, files, phone = false) {
   // the rims' soft trunks, roots and gates, which open round the eye; not the
   // leaf cards or the glade's far wall; the floor's leaves and stones are in: the eye keeps in front of them).
   grid = makeEyeGrid({ x0: BOUNDS.x0, x1: BOUNDS.x1, y0: 0, y1: 84, z0: BOUNDS.z0, z1: -158 }, .5);
+  // Only this sculpt can switch to soft bark. Keep the spiral and the other trunks
+  // in the permanent grid, even in cells touched by both meshes.
+  tree.computeBoundingBox();
+  const { min, max } = tree.boundingBox;
+  treeGrid = makeEyeGrid({ x0: Math.floor(min.x), x1: Math.ceil(max.x), y0: Math.floor(min.y), y1: Math.ceil(max.y), z0: Math.floor(min.z), z1: Math.ceil(max.z) });
+  treeGrid.add(greatTree);
   for (const o of group.children) {
+    if (o === greatTree) continue;
     if (!o.isMesh || !o.visible && o.name !== 'forest-edge-wall') continue;
     if (['forest-land', 'forest-water', 'forest-glowing', 'forest-shafts', 'forest-trunk-shadows', 'forest-glade-wall', 'forest-rims'].includes(o.name)) continue;
     const wind = o.geometry.attributes.aWind, colour = o.geometry.attributes.color;

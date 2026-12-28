@@ -1,7 +1,7 @@
 // The forest's picture: its frame for the stage. The land and its big forms are land.js, its light light.js (isle-wood);
 // Old Antler, Pip and the scene of the power are beings.js (isle-forest).
 import * as THREE from 'three';
-import { BED, BOUNDS, FLOOR, GLADE } from '../../../../levels/isle/forest/land.js';
+import { BED, BOUNDS, FLOOR, GLADE, POOL, RAMP } from '../../../../levels/isle/forest/land.js';
 import { THINGS } from '../../../../levels/isle/forest/toys.js';
 import { makeEyeGrid } from '../../../eyegrid.js';
 import { flameHeroPose, flameShot, makeAntler, makeFlameScene, makePip, makeRise, makeSmoke, riseShot } from './beings.js';
@@ -73,13 +73,26 @@ export const forestView = {
     // (by name, as the isle eye's own tests answer: what refuses the eye is the first thing to know when it sits wrong)
     // Beneath the walk-up root the brook runs between the bark overhead and its bank. A second
     // margin around the occupied half-metre cells closes that gap entirely. Keep the cells themselves.
-    if (!own && eyeInTrunk(x, y, z, h && underRoot(h) ? .05 : r)) return 'trunk';
+    const open = h && underRoot(h);
+    if (!own && eyeInTrunk(x, y, z, open ? .05 : r, open)) return 'trunk';
     if (!own && sleeper.on && (core ? sleeper.grid.at(x, y, z) : sleeper.grid.touches(x, y, z, r))) return 'sleeper';
     const thing = run?.part === 'forest' ? forestView.thingBlock?.(run, x, y, z) : '';
     return thing ? `thing:${thing}` : '';
   },
   // The land as drawn, for the lab's sight (src/lab/control.js): the lab page must not import the view's files twice.
   drawn: drawnLand,
+  softRoot: underRoot,
+  // From the first lamp to the bridge. Under the far side of the spiral the brook
+  // has its own low passage. Leave its choice of angle to the usual clearance test.
+  orbit(h) {
+    const dx = h.x - RAMP.x, dz = h.z - RAMP.z;
+    if (h.y < FLOOR && h.z < POOL.z0) return null;
+    // After missing the lip and dropping into the water, look diagonally along
+    // the open bank. Looking back at the tree puts a rim trunk across the exit.
+    if (h.y < FLOOR && dx < -RAMP.core && underRoot(h)) return -Math.PI + .35;
+    if (Math.hypot(dx, dz) > RAMP.r1 + .1) return null;
+    return Math.atan2(-dx, -dz);
+  },
   // In the wood's small rooms a trunk or the Elder at his back turns the eye aside (src/camera.js swingTight).
   swingTight: run => run.part === 'forest',
   // Its land is drawn on the rules' own grid: the eye needs no margin off it (isle camera.js exactLand). Nor 4 m out

@@ -5,9 +5,10 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import { createRun } from '../src/sim.js';
+import { floor } from '../src/levels/ground.js';
+import { createRun, step } from '../src/sim.js';
 import { LEVELS } from '../src/levels/index.js';
-import { WATER } from '../src/levels/isle/forest/land.js';
+import { RAMP, rampTop, WATER } from '../src/levels/isle/forest/land.js';
 import { createCamera } from '../src/camera.js';
 import { eyeFor } from '../src/view/stages/isle/camera.js';
 import { toon } from '../src/view/light.js';
@@ -52,6 +53,57 @@ function checkBank(mesh) {
       ray.ray.origin.set(x - dx, y + 2.9, z);
       const hit = ray.intersectObject(strip, false)[0];
       assert.ok(hit && Math.abs(hit.point.y - y) < .001, `${mesh.name} road at ${x - dx},${z}: ${hit?.point.y} vs ${y}`);
+    }
+  }
+}
+
+// Player 5, seed 7. Use the recorded movement vectors, including the held direction after
+// each turn. Reinterpreting the keys through the new camera would test different footholds.
+function spiralAttempt(x, z, yaw, start) {
+  const run = createRun({ level: 'isle', seed: 7 });
+  run.tale.phase = 'isle';
+  LEVELS.isle.goTo(run, 'forest', []);
+  run.enemies = [];
+  const h = run.hero, rig = createCamera(), cam = rig.camera;
+  Object.assign(h, { x, z, px: x, pz: z, y: 14, py: 14, top: 14, fx: Math.sin(yaw), fz: Math.cos(yaw) });
+  rig.resize(1280, 720);
+  rig.place(eyeFor(LEVELS.isle, [forestView]), (x, z) => floor(run, x, z, h.y + .6)?.y ?? null);
+  rig.reset(h);
+  const view = () => rig.update(run, h.x, h.y, h.z, 1 / 60, false);
+  for (let i = 0; i < 60; i++) view();
+  let tick = start;
+  function move(count, x = 0, z = 0, action = '') {
+    for (let i = 0; i < count; i++) {
+      const previous = cam.position.clone(), q = cam.quaternion.clone();
+      const turn = action === 'turnLeft' ? -1 : action === 'turnRight' ? 1 : 0;
+      if (turn) rig.turn(turn * 2.3 / 60, 0);
+      step(run, { x, z, jump: i === 0 && action === 'jump', run: action === 'run' });
+      view();
+      cam.updateMatrixWorld();
+      tick++;
+      if (tick < 1069) continue;
+      const feet = new THREE.Vector3(h.x, h.y, h.z).project(cam);
+      assert.ok(Math.abs(feet.y) < .96 && Math.abs(feet.x) < .9 && feet.z < 1, `feet out of frame at ${tick}: ${feet.y}`);
+      assert.ok(cam.position.distanceTo(new THREE.Vector3(h.x, h.y + 1.2, h.z)) > 2, `close at ${tick}`);
+      assert.ok(previous.distanceTo(cam.position) < 1, `eye jumped at ${tick}: ${previous.distanceTo(cam.position)}`);
+      assert.ok(q.angleTo(cam.quaternion) < 4 * Math.PI / 180, `turn at ${tick}`);
+    }
+  }
+  const at = (x, z) => assert.ok(Math.hypot(h.x - x, h.z - z) < .02, `tick ${tick}: ${h.x},${h.z}`);
+  return { move, at, cam, h };
+}
+
+// The blue caps mark the edge. The player must see the actual walking surface inside
+// them, including the direction of the next bend, before committing to a step.
+function seeBend(group, cam, start) {
+  for (const deg of [start, start + 10, start + 20]) {
+    const a = deg * Math.PI / 180;
+    const point = new THREE.Vector3(RAMP.x + 5 * Math.cos(a), rampTop(deg) + .13, RAMP.z + 5 * Math.sin(a));
+    const screen = point.clone().project(cam);
+    assert.ok(Math.max(Math.abs(screen.x), Math.abs(screen.y)) < .95 && screen.z < 1, `step at ${deg} degrees out of frame`);
+    const ray = new THREE.Raycaster(cam.position, point.clone().sub(cam.position).normalize(), 0, point.distanceTo(cam.position) - .05);
+    for (const name of ['forest-great-tree', 'forest-ramp-root']) {
+      assert.equal(ray.intersectObject(group.getObjectByName(name), false).length, 0, `${name} hides step at ${deg} degrees`);
     }
   }
 }
@@ -120,6 +172,49 @@ test('the forest land builds whole, inside and from outside', async t => {
       }
       land.update({ ...run, hero: { x: -122, y: 14, z: -222 } });
       assert.equal(tree.material, bark);
+    });
+    await t.test('the missed jump and turn back out of the water keep his feet in frame', () => {
+      const { move, at, cam } = spiralAttempt(-129.362575, -205.576837, -.973, 1013);
+      move(32, 0, 0, 'turnRight');
+      move(24);
+      seeBend(group, cam, 89);
+      move(48, -.808545, -.588434);
+      at(-132.73, -207.60);
+      move(30, -.808545, -.588434, 'jump');
+      move(15);
+      at(-134.96, -208.35);
+      move(41, 0, 0, 'turnLeft');
+      move(96, -.808550, -.588428, 'run');
+    });
+    await t.test('the return to the blue lamps, into the trunk and back to the first step', () => {
+      const { move, at, cam, h } = spiralAttempt(-125.664074, -197.270447, -2.142, 2845);
+      move(35, .540799, -.841152, 'run');
+      move(87, -.841152, -.540799, 'run');
+      move(54, .841152, .540799);
+      move(48, .540799, -.841152);
+      at(-126.87, -207.44);
+      seeBend(group, cam, 89);
+      move(33, -.921018, .389520);
+      move(18, -1.310538, -.531498, 'jump');
+      move(39, -.389520, -.921018);
+      at(-132.58, -210.17);
+      seeBend(group, cam, 106);
+      move(66, -.122669, -.992448);
+      at(-132.44, -211.27);
+      seeBend(group, cam, 106);
+      move(23, .715827, .698278);
+      move(15);
+      at(-131.46, -209.79);
+      seeBend(group, cam, 89);
+
+      // Continue from his last position, walking the curve up to the bridge.
+      for (let tick = 0; tick < 1200 && h.on !== 2902; tick++) {
+        const dx = h.x - RAMP.x, dz = h.z - RAMP.z, a = Math.atan2(dz, dx);
+        const drift = (Math.hypot(dx, dz) - (RAMP.r0 + RAMP.r1) / 2) * .6;
+        move(1, -Math.sin(a) - Math.cos(a) * drift, Math.cos(a) - Math.sin(a) * drift);
+        if (tick % 30 === 0) seeBend(group, cam, a * 180 / Math.PI + 8);
+      }
+      assert.equal(h.on, 2902);
     });
     await t.test('the brook has no steps between the water slices at either end of the pool', () => {
       const water = group.getObjectByName('forest-water');
