@@ -408,14 +408,17 @@ export function createCamera() {
         // starts early, from the room it will have where he is going (his place in .35 s), so its turn stays under the
         // picture's own limit and he stays framed. For those few ticks it may stand in a trunk: from inside, single-sided
         // bark is seen through.
-        aheadAt.set(pivot.x + h.vx * .35, pivot.y, pivot.z + h.vz * .35);
+        // (by the way he truly went in the last tick, after the slide along a wall: walking into a wall he gets nowhere,
+        //  and his place in .35 s then is where he stands; the driver, the mushroom well)
+        const goX = (h.x - (h.px ?? h.x)) * 60, goZ = (h.z - (h.pz ?? h.z)) * 60;
+        aheadAt.set(pivot.x + goX * .35, pivot.y, pivot.z + goZ * .35);
         // (at the height he will have there: up a slope the point at today's height lies under the ground ahead, and its
         //  line, refused at once, pulled the eye into his hood on the way in)
         for (let k = 0; k < 10 && place.blocked(aheadAt.x, aheadAt.y, aheadAt.z, run); k++) aheadAt.y += .25;
         // (where he will be is inside a wall he walks at, he will not get there: that place says nothing; the mushroom
         //  well's floor, where it held the eye in his hood for seconds)
-        const ahead = Math.hypot(h.vx, h.vz) > .5 && !place.blocked(aheadAt.x, aheadAt.y, aheadAt.z, run) ? place.clip(aheadAt, offset, length, run) : limit, target = Math.min(limit, ahead + .4);
-        free = handNow ? target : target < free ? Math.max(target, ease(free, target, 24, dt), free - 18 * dt) : ease(free, target, free < 2.4 ? 8 : 3, dt);
+        const ahead = Math.hypot(goX, goZ) > .5 && !place.blocked(aheadAt.x, aheadAt.y, aheadAt.z, run) ? place.clip(aheadAt, offset, length, run) : limit, target = Math.min(limit, ahead + .4);
+        free = handNow ? target : target < free ? Math.max(target, ease(free, target, 24, dt), free - 18 * dt) : ease(free, target, free < 2.4 || target > free * 2 ? 8 : 3, dt);
       } else {
         free = limit < free ? ease(free, limit, 24, dt) : ease(free, limit, 3, dt);
         if (free > limit + .25) free = limit + .25;

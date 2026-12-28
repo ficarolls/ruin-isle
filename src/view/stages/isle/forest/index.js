@@ -41,9 +41,9 @@ function thingBlock(run, x, y, z) {
     //  and give way back through it rather than come into his hood; the hall's south edge, 28 Dec)
     if (c.name === 'rim-trunk') continue;
     if (y < (c.low ?? -Infinity) - .3 || y > (c.high ?? Infinity) + .3) continue;
-    if (c.r !== undefined ? (x - c.x) ** 2 + (z - c.z) ** 2 < (c.r + .3) ** 2 : Math.abs(x - c.x) < (c.hx ?? 0) + .3 && Math.abs(z - c.z) < (c.hz ?? 0) + .3) return true;
+    if (c.r !== undefined ? (x - c.x) ** 2 + (z - c.z) ** 2 < (c.r + .3) ** 2 : Math.abs(x - c.x) < (c.hx ?? 0) + .3 && Math.abs(z - c.z) < (c.hz ?? 0) + .3) return c.name ?? 'solid';
   }
-  return false;
+  return '';
 }
 
 // Old Antler asleep is a rock to the eye (the driver: while he sleeps he is no foe, his hide a hill): his body in the
@@ -62,7 +62,11 @@ export const forestView = {
   // `core`: only the drawing itself, not the grid's margin (isle camera.js: a line that begins in the margin may leave it).
   eyeBlock(x, y, z, run, core = false) {
     const h = run?.hero, own = !!h && (x - h.x) ** 2 + (z - h.z) ** 2 < 1 && y > h.y - .5 && y < h.y + 1.3, r = core ? .05 : .45;
-    return !own && (eyeInTrunk(x, y, z, r) || !!sleeper.on && (core ? sleeper.grid.at(x, y, z) : sleeper.grid.touches(x, y, z, r))) || !!(run?.part === 'forest' && forestView.thingBlock?.(run, x, y, z));
+    // (by name, as the isle eye's own tests answer: what refuses the eye is the first thing to know when it sits wrong)
+    if (!own && eyeInTrunk(x, y, z, r)) return 'trunk';
+    if (!own && sleeper.on && (core ? sleeper.grid.at(x, y, z) : sleeper.grid.touches(x, y, z, r))) return 'sleeper';
+    const thing = run?.part === 'forest' ? forestView.thingBlock?.(run, x, y, z) : '';
+    return thing ? `thing:${thing}` : '';
   },
   // The land as drawn, for the lab's sight (src/lab/control.js): the lab page must not import the view's files twice.
   drawn: drawnLand,

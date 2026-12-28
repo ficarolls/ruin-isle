@@ -47,7 +47,7 @@ export function eyeFor(level, views = [], options = {}) {
     }
     for (const d of discs) if (y < d.high + .3 && (x - d.x) ** 2 + (z - d.z) ** 2 < (d.r + .3) ** 2) return 'disc';
     // What a part's picture puts where the rules have nothing solid (the meadow's fire bowl).
-    if (views.some(view => view.eyeBlock?.(x, y, z, run, core))) return 'eyeBlock';
+    for (const view of views) { const why = view.eyeBlock?.(x, y, z, run, core); if (why) return typeof why === 'string' ? `eyeBlock:${why}` : 'eyeBlock'; }
     return level.platforms(t).some(p => over(p, x, z) && y > p.low - .3 && y < p.top + .3) ? 'platform' : '';
   }
 
