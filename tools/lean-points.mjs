@@ -29,6 +29,10 @@ export function leanPoints() {
   const bx = (BED.x0 + BED.x1) / 2, bz = (BED.z0 + BED.z1) / 2;
   face('antler', bx, bz + 14, bx, bz, (BED.z1 - BED.z0) / 2 + .6);
   face('antler', bx - 16, bz, bx, bz, (BED.x1 - BED.x0) / 2 + .6);
+  // Where my own hands found the eye in his hood (28 Dec), pressed as a person walks into it: beside the forest's mouth
+  // against the closed wood's outer wall, and at the hall's south edge.
+  out.push({ what: 'hands', x: -71.95, z: -219.69, fx: -.95, fz: -.31 });
+  out.push({ what: 'hands', x: -101.14, z: -226.68, fx: .76, fz: -.65 });
   return out;
 }
 
