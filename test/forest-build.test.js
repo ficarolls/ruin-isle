@@ -168,11 +168,29 @@ test('the forest land builds whole, inside and from outside', async t => {
         [-175.5, -215.5], [-178.5, -263.5], [-174, -260.5], [-166.5, -260.5], [-165, -283], [-159, -277]];
       const points = blocked.map(([x, z]) => [x, z, ground(x, z)]);
       const options = { fit: .35, open: ['forest-land', 'forest-hill', 'forest-small', 'forest-gold'] };
-      const hits = drawnAt(group, {}, points, options);
+      const cache = {};
+      const hits = drawnAt(group, cache, points, options);
       for (const [i, [x, z, y]] of points.entries()) {
         const pushed = LEVELS.isle.settle({ x, z, y }, .35, {});
         assert.ok(pushed.hit && hits[i], `empty wall at ${x},${z}`);
       }
+      // The raised bed continues beneath the break in the bark.
+      const core = Array.from({ length: 6 }, (_, i) => [-174 + 1.5 * i, -278.5, 14]);
+      const bank = group.getObjectByName('forest-great');
+      const offCentre = [[-177, -278.5], [-177, -265], [-175.5, -278.5], [-175.5, -266.5],
+        [-163.5, -278.5], [-163.5, -277], [-163.5, -265], [-162, -278.5]].map(([x, z]) => [x, z, 14]);
+      assert.ok(drawnAt(group, cache, offCentre, options).every(Boolean));
+      assert.deepEqual(drawnAt(group, cache, core, options), core.map(() => [bank.name, 4]));
+      try {
+        bank.visible = false;
+        assert.deepEqual(drawnAt(group, cache, core, { ...options, fresh: true }), core.map(() => null));
+      } finally { bank.visible = true; }
+      // A single back face of a ramp, rim or distant root does not enclose these points.
+      const clear = [[-201, -179.5], [-147, -268], [-147, -266.5], [-147, -178], [-136.5, -211],
+        [-135, -211], [-133.5, -211], [-132, -211], [-111, -203.5], [-111, -202], [-109.5, -205]]
+        .map(([x, z]) => [x, z, ground(x, z)]);
+      const inside = drawnAt(group, cache, clear, { open: options.open, near: 0, fresh: true });
+      assert.deepEqual(inside, clear.map(() => null));
       const down = new THREE.Raycaster(new THREE.Vector3(), new THREE.Vector3(0, -1, 0), 0, 1.2);
       for (const [x, z] of [[-190.5, -209.5], [-172.5, -259]]) {
         down.ray.origin.set(x, ground(x, z) + 1.8, z);
