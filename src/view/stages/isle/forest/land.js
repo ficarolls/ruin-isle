@@ -1066,6 +1066,7 @@ const soft = (a, b) => (Math.sin(a * 1.7 + b * .31) + Math.sin(a * .63 - b * .17
  */
 function mossBank(x, z, r, yaw, outline, itemSize) {
   const elder = !outline, A = elder ? 144 : 72, R = 9, wall = elder ? r : r * trunkRadius(TRUNK_BODY / 1.15), pos = [], col = [], index = [];
+  const last = elder ? R : R + 1;
   const moss = [.12, .19, .07], earth = [.2, .13, .07];
   for (let i = 0; i < A; i++) {
     const w = i / A * 2 * Math.PI, f = (((w + yaw) / (2 * Math.PI)) % 1 + 1) % 1 * A, k = Math.floor(f), u = f - k;
@@ -1077,7 +1078,7 @@ function mossBank(x, z, r, yaw, outline, itemSize) {
     const edge = a => land(x + Math.cos(a) * (wall + .001), z + Math.sin(a) * (wall + .001)) ?? FLOOR;
     // At a boundary between two ten-degree sectors cover the higher shoulder.
     const rim = elder ? Math.max(edge(w - .001), edge(w + .001)) : edge(w);
-    for (let j = 0; j <= R + 1; j++) {
+    for (let j = 0; j <= last; j++) {
       // from the wall's foot (j 0, a little under the moss, its slope easing out into the floor) up the bank's round shoulder
       // to the bark (j R - 1), and on up into the trunk (j R), so it lies against the tree and never stands as a shelf
       const t = Math.min(1, j / (R - 1));
@@ -1091,10 +1092,21 @@ function mossBank(x, z, r, yaw, outline, itemSize) {
       col.push(...c.map(v => v * tone), ...(itemSize === 4 ? [1] : []));
     }
   }
-  const at = (i, j) => (i % A) * (R + 2) + j;
-  for (let i = 0; i < A; i++) for (let j = 0; j <= R; j++) index.push(at(i, j), at(i, j + 1), at(i + 1, j), at(i + 1, j), at(i, j + 1), at(i + 1, j + 1));
-  // Return down inside the bark before closing below ground, leaving no hollow under the raised roots.
-  for (let i = 0; i < A; i++) index.push(at(i, R + 1), at(i, 0), at(i + 1, R + 1), at(i + 1, R + 1), at(i, 0), at(i + 1, 0));
+  const at = (i, j) => (i % A) * (last + 1) + j;
+  for (let i = 0; i < A; i++) for (let j = 0; j < last; j++) index.push(at(i, j), at(i, j + 1), at(i + 1, j), at(i + 1, j), at(i, j + 1), at(i + 1, j + 1));
+  if (elder) {
+    // The sculpted bark has a break at the roots. Continue its raised bed
+    // across the whole foot instead of turning down into a hollow ring.
+    const crest = pos.length / 3, base = crest + 1;
+    pos.push(x, FLOOR + 2, z, x, FLOOR - .12, z);
+    for (const colour of [moss, earth]) col.push(...colour, ...(itemSize === 4 ? [1] : []));
+    for (let i = 0; i < A; i++) {
+      index.push(at(i, R), crest, at(i + 1, R), at(i, 0), at(i + 1, 0), base);
+    }
+  } else {
+    // Return down inside the bark before closing below ground.
+    for (let i = 0; i < A; i++) index.push(at(i, last), at(i, 0), at(i + 1, last), at(i + 1, last), at(i, 0), at(i + 1, 0));
+  }
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
   g.setAttribute('color', new THREE.Float32BufferAttribute(col, itemSize));
