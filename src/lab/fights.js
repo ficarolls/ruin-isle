@@ -380,7 +380,7 @@ function shoreGroup(group, fires) {
 
 /**
  * Mother Tide, part 1 "In the walls" (isle-shore): he comes down the ledge's ramp into the trench with the spear, the
- * Dawn taken; the fight begins as he stands on its floor (shore/fight.js). Won when she wakes (part 1 alone for now).
+ * Dawn taken; the fight begins as he stands on its floor (shore/fight.js). Won when she wakes.
  */
 function tideFight(fires = 1) {
   return { setup(options) {
@@ -397,7 +397,7 @@ function tideFight(fires = 1) {
     step(run, {});
     return run;
   }, win: run => run.story.fight?.state === 'won', limit: 6 * 60 * 60, guardian: true, wide: true,
-  seen: ['guardian:burst', 'guardian:snap', 'guardian:tail'] };
+  seen: ['guardian:burst', 'guardian:snap', 'guardian:tail', 'guardian:wave', 'guardian:cross'] };
 }
 
 export const FIGHTS = {

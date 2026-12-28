@@ -3,10 +3,11 @@
 import * as THREE from 'three';
 import { clone } from 'three/addons/utils/SkeletonUtils.js';
 import { FIELD, LEAD, TIDE_HITS } from '../../../../levels/isle/shore/tide-guardian.js';
+import { CENTER, HALF, inset } from '../../../../levels/isle/shore/narrow.js';
 import { CAPSULES, SERPENT_CLIP, makeSpray, makeWalls, wallUniforms } from './water.js';
 
 const lungeAt = TIDE_HITS.burst - LEAD.lunge;
-const face = side => side < 0 ? FIELD.west : FIELD.east;
+const face = (side, cut) => side < 0 ? FIELD.west + cut : FIELD.east - cut;
 const clamp = v => Math.min(1, Math.max(0, v));
 
 function serpent(file, toon, uniforms) {
@@ -35,6 +36,7 @@ function serpent(file, toon, uniforms) {
         glow += vec3(.65, .18, 1.1) * (vMarks.x * 2. + vMarks.y * .32);
         glow += vec3(.6, .8, .95) * uTideHit;`
     });
+    o.material.userData.sightCut = true;
     o.castShadow = o.receiveShadow = true;
     o.frustumCulled = false;
   });
@@ -106,7 +108,7 @@ function serpent(file, toon, uniforms) {
       lay(side, e.z, tick / 60, list);
       flash.value = clamp(1 - e.flash / 8) * .48;
     },
-    sweep(side, z, reach, time) {
+    sweep(side, z, reach, time, cut) {
       // The fin leads, with the rest of the animal still behind the opposite wall.
       group.scale.y = 1;
       model.scale.setScalar(file.scene.userData.tide.tall * .8);
@@ -118,20 +120,20 @@ function serpent(file, toon, uniforms) {
       lay(side, 0, time);
       p.setFromMatrixPosition(bones.TailFin.matrixWorld);
       group.scale.y = .32;
-      group.position.set(face(-side) + side * reach - p.x, FIELD.y + .16 - p.y * group.scale.y, z - p.z);
+      group.position.set(face(-side, cut) + side * reach - p.x, FIELD.y + .16 - p.y * group.scale.y, z - p.z);
       flash.value = 0;
     }
   };
 }
 
 /** The shadow leads with its snout, then turns into the trench as the face swells. */
-function stalk(list, e, side, way, time, press) {
-  const x = face(side) + side * (FIELD.deep + .4 - 2.45 * press * press), y = FIELD.y + 2.4;
+function stalk(list, e, side, way, time, press, cut) {
+  const x = face(side, cut) + side * (FIELD.deep + .4 - 2.45 * press * press), y = FIELD.y + 2.4;
   list[0].set(x + side * .35, y, e.z + way * 1.5 * (1 - press), .68);
   list[1].set(x, y, e.z, 1.25 + press * .85);
   for (let i = 2; i < CAPSULES; i++) {
     const wave = Math.sin(time * 2.3 - i * .8), along = (i - 1) * 2.1;
-    list[i].set(face(side) + side * (2.4 + along * .1 + wave * .35), y + wave * .5,
+    list[i].set(face(side, cut) + side * (2.4 + along * .1 + wave * .35), y + wave * .5,
       e.z - way * along, 1.4 - .07 * i);
   }
 }
@@ -143,8 +145,9 @@ export function makeMotherTide(file, toon) {
   u.uWallY.value.x = FIELD.y;
   u.uWallDetail.value.y = 1;
   const walls = makeWalls(u), body = serpent(file, toon, u);
-  const foam = makeFoam();
-  group.add(foam.mesh);
+  walls.material.userData.sightCut = true;
+  const foam = makeFoam(), wave = makeWave();
+  group.add(foam.mesh, wave);
   const spray = makeSpray(u, 900, body.hero.value), breach = spray.material.uniforms.uBreach.value;
   group.add(walls, body.group, spray);
   const list = u.uSerpent.value, [lo, hi] = u.uSerpentBox.value;
@@ -160,6 +163,9 @@ export function makeMotherTide(file, toon) {
       u.uWallY.value.y = Math.max(level + .4, FIELD.y + 5);
       const e = fight?.state === 'on' && run.enemies.find(f => f.id === fight.id && f.guard === 'tide');
       u.uWallHero.value.set(run.hero.x, run.hero.y + .85, run.hero.z, e ? 1 : 0);
+      const cut = inset(fight);
+      u.uCorridor.value.set(FIELD.west + cut, FIELD.z0, FIELD.east - cut, FIELD.z1);
+      wave.visible = false;
       foam.mesh.visible = false;
       spray.visible = !!e;
       breach.set(0, -100, 0, 0);
@@ -180,22 +186,30 @@ export function makeMotherTide(file, toon) {
         body.group.visible = true;
         body.show(e, tick, list, side, back);
       } else if (!back) {
-        const press = move === 'burst' && tick < lungeAt ? tick / lungeAt : move === 'snap' ? clamp(tick / 30) : 0;
-        stalk(list, e, side, way, run.tick / 60, press);
+        const press = move === 'cross' ? clamp(tick / (TIDE_HITS.cross - LEAD.lunge)) : move === 'burst' && tick < lungeAt ? tick / lungeAt : move === 'snap' ? clamp(tick / 30) : 0;
+        stalk(list, e, side, way, run.tick / 60, press, cut);
+      }
+      if (move === 'wave') {
+        const age = tick - TIDE_HITS.wave;
+        // Its crest passes his feet on the low hit, then breaks on the south beach.
+        const z = age <= 0 ? THREE.MathUtils.lerp(FIELD.z0, run.hero.z, tick / TIDE_HITS.wave) : run.hero.z + age * .65;
+        wave.position.set(CENTER.x, FIELD.y, z);
+        wave.visible = z < FIELD.z1;
+        wave.material.uniforms.age.value = tick / 60;
       }
       if (move === 'tail') {
         // The mark is fixed at the start. A dodge must leave the tail behind.
         const z = THREE.MathUtils.clamp(e.aim.z, FIELD.z0 + 1.5, FIELD.z1 - 1.5);
         const age = tick - TIDE_HITS.tail, k = clamp(1 + age / 12) * clamp(1 - age / 18);
-        const reach = (FIELD.east - FIELD.west) * k;
-        const x = face(-side), lift = clamp(tick / (TIDE_HITS.tail - 12)) * clamp(1 - age / 18);
+        const reach = (FIELD.east - FIELD.west - 2 * cut) * k;
+        const x = face(-side, cut), lift = clamp(tick / (TIDE_HITS.tail - 12)) * clamp(1 - age / 18);
         // Leave a gap between the two shadows so the shader never joins them across the trench.
         list[CAPSULES - 3].w = 0;
         list[CAPSULES - 2].set(x - side * 3, FIELD.y + .65, z, .65);
         list[CAPSULES - 1].set(x - side * (2.5 - 2.6 * lift), FIELD.y + .7, z, .95);
         if (reach > 0) {
           body.group.visible = true;
-          body.sweep(side, z, reach, tick / 60);
+          body.sweep(side, z, reach, tick / 60, cut);
           breach.set(x + side * reach, FIELD.y + .25, z, 1.2);
         }
         // Water pushed ahead of the fin runs out from the foot of the wall. At arm's
@@ -208,7 +222,7 @@ export function makeMotherTide(file, toon) {
         foam.age.value = clamp((age + 12) / 30);
         foam.press.value = clamp(tick / (TIDE_HITS.tail - 12));
       } else if (t.out) {
-        const x = face(side);
+        const x = face(side, cut);
         breach.set(x - side * 1.1, FIELD.y + 1, e.z, move ? 1.8 : .7);
       }
       const age = run.tick - fight.splashAt;
@@ -258,4 +272,36 @@ function makeFoam() {
   mesh.name = 'shore-tide-foam';
   mesh.rotation.x = -Math.PI / 2;
   return { mesh, age, press };
+}
+
+/** A steep curling wave with a broken lip and a violet wake, below both decks. */
+function makeWave() {
+  const mat = new THREE.ShaderMaterial({
+    uniforms: { age: { value: 0 } }, side: THREE.DoubleSide,
+    vertexShader: `
+      uniform float age;
+      varying vec2 v;
+      void main() {
+        v = uv;
+        float x = position.x;
+        float r = sin(x * 3. + age * 7.) * .08 + cos(x * 5. - age * 11.) * .05;
+        float lip = smoothstep(.48, .8, uv.y) * (1. - smoothstep(.8, 1., uv.y));
+        vec3 p = vec3(x, .055 + lip * (1.02 + r), (uv.y - .8) * 5. + r + lip * .4);
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(p, 1.);
+      }`,
+    fragmentShader: `
+      uniform float age;
+      varying vec2 v;
+      void main() {
+        float fringe = sin(123. * v.x + v.y * 22. + age * 14.) * .04 + sin(89. * v.x - age * 8.) * .04;
+        float foam = smoothstep(.66, .8, v.y + fringe) * (1. - smoothstep(.8, .96, v.y + fringe));
+        foam *= .63 + .37 * sin(v.x * 168. + v.y * 42. + age * 11.);
+        float stripe = smoothstep(.7, .99, sin(v.y * 25. + age * 12. + fringe * 12.));
+        vec3 c = mix(vec3(.095,.035,.3), vec3(.02,.39,.65), v.y);
+        c += vec3(.57,.14,.91) * (stripe + smoothstep(.93,.98,v.y)) * (1. - foam);
+        if (v.y < .18 + fringe && stripe < .45) discard;
+        gl_FragColor = vec4(mix(c, vec3(.86,.86,1.35), foam), 1.);
+      }`
+  });
+  return new THREE.Mesh(new THREE.PlaneGeometry(HALF * 2, 1, 96, 22), mat);
 }

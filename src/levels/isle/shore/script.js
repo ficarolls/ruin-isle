@@ -6,7 +6,7 @@ import { distance, position, touches as reaches } from '../../../enemies.js';
 import { heal, offer } from '../../../script.js';
 import { MARKS, MIREL_HULL } from './toys.js';
 import { chains, wave } from './foes.js';
-import { fightStep } from './fight.js';
+import { fightStep, forgetTide, retryTide } from './fight.js';
 import { SECOND, TIMES, newTide, ring, stage, step, surface } from './tide.js';
 
 /** The Dawn's scene: how near, how long (at most 6 s), how long the power key is held to skip it. */
@@ -306,9 +306,10 @@ export function contact(run, shape, events, bells, deck) {
 }
 
 /** A start or a retry: no scene left half played. */
-export function setup(run) {
+export function setup(run, events = []) {
   const s = run.story;
   if (!s) return;
+  retryTide(run, events);
   if (s.dawn === 'scene') s.dawn = run.powers?.dawn ? 'taken' : 'lying';
 }
 
@@ -327,5 +328,5 @@ export function leave(run) {
   s.shades = [];
   for (const g of Object.values(s.groups ?? {})) if (g.state === 'awake' || g.state === 'sunk') Object.assign(g, { state: 'idle', ids: [], sunk: null });
   // Mother Tide's fight unwon is forgotten whole when he leaves the shore (rule 3).
-  if (s.fight?.state === 'on') Object.assign(s.fight, { state: 'idle', id: null });
+  forgetTide(run);
 }

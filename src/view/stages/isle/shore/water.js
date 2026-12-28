@@ -329,7 +329,7 @@ export function makeWalls(uniforms, { rows = 14, along = .7, back = 6 } = {}) {
     index.push(a, b, a + 1, a + 1, b, b + 1);
   }
   // The eye can sit inside the rock behind the near wall. Below the trench all it should see is deep
-  // water, not the sky through the back of the cliff. Keep this under the floor in the same draw.
+  // water. Keep this sheet just above the drowned sand, cut out of the dry corridor.
   const base = positions.length / 3, reach = 11;
   for (const z of [c.y - reach, c.w + reach]) for (const x of [c.x - reach, c.z + reach]) {
     positions.push(x, 0, z);
@@ -350,6 +350,12 @@ export function makeWalls(uniforms, { rows = 14, along = .7, back = 6 } = {}) {
   closeEnd(c.z, c.w, c.z + reach, c.w, 3);
   // In a wide turn the edge of the picture sees past the end into the back of the cliff.
   for (const x of [c.x - reach, c.z + reach]) closeEnd(x, c.w, x, c.y - reach, 4);
+  // At the narrow width even an eye inside the north wall sees along a side.
+  // Close the side just behind the foam, before the low-tide bank can show through.
+  for (const x of [c.x - .35, c.z + .35]) closeEnd(x, c.w, x, c.y - reach, 6);
+  // Looking sideways from the northern deck cuts the near face up to its curved corner.
+  // The outside of that corner must still end in water, including during the turn back.
+  closeEnd(c.x - reach, c.y - .6, c.z + reach, c.y - .6, 5);
   const geometry = new THREE.BufferGeometry();
   // position.y is a share up the face (0..1) or 1 + the lip's rise; the shader puts it between floor and top.
   geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
@@ -366,15 +372,18 @@ uniform float uTime; uniform vec4 uWallHero;
 attribute vec3 kind;
 varying vec3 vAt; varying float vFace; varying vec2 vOut;
 void main() {
+  // Keep the thickness of the lip and the backing sheet when the inner faces close in.
+  float original = clamp((position.x - ${c.x.toFixed(2)}) / ${(c.z - c.x).toFixed(2)}, 0., 1.);
+  float x = position.x + mix(uCorridor.x - ${c.x.toFixed(2)}, uCorridor.z - ${c.z.toFixed(2)}, original);
   if (kind.x > 1.5) {
     vFace = kind.x;
     vOut = vec2(0.);
-    vAt = vec3(position.x, mix(uWallY.x - .04, wallTop(), position.y), position.z);
+    vAt = vec3(x, mix(uWallY.x + (kind.x < 2.5 ? .115 : -.04), wallTop(), position.y), position.z);
     gl_Position = projectionMatrix * viewMatrix * vec4(vAt, 1.);
     return;
   }
   float top = wallTop(), ground = uWallY.x - .5, share = kind.x < .5 ? position.y : 1.;
-  vec3 p = vec3(position.x, ground + (top - ground) * share, position.z);
+  vec3 p = vec3(x, ground + (top - ground) * share, position.z);
   vec2 out_ = kind.yz;
   if (kind.x > .5) p.y = top + (position.y - 1.) * (1. - uFall);
   // The face breathes: slow swells run along it.
@@ -426,15 +435,33 @@ void main() {
   if (vFace > 1.5) {
     if (uWallHero.w == 0.) discard;
     if (vFace > 2.5 && vFace < 3.5 && cameraPosition.z >= uCorridor.w) discard;
+    if (vFace > 4.5 && vFace < 5.5 && cameraPosition.z <= vAt.z) discard;
+    if (vFace > 5.5 && (cameraPosition.x - vAt.x) * (uCorridor.x + uCorridor.z - 2. * vAt.x) <= 0.) discard;
     float depth = length(vAt.xz - clamp(vAt.xz, uCorridor.xy, uCorridor.zw));
     float light = vnoise(vAt.xz * 1.6 + uTime * .4);
     float rise = smoothstep(uWallY.x, uWallY.y, vAt.y);
+    // A cut near face reveals the foot of the water behind it, right down to the sand.
+    if (vFace < 2.5) {
+      // Match the rounded corners of the wall, including their compression during the squeeze.
+      vec2 radius = vec2((uCorridor.z - uCorridor.x) / 7., 4.);
+      vec2 q = (vAt.xz - clamp(vAt.xz, uCorridor.xy + radius, uCorridor.zw - vec2(radius.x, 0.))) / radius;
+      if (vAt.z > uCorridor.w || dot(q, q) < 1.) discard;
+      gl_FragColor = vec4(mix(WALL_DEEP, WALL_CLEAR, .22 + .18 * light), 1.);
+      return;
+    }
     gl_FragColor = vec4(mix(uSeaDeep * .4, uSeaClear, (.3 + .3 * light) * exp(-depth) + .64 * rise), 1.);
     return;
   }
   // The face looks into the corridor, the lip up: smooth normals, no facets of the grid.
   // At the outer edge he may put the camera behind the water. Look through the near wall into the fight.
-  if (uWallHero.w > 0. && dot(cameraPosition.xz - vAt.xz, vOut) > 0. && vAt.y > uWallY.x + .09) discard;
+  if (uWallHero.w > 0. && dot(cameraPosition.xz - vAt.xz, vOut) > 0. && vAt.y > uWallY.x + .09) {
+    // From inside a curved bank keep water on rays which only see the back of the bank.
+    // The corridor and anything at the rider's height must stay clear.
+    vec3 d = vAt - cameraPosition;
+    vec2 foot = cameraPosition.xz + d.xz * ((uWallY.x - cameraPosition.y) / min(-.001, d.y));
+    bool inside = foot.x > uCorridor.x && foot.x < uCorridor.z && foot.y > uCorridor.y;
+    if (inside || vAt.y >= uWallHero.y - 1.) discard;
+  }
   vec3 n = normalize(mix(vec3(-vOut.x, 0., -vOut.y), vec3(-vOut.x * .3, 1., -vOut.y * .3), step(.5, vFace)));
   vec3 v = normalize(vAt - cameraPosition);
   // When the eye is almost parallel to the bank the ripples can still cross his face.

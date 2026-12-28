@@ -3,6 +3,10 @@
 // settle. Views: road (the road's end on the Hearth's rim), tower-low, tower-middle, tower-high (the bell tower from the
 // beach at each level), floater (the bridge across the gut), ledge (the Crown ledge before the trench), hole (the
 // Dawn's hole from its rim at low water), dawn (at its stone), rim-low and deck-low (the floor at low water to the hole).
+import { tideGuardian } from '../levels/isle/shore/tide-guardian.js';
+import { hurtGuardian } from '../guardian.js';
+import { apply } from '../toys.js';
+import { GEAR, CENTER } from '../levels/isle/shore/narrow.js';
 import { notesOf } from '../levels/isle/shore/index.js';
 import { FLOATER_AT, HOLE, LEDGE, TOWER, TRENCH } from '../levels/isle/shore/land.js';
 import { BELLS } from '../levels/isle/shore/index.js';
@@ -65,7 +69,30 @@ function trench(state, tick, move, x = (TRENCH.x0 + TRENCH.x1) / 2) {
   return { at: { x, z: -445 }, face: { fx: -1, fz: .15 }, level: 'middle', floated: true, trench: { state, tick, move } };
 }
 
-export function shoreAt(lab, game, { view = 'road' } = {}) {
+export function shoreAt(lab, game, { view = 'road', guns = [], walk } = {}) {
+  // Start at the earned opening, then use the real shift, fuse, flight and retry clocks.
+  if (view === 'narrow') {
+    shoreAt(lab, game, { view: 'tide-open' });
+    const r = game.run, e = r.enemies.find(f => f.guard === 'tide');
+    Object.assign(r.hero, { x: TRENCH.x0 + .5, px: TRENCH.x0 + .5, z: CENTER.z, pz: CENTER.z, vx: 0, vz: 0 });
+    tideGuardian(); // The lab bundle has its own guardian registry.
+    hurtGuardian(r, e, { way: 'blow', amount: e.hp }, []);
+    game.advance(0);
+    return e.state;
+  }
+  if (view === 'narrow-walk') return import('./bots.js').then(async ({ LAB_BOTS }) => {
+    const [x, z, n] = walk;
+    LAB_BOTS.narrow = () => ({ x, z });
+    try { return await lab.bot('narrow', null, n); } finally { delete LAB_BOTS.narrow; }
+  });
+  if (view === 'narrow-fire') {
+    for (const i of guns) apply(game.run, GEAR[i], 'fire', { by: 'hero' }, []);
+    return game.run.tick;
+  }
+  if (view === 'narrow-retry') {
+    Object.assign(game.run, { status: 'down', downTick: 0 });
+    return game.run.tuning.stage.retry;
+  }
   const v = VIEWS[view];
   if (!v) throw new Error(`Views: ${Object.keys(VIEWS).join(', ')}`);
   const run = game.run;

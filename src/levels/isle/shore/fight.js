@@ -1,13 +1,37 @@
-// The fight in the trench (isle-shore plan section 6): Mother Tide between the walls of water, part 1. It begins when
+// The fight in the trench (isle-shore plan section 6): Mother Tide between the walls of water. It begins when
 // he comes down into the trench; it is forgotten whole if he leaves the shore or the trench before she wakes (rule 3).
 // The walls are the sea standing either side: the trench's own sides hold him in the rules (the reef 4 m over it to the
 // west, the rock to the east), so running into one pushes him back with a splash and costs nothing; the danger is she.
+import { standAgain } from '../../../toys.js';
+import { CENTER, CLOSE, HALF, inset, squeeze } from './narrow.js';
 import { addGuardian, woken } from '../../../guardian.js';
 import { FIELD, LESSON, tideAfter, tideGuardian, tideOf } from './tide-guardian.js';
 
 const inTrench = h => h.x >= FIELD.west && h.x <= FIELD.east && h.z >= FIELD.z0 && h.z <= FIELD.z1 && h.y < FIELD.y + 1.5;
 /** How near a wall's face a step into it splashes, and how often. */
 const SPLASH = { near: .45, every: 30 };
+
+export function retryTide(run, events) {
+  const f = run.story.fight;
+  if (!f?.reached || f.state === 'won') return;
+  tideGuardian();
+  const { x, z } = CENTER, y = FIELD.y;
+  Object.assign(run.hero, { x, y, z, px: x, py: y, pz: z, fx: 0, fz: -1, vy: 0, air: 0, on: 0, top: y,
+    safe: { x, y, z, support: 0 }, warp: run.tick });
+  const e = addGuardian(run, 'tide', { x: x - HALF - FIELD.deep, y, z }, events);
+  Object.assign(e, { hp: e.maxHp * (2 / 3), part: 1, calm: run.tick + 60 });
+  tideOf(e).stalked = 0;
+  Object.assign(f, { state: 'on', id: e.id, closed: 1, splashAt: -1e9, tries: f.tries + 1 });
+  standAgain(run, 'tide');
+  events.push({ type: 'tideFight', state: 'on', id: e.id, retry: true });
+}
+
+export function forgetTide(run) {
+  const f = run.story.fight;
+  if (f?.state !== 'on') return;
+  Object.assign(f, { state: 'idle', id: null, reached: false, closed: 0 });
+  standAgain(run, 'tide');
+}
 
 /** One tick of the fight: it begins, her own rule after the engine's, the walls' splash, its end. */
 export function fightStep(run, events) {
@@ -31,26 +55,42 @@ export function fightStep(run, events) {
     return;
   }
   if (f.state !== 'on') return;
-  if (!her) { Object.assign(f, { state: 'idle', id: null }); return; }
+  if (!her) { forgetTide(run); return; }
   if (woken(her)) {
     f.state = 'won';
+    f.closed = 0;
+    standAgain(run, 'tide');
     events.push({ type: 'tideFight', state: 'won', id: her.id }, { type: 'save', why: 'guardian' });
     return;
   }
   // Out of the trench before she wakes: the fight is forgotten, she sinks into the sea.
-  if (!inTrench(hero) && !hero.air && hero.y > FIELD.y + 1.5) {
+  if (!hero.air && hero.y > FIELD.y + 1.5 && (hero.x < FIELD.west || hero.x > FIELD.east || hero.z < FIELD.z0 || hero.z > FIELD.z1)) {
     run.enemies = run.enemies.filter(e => e !== her);
     run.marks = run.marks.filter(m => m.enemyId !== her.id);
-    Object.assign(f, { state: 'idle', id: null });
+    forgetTide(run);
     // Her blows still on their way go with her (the inspector: `withdraw` takes back a foe and its blows).
     events.push({ type: 'tideFight', state: 'gone' }, { type: 'withdraw', id: her.id });
     return;
   }
+  if (her.state === 'shift') {
+    if (!f.reached) {
+      f.reached = true;
+      events.push({ type: 'save', why: 'tideFight' });
+    }
+    const t = tideOf(her);
+    t.out = false;
+    delete her.hitParts;
+    her.lesson = false;
+    squeeze(run, f, her.part ? 1 : her.stateTick / CLOSE);
+    Object.assign(her, { x: FIELD.west + inset(f) - FIELD.deep, y: FIELD.y, z: CENTER.z, last: null });
+    t.side = -1;
+    her.calm = run.tick + 60;
+  } else if (her.part) squeeze(run, f, 1);
   // On the first try, after a hit on him she gives him a breath before her next move is fixed.
   if (her.lesson && events.some(ev => ev.type === 'hurt' && ev.by === 'guardian')) her.calm = Math.max(her.calm ?? 0, run.tick + LESSON.afterHit);
   tideAfter(run, her);
   // A step into a wall of water: it throws him back with a splash, no harm.
-  const near = Math.min(hero.x - FIELD.west, FIELD.east - hero.x);
+  const near = Math.min(hero.x - FIELD.west, FIELD.east - hero.x) - inset(f);
   if (near < SPLASH.near && run.tick - f.splashAt > SPLASH.every) {
     f.splashAt = run.tick;
     events.push({ type: 'splash', x: hero.x, z: hero.z, tideWall: true });

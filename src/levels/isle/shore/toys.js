@@ -1,5 +1,6 @@
 // The shore's things: four loaded cannons, each aimed at one place with a hero inside (task 7.2), a brazier by each
 // to light a blade, crates on the decks. Data only; the rules are in src/toys.js. Ids are kept for good.
+import { GEAR } from './narrow.js';
 import { BOUNDS, CROWN, HULL, LEDGE, MAST, TOWER, land } from './land.js';
 
 /** The rules' fall, per second squared (sim.js gravity: 8 x 1.25 m over 40 ticks squared). */
@@ -76,4 +77,4 @@ export const ROAD = {
   to: [{ name: 'tower', x: TOWER.x - 2, z: TOWER.z + 3 }, { name: 'ledge', x: 46, z: -421 }, { name: 'hole', x: -27, z: -437 }]
 };
 
-export const shoreToys = { things: THINGS, fields: [], water: [], road: ROAD, bounds: BOUNDS };
+export const shoreToys = { things: [...THINGS, ...GEAR], fields: [], water: [], road: ROAD, bounds: BOUNDS };

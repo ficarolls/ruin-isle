@@ -339,14 +339,16 @@ export function strike(run, actor, move, blow, events, targets = run.enemies) {
   let landed = 0;
   for (const e of targets) {
     const reachable = light ? !['dead', 'dying', 'wake', 'awake'].includes(e.state) && !(e.guardian && e.state === 'shift') : targetable(e);
-    if (!reachable || actor.touched.includes(e.id) || !touches(mark, e, e.radius)) continue;
-    if (!light && !clearRay(run, mark.kind === 'line' ? actor.from : mark, e)) continue;
+    if (!reachable || actor.touched.includes(e.id)) continue;
+    const touchesBody = p => touches(mark, p, p.radius) && (light || clearRay(run, mark.kind === 'line' ? actor.from : mark, p));
+    const at = e.hitParts ? e.hitParts.find(touchesBody) : touchesBody(e) && e;
+    if (!at) continue;
     if (move.name === 'finish' && e.id !== actor.finishId) continue;
     actor.touched.push(e.id);
     const double = e.doubleUntil > run.tick;
     if (double) e.doubleUntil = 0;
     const amount = (light && burns.includes(e.type) ? e.hp : move.damage) * (double ? 2 : 1);
-    const hit = { type: 'hit', id: e.id, enemyType: e.type, ...position(e), index: actor.strikeIndex, move: move.name, ...facing(actor), ...blow.flame && !light ? { fire: true } : {}, ...double ? { double: true } : {} };
+    const hit = { type: 'hit', id: e.id, enemyType: e.type, ...position(at), index: actor.strikeIndex, move: move.name, ...facing(actor), ...blow.flame && !light ? { fire: true } : {}, ...double ? { double: true } : {} };
     // A guardian struck while he is not open takes only a share (guardian.js `armor`): the picture and the ear say so.
     if (e.guardian && !['open', 'stun'].includes(e.state) && move.name !== 'finish') hit.guarded = true;
     events.push(hit);

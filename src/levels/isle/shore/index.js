@@ -1,6 +1,7 @@
 // The wreck coast as a part of the isle (see make.js for what a part gives): its land, the tower of bells, the decks of
 // the wrecks, the floater, the tide that covers and uncovers its floor, where one comes back to from the water.
 // The guardian, the foes, the cannons, the Dawn and the folk come in their own commits (plan.md, step B).
+import { wreckBoards, wreckSolids } from './narrow.js';
 import { BOUNDS, CROWN, FLOATER, FLOATER_AT, LEDGE, MAST, SPOTS, TOWER, TRENCH, WRECKS, land } from './land.js';
 import { LEVEL, SECOND, TIMES, WALL, front, readTide, keepTide, stage, surface } from './tide.js';
 import { CHESTS, contact, enter, leave, mistSolids, newStory, onChoose, setup, update } from './script.js';
@@ -140,7 +141,7 @@ const shore = {
   fixed: FIXED,
   // The wrecks' ribs, masts' feet and anchors (wrecks.js): thin walls.
   edges: [...wreckEdges(land), ...bellEdges],
-  boards: floaterBoards,
+  boards: run => [...floaterBoards(run), ...wreckBoards(notesOf(run)?.fight)],
   toys: shoreToys,
   anchor: SPOTS.beach,
   anchors: [SPOTS.seam, SPOTS.beach, { ...SPOTS.tower, y: TOWER.rock }, { x: WRECKS.kettle.x, z: WRECKS.kettle.z, y: WRECKS.kettle.top },
@@ -213,7 +214,7 @@ const shore = {
   script: {
     steps: ['play'],
     story: () => newStory(),
-    solids: run => [...floaterSolids(run), ...mistSolids(run)],
+    solids: run => [...floaterSolids(run), ...mistSolids(run), ...wreckSolids(run.story.fight)],
     enter,
     setup,
     leave,

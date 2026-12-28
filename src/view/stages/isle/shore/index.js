@@ -11,6 +11,7 @@ import { TIMES, levels, stage } from '../../../../levels/isle/shore/tide.js';
 const TIMES_WARN = TIMES.warn;
 import { CHAINS, MASTS, RAILS, RIBS, STUMPS } from '../../../../levels/isle/shore/wrecks.js';
 import { makeCrest, makeDepthTexture, seaGrid, tide, tideSea, TIDE } from './water.js';
+import { CENTER, WRECKS, rise } from '../../../../levels/isle/shore/narrow.js';
 import { TIDE_HITS } from '../../../../levels/isle/shore/tide-guardian.js';
 import { makeMotherTide } from './mother.js';
 
@@ -646,6 +647,52 @@ void main() {
 
 /** The floater's mooring on its bar: a post and a slack rope to its side, laid again only when the ship has moved. */
 const MOOR = { x: FLOATER_AT.bar.x + FLOATER.beam / 2 + 3.2, z: FLOATER_AT.bar.z + 9 };
+// The hull is the broken ship from the cast. A continuous walk over its ribs and the two
+// ramps share the board dimensions. Scale about the seabed as they heave out of the sand.
+function narrowWrecks(file, toon, tinted) {
+  const group = new THREE.Group(), boards = [];
+  group.position.y = TRENCH.y;
+  group.name = 'shore-narrow-wrecks';
+  const hull = file.scene.getObjectByName('ShipBroken').clone();
+  hull.position.set(0, 0, 0);
+  hull.scale.setScalar(1);
+  const box = new THREE.Box3().setFromObject(hull), size = box.getSize(new THREE.Vector3());
+  hull.traverse(o => {
+    if (!o.isMesh) return;
+    o.material = toon({ key: 'shore-broken-hull', map: o.material.map, color: o.material.map ? 0xffffff : o.material.color });
+    o.castShadow = o.receiveShadow = true;
+  });
+  for (const { x, z, hw, hl, rw, ramp, dir } of WRECKS) {
+    const ship = hull.clone();
+    ship.scale.set(2 * hw / size.x, 2.3 / size.y, 2 * hl / size.z);
+    ship.rotation.y = dir < 0 ? Math.PI : 0;
+    ship.position.set(x, 1.92 - box.max.y * ship.scale.y, z);
+    group.add(ship);
+    const edge = z - dir * hl;
+    boards.push(block(x - hw, x + hw, 1.7, 1.89, z - hl, z + hl, TINT.hull));
+    for (let k = 0; k < 14; k++) {
+      const start = z - hl + k * hl / 7;
+      boards.push(block(x - hw, x + hw, 1.88, 2, start, start + hl / 7 - .018, k % 3 ? TINT.floater : TINT.deck));
+    }
+    for (const side of [-1, 1]) {
+      const rib = x + side * (hw - .16);
+      boards.push(block(rib - .08, rib + .08, 2, 2.16, z - hl, z + hl, TINT.hull));
+    }
+    const pitch = -dir * Math.atan(2 / ramp), length = Math.hypot(ramp, 2);
+    for (let k = 0; k < 12; k++) {
+      const a = (k / 12 - .5) * length, b = a + length / 12;
+      boards.push(block(-rw + .06 * Math.sin(k * 2), rw + .05 * Math.cos(k), -.17, 0, a, b - .015,
+        k % 2 ? TINT.deck : TINT.floater).rotateX(pitch).translate(x, 1, edge - dir * ramp / 2));
+    }
+    for (const side of [-1, 1]) boards.push(block(side * (rw - .2) - .09, side * (rw - .2) + .09, -.26, .045,
+      -length / 2, length / 2, TINT.rope).rotateX(pitch).translate(x, 1, edge - dir * ramp / 2));
+  }
+  const walk = new THREE.Mesh(mergeGeometries(boards), tinted('shore-floater'));
+  walk.castShadow = walk.receiveShadow = true;
+  group.add(walk);
+  return group;
+}
+
 /**
  * A pennant on a tall pole beside the foot of her stern ramp where she lies across the gut: the way aboard, seen from
  * the deck and from beside her hull (the third blind player spent 1.5 minutes against her side looking for it). Pale,
@@ -703,7 +750,7 @@ export const shoreView = {
   // The pillar of light of its fire before the Crown's bowl is lit.
   pillar: { x: (CROWN.x0 + CROWN.x1) / 2, y: CROWN.y, z: (CROWN.z0 + CROWN.z1) / 2 },
   fire: { x: (CROWN.x0 + CROWN.x1) / 2, y: CROWN.y + 1.5, z: (CROWN.z0 + CROWN.z1) / 2, reach: 230, box: { x0: BOUNDS.x0, z0: BOUNDS.z0, x1: BOUNDS.x1, z1: -300 } },
-  foes: { crab: 4, drowned: 3, soldier: 1 }, files: ['husk', 'crab', 'drowned', 'tide'],
+  foes: { crab: 4, drowned: 3, soldier: 1 }, files: ['husk', 'crab', 'drowned', 'tide', 'ship'],
   // Look along the attack, including the tail from the other wall. Keep looking that way as her head passes
   // through him: turning all the way round at arm's length put the eye into his back. His hand still wins.
   room(run) {
@@ -720,6 +767,15 @@ export const shoreView = {
     }
     const e = run.enemies.find(f => f.id === run.story.fight.id);
     if (!e?.tide) return null;
+    if (run.story.fight.reached) {
+      // From a deck, look back along the barrels. During the squeeze leave both ramps in sight.
+      const dx = CENTER.x - h.x, dz = CENTER.z - h.z;
+      // On the wall keep the eye inside the corridor; over the ramp finish climbing
+      // before turning back past the barrels. Look just to one side of the brazier.
+      const deck = THREE.MathUtils.smoothstep(-dz, 3, 7);
+      const across = THREE.MathUtils.clamp(-dx * .09, -.6, .6) + deck * .95;
+      return { aim: Math.atan2(across, dz < 7.8 ? -7 : 7), lens: 14 };
+    }
     // Turn through the open end of the trench, never through the rock at his back. As soon as the tail
     // lands the low wake is visible under him, and the eye can start back towards her next attack.
     const tail = e.state === 'tell' && e.move === 'tail' && e.stateTick <= TIDE_HITS.tail;
@@ -793,7 +849,8 @@ export const shoreView = {
     const mooring = makeMooring(tinted), pennant = makePennant(tinted);
     group.add(pennant.group);
     const mother = makeMotherTide(files.tide, toon);
-    group.add(mother.group);
+    const wrecks = narrowWrecks(files.ship, toon, tinted);
+    group.add(mother.group, wrecks);
     group.add(mooring.group);
     const ramp = new THREE.Mesh(rampGeometry(), tinted('shore-floater'));
     ramp.name = 'shore-ramp';
@@ -826,6 +883,9 @@ export const shoreView = {
         cutHero.value.set(run.hero.x, run.hero.y + 1, run.hero.z);
         trenchLight.value = s.fight?.state === 'on' ? 1 : 0;
         mother.update(run, s.fight, l.ahead);
+        const up = rise(s.fight);
+        wrecks.visible = run.part === 'shore' && up > 0;
+        if (wrecks.visible) wrecks.scale.y = up;
         // The bells swing out their blow, damped; the ring widens; the pointers stand where the water stands.
         for (const b of Object.values(bells)) {
           b.speed += -b.angle * .02 - b.speed * .035;

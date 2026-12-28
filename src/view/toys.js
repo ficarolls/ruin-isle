@@ -138,7 +138,10 @@ function shapeOf(thing) {
       shaped(cyl(.05, .03, .22, 5, .76).rotateZ(.4), WOOD_DARK)];
     case 'cannon': {
       const turn = g => g.rotateY(Math.atan2(thing.fx, thing.fz));
-      return [shaped(turn(cyl(.42, .3, 2.5, 12).rotateX(Math.PI / 2 - .18).translate(0, .78, -.9)), IRON),
+      // Deck guns fire level, from the ruled muzzle 1.3 m ahead and .8 m up.
+      const barrel = thing.checkFlight ? cyl(.34, .29, 2.2, 12).rotateX(Math.PI / 2).translate(0, .8, -.9)
+        : cyl(.42, .3, 2.5, 12).rotateX(Math.PI / 2 - .18).translate(0, .78, -.9);
+      return [shaped(turn(barrel), IRON),
         shaped(turn(box(1.1, .35, 1.7, 0, .15)), WOOD_DARK), ...[-.62, .62].map(x => shaped(turn(new THREE.TorusGeometry(.42, .1, 6, 14).rotateY(Math.PI / 2).translate(x, .45, .2)), WOOD)),
         shaped(turn(cyl(.04, .03, .35, 4, 1.05).translate(0, 0, .3)), ROPE)];
     }
@@ -779,6 +782,7 @@ export function makeToys(kit, level, ground) {
   const ball = new THREE.Mesh(new THREE.SphereGeometry(.28, 12, 8), toon({ key: 'toys-ball', albedo: 'diffuseColor.rgb = vec3(.12);' }));
   ball.visible = false;
   ball.castShadow = true;
+  const balls = [ball];
   group.add(flames.mesh, grass.mesh, debris.mesh, ball, fireballs.mesh, scorch.mesh, ...smokes.map(s => s.mesh));
 
   // What each slot showed at the last two ticks, to draw between them.
@@ -796,7 +800,7 @@ export function makeToys(kit, level, ground) {
     const at = placeOf(run, thing);
     const p = { x: at.x, y: at.y, z: at.z, shown: 1, tilt: 0, dir: 0, heat: 0, glow: 0, yaw: 0, scale: 1, sink: 0, swell: 0 };
     if (!w) return p;
-    if (w.broken.includes(thing.id) || st?.broken) { p.shown = 0; return p; }
+    if (thing.present && !thing.present(run) || w.broken.includes(thing.id) || st?.broken) { p.shown = 0; return p; }
     if (thing.kind === 'load' && st?.y !== undefined) p.y = st.y;
     if (thing.id in w.fallen) {
       const d = w.fallen[thing.id], spec = t[kind.falls];
@@ -1020,6 +1024,12 @@ export function makeToys(kit, level, ground) {
         break;
       }
       case 'shot': {
+        if (thing?.checkFlight) {
+          // Short range. A full cloud would hide the entire flight from the gunner.
+          effects.sparks(e.x, thing.y + .8, e.z, 8, GOLD, 4, e.fx, e.fz);
+          rig.shake(.35 * near(run, e));
+          break;
+        }
         effects.bits.add('star', e.x, y + 1, e.z, { size: 3, life: .22, color: [1.8, 1.4, .8] });
         effects.sparks(e.x, y + 1, e.z, 20, GOLD, 8, e.fx, e.fz);
         burst(14, a => effects.bits.add('dust', e.x, y + 1, e.z, { vx: e.fx * rand(2, 6) + Math.cos(a), vy: rand(.4, 1.6), vz: e.fz * rand(2, 6) + Math.sin(a), size: rand(.5, .9), grow: 1.6, life: rand(.9, 1.6), color: [.72, .7, .68], alpha: .8, drag: 1.8 }));
@@ -1123,6 +1133,7 @@ export function makeToys(kit, level, ground) {
     const warm = (x, y, z, w) => { hot += w; hx += x * w; hy += y * w; hz += z * w; };
     for (const thing of things) {
       const st = run.world?.toys[thing.id];
+      if (thing.present && !thing.present(run)) continue;
       if (thing.kind === 'brazier') { flame(thing.x, thing.y + .88, thing.z, .7, thing.id); warm(thing.x, thing.y + 1, thing.z, .6); continue; }
       if (!st) continue;
       if ((st.burn ?? 0) > run.tick && !st.broken) {
@@ -1195,14 +1206,19 @@ export function makeToys(kit, level, ground) {
     }
 
     // The ball in flight, drawn between ticks.
-    const cannon = things.find(t => t.kind === 'cannon');
-    const st = cannon && run.world?.toys[cannon.id];
-    if (st?.ball) {
+    let flying = 0;
+    for (const cannon of things) {
+      const st = run.world?.toys[cannon.id];
+      if (!st?.ball) continue;
+      if (flying === balls.length) { balls.push(balls[0].clone()); group.add(balls[flying]); }
+      const ball = balls[flying++];
       const speed = run.tuning.toys.cannon.speed / 60;
       ball.position.set(st.ball.x - cannon.fx * speed * (1 - mix), st.ball.y, st.ball.z - cannon.fz * speed * (1 - mix));
       ball.visible = true;
+      if (cannon.checkFlight) effects.bits.add('spark', ball.position.x, ball.position.y, ball.position.z, { size: .25, color: GOLD, life: .1 });
       if (Math.random() < .7) effects.bits.add('dust', ball.position.x, ball.position.y, ball.position.z, { size: rand(.2, .35), grow: .5, life: .45, color: [.7, .7, .7], alpha: .5, drag: 2 });
-    } else ball.visible = false;
+    }
+    for (; flying < balls.length; flying++) balls[flying].visible = false;
 
     for (const s of smokes) {
       const sst = run.world?.toys[s.thing.id], gone = run.world?.broken.includes(s.thing.id);
