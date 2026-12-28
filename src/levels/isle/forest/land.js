@@ -283,7 +283,13 @@ function wallLand(x, z, withRamp = true) {
   let shore = basin !== null && z < -203 && x > POOL.x1 - 6 ? Math.max(basin, mix(basin, FLOOR, smoothstep(POOL.x1 - 6, POOL.x1 + 1, x))) : basin;
   // Its far (west) side too walks out up to the burning tree's ground: one walks straight toward what one sees (the
   // driver's rule); the ring of thorns, not the water, is what keeps one from the tree until the fire has crossed.
-  if (shore !== null && x < POOL.x0 + 7 && z <= POOL.z1 && z >= POOL.z0) shore = Math.max(shore, mix(shore, FLOOR, (POOL.x0 + 7 - x) / 8));
+  // Continue the beach into the taper. Cutting it off in a single grid cell left a step
+  // beside the walk-up root that trapped a wader against the bark.
+  if (shore !== null && x < POOL.x0 + 7) {
+    const end = Math.max(0, POOL.z0 - z, z - POOL.z1);
+    const rise = Math.min(1, (POOL.x0 + 7 - x) / 8) * (1 - smoothstep(0, 4, end));
+    shore = Math.max(shore, mix(shore, FLOOR, rise));
+  }
   if (basin !== null) return onRamp !== null ? Math.max(shore, onRamp) : shore;
   // The spit stands at the floor up to the pool.
   // The brook: a bed 4 m down, banks of 5 m one walks up and down.
@@ -298,8 +304,11 @@ function wallLand(x, z, withRamp = true) {
   const dw = Math.hypot(x - WELL.x, z - WELL.z);
   if (dw < WELL.r) return WELL.floor;
   // Old Antler's bed: his board lies over it while he sleeps, level with the mound round it; a ramp at its tail.
-  if (inBed(x, z)) {
-    return x <= BED.ramp ? BED.floor : mix(BED.floor, BED.rim, (x - BED.ramp) / (BED.x1 - BED.ramp));
+  // Keep the whole interpolated drop under the board. Its outline sits .2 m inside the bed,
+  // and a triangle can reach another .71 m out from a lowered half-metre grid corner.
+  const lip = 1;
+  if (inBed(x, z, lip)) {
+    return x <= BED.ramp ? BED.floor : mix(BED.floor, BED.rim, (x - BED.ramp) / (BED.x1 - lip - BED.ramp));
   }
   // The great tree's root one walks up to the first deck.
   const ramp = withRamp ? rampAt(x, z) : null;
@@ -347,9 +356,9 @@ export function rampAt(x, z) {
 }
 
 /** Whether (x, z) lies in Old Antler's bed: his board's outline asleep, its corners rounded as the board's. */
-export function inBed(x, z) {
-  if (x < BED.x0 || x > BED.x1 || z < BED.z0 || z > BED.z1) return false;
-  const hx = (BED.x1 - BED.x0) / 2, hz = (BED.z1 - BED.z0) / 2, r = BED.corner;
+export function inBed(x, z, inset = 0) {
+  if (x < BED.x0 + inset || x > BED.x1 - inset || z < BED.z0 + inset || z > BED.z1 - inset) return false;
+  const hx = (BED.x1 - BED.x0) / 2 - inset, hz = (BED.z1 - BED.z0) / 2 - inset, r = BED.corner - inset;
   const dx = Math.abs(x - (BED.x0 + BED.x1) / 2) - (hx - r), dz = Math.abs(z - (BED.z0 + BED.z1) / 2) - (hz - r);
   return dx <= 0 || dz <= 0 || Math.hypot(dx, dz) <= r;
 }
@@ -369,7 +378,8 @@ function basinAt(x, z) {
   if (d > span.half + 1.8) return null;
   if (d > span.half) return mix(water + .15, FLOOR, smoothstep(span.half, span.half + 1.8, d));
   const fromEdge = span.half - d;
-  return water - mix(.8, 1.6, smoothstep(2.4, 3.6, fromEdge));
+  // Keep his chest (1.2 m) clear of the surface even at the centre of the pool.
+  return water - mix(.8, 1, smoothstep(2.4, 3.6, fromEdge));
 }
 
 /** Water of the brook, for the fire (it stops at water) and the blade (it goes out): boxes along its bed, and the pool. */

@@ -6,6 +6,7 @@
 // its goal. Before its fire the stage's ash pales it all; its fire's wave brings the colours.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { drawnBody } from '../../../../levels/isle/body.js';
 import { BANK, BED, BOUNDS, BROOK, ELDER, EMBER, EDGES, FIXED, FLOOR, GIANTS, GLADE, GLADE_RIM, GRID, HALL, POOL, RAMP, ROOTS as ROOTWORK, ROOT_MASS, SPIT, UPPER, WATER, brookX, fineAt, giantLook, land as ruleLand, rampAt, rampTop, rawLand, SHEET, trunkRadius, TRUNK_BODY }
   from '../../../../levels/isle/forest/land.js';
 import { FIELDS, MUSHROOMS, ROAD } from '../../../../levels/isle/forest/toys.js';
@@ -143,10 +144,31 @@ function gridGeometry(x0, z0, nx, nz, step, height, skip = () => false) {
   return g.toNonIndexed();
 }
 
+// The Hearth stops at x1. Join its 4 m edge to every vertex on our 2 m edge, including the
+// steep banks either side of the entrance. Keep the same face in the two views of the wood.
+function eastBank(outside) {
+  const x = BOUNDS.x1, pos = [], col = [], index = [];
+  for (let z = BOUNDS.z0; z <= SHEET_Z1; z += GRID.step) {
+    const a = pos.length / 3;
+    pos.push(x, corner(x, z) ?? -4, z, x, drawnBody(x, z), z);
+    const colour = outside ? [.035, .08, .05] : landColour(x, z);
+    col.push(...colour, ...colour);
+    if (a) index.push(a - 2, a, a - 1, a - 1, a, a + 1);
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+  if (outside) g.setAttribute('aDown', new THREE.Float32BufferAttribute(new Float32Array(pos.length / 3).fill(1), 1));
+  g.setIndex(index);
+  g.computeVertexNormals();
+  return g.toNonIndexed();
+}
+
 /** The forest's land: the rules' 2 m grid over its box with their fine boxes let in. */
 function landGeometry() {
   const S = GRID.step, nx = Math.round((BOUNDS.x1 - BOUNDS.x0) / S), nz = Math.round((-160 - BOUNDS.z0) / S);
   const g = mergeGeometries([
+    eastBank(false),
     gridGeometry(BOUNDS.x0, BOUNDS.z0, nx, nz, S, corner, (x, z) => fineAt(x, z) !== null),
     ...GRID.fine.map(F => gridGeometry(F.x0, F.z0, Math.round((F.x1 - F.x0) / F.step), Math.round((F.z1 - F.z0) / F.step), F.step, fineHeight(F)))
   ]);
@@ -298,18 +320,32 @@ function hillGeometry() {
   // ONE closed dark sheet under the crowns seen from outside (forest-out-crowns sit on it): so no gap ever shows between
   // their heads. A little under their middles; at the box's border, the glade's sky and the way in it folds to the moss.
   const S = 3, x0 = BOUNDS.x0, x1 = BOUNDS.x1, z0 = BOUNDS.z0, z1 = SHEET_Z1;
-  const nx = Math.round((x1 - x0) / S), nz = Math.round((z1 - z0) / S), pos = [], col = [], downs = [], index = [];
-  const at = SHEET;
-  for (let j = 0; j <= nz; j++) for (let i = 0; i <= nx; i++) {
-    const x = x0 + i * S, z = z0 + j * S;
-    // (the sheet's height is the rules' too, src/levels/isle/forest/sheet.js: off the land it lies at the sea's floor)
-    pos.push(x, sheetTop(x, z, at) ?? -5, z);
-    col.push(...mix3([.025, .05, .04], [.05, .10, .06], smooth(x * .2, z * .2)));
-    downs.push(sheetDown(x, z, at));
-  }
-  for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) {
-    const a = j * (nx + 1) + i;
-    index.push(a, a + nx + 1, a + 1, a + 1, a + nx + 1, a + nx + 2);
+  const join = x1 - 2 * S, pos = [], col = [], downs = [], index = [];
+  // The last six metres use the walked surface, including both shoulders of the road. A coarse
+  // triangle across the mouth otherwise closes the passage just before the change of view.
+  let previous = [];
+  for (let x = x0; x <= x1; x += x < join ? S : GRID.step) {
+    const regular = x <= join, column = [];
+    for (let z = z0; z <= z1; z += regular ? S : GRID.step) {
+      column.push(pos.length / 3);
+      pos.push(x, regular ? (sheetTop(x, z, SHEET) ?? -5) : (corner(x, z) ?? -4), z);
+      col.push(...mix3([.025, .05, .04], [.05, .10, .06], smooth(x * .2, z * .2)));
+      downs.push(sheetDown(x, z, SHEET));
+    }
+    // Advance whichever side has the next z. Both columns keep all their edges at the 3:2 join.
+    if (previous.length) {
+      let a = 0, b = 0;
+      while (a + 1 < previous.length || b + 1 < column.length) {
+        if (b + 1 === column.length || (a + 1 < previous.length && pos[previous[a + 1] * 3 + 2] <= pos[column[b + 1] * 3 + 2])) {
+          index.push(previous[a], previous[a + 1], column[b]);
+          a++;
+        } else {
+          index.push(column[b], previous[a], column[b + 1]);
+          b++;
+        }
+      }
+    }
+    previous = column;
   }
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
@@ -331,7 +367,11 @@ function hillGeometry() {
     const x = x0 + hash(k, 1.7) * (x1 - x0), z = z0 + hash(2.3, k) * (z1 - z0), y = floorAt(x, z);
     if (y === null || y < 1) continue;
     let sea = false;
-    for (const [dx, dz] of [[6, 0], [-6, 0], [0, 6], [0, -6]]) if (land(x + dx, z + dz) === null) sea = true;
+    // Off the east grid the village owns the surface. A missing forest cell there
+    // need not mean sea, and a coastal boulder can cover the crossing.
+    for (const [dx, dz] of [[6, 0], [-6, 0], [0, 6], [0, -6]]) {
+      if (x + dx >= x1 ? drawnBody(x + dx, z + dz) <= 0 : land(x + dx, z + dz) === null) sea = true;
+    }
     if (!sea) continue;
     const r = 1.6 + hash(k, 9) * 2.6, rock = new THREE.DodecahedronGeometry(1, 0).scale(r * 1.3, r * .8, r).rotateY(hash(9, k) * 6.28).translate(x, y + r * .15, z);  // (a polyhedron: already non-indexed)
     const n2 = rock.attributes.position.count, tone = .26 + hash(k, 4) * .12;
@@ -341,7 +381,7 @@ function hillGeometry() {
     rock.computeVertexNormals();
     rocks.push(rock);
   }
-  return mergeGeometries([g.toNonIndexed(), card, ...rocks]);
+  return mergeGeometries([g.toNonIndexed(), eastBank(true), card, ...rocks]);
 }
 /** The crowns seen from outside: round low-faceted heads in three sizes (as the Hearth's road trees), overlapping like
  *  scales on the dark sheet, dark green with a few gold; fewer and smaller toward the edge, none over the glade's sky or
@@ -357,6 +397,9 @@ function outsideCrowns() {
     if (hash(jx * 1.7, jz) > .35 + .65 * edge) continue;
     const kind = hash(jz * 1.3, jx), r = (kind < .3 ? 6.5 : kind < .8 ? 4.6 : 3) * (.7 + .3 * edge) * (.9 + hash(jx, jz * 2) * .25);
     const top = y + outsideTop(jx, jz) * (.45 + .55 * edge);
+    // At a level crossing the village can reach the canopy from the side. Keep low heads
+    // clear of the two cells nearest that edge, leaving the canopy above steep banks intact.
+    if (jx + r * 1.08 > BOUNDS.x1 - 2 * GRID.step && top - r * 1.17 < drawnBody(BOUNDS.x1, jz) + 3) continue;
     // (the first rows toward the meadow and the Hearth stand among their pale trees: their heads go grey-green there, so
     // no hard line runs between the wood and the land's own trees)
     const inland = Math.min(BOUNDS.x1 - jx, -160 - jz), pale = 1 - smoothstepJs(2, 16, inland);

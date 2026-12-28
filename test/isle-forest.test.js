@@ -5,7 +5,7 @@ import { keepIsle } from '../src/story.js';
 import { floor } from '../src/levels/ground.js';
 import { LEVELS } from '../src/levels/index.js';
 import { worldOf, whole } from '../src/toys.js';
-import { BOUNDS, EMBER, FLOOR, GLADE, SPOTS, inBed, land } from '../src/levels/isle/forest/land.js';
+import { BOUNDS, EMBER, FLOOR, GLADE, POOL, SPOTS, inBed, land } from '../src/levels/isle/forest/land.js';
 import { MUSHROOMS, RIDDLE } from '../src/levels/isle/forest/toys.js';
 import { ROOTS, SLEEP_ROOT, STATIONS, TORCHES, onBoard, points } from '../src/levels/isle/forest/antler.js';
 import { FOREST_LINES } from '../src/levels/isle/forest/words.js';
@@ -254,6 +254,18 @@ test('his bed is the board\'s rounded outline, level with the mound while he sle
   assert.ok(inBed(b.pose.x, b.pose.z));
   assert.ok(Math.abs(land(b.pose.x + 9.5, b.pose.z) - b.pose.y) < .3, 'the mound meets the board');
   assert.ok(Math.abs(b.pose.y - (FLOOR + 2.5)) < .05);
+  // Cross every side and the rounded corners, including the slopes between the half-metre grid samples.
+  for (let i = -72; i <= 72; i++) for (let j = -44; j <= 44; j++) {
+    const x = b.pose.x + i / 8, z = b.pose.z + j / 8;
+    const y = floor(run, x, z, b.pose.y + .3)?.y;
+    assert.ok(Math.abs(y - b.pose.y) < .3, `gap beside sleeping Antler at ${x},${z}: ${y}`);
+  }
+  // The seed 7 wanderer cut diagonally across the lip and walked under the sleeper.
+  put(run, -196.67, -226.84);
+  for (let i = 0; i < 90; i++) {
+    step(run, { x: -0.985, z: -0.175 });
+    assert.ok(run.hero.y > FLOOR + 2, `fell inside the bed at tick ${run.tick}`);
+  }
 });
 
 test('the forest\'s lines: a speaker each, 12 words at most', () => {
@@ -475,6 +487,23 @@ test('every hand-placed point of the forest stands in a room or a way (or on a d
   assert.ok(points.length > 25, `${points.length} points`);
   const off = points.filter(([, p]) => outside(p.x, p.z) > 0).map(([n, p]) => `${n} ${p.x},${p.z}: ${outside(p.x, p.z).toFixed(1)} m out`);
   assert.deepEqual(off, []);
+});
+
+test('a wader keeps his chest clear and can leave the pocket beside the walk-up root', () => {
+  for (let x = POOL.x0; x <= POOL.x1; x += .25) for (let z = POOL.z0; z <= POOL.z1; z += .25) {
+    assert.ok(land(x, z) + 1.2 > POOL.water, `submerged at ${x},${z}`);
+  }
+  for (const order of [{ x: -1 }, { z: 1 }]) {
+    const run = forestRun(7);
+    put(run, -138.26, -212.85);
+    const h = run.hero;
+    for (let i = 0; i < 100; i++) {
+      step(run, order);
+      assert.ok(h.y + 1.2 > POOL.water);
+      assert.ok(Math.hypot(h.x - h.px, h.z - h.pz) < .2, 'no reset to a safe spot');
+    }
+    assert.ok(order.x ? h.x < -143.26 : h.z > -207.85, `stuck by the root at ${h.x},${h.z}`);
+  }
 });
 
 test('the great tree: its ramp keeps 2 m of walking width from the bark out, and a drop off the bridge beside it lands where one can walk away', async () => {
