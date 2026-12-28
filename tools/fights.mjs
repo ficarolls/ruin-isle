@@ -2,14 +2,15 @@ import { writeFileSync } from 'node:fs';
 import { availableParallelism } from 'node:os';
 import { isMainThread, parentPort, Worker, workerData } from 'node:worker_threads';
 import { BOTS, BOT_NAMES } from '../src/lab/bots.js';
-import { FIGHTS, LOADOUTS, limitsOf, playFight, playLevel } from '../src/lab/fights.js';
+import { FIGHTS, GUARDIAN_MOVES, LOADOUTS, guardianBlows, limitsOf, playFight, playLevel } from '../src/lab/fights.js';
 import { LEVELS } from '../src/levels/index.js';
 import { wayBack } from '../src/lab/reach.js';
+import { playOrder, ROUTE } from '../src/lab/travel.js';
 
 const travelling = BOT_NAMES.filter(name => name !== 'idle');
 // The explorer knows the meadow's secrets: it plays the meadow only, unless --bot names it.
 const botsFor = (opts, level) => opts.namedBots ? opts.levelBots : LEVELS[level].prologue ? [...opts.levelBots, 'idle', 'walker', 'skilled'] : LEVELS[level].secretChests?.length ? [...opts.levelBots, 'explorer'] : opts.levelBots;
-const usage = 'node tools/fights.mjs [--seeds 20] [--fight fight-or-level,...] [--bot name,...] [--levels] [--loadout 0|2|5] [--json FILE] [--quick]';
+const usage = 'node tools/fights.mjs [--seeds 20] [--fight fight-or-level,...] [--bot name,...] [--levels] [--loadout 0|2|5] [--json FILE] [--quick] [--order part,...] [--blows]';
 
 function options(args) {
   const opts = { seedCount: 20, fights: Object.keys(FIGHTS), bots: BOT_NAMES, loadouts: Object.keys(LOADOUTS) };
@@ -17,8 +18,9 @@ function options(args) {
   for (let i = 0; i < args.length; i++) {
     const key = args[i];
     if (key === '--quick') opts.quick = true;
+    else if (key === '--blows') opts.blows = true;
     else if (key === '--levels') allLevels = true;
-    else if (['--seeds', '--fight', '--bot', '--json', '--loadout'].includes(key)) {
+    else if (['--seeds', '--fight', '--bot', '--json', '--loadout', '--order'].includes(key)) {
       const value = args[++i];
       if (!value || value.startsWith('--')) throw new Error(`Missing value for ${key}`);
       if (key === '--seeds') {
@@ -26,6 +28,10 @@ function options(args) {
         if (!Number.isSafeInteger(opts.seedCount) || opts.seedCount < 1) throw new Error('Seed count must be a positive integer');
         opts.explicitSeeds = true;
       } else if (key === '--json') opts.file = value;
+      else if (key === '--order') {
+        opts.order = value.split(',');
+        for (const name of opts.order) if (!Object.hasOwn(ROUTE, name)) throw new Error(`Unknown route ${name}`);
+      }
       else if (key === '--loadout') {
         if (!Object.hasOwn(LOADOUTS, value)) throw new Error(`Unknown loadout ${value}: use ${Object.keys(LOADOUTS).join(', ')}`);
         opts.loadouts = [value];
@@ -65,17 +71,34 @@ const seeds = n => Array.from({ length: n }, (_, i) => i + 1);
 const LOADOUT_FIGHTS = ['court-wave-1', 'court-wave-2', 'story-warden'];
 const loadoutFights = opts => opts.fights.filter(name => LOADOUT_FIGHTS.includes(name));
 
+// A worker says which job it begins, so the parent can name a job that never ends (runWorker).
+const begin = text => { if (!isMainThread) parentPort.postMessage({ begin: text }); };
+
 function runFights(opts, numbers) {
-  const fights = [], levels = [], loadouts = [], faults = [], limits = [], seen = {}, missing = [];
+  const fights = [], levels = [], loadouts = [], orders = [], faults = [], limits = [], seen = {}, missing = [];
   function store(result, scenario, bot, seed) {
     for (const fault of result.faults) faults.push({ scenario, bot, seed, ...fault });
     for (const [key, hits] of Object.entries(result.seen ?? {})) seen[key] = (seen[key] ?? 0) + hits;
+  }
+
+  if (opts.order) {
+    const scenario = opts.order.join(','), bot = 'traveller';
+    const runs = numbers.map(seed => {
+      begin(`${scenario} traveller seed ${seed}`);
+      const r = playOrder(opts.order, seed);
+      store(r, scenario, bot, seed);
+      if (!r.won) limits.push({ scenario, bot, seed, tick: r.tick, text: `Did not finish ${opts.order[r.completed.length]}` });
+      return { seed, ...r };
+    });
+    orders.push({ scenario, bot, runs });
+    return { seedCount: opts.seedCount, fights, levels, loadouts, orders, seen, missing, faults, limits };
   }
 
   for (const name of opts.fights) {
     // The duel is also played by a practised person: how often that one wins says how hard the Shadow is.
     for (const bot of name === 'vigil-king' && !opts.namedBots ? [...opts.bots, 'skilled'] : opts.bots) {
       const runs = numbers.map(seed => {
+        begin(`${name} ${bot} seed ${seed}`);
         const r = playFight(name, bot, seed);
         store(r, name, bot, seed);
         limits.push(...limitsOf(name, bot, seed, r));
@@ -88,6 +111,7 @@ function runFights(opts, numbers) {
   for (const level of opts.levels) {
     for (const bot of botsFor(opts, level)) {
       const runs = numbers.map(seed => {
+        begin(`${level} ${bot} seed ${seed}`);
         const r = playLevel(level, bot, seed);
         store(r, level, bot, seed);
         limits.push(...limitsOf(level, bot, seed, r));
@@ -101,6 +125,7 @@ function runFights(opts, numbers) {
     for (const bot of opts.bots) for (const count of opts.loadouts) {
       const loadout = LOADOUTS[count];
       const runs = numbers.map(seed => {
+        begin(`${name} --loadout ${count} ${bot} seed ${seed}`);
         const r = playFight(name, bot, seed, { loadout });
         store(r, `${name} --loadout ${count}`, bot, seed);
         return { seed, ...r };
@@ -108,7 +133,7 @@ function runFights(opts, numbers) {
       loadouts.push({ name, bot, count: Number(count), runs });
     }
   }
-  return { seedCount: opts.seedCount, fights, levels, loadouts, seen, missing, faults, limits };
+  return { seedCount: opts.seedCount, fights, levels, loadouts, orders, seen, missing, faults, limits };
 }
 
 function summarize(report) {
@@ -138,28 +163,52 @@ function summarize(report) {
   return report;
 }
 
+// A worker that dies, ends without its report, or stays on one job longer than this ends the run with its job named:
+// a run that stands still without a word is no check. The longest single job (a level played whole) takes a few minutes.
+const STUCK_MINUTES = Number(process.env.FIGHTS_STUCK_MINUTES) || 15, workers = new Set();
+
 function runWorker(opts, numbers) {
   return new Promise((resolve, reject) => {
     const worker = new Worker(new URL(import.meta.url), { workerData: { opts, numbers } });
-    worker.once('message', resolve);
-    worker.once('error', reject);
-    worker.once('exit', code => {
-      if (code) reject(new Error(`Fight worker exited with code ${code}`));
+    workers.add(worker);
+    let job = 'its start', since = Date.now(), done = false;
+    const fail = why => {
+      if (done) return;
+      done = true;
+      clearInterval(watch);
+      worker.terminate();
+      reject(new Error(`Fight worker for seeds ${numbers.join(',')} ${why} (on ${job})`));
+    };
+    const watch = setInterval(() => {
+      const minutes = (Date.now() - since) / 60000;
+      if (minutes > STUCK_MINUTES) fail(`made no progress for ${minutes.toFixed(1)} minutes`);
+    }, 30000);
+    worker.on('message', message => {
+      if (message?.begin) { job = message.begin; since = Date.now(); return; }
+      done = true;
+      clearInterval(watch);
+      resolve(message);
     });
+    worker.once('error', error => fail(`failed: ${error.message}`));
+    worker.once('exit', code => fail(code ? `exited with code ${code}` : 'ended without its report'));
   });
 }
 
 async function runMatrix(opts) {
-  const numbers = seeds(opts.seedCount), work = opts.seedCount * (opts.fights.length * opts.bots.length + opts.levels.reduce((sum, level) => sum + botsFor(opts, level).length, 0) +
-    loadoutFights(opts).length * opts.bots.length * opts.loadouts.length);
+  const numbers = seeds(opts.seedCount), work = opts.seedCount * (opts.order ? 1 : opts.fights.length * opts.bots.length +
+    opts.levels.reduce((sum, level) => sum + botsFor(opts, level).length, 0) + loadoutFights(opts).length * opts.bots.length * opts.loadouts.length);
   const lanes = work < 1000 ? 1 : Math.min(4, numbers.length, availableParallelism());
   if (lanes < 2) return summarize(runFights(opts, numbers));
   // Run distinct seeds on each thread and restore seed order before counting coverage.
   const groups = Array.from({ length: lanes }, (_, i) => numbers.slice(
     Math.floor(i * numbers.length / lanes), Math.floor((i + 1) * numbers.length / lanes)));
-  const [report, ...rest] = await Promise.all(groups.map(group => runWorker(opts, group)));
+  // The first worker that fails ends the run: the others are stopped, or they would keep it standing.
+  const [report, ...rest] = await Promise.all(groups.map(group => runWorker(opts, group))).catch(error => {
+    for (const worker of workers) worker.terminate();
+    throw error;
+  });
   for (const other of rest) {
-    for (const key of ['fights', 'levels', 'loadouts']) report[key].forEach((row, i) => row.runs.push(...other[key][i].runs));
+    for (const key of ['fights', 'levels', 'loadouts', 'orders']) report[key].forEach((row, i) => row.runs.push(...other[key][i].runs));
     report.faults.push(...other.faults);
     report.limits.push(...other.limits);
     for (const [key, count] of Object.entries(other.seen)) report.seen[key] = (report.seen[key] ?? 0) + count;
@@ -167,8 +216,27 @@ async function runMatrix(opts) {
   return summarize(report);
 }
 
+function printBlows(report) {
+  const rows = guardianBlows(report.fights);
+  if (!rows.length) return;
+  console.log('\nGuardian blows: share of the told ones % (landed of told)');
+  console.log(`${'Fight'.padEnd(12)}${'Bot'.padEnd(9)}${'Told'.padStart(5)}${GUARDIAN_MOVES.map(m => m.padStart(14)).join('')}  run`);
+  for (const row of rows) {
+    const cells = GUARDIAN_MOVES.map(m => { const c = row.moves[m]; return `${(c.share * 100).toFixed(0)}% (${c.landed}/${c.told})`.padStart(14); });
+    console.log(`${row.name.padEnd(12)}${row.bot.padEnd(9)}${String(row.told).padStart(5)}${cells.join('')}  ${row.longest}`);
+  }
+  console.log('By phase (told)');
+  for (const row of rows) for (const [phase, counts] of Object.entries(row.phases)) {
+    const total = Object.values(counts).reduce((a, b) => a + b, 0);
+    console.log(`  ${row.bot.padEnd(9)}${phase.padEnd(8)}${String(total).padStart(4)}  ${GUARDIAN_MOVES.filter(m => counts[m]).map(m => `${m} ${(counts[m] / total * 100).toFixed(0)}%`).join(', ')}`);
+  }
+}
+
 function print(report) {
   const { seedCount, fights, levels, seen, missing, faults, limits } = report;
+  for (const { scenario, runs } of report.orders) {
+    console.log(`${scenario}  traveller  ${runs.filter(r => r.won).length}/${seedCount}  total ${span(measure(runs.map(r => r.seconds)))} s`);
+  }
   console.log('Fight              Bot       Wins   Seconds   Taken   Given   Threat');
   for (const row of fights) console.log(`${row.name.padEnd(19)}${row.bot.padEnd(10)}${`${row.wins}/${seedCount}`.padStart(6)}${fmt(row.seconds.median).padStart(10)}${fmt(row.taken).padStart(8)}${fmt(row.given).padStart(8)}${`${fmt(row.threat * 100)}%`.padStart(9)}`);
   if (levels.length) console.log('\nBeats in seconds, median [min–max]');
@@ -187,7 +255,13 @@ function print(report) {
   for (const row of fights) if (FIGHTS[row.name].shadow && row.name === 'vigil-king') {
     const beaten = row.runs.filter(r => r.beaten).length;
     console.log(`${row === fights.find(r => r.name === 'vigil-king') ? '\nThe King beaten\n' : ''}  ${row.bot.padEnd(9)}${beaten}/${seedCount}`);
-    if (row.bot === 'skilled' && seedCount >= 100 && (beaten > seedCount * .3 || !beaten)) limits.push({ scenario: row.name, bot: row.bot, seed: 0, tick: 0, text: `A practised player won ${beaten} of ${seedCount}` });
+    if (row.bot === 'skilled' && seedCount >= 100 && (beaten > seedCount * .45 || beaten < seedCount * .1)) limits.push({ scenario: row.name, bot: row.bot, seed: 0, tick: 0, text: `A practised player won ${beaten} of ${seedCount}` });
+  }
+  // The King's band (the driver's word, 23 Dec): the careful one wins at least 95 of 100 duels, in the court and at the stub.
+  for (const row of fights) if (row.name.startsWith('vigil-king') && row.bot === 'careful') {
+    const won = row.runs.filter(r => r.won).length;
+    // 95 of 100 holds over 100 seeds; a short run of seeds (the default 20) may lose a few more by chance.
+    if (won < seedCount * (seedCount >= 100 ? .95 : .85)) limits.push({ scenario: row.name, bot: row.bot, seed: 0, tick: 0, text: `Careful won ${won} of ${seedCount} duels with the King` });
   }
   console.log('\nMoves seen');
   for (const [key, count] of Object.entries(seen).sort()) if (!key.includes('>')) console.log(`  ${key} ${count}`);
@@ -217,12 +291,13 @@ async function main() {
     const opts = options(process.argv.slice(2)), report = await runMatrix(opts);
     // The isle's way back, on a 1 m grid, with every whole run: before the first fire no place reached on foot, on
     // the meadow and on the Hearth up to the closed parts' walls, has death as its only exit (npm test samples it at 2 m).
-    if (opts.levels.includes('isle')) {
+    if (!opts.order && opts.levels.includes('isle')) {
       for (const [x, z, y] of wayBack({ step: 1 }).trapped.slice(0, 5)) {
         report.limits.push({ scenario: 'isle way back', bot: '-', seed: 0, tick: 0, text: `No way back to the court from ${x}, ${z} (${y} m)` });
       }
     }
     print(report);
+    if (opts.blows) printBlows(report);
     if (opts.file) writeFileSync(opts.file, JSON.stringify(report, null, 2) + '\n');
     if (report.faults.length || report.missing.length || report.limits.length) process.exitCode = 1;
   }
@@ -231,6 +306,6 @@ async function main() {
 if (!isMainThread) parentPort.postMessage(runFights(workerData.opts, workerData.numbers));
 else await main().catch(error => {
   console.error(error.message);
-  console.error(usage);
+  if (!error.message.startsWith('Fight worker')) console.error(usage);
   process.exitCode = 1;
 });

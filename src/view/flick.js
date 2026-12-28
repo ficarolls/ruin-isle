@@ -137,8 +137,8 @@ function lanternMesh(gltf, uniforms) {
 if (aDoor > .5) { float c = cos(uDoor), s = sin(uDoor); transformed = vec3(c * transformed.x + s * transformed.z, transformed.y, -s * transformed.x + c * transformed.z) + uHinge; }
 `,
     albedo: `diffuseColor.rgb *= vTint;
-if (vPart > 1.5) glow += vec3(1.6, 1., .4) * (1. + .45 * sin(uTime * 2.4) + .08 * sin(uTime * 13.)) * uLit;
-else if (vPart > .5) glow += diffuseColor.rgb * vec3(5., 3.2, 1.4) * (.8 + .2 * sin(uTime * 2.4)) * uLit;
+if (vPart > 1.5) glow += vec3(1.6, 1., .4) * (1. + .45 * sin(uTime * 2.4) + .08 * sin(uTime * 13.)) * uLit * uNightGlow;
+else if (vPart > .5) glow += diffuseColor.rgb * vec3(5., 3.2, 1.4) * (.8 + .2 * sin(uTime * 2.4)) * uLit * uNightGlow;
 `,
     after: `if (vPart < .5) {
   vec3 half_ = normalize(uSun + v);

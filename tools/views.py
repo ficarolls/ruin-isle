@@ -16,7 +16,6 @@ import functools
 import http.server
 import json
 import os
-import socketserver
 import sys
 import threading
 from pathlib import Path
@@ -26,6 +25,8 @@ from playwright.sync_api import sync_playwright
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 from check import FLAGS, FORCED_ERROR  # noqa: E402
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from site_server import Server
 
 LINE = {'triangles': 480_000, 'draws': 84}
 # Named deviations, accepted by the run's driver until the author's own phone has run the bench: the view may stand
@@ -41,6 +42,12 @@ VIEWS = [
     ('isle grass walk', 'level=isle', "__lab.stand({ at: { x: -6, z: 40 }, face: { fx: 0, fz: -1 } })", None),
     ('isle court fight', 'level=isle', "__lab.court('watcher')", ('careful', 12)),
     ('isle bowl', 'level=isle', "__lab.court('flight'); __lab.tavi(0)", None),
+    # The Hearth: the square with every fire lit (all windows, bunting, the living circle to the shore) at noon, at
+    # sunset and at night (the pillars), and the landing at its first look.
+    ('hearth landing, morning', 'level=isle', "__lab.court('hearth'); __lab.lit(['meadow']); __lab.hour(1)", None),
+    ('hearth square, noon', 'level=isle', "__lab.court('hearth'); __lab.lit(['meadow', 'forest']); __lab.hour(2); __lab.stand({ at: { x: 2, z: -170 }, face: { fx: 0, fz: -1 } })", None),
+    ('hearth square, sunset', 'level=isle', "__lab.court('hearth'); __lab.lit(['meadow', 'forest', 'cave']); __lab.hour(3); __lab.stand({ at: { x: 2, z: -170 }, face: { fx: 0, fz: -1 } })", None),
+    ('hearth square, night', 'level=isle', "__lab.court('hearth'); __lab.lit(['meadow', 'forest', 'cave', 'shore']); __lab.hour(4); __lab.stand({ at: { x: 2, z: -170 }, face: { fx: 0, fz: -1 } })", None),
 ]
 
 COUNT = """() => {
@@ -65,7 +72,7 @@ class Quiet(http.server.SimpleHTTPRequestHandler):
 @functools.cache
 def server(root):
     handler = functools.partial(Quiet, directory=str(root))
-    srv = socketserver.ThreadingTCPServer(('127.0.0.1', 0), handler)
+    srv = Server(('127.0.0.1', 0), handler)           # site_server.py: a queue a page's burst of fetches does not overflow
     threading.Thread(target=srv.serve_forever, daemon=True).start()
     return f'http://127.0.0.1:{srv.server_address[1]}/'
 
@@ -75,7 +82,8 @@ def measure(browser, url, link, setup, play):
     # (src/view/view.js), which a narrow desktop window alone does not.
     page = browser.new_page(viewport={'width': 430, 'height': 932}, device_scale_factor=3, is_mobile=True, has_touch=True)
     page.on('pageerror', lambda error: ERRORS.append(f'{link}: {error}'))
-    page.on('console', lambda message: ERRORS.append(f'{link}: console {message.text}') if message.type == 'error' else None)
+    # A failed load names its address (message.location), so the fault says what was asked for.
+    page.on('console', lambda message: ERRORS.append(f'{link}: console {message.text} {message.location.get("url", "")}'.rstrip()) if message.type == 'error' else None)
     if os.environ.get('RUIN_FORCE_PAGE_ERROR'):
         page.add_init_script(FORCED_ERROR)
     try:
@@ -124,6 +132,9 @@ def main():
     args = parser.parse_args()
     if not (args.root / 'index.html').is_file():
         parser.error(f'{args.root}/index.html is missing. Run node build.mjs --lab first.')
+    from build_stamp import describe, require
+    # The lab build of HEAD, unless another build is measured on purpose (--root): then its own commit is named.
+    print(f'build: {require(args.root) if args.root.resolve() == (ROOT / "dist-lab").resolve() else describe(args.root) + " (measured on purpose)"}', flush=True)
     url, results, over = server(args.root), [], []
     views = [v for v in VIEWS if not args.only or args.only in v[0]]
     with sync_playwright() as playwright:

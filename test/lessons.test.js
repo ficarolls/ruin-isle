@@ -169,3 +169,30 @@ test('an air dash does not end the slow time, a ground roll does; another foe\'s
   assert.equal(run.story.slow, false);
   assert.equal(run.pace, 1);
 });
+
+test('the first minute leads to each weapon once: the spear to the file on the bridge, the hammer to the soldier', () => {
+  const husks = Array.from({ length: 6 }, (_, id) => ({ id, type: 'husk', hp: 10, state: 'walk' }));
+  const lessons = createLessons(), run = vigil('bridge', { enemies: husks, story: { powers: { spear: true, fire: true, hammer: true, dawn: true } } });
+  const want = () => lessons.want({ state: 'prologue', run });
+  walk(lessons, run, 6);
+  assert.equal(want(), 'spear');
+  lessons.event({ type: 'weapon', weapon: 'spear' }, run);
+  assert.equal(want(), '', 'taken: the hint goes and does not come again');
+  run.stepName = 'horde';
+  run.enemies = [{ id: 9, type: 'soldier', hp: 70, state: 'walk' }];
+  assert.equal(want(), 'hammer');
+  for (let i = 0; i < 480; i++) { lessons.tick(run); want(); }
+  assert.equal(want(), '', 'shown eight seconds, never taken: it goes');
+  assert.equal(lessons.want({ state: 'prologue', run, scene: { name: 'x' } }), '', 'not in a scene');
+});
+
+test('on the isle a swing far from any foe never puts the roll lesson up, nor two hurts by a glint', () => {
+  const lessons = createLessons(), run = { level: 'isle', stepName: 'isle', part: 'cave', tick: 100, story: {}, hero: { x: 0, z: 0, px: 0, pz: 0, haste: 0 } };
+  lessons.tick(run);
+  lessons.event({ type: 'strike' }, run);
+  lessons.event({ type: 'hurt', cast: 3 }, run);
+  lessons.event({ type: 'hurt', cast: 4 }, run);
+  run.tick++;
+  lessons.tick(run);
+  assert.equal(lessons.want({ state: 'playing', run, scene: null, lessons: true }), '');
+});

@@ -50,10 +50,11 @@ test('the vigil has its five steps and keeps nothing in a save', () => {
   assert.ok(!LEVELS.meadow.prologue);
 });
 
-test('the three waves are 12, 18 and 24, the last with two soldiers', () => {
+test('the three waves are 13, 18 and 24: the first with one soldier (the hammer\'s hint), the last with two', () => {
   const run = createRun({ level: 'vigil', step: 'horde', seed: 3 });
   step(run, idle);
-  assert.equal(crowd(run).length, 12);
+  assert.equal(crowd(run).length, 13);
+  assert.equal(crowd(run).filter(e => e.type === 'soldier').length, 1);
   for (const [wave, husks, soldiers] of [[2, 18, 0], [3, 22, 2]]) {
     startWave(run, wave);
     assert.equal(crowd(run).filter(e => e.type === 'husk').length, husks);
@@ -62,27 +63,30 @@ test('the three waves are 12, 18 and 24, the last with two soldiers', () => {
   }
 });
 
-test('a husk falls to one blow of the burning sword, a soldier to the whole chain', () => {
-  const { keeper, fire, husk, soldier } = TUNING;
-  // The Keeper's chain: sword, sword, spear, hammer; the soldier falls to the hammer.
-  const blows = [keeper.slash, keeper.slash, keeper.whirl, keeper.smash].map(b => b.damage * fire.damage);
-  assert.ok(blows[0] >= husk.hp);
-  assert.ok(blows.slice(0, 3).reduce((a, b) => a + b) < soldier.hp && blows.reduce((a, b) => a + b) >= soldier.hp);
-  for (const [type, strikes] of [['husk', 1], ['soldier', 4]]) {
+test('a husk falls to one blow of the burning sword; the soldier\'s armour turns the sword until the hammer breaks it', () => {
+  const fight = (type, weapon) => {
     const run = createRun({ level: 'vigil', step: 'horde', seed: 1 });
     run.enemies = [];
     run.story.waveEnd = 1e9;
+    run.hero.weapon = weapon;
     placeHero(run, 0, 4);
     const e = addEnemy(run, type, { x: 0, z: 2.6 }, 'move', []);
     e.avoidUntil = Infinity;                                 // it never strikes back (it steps aside instead)
-    let landed = 0;
-    for (let t = 0; t < 400 && e.hp; t++) {
+    const hits = [];
+    for (let t = 0; t < 1200 && e.hp; t++) {
       const events = step(run, { ...idle, strike: t % 12 < 2 });
-      landed += events.filter(ev => ev.type === 'hit' && ev.id === e.id).length;
+      hits.push(...events.filter(ev => ev.type === 'hit' && ev.id === e.id));
+      if (e.state === 'flinch' && e.stateTicks > 20) { e.state = 'move'; e.stateTick = 0; }   // up again at once, for the count
     }
-    assert.equal(e.hp, 0, `${type} still stands`);
-    assert.equal(landed, strikes, `${type} took ${landed} blows`);
-  }
+    assert.equal(e.hp, 0, `${type} still stands against the ${weapon}`);
+    return hits;
+  };
+  assert.equal(fight('husk', 'sword').length, 1);
+  const hammer = fight('soldier', 'hammer'), sword = fight('soldier', 'sword');
+  assert.equal(hammer[0].armorBreak, true, 'the first hammer blow breaks the armour');
+  assert.ok(hammer.slice(1).every(h => !h.armor), 'then every blow bites in full');
+  assert.ok(sword.every(h => h.armor && h.reaction === 'cut'), 'the sword only rings on it');
+  assert.ok(hammer.length <= 4 && sword.length > hammer.length + 2, `hammer ${hammer.length} blows, sword ${sword.length}`);
 });
 
 test('two shades strike at most, and the others keep moving round the hero', () => {
@@ -358,4 +362,19 @@ test('on the bridge Tavi stays in the middle half of the picture while the Keepe
     const p = run.story.pupil;
     assert.ok(Math.hypot(p.x - run.hero.x, p.z - run.hero.z) < 2.2, `${w}x${h}: beside him at the stop`);
   }
+});
+
+test('a thrown spear is turned by the soldier\'s armour as a thrust is', () => {
+  const run = createRun({ level: 'vigil', step: 'horde', seed: 1 });
+  run.enemies = [];
+  run.story.waveEnd = 1e9;
+  run.hero.weapon = 'spear';
+  placeHero(run, 0, 4);
+  const e = addEnemy(run, 'soldier', { x: 0, z: -5 }, 'move', []);
+  e.avoidUntil = Infinity;
+  const hits = [];
+  for (let t = 0; t < 120 && !hits.length; t++) hits.push(...step(run, { ...idle, strike: t === 0, hold: t < 20 }).filter(ev => ev.type === 'hit' && ev.id === e.id));
+  assert.equal(hits.length, 1, 'the spear reached him');
+  assert.equal(hits[0].armor, true);
+  assert.equal(hits[0].reaction, 'pierce');
 });

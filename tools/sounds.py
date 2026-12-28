@@ -146,6 +146,14 @@ VOICES = {
     'voiceOdd2': (-27, .1, [(727359, .41, .34, 1.0, 0, 0)]),
     'voiceOdd3': (-27, .1, [(196402, .91, .26, 1.0, 0, 0)]),
     'voiceOdd4': (-27, .1, [(691913, 0, .1, 1.0, 0, 0), (697497, .06, .32, 1.25, -1, .09)]),
+    # The Hearth's child: the same women's hms, quicker and higher, a small girl's.
+    'voiceChild0': (-27, .08, [(699008, .08, .42, 1.45, 0, 0)]),
+    'voiceChild1': (-27, .08, [(727359, .41, .34, 1.4, 0, 0)]),
+    'voiceChild2': (-27, .08, [(697497, .06, .32, 1.55, 0, 0)]),
+    # The tall one: the same hms, slower and lower, calm.
+    'voiceHeart0': (-27, .12, [(727359, .41, .34, .88, 0, 0)]),
+    'voiceHeart1': (-27, .12, [(699008, .08, .42, .9, 0, 0)]),
+    'voiceHeart2': (-27, .12, [(697497, .06, .32, .92, 0, 0)]),
 }
 LOOP, FADE = 16.0, 2.0
 

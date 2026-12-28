@@ -30,8 +30,11 @@ export function eyeFor(level, views = []) {
       if (room !== null && y < room + 3) return y < room + .6;
       const ground = level.land(x, z);
       if (ground !== null && y < ground + (nearCrag(x, z) ? .6 : .3)) return true;
-      // The rock's picture stands a little proud of its land: keep the eye half a metre off a wall above it.
-      for (const [dx, dz] of NEAR) { const g = level.land(x + dx, z + dz); if (g !== null && y < g - .5) return true; }
+      // The rock's picture stands a little proud of its land: keep the eye half a metre off a wall above it. Not where a
+      // part's picture is its land exactly (the Hearth's plinths): beside one the eye was squeezed into the hero's head.
+      if (!views.some(view => view.exactLand?.(x, z))) {
+        for (const [dx, dz] of NEAR) { const g = level.land(x + dx, z + dz); if (g !== null && y < g - .5) return true; }
+      }
     }
     for (const b of level.closed) if (x > b.x0 - .5 && x < b.x1 + .5 && z > b.z0 && z < b.z1) return true;
     for (const r of rocks) {
@@ -54,7 +57,8 @@ export function eyeFor(level, views = []) {
     return far;
   }
 
-  const frame = { wide: 0, foe: null, vista: 0, aim: null, steady: false, aimRate: undefined };
+  const frame = { wide: 0, foe: null, vista: 0, aim: null, steady: false, aimRate: undefined, room: null };
+  let wider = 0;
   return {
     pitch: 18 * Math.PI / 180, length: 7.6, lens: 48, portrait: { length: 10.5, lens: 58 },
     surface: .4,
@@ -69,6 +73,11 @@ export function eyeFor(level, views = []) {
       frame.aim = seen ? seen.aim : null;
       // A narrow way (the rock's ramps): the eye along it, no swing of its own.
       let way = null;
+      // In a room of a part (the Hearth's houses): the eye turns to look in from the door, a little wider.
+      let room = null;
+      if (!seen) for (const view of views) if ((room = view.room?.(run))) break;
+      frame.room = room;
+      if (room) { frame.steady = false; frame.aim = room.aim; frame.aimRate = 3; frame.foe = null; return frame; }
       if (!seen) for (const view of views) if ((way = view.way?.(run))) break;
       frame.steady = !!way;
       if (way) { frame.aim = way.aim; frame.aimRate = 1.6; } else frame.aimRate = undefined;
@@ -77,6 +86,8 @@ export function eyeFor(level, views = []) {
       return frame;
     },
     room,
+    // The room's wider lens comes and goes over some frames, not at once.
+    look: (run, position, at, portrait, lens) => lens + (wider += ((frame.room?.lens ?? 0) - wider) * .08),
     clip(pivot, direction, length, run) {
       for (let s = .4; s < length; s += .3) {
         const x = pivot.x + direction.x * s, y = pivot.y + direction.y * s, z = pivot.z + direction.z * s;

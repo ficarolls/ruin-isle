@@ -1,6 +1,6 @@
 import * as esbuild from 'esbuild';
 import { execFileSync } from 'node:child_process';
-import { cp, mkdir, readdir, rm } from 'node:fs/promises';
+import { cp, mkdir, readdir, rm, writeFile } from 'node:fs/promises';
 import { FORMATS, MUSIC_PIECE } from './src/sound/files.js';
 
 // `--lab` adds the controls of tools/play.py and builds next to the game, never into it: dist/ stays what a player gets.
@@ -23,7 +23,9 @@ await cp(path('CREDITS.md'), path(`${dist}/licenses/credits.txt`));
 const options = {
   absWorkingDir: new URL('.', root).pathname.replace(/^\/(\w:)/, '$1'), bundle: true, minify: true, format: 'esm', target: 'es2022',
   outdir: dist, define: { LAB: String(lab), VERSION: JSON.stringify(version()), 'globalThis.SOUND_FILES': JSON.stringify(await soundFiles()),
-    'globalThis.MUSIC_FILES': JSON.stringify(await musicFiles()) }
+    'globalThis.MUSIC_FILES': JSON.stringify(await musicFiles()),
+    'globalThis.VILLAGER_FILES': JSON.stringify((await readdir(path('public/')))
+      .filter(file => /^villager-(warmer|heart|child)\.glb$/.test(file)).map(file => file.slice(0, -4))) }
 };
 // Which game a player had: the commit it was built from.
 function version() {
@@ -48,3 +50,11 @@ await esbuild.build({ ...options, entryPoints: { 'shadow-worker': 'src/view/shad
 const entries = ['speed.js'];
 if (lab) entries.push('control.js', 'bots.js');
 await esbuild.build({ ...options, entryPoints: entries.map(file => `src/lab/${file}`) });
+// What this build is of, for the checks (tools/build_stamp.py): the commit, whether the game's files differed from it,
+// and when it was made. A check judges only the build of the commit it runs at.
+await writeFile(path(`${dist}/build.json`), JSON.stringify(stamp(), null, 1) + '\n');
+function stamp() {
+  const git = args => { try { return execFileSync('git', args, { cwd: root, encoding: 'utf8' }).trimEnd(); } catch { return ''; } };
+  const changed = git(['status', '--porcelain', '--', 'src', 'public', 'build.mjs']).split('\n').filter(Boolean).map(line => line.slice(3));
+  return { commit: git(['rev-parse', 'HEAD']) || 'unknown', changed, at: new Date().toISOString() };
+}

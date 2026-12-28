@@ -1,11 +1,12 @@
 """Plays the built game in a real browser with real inputs only.
 
 npm run build, then: uv run --no-project --with playwright python check.py [--out DIR] [part ...]
-Parts: keys pad touch camera focus vigil vigil_touch ftue begin skip second menu pause lost reloads power.
+Parts: keys pad touch camera focus vigil vigil_touch ftue begin skip second menu pause lost reloads power shaders.
 power builds the lab page (dist-lab) and plays it on its own loopback port.
 Without a part all of them run. Starts and stops its own server.
 """
 import argparse
+from contextlib import suppress
 import json
 import math
 import os
@@ -30,6 +31,72 @@ AUDIO_LOCK = '''(() => {
   };
 })();'''
 FLAGS = ['--use-angle=d3d11', '--enable-gpu', '--ignore-gpu-blocklist', '--mute-audio'] if os.name == 'nt' else ['--enable-gpu', '--mute-audio']
+# Every shader program the page links, named by three's SHADER_TYPE / SHADER_NAME lines, with its defines, its own
+# uniforms and how it writes colour (the variant), the game's state when it was linked and when it was first used, and
+# how long the link and the first use took. window.__links. A program used before the card has finished it stops the
+# picture (row.stall): check_shaders allows none in play.
+LINKS = '''(() => {
+  const P = WebGL2RenderingContext.prototype, source = new WeakMap(), parts = new WeakMap(), named = new WeakMap();
+  const links = window.__links = [];
+  let parallel = false;
+  const read = text => {
+    const pick = re => (text.match(re) || [])[1] || '';
+    return { type: pick(/#define SHADER_TYPE (\\S+)/), name: pick(/#define SHADER_NAME ([^\\n]*)/).trim(),
+      defines: [...text.matchAll(/^#define (\\w+)(?: ([^\\n]*))?$/gm)].map(m => m[2] ? `${m[1]}=${m[2]}` : m[1]).filter(d => !/^SHADER_/.test(d)),
+      uniforms: [...new Set([...text.matchAll(/uniform \\w+ (u[A-Z]\\w*)/g)].map(m => m[1]))],
+      output: pick(/vec4 linearToOutputTexel\\( vec4 value \\) \\{\\s*return (\\w+)/), tone: pick(/vec3 toneMapping\\( vec3 color \\) \\{\\s*return (\\w+)/) };
+  };
+  const game = () => {
+    try { const g = window.__game; return { state: g.state, step: g.step, tick: g.tick, scene: g.scene,
+      foe: (g.enemies || []).filter(e => e.state !== 'dead').map(e => `${e.type}:${e.state}:${e.stateTick}${e.move ? ':' + e.move : ''}`).slice(0, 3).join(' ') }; } catch { return {}; }
+  };
+  const shaderSource = P.shaderSource, attachShader = P.attachShader, linkProgram = P.linkProgram, getProgramParameter = P.getProgramParameter;
+  const getExtension = P.getExtension;
+  P.getExtension = function (name) { const e = getExtension.call(this, name); if (name === 'KHR_parallel_shader_compile' && e) parallel = true; return e; };
+  P.shaderSource = function (shader, text) { source.set(shader, text); return shaderSource.call(this, shader, text); };
+  P.attachShader = function (program, shader) { (parts.get(program) || parts.set(program, []).get(program)).push(shader); return attachShader.call(this, program, shader); };
+  P.linkProgram = function (program) {
+    const [vertex, fragment] = (parts.get(program) || []).map(s => read(source.get(s) || ''));
+    const row = { at: Math.round(performance.now()), type: vertex?.type, name: vertex?.name, ...game(),
+      defines: [...new Set([...(vertex?.defines || []), ...(fragment?.defines || [])])].sort(), uniforms: fragment?.uniforms || [], output: fragment?.output, tone: fragment?.tone, link: 0, wait: 0, stall: false, use: null };
+    named.set(program, row);
+    links.push(row);
+    const t = performance.now(), result = linkProgram.call(this, program);
+    row.link = performance.now() - t;
+    return result;
+  };
+  // The first call that needs the link's result is the program's first use: if the card has not finished it then
+  // (COMPLETION_STATUS_KHR, asked right before, says no), that call waits and the picture stops. Without the
+  // extension every first use counts as a stop. compileAsync asks the completion status first and waits.
+  const first = (gl, program, t) => {
+    const row = program && named.get(program);
+    if (!row || row.use) return null;
+    if (!row.done && parallel && getProgramParameter.call(gl, program, 0x91B1)) row.done = true;
+    row.use = { at: Math.round(t), ...game() };
+    row.stall = !row.done;
+    return row;
+  };
+  const blocking = ['getProgramInfoLog', 'getActiveUniform', 'getActiveAttrib', 'getUniformLocation', 'getAttribLocation', 'getUniformBlockIndex', 'useProgram'];
+  for (const key of blocking) {
+    const call = P[key];
+    P[key] = function (program) {
+      const t = performance.now(), row = first(this, program, t), result = call.apply(this, arguments);
+      if (row) row.wait += performance.now() - t;
+      return result;
+    };
+  }
+  P.getProgramParameter = function (program, what) {
+    const t = performance.now();
+    if (what === 0x91B1) {
+      const result = getProgramParameter.call(this, program, what), row = named.get(program);
+      if (row && result) row.done = true;
+      return result;
+    }
+    const row = first(this, program, t), result = getProgramParameter.call(this, program, what);
+    if (row) row.wait += performance.now() - t;
+    return result;
+  };
+})();'''
 PATH = [(-12, 86), (-8, 74), (2, 63), (7, 52), (3, 41), (-2.6, 29)]
 KEYS = {'up': 'KeyW', 'down': 'KeyS', 'left': 'KeyA', 'right': 'KeyD'}
 
@@ -305,7 +372,7 @@ def wait_state(page, *states, timeout=40000):
 FORCED_ERROR = "setTimeout(() => { throw new Error('forced page error (RUIN_FORCE_PAGE_ERROR)'); }, 2000);"
 
 
-def open_page(browser, url, size=(1440, 900), touch=False, pad=False, second=False, trace=False, states=('playing',), saved=None, resume=None, sound_free=False, **more):
+def open_page(browser, url, size=(1440, 900), touch=False, pad=False, second=False, trace=False, states=('playing',), saved=None, resume=None, sound_free=False, init=None, **more):
     context = browser.new_context(viewport={'width': size[0], 'height': size[1]}, has_touch=touch, is_mobile=touch, device_scale_factor=2 if touch else 1, **more)
     page = context.new_page()
     page.problems = []
@@ -317,6 +384,8 @@ def open_page(browser, url, size=(1440, 900), touch=False, pad=False, second=Fal
         page.add_init_script(FORCED_ERROR)
     if pad:
         page.add_init_script(PAD)
+    if init:
+        page.add_init_script(init)
     if saved is not None:
         page.add_init_script(f"try {{ if (!localStorage.getItem('ruin-isle.save')) localStorage.setItem('ruin-isle.save', {json.dumps(json.dumps(saved))}); }} catch {{}}")
     elif second:
@@ -334,7 +403,7 @@ def open_page(browser, url, size=(1440, 900), touch=False, pad=False, second=Fal
 def done(page, name, **facts):
     assert not page.problems, f'{name}: console {page.problems[:5]}'
     page.context.close()
-    print(f'PASS {name} {json.dumps(facts)}', flush=True)
+    print(f'PASS {name} {json.dumps(facts)} [build {BUILD}]', flush=True)
 
 
 
@@ -351,9 +420,17 @@ def sprint_keys(page):
     page.keyboard.down('ShiftLeft')
     page.keyboard.press('Escape')
     wait_state(page, 'paused')
-    # The pause ignores presses for its first moment, by the game's clock: give a slow runner time.
+    # The pause ignores presses for its first moment, by the game's clock: a slow runner (software drawing on CI) may
+    # need longer than any fixed wait, so the press is made again until the game plays (up to 20 s).
     page.wait_for_timeout(2500)
-    page.keyboard.press('Escape')
+    for _ in range(8):
+        page.keyboard.press('Escape')
+        try:
+            wait_state(page, 'playing', timeout=2500)
+            break
+        except Exception:  # noqa: BLE001 - still paused: the press came inside the pause's first moment
+            if page.evaluate('() => __game.state') != 'paused':
+                raise
     wait_state(page, 'playing')
     page.keyboard.down('KeyS')
     wait("() => __game.hero.haste === 1")
@@ -1081,6 +1158,121 @@ def press_power(page, how):
     cdp.send('Input.dispatchTouchEvent', {'type': 'touchEnd', 'touchPoints': []})
     return None
 
+MOVES_CAP = {'keys': 'J', 'pad': 'X'}
+SPEAR_ROWS = ['thrusts', 'throw', 'volley', 'storm', 'lunge', 'dive', 'whirl']
+
+
+def check_moves(browser, url, out):
+    """The Moves page of the pause, in the lab page of the vigil (a debug link: no saves, no metrics).
+
+    Keys: Esc pauses, M opens the Moves, M closes them; a pad: Start, Y, Start; touch: the pause thumb, the Moves entry,
+    Back. Each time: ten rows, in one screen without scrolling, the press drawn in the device's own look (J, X, the
+    thumb's icon). The lab takes the spear (__lab.takePower, as the Hollow King does): exactly its four rows turn grey."""
+    lab_site = lab_build()
+    with lab_site as lab:
+        for how, size in (('keys', (1280, 720)), ('pad', (1280, 720)), ('touch', (390, 844)), ('touch', (844, 390))):
+            touch = how == 'touch'
+            name = f'{how} {size[0]}x{size[1]}'
+            page = open_page(browser, lab + '?lab=1&level=vigil&seed=7', size=size, touch=touch, pad=how == 'pad', states=('playing', 'prologue'))
+            advance = lambda n=1: page.evaluate('n => __lab.advance(n)', n)
+            state = lambda: page.evaluate('() => __game.state')
+            pad = lambda button, down: page.evaluate('([b, d]) => { __pad.buttons[b] = { pressed: d, value: d ? 1 : 0 }; }', [button, down])
+            def press_pad(button):
+                pad(button, True)
+                advance(1)
+                pad(button, False)
+                advance(1)
+            if how == 'pad':
+                page.evaluate('() => { __pad.connected = true; }')
+            advance(1)
+
+            def pause():
+                if how == 'keys':
+                    page.keyboard.press('Escape')
+                elif how == 'pad':
+                    press_pad(9)
+                else:
+                    page.locator('#pause').tap()
+                advance(1)
+                assert state() == 'paused', f'{name}: no pause ({state()})'
+                device = page.evaluate('() => document.body.dataset.device')
+                assert device == how, f'{name}: the device is {device}'
+                page.evaluate('() => __lab.menuWait()')
+                entry = page.locator('#to-moves')
+                assert entry.is_visible(), f'{name}: no Moves in the pause'
+                if not touch:
+                    cap = entry.locator(f'kbd[data-for="{how}"]')
+                    assert cap.is_visible() and cap.inner_text() == ('M' if how == 'keys' else 'Y'), f'{name}: the entry shows no key'
+
+            def open_moves():
+                if how == 'keys':
+                    page.keyboard.press('KeyM')
+                elif how == 'pad':
+                    press_pad(3)
+                else:
+                    page.locator('#to-moves').tap()
+                advance(1)
+                assert state() == 'moves', f'{name}: the Moves did not open ({state()})'
+                page.evaluate('() => __lab.menuWait()')
+                rows = page.evaluate("""() => [...document.querySelectorAll('#moves-list li[data-move]')].map(li => {
+                  const r = li.getBoundingClientRect();
+                  return { id: li.dataset.move, taken: li.classList.contains('taken'), box: [r.left, r.top, r.right, r.bottom],
+                    caps: [...li.querySelectorAll('kbd')].map(k => k.textContent), signs: li.querySelectorAll('.sign').length };
+                })""")
+                assert len(rows) == 20, f'{name}: {len(rows)} rows'
+                for row in rows:
+                    x0, y0, x1, y1 = row['box']
+                    assert x0 >= 0 and y0 >= 0 and x1 <= size[0] + .5 and y1 <= size[1] + .5, f'{name}: {row["id"]} off the screen {row["box"]}'
+                    if touch:
+                        assert not row['caps'] and row['signs'], f'{name}: {row["id"]} shows keys on touch'
+                    elif row['id'] != 'dawn':
+                        assert MOVES_CAP[how] in row['caps'] or row['id'] in ('sweep', 'lunge', 'rise', 'whirl', 'ram', 'upswing'), f'{name}: {row["id"]} caps {row["caps"]}'
+                back = page.locator('#moves .back').bounding_box()
+                assert back and back['y'] + back['height'] <= size[1], f'{name}: Back off the screen {back}'
+                scroll = page.evaluate("() => { const m = document.getElementById('moves'); return m.scrollHeight - m.clientHeight; }")
+                assert scroll <= 1, f'{name}: the page scrolls by {scroll}px'
+                loaded = page.evaluate("""() => new Promise(done => { const i = new Image(); i.onload = () => done(i.naturalWidth); i.onerror = () => done(0);
+                  i.src = getComputedStyle(document.getElementById('moves-list')).getPropertyValue('--sprite').trim().slice(5, -2); })""")
+                assert loaded > 0, f'{name}: the poses did not load'
+                return rows
+
+            def close_moves():
+                if how == 'keys':
+                    page.keyboard.press('KeyM')
+                elif how == 'pad':
+                    press_pad(9)
+                else:
+                    page.locator('#moves .back').tap()
+                advance(1)
+                assert state() == 'paused', f'{name}: the Moves did not close to the pause ({state()})'
+                page.evaluate('() => __lab.menuWait()')
+
+            pause()
+            rows = open_moves()
+            assert not any(r['taken'] for r in rows), f'{name}: a row is grey with every power'
+            if out:
+                page.screenshot(path=str(out / f'moves-{how}-{size[0]}x{size[1]}.png'))
+            close_moves()
+            assert page.evaluate("() => __lab.takePower('spear')") == ['spear']
+            rows = open_moves()
+            grey = [r['id'] for r in rows if r['taken']]
+            assert grey == SPEAR_ROWS, f'{name}: without the spear grey rows {grey}'
+            if out:
+                page.screenshot(path=str(out / f'moves-{how}-{size[0]}x{size[1]}-taken.png'))
+            close_moves()
+            done(page, f'moves {name}', rows=len(rows), grey=grey)
+
+
+def lab_build():
+    built = subprocess.run(['node', 'build.mjs', '--lab'], cwd=HERE, capture_output=True, text=True, timeout=180)
+    assert built.returncode == 0, f'lab build failed: {(built.stderr or built.stdout)[-400:]}'
+    sys.path.insert(0, str(HERE / 'tools'))
+    from site_server import site
+    from http.server import ThreadingHTTPServer
+    ThreadingHTTPServer.handle_error = lambda *_: None      # a page closed mid-download is no fault of the game
+    return site(HERE / 'dist-lab')
+
+
 
 def check_vigil(browser, url, out):
     start = time.monotonic()
@@ -1089,6 +1281,41 @@ def check_vigil(browser, url, out):
     wait_state(page, 'shore')
     wait_state(page, 'menu')
     done(page, 'vigil', seconds=round(time.monotonic() - start, 1))
+
+
+def played_links(page, states=('prologue', 'shore', 'playing', 'result')):
+    """The programs that stopped a picture of play: first used in play (not behind the loading picture or the water,
+    which covers the loading of the next place) before the card had finished them, wherever they were linked. A late
+    file readied in parallel stops none."""
+    return [l for l in page.evaluate('() => __links') if (l.get('use') or {}).get('state') in states and l.get('stall')]
+
+
+def link_line(l):
+    u = l.get('use') or {}
+    return f"{l['type']} {l['name'] or '-'} linked at {l.get('step')} {l.get('state')} tick {l.get('tick')}, " \
+           f"used at {u.get('step')} {u.get('state')} tick {u.get('tick')} {u.get('foe') or ''} " \
+           f"(link {round(l.get('link', 0))} ms, use {round(l['wait'])} ms; {', '.join(l['uniforms'][:6])})"
+
+
+def check_shaders(browser, url, out):
+    """The whole vigil, then the meadow, by keys: no shader program is linked after the loading picture."""
+    start = time.monotonic()
+    page = open_page(browser, url + '?level=vigil&seed=7', size=(1440, 810), states=('prologue',), init=LINKS)
+    loaded = len(page.evaluate('() => __links'))
+    play_prologue(page, out)
+    wait_state(page, 'shore')
+    wait_state(page, 'menu', timeout=120000)
+    late = played_links(page)
+    assert not late, f'{len(late)} programs stopped play of the vigil: ' + '; '.join(map(link_line, late[:8]))
+    assert not page.problems, f'shaders vigil: console {page.problems[:5]}'
+    page.context.close()
+    # The old meadow by name: a bare step opens HOME, the isle, whose court ends at the spear (no big chest to walk to).
+    page = open_page(browser, url + '?level=meadow&step=grass&seed=7', size=(1440, 810), init=LINKS)
+    meadow = len(page.evaluate('() => __links'))
+    Player(page, 'keys').play(limit=300)
+    late = played_links(page)
+    assert not late, f'{len(late)} programs stopped play of the meadow: ' + '; '.join(map(link_line, late[:8]))
+    done(page, 'shaders', vigil=loaded, meadow=meadow, seconds=round(time.monotonic() - start, 1))
 
 
 def check_vigil_touch(browser, url, out):
@@ -1235,11 +1462,15 @@ def check_ground(browser, url, out):
             assert settled, f'{area}: the picture never stood still for two measures (10 s)'
             air = [(x, z, y, d) for (x, z, y), d in zip(points, under) if d is None or d < y - .15]
             stone = [(x, z, y, d) for (x, z, y), d in zip(points, body) if d is not None and d > y + .6]
+            if stone:
+                # What the picture draws there, by mesh name, so a fault says where to look.
+                named = page.evaluate('p => __lab.surfaces(p, { from: 1.8, far: 1.2, names: true })', [[x, z, y] for x, z, y, _ in stone])
+                stone = [(x, z, y, d, n[1]) for (x, z, y, d), n in zip(stone, named)]
             found[area] = (len(points), air, stone)
     def report(places, what):
         where = {}
-        for x, z, y, d in places:
-            where.setdefault(f'{round(x / 4) * 4},{round(z / 4) * 4}', []).append(f'{what(y, d)} at {x:g},{z:g}')
+        for x, z, y, d, *name in places:
+            where.setdefault(f'{round(x / 4) * 4},{round(z / 4) * 4}', []).append(f'{what(y, d)} at {x:g},{z:g}' + (f' ({name[0]})' if name else ''))
         return '; '.join(f'near {k}: {len(v)} ({v[0]})' for k, v in sorted(where.items(), key=lambda kv: -len(kv[1])))
     lines = []
     for area, (count, air, stone) in found.items():
@@ -1255,6 +1486,33 @@ def check_ground(browser, url, out):
             lines.append(f'{area}: {len(stone)} of {count} under drawn stone: {report(stone, lambda y, d: f"stone {d - y:.2f} m up")}')
     assert not lines, ' | '.join(lines)
     done(page, 'ground', places={a: f[0] for a, f in found.items()})
+
+def check_day(browser, url, out):
+    """The isle's hour after the start of a run: Continue at the crag's top and in the Hearth after the first fire. In
+    each the air's sun comes to the hour the run wants (a start laid
+    the stage's base light over the sky and the hour never came back: a violet haze over the whole first flight). The
+    shore's way into play is not here: before the first fire its hour is the base light itself."""
+    def init_of(where):
+        made = subprocess.run(['node', 'tools/save-at.mjs', where], cwd=HERE, capture_output=True, text=True, timeout=60)
+        assert made.returncode == 0, made.stderr[-400:]
+        save = json.loads(made.stdout)
+        return "try { localStorage.setItem('ruin-isle.isle-trial', %s); localStorage.setItem('ruin-isle.save', %s); } catch {}" % (
+            json.dumps(save['ruin-isle.isle-trial']), json.dumps(save['ruin-isle.save']))
+    seen = {}
+    for where in ['bowl', 'hearth']:
+        page = open_page(browser, url, size=(1280, 720), states=('menu', 'playing'), init=init_of(where))
+        if page.evaluate('() => __game.state') == 'menu':
+            page.keyboard.press('Enter')
+        wait_state(page, 'playing', timeout=60000)
+        # The hour comes in over a few seconds of blending.
+        page.wait_for_function("(() => { const d = __game.day; return d && d.want && d.sun.every((v, i) => Math.abs(v - d.want[i]) < .02); })()", timeout=20000)
+        seen[where] = [round(v, 3) for v in page.evaluate('() => __game.day.sun')]
+        if where == 'hearth':
+            done(page, 'day', **seen)
+        else:
+            assert not page.problems, f'{where}: console {page.problems[:4]}'
+            page.context.close()
+
 
 def check_isle(browser, url, out):
     """The isle behind ?level=isle: a fall into the sea five times is a death; its card shows, the hero is back in under
@@ -1286,11 +1544,43 @@ def check_isle(browser, url, out):
     done(page, 'isle', card=name, back_s=back, book=count)
 
 
+# Chrome's own log for the whole run, cut by part: a part that falls keeps its slice in .local/check/<part>/chrome.log,
+# a part that passes keeps nothing. On a crash of the page its last lines and the memory of this Chrome are printed, so a
+# rare "Target crashed" is read the first time it comes.
+CHECK_LOGS = HERE / '.local' / 'check'
+
+
+def chrome_memory(log):
+    """This run's Chrome: its main process (the one with our log file in its command line) and the processes it started
+    (page, GPU, utility): type, pid, private and working MB."""
+    if os.name != 'nt':
+        found = subprocess.run(['ps', '-eo', 'pid,ppid,rss,args'], capture_output=True, text=True).stdout.splitlines()
+        main = {line.split()[0] for line in found if str(log) in line}
+        return [line for line in found if line.split()[0] in main or line.split()[1:2] and line.split()[1] in main][:16]
+    script = ("$all = Get-CimInstance Win32_Process -Filter \"Name='chrome.exe'\"; "
+              "$main = @($all | Where-Object { $_.CommandLine -like '*" + str(log) + "*' } | ForEach-Object { $_.ProcessId }); "
+              "$all | Where-Object { $main -contains $_.ProcessId -or $main -contains $_.ParentProcessId } | ForEach-Object { "
+              "$t = if ($_.CommandLine -match '--type=([a-z-]+)') { $Matches[1] } else { 'browser' }; "
+              "'{0} {1} private {2} MB, working {3} MB' -f $t, $_.ProcessId, [math]::Round($_.PrivatePageCount/1MB), [math]::Round($_.WorkingSetSize/1MB) }")
+    try:
+        found = subprocess.run(['powershell', '-NoProfile', '-Command', script], capture_output=True, text=True, timeout=60)
+    except (OSError, subprocess.SubprocessError) as error:
+        return [f'(could not ask: {error})']
+    return found.stdout.splitlines()
+
+BUILD = 'unknown build'                                  # the build the parts judge (main sets it), named in each PASS
+
+
 def main():
+    global BUILD
     parser = argparse.ArgumentParser()
     parser.add_argument('--out', type=pathlib.Path)
     parser.add_argument('parts', nargs='*')
     args = parser.parse_args()
+    # Only the build of HEAD is judged: a stale dist/ stops the check here, before anything runs.
+    sys.path.insert(0, str(HERE / 'tools'))
+    from build_stamp import require
+    BUILD = require(HERE / 'dist')
     if args.out:
         args.out.mkdir(parents=True, exist_ok=True)
     with socket.socket() as s:
@@ -1298,23 +1588,45 @@ def main():
         port = s.getsockname()[1]
     server = subprocess.Popen(['node', str(HERE / 'serve.mjs')], env={**os.environ, 'PORT': str(port), 'HOST': '127.0.0.1'}, stdout=subprocess.DEVNULL)
     failed = 0
+    CHECK_LOGS.mkdir(parents=True, exist_ok=True)
+    log = CHECK_LOGS / f'chrome-{os.getpid()}.log'
     try:
         with sync_playwright() as p:
-            browser = p.chromium.launch(channel='chrome', headless=True, args=FLAGS)
-            for name in args.parts or ['keys', 'sprint', 'pad', 'touch', 'camera', 'focus', 'vigil', 'vigil_touch', 'ftue', 'begin', 'skip', 'second', 'menu', 'pause', 'lost', 'reloads', 'power', 'isle', 'glide', 'ground']:
+            browser = p.chromium.launch(channel='chrome', headless=True, args=[*FLAGS, '--enable-logging', '--v=0', f'--log-file={log}'])
+            for name in args.parts or ['keys', 'sprint', 'pad', 'touch', 'camera', 'focus', 'vigil', 'vigil_touch', 'ftue', 'begin', 'skip', 'second', 'menu', 'pause', 'lost', 'reloads', 'power', 'moves', 'shaders', 'isle', 'glide', 'ground', 'day']:
                 start = time.monotonic()
+                offset = log.stat().st_size if log.exists() else 0
+                for old in (CHECK_LOGS / name).glob('*'):
+                    old.unlink()                                  # a part that passes keeps no log of an earlier fall
                 try:
                     globals()[f'check_{name}'](browser, f'http://127.0.0.1:{port}/', args.out)
                 except Exception as error:  # noqa: BLE001 - every part reports, the exit code tells
                     failed += 1
                     elapsed = f' after {time.monotonic() - start:.1f} s' if name in ('vigil', 'vigil_touch') else ''
                     print(f'FAIL {name}{elapsed}: {error}', flush=True)
+                    # A crash of the page reads "Target crashed"; one that takes Chrome with it, "connection closed".
+                    crashed = any(word in str(error).lower() for word in ('crashed', 'connection closed', 'target closed'))
+                    memory = chrome_memory(log) if crashed else []
+                    with open(log, 'rb') as file:
+                        file.seek(offset)
+                        lines = file.read().decode('utf-8', 'replace').splitlines()
+                    kept = CHECK_LOGS / name
+                    kept.mkdir(parents=True, exist_ok=True)
+                    (kept / 'chrome.log').write_text('\n'.join(lines) + '\n', encoding='utf-8')
+                    print(f'  Chrome\'s log of this part: {kept / "chrome.log"}', flush=True)
+                    if crashed:
+                        print('  last lines of it:\n    ' + '\n    '.join(lines[-20:]), flush=True)
+                        print('  this Chrome now:\n    ' + ('\n    '.join(memory) or 'no process of it is left'), flush=True)
                 finally:
                     for context in browser.contexts:
-                        context.close()
-            browser.close()
+                        with suppress(Exception):                 # a crashed Chrome has no context left to close
+                            context.close()
+            with suppress(Exception):
+                browser.close()
     finally:
         server.terminate()
+        with suppress(OSError):                                   # a Chrome that fell may still hold its log a moment
+            log.unlink(missing_ok=True)
     sys.exit(1 if failed else 0)
 
 

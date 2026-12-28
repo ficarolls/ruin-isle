@@ -6,9 +6,9 @@ export const FIRST = 'vigil';
 export const HOME = 'isle';
 /** A resume word of the old game ('meadow') means the isle now. */
 const homeWord = resume => resume === 'meadow' ? HOME : resume;
-export const STATES = ['loading', 'prologue', 'water', 'shore', 'menu', 'confirm', 'credits', 'playing', 'choosing', 'paused', 'settings', 'result', 'book', 'map'];
+export const STATES = ['loading', 'prologue', 'water', 'shore', 'menu', 'confirm', 'credits', 'playing', 'choosing', 'paused', 'settings', 'moves', 'result', 'book', 'map'];
 
-const buttons = ['menu', 'confirm', 'credits', 'choosing', 'paused', 'settings', 'result', 'book', 'map'];
+const buttons = ['menu', 'confirm', 'credits', 'choosing', 'paused', 'settings', 'moves', 'result', 'book', 'map'];
 const emptyWater = () => ({ ready: false, long: false, failed: false });
 
 export function createFlow({ seen, checkpoint, resume: said = null, at = null }) {
@@ -84,7 +84,7 @@ function newRun(flow) {
 }
 
 function skip(flow) {
-  if (flow.state === 'prologue' || ['paused', 'settings'].includes(flow.state) && flow.stack[0] === 'prologue') {
+  if (flow.state === 'prologue' || ['paused', 'settings', 'moves'].includes(flow.state) && flow.stack[0] === 'prologue') {
     return crossWater(flow, 'menu');
   }
   // In the dark water after the prologue a skip leaves the shore out: the water ends straight in the menu.
@@ -175,10 +175,14 @@ export function next(flow, event) {
     case 'pause':
       if (pausable) return open(flow, 'paused');
       if (state === 'shore') return enter(flow, 'menu', [{ type: 'resume', level: null }]);
-      if (['paused', 'settings', 'credits', 'confirm', 'book', 'map'].includes(state)) return returnTo(flow);
+      if (['paused', 'settings', 'moves', 'credits', 'confirm', 'book', 'map'].includes(state)) return returnTo(flow);
       break;
     case 'hidden':
       if (pausable) return open(flow, 'paused');
+      break;
+    case 'lectern':
+      // The Hearth's lectern opens the Book of Falls; Back returns to play.
+      if (playable(flow) && isIsle(flow.level)) return open(flow, 'book');
       break;
     case 'resume':
       if (state === 'paused') return returnTo(flow);
@@ -187,6 +191,7 @@ export function next(flow, event) {
       if (state === 'paused') {
         if (event.choice === 'resume') return returnTo(flow);
         if (event.choice === 'settings') return open(flow, 'settings');
+        if (event.choice === 'moves') return open(flow, 'moves');
         if (event.choice === 'skip' && inPrologue(flow)) return skip(flow);
         // The isle's pause holds Tavi's map and his Book of Falls, and a New Game that asks first.
         if (isIsle(flow.level) && (event.choice === 'book' || event.choice === 'map')) return open(flow, event.choice);
@@ -200,7 +205,7 @@ export function next(flow, event) {
       }
       break;
     case 'back':
-      if (['settings', 'credits', 'confirm', 'book', 'map'].includes(state)) return returnTo(flow);
+      if (['settings', 'moves', 'credits', 'confirm', 'book', 'map'].includes(state)) return returnTo(flow);
       break;
     case 'again':
       if (state === 'result') return enter(flow, 'playing', [
