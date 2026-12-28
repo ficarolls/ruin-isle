@@ -329,9 +329,13 @@ export function createCamera() {
         // (kept while its own line stays open; he moves in the pit, so it is read again each picture)
         const pitOpen = () => { const c = Math.cos(pitHigh), w = yaw + pitAside; offset.set(-Math.sin(w) * c, Math.sin(pitHigh), -Math.cos(w) * c); return place.clip(pivot, offset, length, run) >= Math.max(3, 1.5 / c); };
         if (limit >= 3 || pitHigh && !pitOpen()) pitHigh = 0;
-        if (limit < 2 && !pitHigh) {
+        // (only when no line at its own height, all round him, is open: else the aside goes round to it, low; on the
+        //  shore's deck a bell at his back stood it up 13 m over him with open air beside)
+        const TURNS = [0, .4, -.4, .8, -.8, 1.2, -1.2, 1.6, -1.6, 2, -2, 2.4, -2.4, 2.8, -2.8, Math.PI];
+        const lowOpen = () => TURNS.some(turn => Math.abs(turn) <= 1.2 && Math.abs(aside + turn) <= 2.2 && (() => { const w = yaw + aside + turn; offset.set(-Math.sin(w) * cp, dy, -Math.cos(w) * cp); return place.clip(pivot, offset, length, run) >= Math.min(3, length * .5); })());
+        if (limit < 2 && !pitHigh && !lowOpen()) {
           // (the side over the rim nearest to where it looks now: round him in steps, each at three heights)
-          search: for (const turn of [0, .4, -.4, .8, -.8, 1.2, -1.2, 1.6, -1.6, 2, -2, 2.4, -2.4, 2.8, -2.8, Math.PI]) for (const deg of [55, 65, 75]) {
+          search: for (const turn of TURNS) for (const deg of [55, 65, 75]) {
             const a = deg * RAD, c = Math.cos(a), w = yaw + aside + turn;
             offset.set(-Math.sin(w) * c, Math.sin(a), -Math.cos(w) * c);
             if (place.clip(pivot, offset, length, run) >= Math.max(3, 1.5 / c)) { pitHigh = a; pitAside = wrap(aside + turn); break search; }
