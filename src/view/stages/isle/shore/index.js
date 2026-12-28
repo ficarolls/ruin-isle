@@ -247,10 +247,10 @@ const FLOOR_LIGHT = /* glsl */`
 function makeShaft(shared) {
   const geometry = new THREE.PlaneGeometry(2, 1, 1, 8).translate(0, .5, 0);
   const material = new THREE.ShaderMaterial({
-    uniforms: { uOn: { value: 1 }, uTime: shared?.uTime ?? { value: 0 } },
+    uniforms: { uOn: { value: 1 }, uOut: { value: 0 }, uTime: shared?.uTime ?? { value: 0 } },
     transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
     vertexShader: /* glsl */`
-varying vec2 vBeam; varying float vNear;
+uniform float uOut; varying vec2 vBeam; varying float vNear;
 void main() {
   vBeam = position.xy;
   vec3 foot = (modelMatrix * vec4(0., 0., 0., 1.)).xyz;
@@ -258,18 +258,21 @@ void main() {
   float away = length(toward);
   vNear = smoothstep(14., 30., away);
   vec2 across = away > .01 ? vec2(toward.y, -toward.x) / away : vec2(1., 0.);
-  float width = mix(3.6, 5.5, position.y);
+  // While the sea lies out it is the goal: a third wider.
+  float width = mix(3.6, 5.5, position.y) * (1. + .35 * uOut);
   vec3 p = foot + vec3(across.x * position.x * width, position.y * 46., across.y * position.x * width);
   gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.);
 }`,
     fragmentShader: /* glsl */`
-uniform float uOn, uTime; varying vec2 vBeam; varying float vNear;
+uniform float uOn, uOut, uTime; varying vec2 vBeam; varying float vNear;
 void main() {
   float x = abs(vBeam.x), y = vBeam.y;
   float core = exp(-x * x * 9.), skirt = (1. - smoothstep(.05, 1., x)) * (1. - x);
   float shimmer = 1. + .12 * sin(y * 17. - uTime * .9);
   float fade = pow(1. - y, 2.2) * smoothstep(0., .12, y) * vNear * uOn;
-  gl_FragColor = vec4((vec3(.62, .42, .17) * core + vec3(.26, .16, .06) * skirt) * shimmer * fade, 1.);
+  // Out of the water the low sun and the white clouds behind it washed it out (the driver): stronger and warmer then.
+  vec3 hot = mix(vec3(.62, .42, .17), vec3(1., .6, .2), uOut), warm = mix(vec3(.26, .16, .06), vec3(.42, .22, .06), uOut);
+  gl_FragColor = vec4((hot * core + warm * skirt) * shimmer * fade * (1. + .9 * uOut), 1.);
 }`
   });
   const mesh = new THREE.Mesh(geometry, material);
@@ -277,7 +280,24 @@ void main() {
   mesh.name = 'shore-shaft';
   mesh.frustumCulled = false;
   mesh.renderOrder = 7;
-  return { mesh, on: material.uniforms.uOn };
+  // Its foot aglow on the hole's floor while the sea lies out: a warm round of light under the shaft (one draw more).
+  const glow = new THREE.Mesh(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), new THREE.ShaderMaterial({
+    uniforms: { uOn: material.uniforms.uOn, uOut: material.uniforms.uOut },
+    transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
+    vertexShader: /* glsl */`varying vec2 vAt; void main() { vAt = position.xz * 2.; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }`,
+    fragmentShader: /* glsl */`
+uniform float uOn, uOut; varying vec2 vAt;
+void main() {
+  float r = length(vAt), a = (1. - smoothstep(.15, 1., r)) * uOn * uOut;
+  gl_FragColor = vec4(vec3(.9, .52, .16) * a * a * .8, 1.);
+}`
+  }));
+  glow.scale.set(HOLE.inner * 2.6, 1, HOLE.inner * 2.6);
+  glow.name = 'shore-shaft-foot';
+  glow.renderOrder = 7;
+  mesh.add(glow);
+  glow.position.set(0, .08, 0);
+  return { mesh, glow, on: material.uniforms.uOn, out: material.uniforms.uOut };
 }
 
 /** A thin beam of one tint from a to b (a rope, a stringer), `w` thick. */
@@ -444,7 +464,20 @@ const cutMaterial = (tinted, key, extra = {}) => {
 };
 
 /** The beam the bells hang from, and their bronze: it keeps its warmth in the ash (the deck is about them). */
+/** Bared, the eye looks down this much more steeply, over the gallows' beam onto the ship (test/shore-vista.test.js). */
+const VISTA_UP = 7;
 const BEAM_Y = TOWER.deck + 3.6, BRONZE = [.46, .31, .13];
+/** The gallows and its bells as boxes (x, y, z spans), for the tests of what it may hide (test/shore-vista.test.js). */
+export const GALLOWS = (() => {
+  const bz = BELLS.low.z, x0 = BELLS.high.x - .7, x1 = Math.min(TOWER.x + 4.2, BELLS.low.x + 1.1);
+  const out = {
+    post: { x: [x1 - .3, x1 + .3], y: [TOWER.deck, TOWER.deck + 4], z: [bz - .3, bz + .3] },
+    beam: { x: [x0, x1 + .3], y: [BEAM_Y, BEAM_Y + .4], z: [bz - .22, bz + .22] },
+    brace: { x: [x1 - 2.1, x1], y: [TOWER.deck + 2.1, BEAM_Y], z: [bz - .15, bz + .15] }
+  };
+  for (const [name, b] of Object.entries(BELLS)) out[`${name} bell`] = { x: [b.x - b.r, b.x + b.r], y: [b.low, BEAM_Y], z: [b.z - b.r, b.z + b.r] };
+  return out;
+})();
 const BELL_PROFILE = [[0, 1.08], [.18, 1.08], [.24, 1.02], [.3, .96], [.42, .9], [.5, .78], [.52, .55], [.56, .32], [.66, .14],
   [.8, .04], [.86, 0], [.8, .01]];
 function makeBells(tinted) {
@@ -668,6 +701,8 @@ export const shoreView = {
         const over = levels(s.tide).ahead;
         shaft.on.value = dawn.visible ? 1 - .7 * Math.min(1, Math.max(0, (over - HOLE.rim) / 4)) : 0;
         shaft.mesh.visible = shaft.on.value > 0;
+        shaft.out.value += ((['ebb', 'out', 'warn'].includes(now) ? 1 : 0) - shaft.out.value) * .02;
+        shaft.glow.visible = shaft.out.value > .01;
         const pose = s.floater.pose;
         if (pose) {
           floater.position.set(pose.x, pose.y, pose.z);
@@ -722,7 +757,7 @@ export const shoreView = {
     // Bared, she and the gold light beyond her stand in one look (from the deck they lie on nearly one line): the eye
     // aims between them, "over her, to there".
     const x = bared ? (f.pose.x + HOLE.x) / 2 : f.pose.x, z = bared ? (f.pose.z + HOLE.z) / 2 : f.pose.z;
-    return { aim: Math.atan2(x - h.x, z - h.z) };
+    return { aim: Math.atan2(x - h.x, z - h.z), up: bared ? VISTA_UP : 0 };
   },
   /** The eye keeps out of the decks and the Crown Rock (the eye grid comes with the full picture). */
   eyeBlock(x, y, z) {

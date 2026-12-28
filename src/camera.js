@@ -163,7 +163,7 @@ export function createCamera() {
     shake(amount) { trauma = Math.min(1, trauma + amount); },
     kick(amount) { push = Math.max(push, amount); },
     update(run, x, y, z, dt, calm) {
-      const h = run.hero, { wide, foe: boss, vista: far = 0, aim = null, aimRate = 2.5, aimOnly = false, steady = false } = place.frame(run, calm);
+      const h = run.hero, { wide, foe: boss, vista: far = 0, vistaUp = 0, aim = null, aimRate = 2.5, aimOnly = false, steady = false } = place.frame(run, calm);
       // Put somewhere else at once by the rules (h.warp: the tick a film gave the pair back): the eye takes its place
       // there at once. Told, not guessed from a distance: a long picture in a roll goes as far.
       if (last.on && (h.warp ?? null) !== last.warp) settle(run, x, y, z, boss);
@@ -286,7 +286,7 @@ export function createCamera() {
           yaw = wrap(yaw + Math.sign(side) * Math.min(off, 1.2 + near) * dt * (1.7 + near * 1.8));
         }
         const duel = base() - foe * 9 * RAD + near * (NEAR_PITCH + shellUp) * RAD, low = LOW * RAD;
-        pitch = ease(pitch, duel + (low - duel) * under + (spread * 13 + vista * 6 + glide * 7) * RAD, .9 + glide * 2 + near * 1.5 + under * 2, dt);
+        pitch = ease(pitch, duel + (low - duel) * under + (spread * 13 + vista * (6 + vistaUp) + glide * 7) * RAD, .9 + glide * 2 + near * 1.5 + under * 2, dt);
       }
       // In the glide the hero with his open wing fills about a third of a wide picture and half of a tall one; a stage may
       // open the lens and draw the eye back a little at the full run (place.sprint); never with reduced motion.
