@@ -11,7 +11,7 @@ import { makeAntler } from '../src/view/stages/isle/forest/beings.js';
 import { floor } from '../src/levels/ground.js';
 import { createRun, step } from '../src/sim.js';
 import { LEVELS } from '../src/levels/index.js';
-import { RAMP, rampTop, WATER } from '../src/levels/isle/forest/land.js';
+import { EMBER, RAMP, rampTop, WATER } from '../src/levels/isle/forest/land.js';
 import { createCamera } from '../src/camera.js';
 import { eyeFor } from '../src/view/stages/isle/camera.js';
 import { toon } from '../src/view/light.js';
@@ -402,6 +402,33 @@ test('the forest land builds whole, inside and from outside', async t => {
       const { move, at } = spiralAttempt(-131.315, -209.514, -2.923, 4948);
       move(66, -.216612, -.976258);
       at(-132.45, -211.26);
+    });
+    await t.test('only play opens the sight line at the Ember lamp and trunk', () => {
+      const mesh = group.getObjectByName('forest-glowing');
+      assert.ok(mesh.material.userData.sightCut);
+      const { uEmber, uSee } = mesh.material.userData.uniforms;
+      assert.ok(uSee);
+      const ray = new THREE.Raycaster();
+      // Wander 7, frames 8286 and 8391. The same draw includes every lamp
+      // in the forest. Both occluders must lie within the local cut.
+      for (const [tick, x, z, ex, ey, ez] of [
+        [9373, -159.201, -196.159, -165.373, 17.699, -192.564],
+        [9493, -156.148, -199.187, -159.192, 17.699, -192.396]
+      ]) {
+        const run = { hero: { x, y: 14, z }, part: 'forest', lit: [], tick, story: { flame: 'taken' } };
+        land.update(run);
+        const eye = new THREE.Vector3(ex, ey, ez), line = new THREE.Vector3(x, 14.95, z).sub(eye);
+        ray.far = line.length();
+        ray.set(eye, line.normalize());
+        const hit = ray.intersectObject(mesh, false)[0];
+        assert.ok(hit, `no foreground at ${tick}`);
+        const centre = uEmber.value;
+        assert.equal(centre.z, EMBER.ring);
+        assert.ok(Math.hypot(hit.point.x - centre.x, hit.point.z - centre.y) < centre.z);
+        run.story.flame = 'scene';
+        land.update(run);
+        assert.equal(uEmber.value.z, 0);
+      }
     });
     await t.test('the brook has no steps between the water slices at either end of the pool', () => {
       const water = group.getObjectByName('forest-water');
