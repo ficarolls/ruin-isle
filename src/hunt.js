@@ -318,7 +318,7 @@ export function huntStep(run, events) {
       // Until the lock it follows; then its palm comes down to the locked spot, there exactly at the touch.
       if (h.t <= t.lock) {
         stalk(run, hand, { ...t, behind: 8 });
-        hand.h += (t.over + 4 - hand.h) * .15;
+        hand.h += (t.over + 2 - hand.h) * .15;
         // It aims where he is going, half way: who keeps his line is caught, who turns or rolls on it is not.
         if (h.t === t.lock) {
           // The first reach of the first attempt is the lesson: it aims where he is, not where he goes.
