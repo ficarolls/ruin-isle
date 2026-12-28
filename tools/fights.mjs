@@ -71,6 +71,9 @@ const seeds = n => Array.from({ length: n }, (_, i) => i + 1);
 const LOADOUT_FIGHTS = ['court-wave-1', 'court-wave-2', 'story-warden'];
 const loadoutFights = opts => opts.fights.filter(name => LOADOUT_FIGHTS.includes(name));
 
+// A worker says which job it begins, so the parent can name a job that never ends (runWorker).
+const begin = text => { if (!isMainThread) parentPort.postMessage({ begin: text }); };
+
 function runFights(opts, numbers) {
   const fights = [], levels = [], loadouts = [], orders = [], faults = [], limits = [], seen = {}, missing = [];
   function store(result, scenario, bot, seed) {
@@ -81,6 +84,7 @@ function runFights(opts, numbers) {
   if (opts.order) {
     const scenario = opts.order.join(','), bot = 'traveller';
     const runs = numbers.map(seed => {
+      begin(`${scenario} traveller seed ${seed}`);
       const r = playOrder(opts.order, seed);
       store(r, scenario, bot, seed);
       if (!r.won) limits.push({ scenario, bot, seed, tick: r.tick, text: `Did not finish ${opts.order[r.completed.length]}` });
@@ -94,6 +98,7 @@ function runFights(opts, numbers) {
     // The duel is also played by a practised person: how often that one wins says how hard the Shadow is.
     for (const bot of name === 'vigil-king' && !opts.namedBots ? [...opts.bots, 'skilled'] : opts.bots) {
       const runs = numbers.map(seed => {
+        begin(`${name} ${bot} seed ${seed}`);
         const r = playFight(name, bot, seed);
         store(r, name, bot, seed);
         limits.push(...limitsOf(name, bot, seed, r));
@@ -106,6 +111,7 @@ function runFights(opts, numbers) {
   for (const level of opts.levels) {
     for (const bot of botsFor(opts, level)) {
       const runs = numbers.map(seed => {
+        begin(`${level} ${bot} seed ${seed}`);
         const r = playLevel(level, bot, seed);
         store(r, level, bot, seed);
         limits.push(...limitsOf(level, bot, seed, r));
@@ -119,6 +125,7 @@ function runFights(opts, numbers) {
     for (const bot of opts.bots) for (const count of opts.loadouts) {
       const loadout = LOADOUTS[count];
       const runs = numbers.map(seed => {
+        begin(`${name} --loadout ${count} ${bot} seed ${seed}`);
         const r = playFight(name, bot, seed, { loadout });
         store(r, `${name} --loadout ${count}`, bot, seed);
         return { seed, ...r };
@@ -156,14 +163,34 @@ function summarize(report) {
   return report;
 }
 
+// A worker that dies, ends without its report, or stays on one job longer than this ends the run with its job named:
+// a run that stands still without a word is no check. The longest single job (a level played whole) takes a few minutes.
+const STUCK_MINUTES = Number(process.env.FIGHTS_STUCK_MINUTES) || 15, workers = new Set();
+
 function runWorker(opts, numbers) {
   return new Promise((resolve, reject) => {
     const worker = new Worker(new URL(import.meta.url), { workerData: { opts, numbers } });
-    worker.once('message', resolve);
-    worker.once('error', reject);
-    worker.once('exit', code => {
-      if (code) reject(new Error(`Fight worker exited with code ${code}`));
+    workers.add(worker);
+    let job = 'its start', since = Date.now(), done = false;
+    const fail = why => {
+      if (done) return;
+      done = true;
+      clearInterval(watch);
+      worker.terminate();
+      reject(new Error(`Fight worker for seeds ${numbers.join(',')} ${why} (on ${job})`));
+    };
+    const watch = setInterval(() => {
+      const minutes = (Date.now() - since) / 60000;
+      if (minutes > STUCK_MINUTES) fail(`made no progress for ${minutes.toFixed(1)} minutes`);
+    }, 30000);
+    worker.on('message', message => {
+      if (message?.begin) { job = message.begin; since = Date.now(); return; }
+      done = true;
+      clearInterval(watch);
+      resolve(message);
     });
+    worker.once('error', error => fail(`failed: ${error.message}`));
+    worker.once('exit', code => fail(code ? `exited with code ${code}` : 'ended without its report'));
   });
 }
 
@@ -175,7 +202,11 @@ async function runMatrix(opts) {
   // Run distinct seeds on each thread and restore seed order before counting coverage.
   const groups = Array.from({ length: lanes }, (_, i) => numbers.slice(
     Math.floor(i * numbers.length / lanes), Math.floor((i + 1) * numbers.length / lanes)));
-  const [report, ...rest] = await Promise.all(groups.map(group => runWorker(opts, group)));
+  // The first worker that fails ends the run: the others are stopped, or they would keep it standing.
+  const [report, ...rest] = await Promise.all(groups.map(group => runWorker(opts, group))).catch(error => {
+    for (const worker of workers) worker.terminate();
+    throw error;
+  });
   for (const other of rest) {
     for (const key of ['fights', 'levels', 'loadouts', 'orders']) report[key].forEach((row, i) => row.runs.push(...other[key][i].runs));
     report.faults.push(...other.faults);
@@ -275,6 +306,6 @@ async function main() {
 if (!isMainThread) parentPort.postMessage(runFights(workerData.opts, workerData.numbers));
 else await main().catch(error => {
   console.error(error.message);
-  console.error(usage);
+  if (!error.message.startsWith('Fight worker')) console.error(usage);
   process.exitCode = 1;
 });
