@@ -265,15 +265,21 @@ export function createScreens(ui, { send, pick, guard, onHover, changeSettings, 
     ui.caption.classList.add('said');
   }
   // The power thumb or key cap, called each frame. On the isle (isle-meadow): it shows while the Dawn is full, while
-  // Flick offers help (the same key takes it), at the cold bowl, and on touch for nearby actions or skipping a film. In the
+  // Flick offers help (the same key takes it), at the cold bowl, for nearby actions, and on touch for skipping a film. In the
   // vigil (the prologue): on touch the Dawn's sign is always there while he owns it, dim until full, its ring filling;
   // with keys or a pad the sign is the fourth fire (src/app/fires.js), and this big prompt shows only when `prompt` says.
   function power(run, prompt = false) {
     if (run && isIsle(run.level)) {
       const skippable = device === 'touch' && (!!run.film || run.part === 'terrace');
-      const ready = dawnReady(run) || !!run.tale?.offer || atColdBowl(run) || skippable || (device === 'touch' && levelOf(run).acts?.(run));
+      // A nearby action (the Hearth's doors and lectern) shows its key cap on every device: a player with keys tried E
+      // and Enter at a shut door and never learnt it was F.
+      const ready = dawnReady(run) || !!run.tale?.offer || atColdBowl(run) || skippable || !!levelOf(run).acts?.(run);
       hidden(ui.power, !ready);
       inert(ui.power, !ready);
+      // Its word: the nearby action's (Open, Read, Talk) unless the Dawn, help or the bowl take the key.
+      const word = ready && !dawnReady(run) && !run.tale?.offer && !atColdBowl(run) ? levelOf(run).actWord?.(run) ?? 'Dawn' : 'Dawn';
+      const label = ui.power.querySelector?.('span');
+      if (label && label.textContent !== word) { label.textContent = word; ui.power.setAttribute?.('aria-label', word); }
       // The vigil's Dawn sign (taken, empty, its ring) is not Tavi's: none of it stays after the prologue.
       for (const name of ['taken', 'empty', 'prompt']) ui.power.classList.remove(name);
       if (ui.power.style.getPropertyValue('--dawn-left')) ui.power.style.removeProperty('--dawn-left');

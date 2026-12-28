@@ -10,14 +10,15 @@ import { inBoxFrame } from '../../../geometry.js';
 const NEAR = [[.5, 0], [-.5, 0], [0, .5], [0, -.5]];
 
 /** The eye of a level, with the part pictures that may give a vista: `vista(run) -> { aim } | null`. */
-export function eyeFor(level, views = []) {
+/** `options.grace` false: no margin grace in clip (the tests that prove the grace needed use it). */
+export function eyeFor(level, views = [], options = {}) {
   const rocks = level.colliders.filter(c => c.box && c.name !== 'closed' && !c.name?.startsWith('platform-') && c.high !== undefined);
   // The Hearth's houses and its people, round solids with a height: the eye stays out of them too.
   const discs = level.colliders.filter(c => !c.box && c.r && c.high !== undefined && /^(house|figure)-/.test(c.name ?? ''));
 
   /** Whether a point is inside the land or a platform: '' when free, else the name of the first test that refuses it
    *  (the lab's probe counts them). `t` is the tick for the moving ones. */
-  function inside(x, y, z, t, run) {
+  function inside(x, y, z, t, run, core = false) {
     // Where a part's picture lets the eye stand in its rock and look in (a room has no fourth wall: the cave's hall,
     // whose rock is drawn from its inside faces only), nothing there refuses it.
     if (views.some(view => view.soft?.(x, y, z, run))) return '';
@@ -49,7 +50,7 @@ export function eyeFor(level, views = []) {
     }
     for (const d of discs) if (y < d.high + .3 && (x - d.x) ** 2 + (z - d.z) ** 2 < (d.r + .3) ** 2) return 'disc';
     // What a part's picture puts where the rules have nothing solid (the meadow's fire bowl).
-    if (views.some(view => view.eyeBlock?.(x, y, z, run))) return 'eyeBlock';
+    if (views.some(view => view.eyeBlock?.(x, y, z, run, core))) return 'eyeBlock';
     return level.platforms(t).some(p => over(p, x, z) && y > p.low - .3 && y < p.top + .3) ? 'platform' : '';
   }
 
@@ -99,14 +100,25 @@ export function eyeFor(level, views = []) {
     /** Whether a wall at his back turns the eye aside even under the hand (a part's picture asks: the forest's rooms). */
     swingTight: run => views.some(view => view.swingTight?.(run)),
     /** Whether the eye at a point would stand inside something (src/camera.js's last test each tick). */
-    blocked: (x, y, z, run) => inside(x, y, z, run.tick, run),
+    // (near him, within 1.3 m of his pivot, a part that asks tests only the drawing itself, as clip's grace does)
+    blocked: (x, y, z, run) => inside(x, y, z, run.tick, run, !!run?.hero && views.some(view => view.swingTight?.(run)) && Math.hypot(x - run.hero.x, y - run.hero.y - 1.35, z - run.hero.z) < 1.3),
     /** The lab's probe: the free room along a way from (x, z) at his chest's height. */
     roomAt: (x, z, dx, dz, far, run) => room(x, z, dx, dz, far, run),
     // The room's wider lens comes and goes over some frames, not at once.
     look: (run, position, at, portrait, lens) => lens + (wider += ((frame.room?.lens ?? 0) - wider) * .08),
     clip(pivot, direction, length, run) {
+      // Where a part asks (swingTight, the forest), a line that begins inside the drawn grid's margin (he leans on the
+      // bark, his pivot within its .8 m) may leave it: up to 1.3 m out, a sample refused only by the margin, not by the
+      // drawing itself (the core test), lets the line go on, until the first wholly free one.
+      const grace = options.grace !== false && !!views.some(view => view.swingTight?.(run));
+      let free = !grace;
       for (let s = .4; s < length; s += .3) {
         const x = pivot.x + direction.x * s, y = pivot.y + direction.y * s, z = pivot.z + direction.z * s;
+        if (!free) {
+          if (!inside(x, y, z, run.tick, run)) { free = true; continue; }
+          if (s < 1.3 && !inside(x, y, z, run.tick, run, true)) continue;
+          free = true;
+        }
         // Close in front of a post or a deck rather than behind it: a hidden hero is worse than a near one.
         // (against a wall closer than that, nearer still: at .8 m the eye stood inside the wall the hero leant on)
         if (inside(x, y, z, run.tick, run)) return s - .4 >= .8 ? s - .4 : inside(pivot.x + direction.x * .8, pivot.y + direction.y * .8, pivot.z + direction.z * .8, run.tick, run) ? .35 : .8;

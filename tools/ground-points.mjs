@@ -12,7 +12,7 @@ import { LEVELS } from '../src/levels/index.js';
 import { HEARTH } from '../src/levels/isle/hearth/land.js';
 import { boxGapOf } from '../src/geometry.js';
 import { roomFloor } from '../src/levels/isle/cave/land.js';
-import { BOUNDS, RIM_WALLS, land as forestLand } from '../src/levels/isle/forest/land.js';
+import { BOUNDS, RIM_WALLS, elderRise, land as forestLand } from '../src/levels/isle/forest/land.js';
 import { outside } from '../src/levels/isle/forest/rooms.js';
 
 export function groundPoints(part) {
@@ -50,7 +50,8 @@ export function groundPoints(part) {
       if (!f || TOYS.has(f.id)) continue;
       const shut = blocked(x, z, f.y) || RIM_WALLS.some(c => Math.hypot(x - c.x, z - c.z) < c.r + .2);
       const key = `${x.toFixed(2)},${z.toFixed(2)}`, at = [+x.toFixed(2), +z.toFixed(2), +f.y.toFixed(3)];
-      if (shut) blockedOut.set(key, at); else out.set(key, at);
+      // (A walked place is never on the Elder's roots, a slope one slides off; his trunk inside them stays closed.)
+      if (shut) blockedOut.set(key, at); else if (elderRise(x, z) === null) out.set(key, at);
     }
     return part === 'forest' ? [...out.values()] : [...blockedOut.values()];
   }

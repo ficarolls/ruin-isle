@@ -26,7 +26,8 @@ export function createIsle({ ui, storage, settings, cue = () => {}, report = () 
   let watch = createFallWatch(), dirty = false, wroteAt = -Infinity, card = null, still = 0, highIn = new Set();
   let pots = 0, cloakAt = null, glided = false, awakeIds = new Set(), quiet = false, preloaded = false, current = null, cardToken = 0;
   // Lessons wait in turn; each goes when its move is done (flame, which has no move of its own, after a while).
-  let pending = [], shownSince = 0, lastHeard = '';
+  let pending = [], shownSince = 0, lastHeard = '', shownLesson = null, shownFrom = 0;
+  const SHOWN_LONG = 360;
   const taught = new Set(save.lessons);
   // The clock of play: lines and the card count only while the game runs, so a pause never eats a story line.
   let clock = 0;
@@ -220,10 +221,21 @@ export function createIsle({ ui, storage, settings, cue = () => {}, report = () 
       if (run?.part === 'terrace' && run.story?.phase === 'lesson') return 'counter';
       // Outside its lesson a memory can be passed over: held, the power button skips it.
       if (run?.part === 'terrace') return 'skip';
-      if (pending.length) return pending[0];
+      // The cloak's lesson only where it is meant: at the crag's edge once Flick has said "Jump.". It is the line he
+      // needs there: a lesson taught again after a reload is not shown on the crag's top, nor after it (it stood over
+      // the leap, then would stand over the landing by the fire).
+      if (run && run.lit?.length && !taught.has('glide') && !run.hero.air && run.part === 'meadow' && run.hero.y > 40) {
+        pending = []; shownLesson = null;
+        return run.story?.jumpTold ? 'glide' : '';
+      }
+      // A lesson taught again after a reload, once shown, goes when he leaves the ground or after six seconds, and does
+      // not come back (the spear's stood over the whole first flight).
+      while (pending.length && run) {
+        if (shownLesson !== pending[0]) { shownLesson = pending[0]; shownFrom = run.tick; }
+        if (run.hero.air || run.tick - shownFrom > SHOWN_LONG) { pending.shift(); shownLesson = null; continue; }
+        return pending[0];
+      }
       if (atColdBowl(run)) return 'bowl';
-      // The cloak's lesson only where it is meant: at the crag's edge once Flick has said "Jump.".
-      if (run && run.lit?.length && !taught.has('glide') && !run.hero.air && run.part === 'meadow' && run.story?.jumpTold && run.hero.y > 40) return 'glide';
       // Granny Odd's hive in his arms, the first time: three words, while he carries it.
       if (run && run.hero.burden < 1 && !taught.has('hive')) return 'hive';
       return '';

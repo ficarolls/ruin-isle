@@ -392,6 +392,9 @@ export function createCamera() {
         // picture's own limit and he stays framed. For those few ticks it may stand in a trunk: from inside, single-sided
         // bark is seen through.
         aheadAt.set(pivot.x + h.vx * .35, pivot.y, pivot.z + h.vz * .35);
+        // (at the height he will have there: up a slope the point at today's height lies under the ground ahead, and its
+        //  line, refused at once, pulled the eye into his hood on the way in)
+        for (let k = 0; k < 10 && place.blocked(aheadAt.x, aheadAt.y, aheadAt.z, run); k++) aheadAt.y += .25;
         const ahead = Math.hypot(h.vx, h.vz) > .5 ? place.clip(aheadAt, offset, length, run) : limit, target = Math.min(limit, ahead + .4);
         free = handNow ? target : target < free ? Math.max(target, ease(free, target, 24, dt), free - 18 * dt) : ease(free, target, 3, dt);
       } else {
@@ -520,11 +523,12 @@ export function createCamera() {
       if (place.swingTight?.(run) && !(shot.on > 0) && !handNow && lastTurn.ok && dt > 0) {
         const most = 3.8 * RAD * dt * 60;
         if (camera.quaternion.angleTo(lastTurn.q) > most) {
-          // ...but never at the cost of losing him: if his chest would leave the middle 80 % of the picture, it turns.
+          // ...but never at the cost of losing him: if his chest would leave the middle 88 % of the picture, it turns
+          // (88, not 80: at 80 it turned past the gate where he stood near the edge but plainly seen, the pit by the felling).
           lastTurn.full.copy(camera.quaternion);
           camera.quaternion.copy(lastTurn.q.clone().rotateTowards(camera.quaternion, most));
-          // (then it turns only as far as needed to hold him at the frame's 80 %, found by halving)
-          const out = () => { camera.updateMatrixWorld(); lastTurn.chest.set(x, y + tall, z).project(camera); return Math.abs(lastTurn.chest.x) > .8 || Math.abs(lastTurn.chest.y) > .8 || lastTurn.chest.z > 1; };
+          // (then it turns only as far as needed to hold him at the frame's 88 %, found by halving)
+          const out = () => { camera.updateMatrixWorld(); lastTurn.chest.set(x, y + tall, z).project(camera); return Math.abs(lastTurn.chest.x) > .88 || Math.abs(lastTurn.chest.y) > .88 || lastTurn.chest.z > 1; };
           // First the eye's place is held back toward where it stood (the driver: keep him framed, slow the position);
           // only if that is not enough does the picture turn further.
           if (free >= 1.5 && out() && lastTurn.has) {
@@ -539,6 +543,10 @@ export function createCamera() {
               if (out()) hi = mid; else lo = mid;
             }
             camera.position.lerpVectors(lastTurn.pos, lastTurn.went, lo);
+            // (never held back into his hood: a place held while he walks at it comes to his chest within a second; there
+            //  the eye keeps its own place and only the turn is slowed)
+            lastTurn.chest.set(x, y + tall, z);
+            if (camera.position.distanceTo(lastTurn.chest) < Math.min(2.4, lastTurn.went.distanceTo(lastTurn.chest))) camera.position.copy(lastTurn.went);
             camera.lookAt(look);
             if (camera.quaternion.angleTo(lastTurn.q) > most) camera.quaternion.copy(lastTurn.q.clone().rotateTowards(camera.quaternion, most));
           }

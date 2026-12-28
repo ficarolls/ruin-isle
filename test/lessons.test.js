@@ -185,3 +185,14 @@ test('the first minute leads to each weapon once: the spear to the file on the b
   assert.equal(want(), '', 'shown eight seconds, never taken: it goes');
   assert.equal(lessons.want({ state: 'prologue', run, scene: { name: 'x' } }), '', 'not in a scene');
 });
+
+test('on the isle a swing far from any foe never puts the roll lesson up, nor two hurts by a glint', () => {
+  const lessons = createLessons(), run = { level: 'isle', stepName: 'isle', part: 'cave', tick: 100, story: {}, hero: { x: 0, z: 0, px: 0, pz: 0, haste: 0 } };
+  lessons.tick(run);
+  lessons.event({ type: 'strike' }, run);
+  lessons.event({ type: 'hurt', cast: 3 }, run);
+  lessons.event({ type: 'hurt', cast: 4 }, run);
+  run.tick++;
+  lessons.tick(run);
+  assert.equal(lessons.want({ state: 'playing', run, scene: null, lessons: true }), '');
+});
