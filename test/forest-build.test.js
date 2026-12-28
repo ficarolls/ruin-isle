@@ -7,7 +7,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { createLab } from '../src/lab/control.js';
-import { makeAntler } from '../src/view/stages/isle/forest/beings.js';
+import { flameHeroPose, flameShot, makeAntler } from '../src/view/stages/isle/forest/beings.js';
 import { floor } from '../src/levels/ground.js';
 import { createRun, step } from '../src/sim.js';
 import { LEVELS } from '../src/levels/index.js';
@@ -21,6 +21,46 @@ import { SHEET_Z1 } from '../src/levels/isle/forest/sheet.js';
 import { drawnAt } from '../src/view/solids.js';
 import { buildLand } from '../src/view/stages/isle/forest/land.js';
 import { forestView } from '../src/view/stages/isle/forest/index.js';
+
+test('the flame pose lifts the lit blade in this picture and gives the eye back on exit or skip', () => {
+  for (const aspect of [1280 / 720, 390 / 844, 360 / 900]) {
+    for (const [dx, dz] of [[1, 0], [-1, 0], [-.41, -.912]]) {
+      const h = { x: EMBER.x + 2.53 * dx, y: 14, z: EMBER.z + 2.53 * dz };
+      const story = { flame: 'scene', flameTick: 271 }, run = { part: 'forest', story, hero: h };
+      const camera = new THREE.PerspectiveCamera(48, aspect, .1, 100);
+      const shot = { at: new THREE.Vector3(), to: new THREE.Vector3() };
+      const rig = { camera, shot, yaw: .7, settleTo(yaw) { this.yaw = yaw; } };
+      const pose = () => flameHeroPose(run, h, 0);
+      const bow = pose();
+      assert.equal(bow.look.raise, 0);
+      for (const tick of [363, 378, 393]) {
+        story.flameTick = tick;
+        const held = pose();
+        assert.equal(held.look.raise, 1);
+        assert.equal(held.look.blade, 1);
+        assert.equal(held.clip, 'Cheer');
+        assert.ok(flameShot(run, rig, h, 1 / 60, false));
+        camera.position.copy(shot.at);
+        camera.lookAt(shot.to);
+        camera.fov = shot.lens;
+        camera.updateProjectionMatrix();
+        camera.updateMatrixWorld();
+        // Grip and light tip in the held Cheer pose, measured in Tavi's local frame.
+        for (const [x, y, z] of [[-.25, .91, .29], [-.92, 2.15, 1.06], [0, 1.55, 0]]) {
+          const point = new THREE.Vector3(x, y, z).applyAxisAngle(new THREE.Vector3(0, 1, 0), held.yaw);
+          const p = point.add(h).project(camera);
+          assert.ok(Math.abs(p.x) < .91 && Math.abs(p.y) < .91 && p.z < 1, p.toArray().join());
+        }
+      }
+      story.flame = 'taken';
+      assert.equal(pose(), null);
+      assert.equal(flameShot(run, rig, h, 1 / 60, false), false);
+      assert.equal(shot.on, 0);
+      assert.equal(shot.free, false);
+      assert.equal(rig.yaw, .7);
+    }
+  }
+});
 
 test('the breathing moss supports the rider even where the ground under it drops away', async t => {
   const saved = ['window', 'self', 'createImageBitmap'].map(k => [k, Object.getOwnPropertyDescriptor(globalThis, k)]);
@@ -403,7 +443,7 @@ test('the forest land builds whole, inside and from outside', async t => {
       move(66, -.216612, -.976258);
       at(-132.45, -211.26);
     });
-    await t.test('only play opens the sight line at the Ember lamp and trunk', () => {
+    await t.test('the bow clears the foreground lamp but only play opens the Ember trunk', () => {
       const mesh = group.getObjectByName('forest-glowing');
       assert.ok(mesh.material.userData.sightCut);
       const { uEmber, uSee } = mesh.material.userData.uniforms;
@@ -428,6 +468,12 @@ test('the forest land builds whole, inside and from outside', async t => {
         run.story.flame = 'scene';
         land.update(run);
         assert.equal(uEmber.value.z, 0);
+        assert.equal(uEmber.value.w, 0);
+        assert.equal(mesh.geometry.attributes.aLamp.getX(hit.face.a), tick === 9373 ? 1 : 0);
+        run.story.flameTick = 407;
+        land.update(run);
+        assert.equal(uEmber.value.z, 0);
+        assert.equal(uEmber.value.w, EMBER.ring);
       }
     });
     await t.test('the brook has no steps between the water slices at either end of the pool', () => {

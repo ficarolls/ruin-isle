@@ -84,11 +84,10 @@ function stageOf(run, blocked = sideOf?.blocked ?? (() => false)) {
     lookEye: { x: flick.x - S.x * .9 + D.x * .35, y: y + .1, z: flick.z - S.z * .9 + D.z * .35 },
     // TurnBack: over the White Flame's turned back onto Flick's face as he is snubbed.
     backEye: { x: white.x + S.x * 1.1 - D.x * .7, y: y + .1, z: white.z + S.z * 1.1 - D.z * .7 },
-    // Bow: low beside the White Flame (the bark leaves no room behind it), up at Tavi's face as it bows to him.
-    bowEye: { x: white.x + S.x * 1.3 + D.x * .1, y: h.y + 1.1, z: white.z + S.z * 1.3 + D.z * .1 },
-    // IntoBlade and the lift: from his side at the height of his chest, the whole blade over his head in the picture
-    // (lower, the grass and the mushrooms' stems stood before him).
-    liftEye: at(1, 2.6, -.2),
+    // Look past his shoulder so the bow falls against the dark bark and
+    // Flick clears the bright mushroom. Cut wider for the whole lit blade.
+    bowEye: at(-.75, 2.65, .05),
+    liftEye: at(.75, 2.65, .55),
     hand: at(.35, .25, -.35),
     tip: at(.3, 0, 1.15)
   };
@@ -133,7 +132,7 @@ function flickAt(run, t) {
 }
 
 /** The eye and lens of each beat: wide screens the shore meeting's 36 mm, tall ones 50 (more of the body in a narrow frame). */
-const LENS = { wide: { hollow: 32, two: 30, look: 40, back: 40, bow: 34, lift: 30 }, tall: { hollow: 50, two: 46, look: 54, back: 54, bow: 46, lift: 42 } };
+const LENS = { wide: { hollow: 32, two: 30, look: 40, back: 40, bow: 44, lift: 46 }, tall: { hollow: 50, two: 46, look: 54, back: 54, bow: 65, lift: 70 } };
 
 /**
  * The scene of the power, a held shot for each beat (cut, softened over a tenth of a second): the hollow, the two
@@ -160,7 +159,13 @@ export function flameShot(run, rig, at, real, calm, blocked = () => false) {
   else if (t < SCENE.turn) { eye = st.lookEye; look = { x: st.white.x, y: st.white.y + .05, z: st.white.z }; mm = lens.look; }
   else if (t < SCENE.bow) { eye = st.backEye; look = { x: st.flick.x, y: st.flick.y + .05, z: st.flick.z }; mm = lens.back; }
   else if (t < SCENE.blade) { eye = st.bowEye; look = mid(st.white, { x: st.h.x, y: st.h.y + 1.45, z: st.h.z }); mm = lens.bow; }
-  else { eye = st.liftEye; look = { x: st.h.x + st.D.x * .2, y: st.h.y + 1.65, z: st.h.z + st.D.z * .2 }; mm = lens.lift; }
+  else {
+    eye = st.liftEye;
+    look = { x: st.h.x + st.D.x * .47, y: st.h.y + 1.4, z: st.h.z + st.D.z * .47 };
+    // The blade points across the picture. Keep its horizontal clearance
+    // when a narrow screen would otherwise cut off the tip.
+    mm = Math.max(lens.lift, THREE.MathUtils.radToDeg(2 * Math.atan(.4 / rig.camera.aspect)));
+  }
   rig.shot.at.set(eye.x, eye.y, eye.z);
   rig.shot.to.set(look.x, look.y, look.z);
   rig.shot.lens = mm;
@@ -175,8 +180,15 @@ export function flameHeroPose(run, at, mix) {
   const s = run.part === 'forest' ? run.story : null;
   if (s?.flame !== 'scene') return null;
   const t = sceneTime(s, mix), st = stageOf(run), yaw = Math.atan2(st.D.x, st.D.z), flick = flickAt(run, t);
-  // The lift itself is the look's (the hand turns the blade up, `look.raise`); the body stands.
-  return { yaw, weapon: 'sword', clip: 'Idle', moment: (t / 2.4) % 1, ...flick ? { flick } : {} };
+  // Dress this picture directly. The forest scenery updates after the hero,
+  // and the meadow can still own the shore while Tavi stands at the tree.
+  // Bring his hand forward as the bow ends, then let the light grow up
+  // the blade. Hold the same grip through the last beat.
+  const lifting = t >= SCENE.blade - .25;
+  const raise = ease((t - SCENE.blade + .25) / (SCENE.top - SCENE.blade + .25));
+  return { yaw, weapon: 'sword', clip: lifting ? 'Cheer' : 'Idle',
+    moment: lifting ? .16 * raise : (t / 2.4) % 1,
+    look: { raise, blade: ease((t - SCENE.top + .1) / .4) }, ...flick ? { flick } : {} };
 }
 
 /**
@@ -289,12 +301,8 @@ void main() {
     action = next;
     clip = name;
   };
-  // The scene's look of the hero (view.js stage.shore, as the shore lifts its shard): the burning blade lifted over
-  // his head from SCENE.top, his eyes on it.
-  const look = { raise: 0, blade: 0 };
   return {
     group,
-    get look() { return look.raise > .001 ? look : null; },
     update(run, s) {
       const o = hollowOf(run), now = performance.now() / 1000;
       hollow.position.set(o.x, o.y - .55, o.z);
@@ -316,9 +324,8 @@ void main() {
       const scene = run.part === 'forest' && s.flame === 'scene';
       // Before the scene the flame sits unseen in the fire of the hollow; after it, it is in the blade.
       person.visible = scene;
-      if (!scene) { clip = null; look.raise = look.blade = 0; return; }
+      if (!scene) { clip = null; return; }
       const t = sceneTime(s), f = flameAt(run, t);
-      look.raise = look.blade = ease((t - SCENE.top + .1) / .4);
       person.visible = f.size > .01;
       person.position.set(f.x, f.y, f.z);
       person.rotation.set(0, f.yaw, 0);

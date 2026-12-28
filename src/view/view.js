@@ -461,12 +461,13 @@ export async function createView(canvas, rig, { quality = null, picture = 'auto'
   /** `live` is true only on the real render path of play; still shots, warm-ups and lab draws pass false. */
   function updatePicture(run, camera, mix, dt, real, calm, scale, detail = 1, live = false) {
     chooseBody(run);
-    hero.dress(stage.shore?.look ?? null);               // a scene's look of the hero (the shore), never the rules'
+    const pose = stage.heroPose?.(run, at, mix, hero);
+    hero.dress(pose?.look ?? stage.shore?.look ?? null);
     // The leap meets the brow in this picture. The King catches the Keeper's already posed hammer.
     const finishing = run.stepName === 'colossus' && run.enemies.some(e => e.type === 'colossus' && e.state === 'finish');
     viewState.calm = calm;
     if (finishing) foes.update(run, mix, dt, real, camera);
-    hero.update(run, at.x, at.y, at.z, dt, real, mix, stage.heroPose?.(run, at, mix, hero));
+    hero.update(run, at.x, at.y, at.z, dt, real, mix, pose);
     if (!finishing) foes.update(run, mix, dt, real, camera);
     hero.covered?.(!!(stage.camera?.coverActive?.(run) && stage.camera.cover(run, camera.position) ||
       [...foes.live.values()].some(f => f.type === 'colossus' && f.uniforms.uHiddenPiece.value >= 0)));

@@ -132,8 +132,6 @@ export const forestView = {
     beings.add(smoke.group);
     return {
       group,
-      /** The scene of the power's look of the hero (make.js `shore`, view.js dress): the burning blade lifted. */
-      get shore() { const look = scene.look; return look ? { look } : null; },
       update(run) {
         // In a part that never sees the wood (a memory's terrace, far over the sea) nothing of it draws; from the
         // meadow and the Hearth only its hill, its ground and the Elder (land.js), none of its beings.

@@ -13,6 +13,7 @@ import { BANK, BANK_ROOT, BED, BOUNDS, BROOK, ELDER, EMBER, EDGES, FIXED, FLOOR,
 import { FIELDS, MUSHROOMS, ROAD } from '../../../../levels/isle/forest/toys.js';
 import { RIM_TRUNKS, WINGS, outside, wallAt } from '../../../../levels/isle/forest/rooms.js';
 import { GATES, makeShafts } from './light.js';
+import { SCENE } from './beings.js';
 import { SHEET_Z1, outsideTop as sheetOutsideTop, sheetDown, sheetTop } from '../../../../levels/isle/forest/sheet.js';
 import { makeEyeGrid } from '../../../eyegrid.js';
 import { shared } from '../../../light.js';
@@ -972,7 +973,7 @@ const SOFT = `{
 // in the wood. Only inside the thorn ring, project the foreground onto Tavi's
 // plane. This keeps a narrow window even when a gold seam is close to the eye.
 const LAMP = `
-if (distance(vAt.xz, uEmber.xy) < uEmber.z) {
+if (distance(vAt.xz, uEmber.xy) < max(uEmber.z, vLamp * uEmber.w)) {
   vec3 line = uSee.xyz - cameraPosition, ray = vAt - cameraPosition;
   float t = dot(ray, line) / max(dot(line, line), .0001);
   if (t > 0. && t < 1.) {
@@ -1198,9 +1199,11 @@ export async function buildLand(group, toon, files, phone = false) {
     vertexHead: 'attribute float aWind;\n',
     vertex: 'transformed += aWind * vec3(sin(uTime * 1.7 + position.x * 2.3 + position.y), sin(uTime * 2.3 + position.z * 1.9) * .6, cos(uTime * 1.3 + position.z * 2.1)) * .06;\n' });
   crownLook.alphaTest = .5;
-  const ember = { value: new THREE.Vector3(EMBER.x, EMBER.z, 0) };
+  const ember = { value: new THREE.Vector4(EMBER.x, EMBER.z, 0, 0) };
   const lampLook = toon({ key: 'forest-lamp', vertexColors: true, albedo: LAMP,
-    head: 'uniform vec4 uSee; uniform vec3 uEmber;', uniforms: { uSee: shared.uSee, uEmber: ember } });
+    head: 'uniform vec4 uSee; uniform vec4 uEmber; varying float vLamp;',
+    vertexHead: 'attribute float aLamp;', vertex: 'vLamp = aLamp;',
+    uniforms: { uSee: shared.uSee, uEmber: ember } });
   lampLook.userData.sightCut = true;
   const pressed = new Map();
   const geo = (name, keepUv = false) => {
@@ -1380,8 +1383,12 @@ export async function buildLand(group, toon, files, phone = false) {
     group.add(ramp);
   }
   // What glows, in one draw of the lamp look: the road's lamp mushrooms, the great tree's lamps, the burning tree's seams.
-  const glowing = new THREE.Mesh(mergeGeometries([...baked('Lamp', at.lamps), ...at.coldLamps.map(m => cold(geo('Lamp')).applyMatrix4(m)), geo('GreatLamps').applyMatrix4(greatAt),
+  const lamps = baked('Lamp', at.lamps);
+  const glowing = new THREE.Mesh(mergeGeometries([...lamps, ...at.coldLamps.map(m => cold(geo('Lamp')).applyMatrix4(m)), geo('GreatLamps').applyMatrix4(greatAt),
     geo('EmberTrunk').applyMatrix4(m4(EMBER.x, FLOOR - .2, EMBER.z, 1, 1, 1))]), lampLook);
+  const lampMask = new Uint8Array(glowing.geometry.attributes.position.count);
+  lampMask.fill(1, 0, lamps.reduce((count, lamp) => count + lamp.attributes.position.count, 0));
+  glowing.geometry.setAttribute('aLamp', new THREE.BufferAttribute(lampMask, 1));
   glowing.castShadow = glowing.receiveShadow = true;
   glowing.name = 'forest-glowing';
   group.add(glowing);
@@ -1482,8 +1489,10 @@ export async function buildLand(group, toon, files, phone = false) {
         for (const o of insideOnly) o.visible = !out;
       }
       if (out) return;
-      // Keep the close shots of the hollow and the flame intact.
+      // The cap can intersect his body even from the side. From the bow through
+      // the handoff, clear just the foreground lamp and leave the hollow whole.
       ember.value.z = run.part === 'forest' && run.story?.flame !== 'scene' ? EMBER.ring : 0;
+      ember.value.w = run.part === 'forest' && run.story?.flame === 'scene' && run.story.flameTick >= SCENE.bow * 60 ? EMBER.ring : 0;
       // At the brook the sculpted foot can hang between his head and the eye even when the
       // line to his chest is clear. Keep the collision grid, but open the same sight line as the rim.
       const open = underRoot(run.hero);
