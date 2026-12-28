@@ -185,8 +185,12 @@ function rampGeometry() {
   // The cross-section, inner (in the trunk) to outer lip: [radius, depth under the top].
   const section = [[inner, 3.2], [inner, 0], [RAMP.r0 - .3, -.05], [RAMP.r1 - .4, -.05], [RAMP.r1 + .15, .35], [RAMP.r1 - .1, 1.0], [RAMP.r0 + .4, 1.7], [inner + .9, 2.8]];
   const pos = [], uv = [], col = [], index = [], n = section.length;
-  for (let i = 0; i <= steps; i++) {
-    const deg = a0 + (a1 - a0) * i / steps, top = rampTop(Math.min(deg, a1 - 1e-6)) ?? RAMP.top, a = deg * Math.PI / 180;
+  // Across the slot below the bridge the bank is .35 m below the first step.
+  // Roll the end down into it so both boots have a surface at the start angle.
+  const slot = a0 + 360 - a1;
+  for (let i = -2; i <= steps; i++) {
+    const deg = a0 + i * (i < 0 ? slot / 2 : (a1 - a0) / steps), a = deg * Math.PI / 180;
+    const top = i < 0 ? FLOOR - (i === -2 ? .45 : .05) : rampTop(Math.min(deg, a1 - 1e-6));
     for (let k = 0; k < n; k++) {
       const [r, d] = section[k];
       pos.push(RAMP.x + Math.cos(a) * r, top - d, RAMP.z + Math.sin(a) * r);
@@ -194,7 +198,7 @@ function rampGeometry() {
       col.push(.30, .13, .056, 1);
     }
   }
-  for (let i = 0; i < steps; i++) for (let k = 0; k < n; k++) {
+  for (let i = 0; i < steps + 2; i++) for (let k = 0; k < n; k++) {
     const a = i * n + k, b = i * n + (k + 1) % n, c = a + n, d = b + n;
     index.push(a, c, b, b, c, d);
   }
@@ -913,7 +917,9 @@ glow += (diffuseColor.rgb * .6 + .05) * (vec3(.55, .66, .78) * pow(1. - max(dot(
 const SOFT = `{
   vec3 line = uSee.xyz - cameraPosition; float far = max(length(line), .01); vec3 way = line / far;
   float along = dot(vAt - cameraPosition, way), off = length(vAt - cameraPosition - way * clamp(along, 0., far));
-  float cut = max((1. - smoothstep(1.4, 1.6, off)) * step(0., along) * (1. - smoothstep(far - .6, far - .2, along)),
+  // The eye looks down on the bank. His boots project farther along the ray than his chest.
+  float endAt = far + uBank * (0.6 + max(0., -way.y));
+  float cut = max((1. - smoothstep(1.4, 1.6, off)) * step(0., along) * (1. - smoothstep(endAt - .6, endAt - .2, along)),
     1. - smoothstep(1.5, 1.7, length(vAt - cameraPosition)));
   if (cut > .999 || cut > 0. && hash1(floor(gl_FragCoord.xy)) < cut) discard;
 }
@@ -1132,7 +1138,8 @@ export async function buildLand(group, toon, files, phone = false) {
   const bark = toon({ key: 'forest-bark', vertexColors: true, map: barkMap, albedo: BARK, vertexHead: 'attribute float aHide; uniform float uOut;', vertex: 'transformed *= 1. - aHide * uOut;', uniforms: { uOut: outside } });
   // The rims' trunks, roots and gates are SOFT (a room has no fourth wall): what of them stands within 1.4 m of the line
   // from the eye to the hero, or 1.5 m of the eye, is not drawn, with a clean edge of 20 cm. The eye may stand among them.
-  const softBark = toon({ key: 'forest-soft-bark', vertexColors: true, map: barkMap, albedo: SOFT + BARK, head: 'uniform vec4 uSee;', uniforms: { uSee: shared.uSee } });
+  const atBank = { value: 0 };
+  const softBark = toon({ key: 'forest-soft-bark', vertexColors: true, map: barkMap, albedo: SOFT + BARK, head: 'uniform vec4 uSee; uniform float uBank;', uniforms: { uSee: shared.uSee, uBank: atBank } });
   const instanced = (g, material, list, name, shadow = true) => {
     if (!list.length) return null;
     const m = new THREE.InstancedMesh(g, material, list.length);
@@ -1384,7 +1391,10 @@ export async function buildLand(group, toon, files, phone = false) {
       if (out) return;
       // At the brook the sculpted foot can hang between his head and the eye even when the
       // line to his chest is clear. Keep the collision grid, but open the same sight line as the rim.
-      greatTree.material = underRoot(run.hero) ? softBark : bark;
+      const open = underRoot(run.hero);
+      // Extend the cut only beyond the west lip. On the spiral keep the bark behind his head.
+      atBank.value = open ? THREE.MathUtils.clamp(RAMP.x - RAMP.r1 - run.hero.x, 0, 1) : 0;
+      greatTree.material = open ? softBark : bark;
       // Under the roof the far giants are teal silhouettes.
       const inside = run.part === 'forest';
       wall.visible = inside;

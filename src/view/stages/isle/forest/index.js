@@ -90,8 +90,13 @@ export const forestView = {
     // After missing the lip and dropping into the water, look diagonally along
     // the open bank. Looking back at the tree puts a rim trunk across the exit.
     if (h.y < FLOOR && dx < -RAMP.core && underRoot(h)) return -Math.PI + .35;
-    if (Math.hypot(dx, dz) > RAMP.r1 + .1) return null;
-    return Math.atan2(-dx, -dz);
+    const radius = Math.hypot(dx, dz);
+    if (radius > RAMP.r1 + .1) return null;
+    // At the inside corner look from the open side of the first bend. Even
+    // half a step toward the bridge wall would put the eye behind it.
+    const inside = THREE.MathUtils.clamp(RAMP.r0 - radius, 0, 1);
+    const corner = THREE.MathUtils.clamp(Math.min(dz / RAMP.core, 1 + dx / .45), 0, 1);
+    return Math.atan2(-dx, -dz) - .45 * inside * corner;
   },
   // In the wood's small rooms a trunk or the Elder at his back turns the eye aside (src/camera.js swingTight).
   swingTight: run => run.part === 'forest',
