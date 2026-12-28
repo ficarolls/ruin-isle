@@ -3,7 +3,7 @@
 //   node tools/hunt.mjs [--seeds 6]
 // (cutter: cuts the woodcutter's rope in passing; the hand must be held by what it dropped)
 // Rules held: who turns or rolls on its reach (walker) gets to the circle at the first try; whoever only runs the road
-// (runner, clumsy) gets there with at most four catches; who stands (idle) is caught and runs again within 3 s; the
+// (runner, plain, clumsy) gets there with at most four catches; who stands (idle) is caught and runs again within 3 s; the
 // hand is never nearer than 6 m but in its reach and where it lands (and as it lifts off from there).
 import { createRun, step } from '../src/sim.js';
 import { LEVELS } from '../src/levels/index.js';
@@ -36,7 +36,7 @@ function pending(seed, way) {
 
 const faults = [], rows = [];
 for (const [name, way] of Object.entries(WAYS)) {
-  for (const bot of ['walker', 'runner', 'clumsy', 'idle', 'cutter']) {
+  for (const bot of ['walker', 'runner', 'plain', 'clumsy', 'idle', 'cutter']) {
     for (let seed = 1; seed <= seeds; seed++) {
       // Who stands must stand past the line, or nothing begins.
       const line = HUNT_FROM[way.part]?.line, start = bot === 'idle' && line && !way.from ? { ...way, at: { x: line.x + line.fx * 2, z: line.z + line.fz * 2 } } : way;
@@ -60,7 +60,7 @@ for (const [name, way] of Object.entries(WAYS)) {
       }
       const fault = rule => faults.push(`${rule} (way ${name}, bot ${bot}, seed ${seed}, tick ${run.tick})`);
       if (bot === 'walker' && (run.tale.hunt !== 'done' || caught)) fault(`a dodger did not reach the circle at the first try (${caught} catches)`);
-      if ((bot === 'runner' || bot === 'clumsy') && (run.tale.hunt !== 'done' || caught > 4)) fault(`a road runner did not reach the circle within four catches (${caught})`);
+      if ((bot === 'runner' || bot === 'plain' || bot === 'clumsy') && (run.tale.hunt !== 'done' || caught > 4)) fault(`a road runner did not reach the circle within four catches (${caught})`);
       if (bot === 'idle' && !caught) fault('who stands was not caught');
       // Who cuts the woodcutter's rope in passing is saved by it: the hand is held (logs, or the burning rope).
       if (bot === 'cutter' && !held) fault('the cut rope held nothing');

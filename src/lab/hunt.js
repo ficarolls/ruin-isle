@@ -1,7 +1,7 @@
 // Players of the hunt (isle-hunt), for its tests and the fights tool: each runs the place's way to the circle and reacts
 // to what is seen, the reach of the hand (its rise and burning fingers), never to the rules' inner numbers.
 //   runner: runs the way fast and never turns aside;  walker: runs it and rolls aside on the reach;
-//   idle: stands;  clumsy: rolls aside on every other reach, late on the rest;
+//   plain: runs the way at a walk's pace (5.5 m/s, no fast run) and never turns aside;  idle: stands;  clumsy: rolls aside on every other reach, late on the rest;
 //   cutter: runs like the runner, and as he passes the woodcutter's frame turns to its post, cuts the rope, runs on.
 import { HUNT_FROM } from '../hunt.js';
 import { HUNT_THINGS } from '../levels/isle/hunt-things.js';
@@ -24,7 +24,7 @@ export function huntBot(style) {
     while (memory.at < way.length - 1 && Math.hypot(way[memory.at][0] - hero.x, way[memory.at][1] - hero.z) < 3) memory.at++;
     const [tx, tz] = way[memory.at];
     const dx = tx - hero.x, dz = tz - hero.z, d = Math.hypot(dx, dz) || 1;
-    const go = { x: dx / d, z: dz / d, run: true };
+    const go = { x: dx / d, z: dz / d, run: style !== 'plain' };
     // The cutter: by the post, once, a blow at the rope (facing it), then on.
     if (style === 'cutter' && !memory.cut && Math.hypot(ROPE.x - hero.x, ROPE.z - hero.z) < 2.4) {
       const px = ROPE.x - hero.x, pz = ROPE.z - hero.z, p = Math.hypot(px, pz) || 1;
