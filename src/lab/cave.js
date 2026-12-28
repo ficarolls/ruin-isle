@@ -3,6 +3,8 @@
 // second ford, the dull crystal), the seal, into the antechamber and the Listener's hall. With the spear only, and the
 // hammer once won. Foes that hunt it are fought by the careful bot's own way; the blind that only roost, lurk or search
 // it walks past.
+import { clearRay } from '../enemies.js';
+import { stage } from '../arsenal.js';
 import { whole } from '../toys.js';
 import { BOWL, HALL, HAMMER, TRAIL } from '../levels/isle/cave/land.js';
 import { BEAM, BELLS, HAMMER_TRY } from '../levels/isle/cave/toys.js';
@@ -128,10 +130,22 @@ export function listenerOrder(run, memory, style) {
   }
   // Open (her back turned at a smashed bell, after a miss, tired, on her knee): at her, from behind, and strike.
   if (['open', 'stun'].includes(e.state)) {
-    const reach = e.radius + 1.6;
-    if (practiced && gap(hero, e) > reach) {
+    const reach = e.radius + (practiced ? run.tuning.tavi.reach[stage(run)] - .08 : 1.6);
+    if (practiced && (gap(hero, e) > reach || !clearRay(run, hero, e))) {
+      // On reaching the base of a pillar, step around it on the side already closest
+      // to the open flank. Holding forward against the stone wastes the whole opening.
+      for (const { column } of BELLS) {
+        const d = gap(hero, column);
+        if (d > column.r + run.tuning.hero.radius + .25) continue;
+        const nx = (column.x - hero.x) / d, nz = (column.z - hero.z) / d;
+        const dx = e.x - hero.x, dz = e.z - hero.z;
+        if (dx * nx + dz * nz <= 0 || Math.abs(dx * nz - dz * nx) > .85 * gap(hero, e)) continue;
+        const side = Math.sign(dx * nz - dz * nx) || 1;
+        return { x: side * nz, z: -side * nx };
+      }
       const side = Math.sign((hero.x - e.x) * e.fz - (hero.z - e.z) * e.fx) || 1;
-      return toward(hero, [e.x + side * e.fz * 2, e.z - side * e.fx * 2]);
+      // Sprint while she is down, easing off in time for a standing blow.
+      return { ...toward(hero, [e.x + side * e.fz * 2, e.z - side * e.fx * 2]), run: gap(hero, e) > reach + 1.5 };
     }
     if (gap(hero, e) > reach) return toward(hero, [e.x - e.fx * (e.radius + .9), e.z - e.fz * (e.radius + .9)]);
     const face = toward(hero, [e.x, e.z]);

@@ -6,6 +6,7 @@ import { LEVELS } from '../src/levels/index.js';
 import { keepIsle } from '../src/story.js';
 import { createRun, step } from '../src/sim.js';
 import { ICE, LAST, WARN } from '../src/levels/isle/cave/vault.js';
+import { make } from '../src/levels/isle/cave/noise.js';
 import { BELLS } from '../src/levels/isle/cave/toys.js';
 import { HALL, SPOTS, SUN } from '../src/levels/isle/cave/land.js';
 import { harm } from '../src/harm.js';
@@ -31,6 +32,26 @@ function aimAt(run, part, goal, last) {
   step(run, {});
   return e;
 }
+
+test('after a miss she checks a repeated lure halfway, then listens for a fresh sound', () => {
+  const at = { x: HALL.x, z: HALL.z + 6.5, y: HALL.y };
+  const run = hall(pocket(176)), e = aimAt(run, 1, at, 'charge');
+  assert.equal(e.move, 'beam');
+  for (let t = 0; t < 120 && e.state === 'tell'; t++) step(run, {});
+  assert.equal(e.state, 'open');
+  for (let t = 0; t < 125 && e.state === 'open'; t++) step(run, {});
+  make(run, { ...at, r: 7, by: 'hero' });
+  for (let t = 0; t < 65; t++) {
+    step(run, {});
+    assert.equal(e.state, 'move');
+  }
+  assert.ok(Math.abs(e.z - HALL.z - 3.25) < .001);
+  assert.ok(e.listenUntil > run.tick);
+  make(run, { ...at, x: HALL.x + 4, r: 7, by: 'hero' });
+  step(run, {});
+  assert.equal(e.state, 'tell');
+  assert.equal(e.aim.x, HALL.x + 4);
+});
 
 test('anger rings her bells and fans three narrow fronts from the sound she heard', () => {
   const run = hall(pocket(176)), e = fightOf(run);
@@ -144,7 +165,12 @@ test('before memory two: two real hammer blows fell the column away from him; no
   step(run, {});
   assert.ok(!run.solids.some(c => c.hammer));
   assert.notEqual(choose(run).name, 'smash');
-  for (let t = 0; t < 60 && !v.down; t++) step(run, {});
+  // Walking under it after the blow still carries the warning from the second strike.
+  place(run, { x: LAST.x + 4, z: LAST.z, y: HALL.y });
+  const events = [];
+  for (let t = 0; t < 60 && !v.down; t++) events.push(...step(run, {}));
+  assert.deepEqual(events.find(x => x.type === 'peril'), { type: 'peril', source: 'column', id: fall.id, since: fall.at });
+  assert.equal(run.tick - fall.at, WARN);
   assert.ok(v.down);
   assert.equal(run.tick, fall.due);
   assert.ok(e.hp < e.maxHp / 3);

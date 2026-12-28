@@ -37,7 +37,9 @@ function collapse(run, v, events) {
 
 function land(run, e, v, mark, events) {
   const hit = { way: 'fall', source: mark.what, id: mark.id, ...position(mark), amount: mark.amount };
-  if (touches(mark, run.hero, run.tuning.hero.radius)) doors.harm(run, run.hero, hit, events);
+  if (touches(mark, run.hero, run.tuning.hero.radius) && doors.harm(run, run.hero, hit, events)) {
+    events.push({ type: 'peril', source: mark.what, id: mark.id, since: mark.at });
+  }
   if (mark.what !== 'stone' && touches(mark, e, e.radius)) {
     const before = e.hp;
     doors.harm(run, e, { ...hit, by: 'hero' }, events);

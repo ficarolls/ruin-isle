@@ -27,7 +27,7 @@ export const LISTENER = {
   name: 'listener', hp: 2400, keeps: 1, radius: 1.2, speed: 2, tall: 6, tire: 3, rest: 120, shift: 150, recover: 24,
   armor: .2, vulnerable: 1.5, leash: 13.5, shrug: 3, heavy: .12, stun: 150,
   /** Her walk on a ring and her hurry to a sound behind a column, m/s; how long she listens where she struck; open after a miss, at a smashed bell. */
-  walk: 2, hurry: 4.5, listen: 120, forget: 600, missed: 110, bell: 120, missedFrom: 3, bellNear: 3.5,
+  walk: 2, hurry: 4.5, listen: 120, forget: 600, doubt: 360, sameSpot: 2, missed: 110, bell: 120, missedFrom: 3, bellNear: 3.5,
   /** The charge: her run from the end of the scrape to the hit, and how far it goes at most. */
   charge: { run: 32, far: 18 },
   parts: [
@@ -55,9 +55,18 @@ export const fightOf = run => run.enemies.find(e => e.guard === 'listener') ?? n
 function target(run, e) {
   const heard = listen(run, e, 'hall', 0);
   // What she heard she goes for until she has struck there, or a newer sound calls her (or it is long gone).
-  if (heard && (!e.goal || e.ears.heardTick > e.goal.tick)) e.goal = { x: heard.x, z: heard.z, tick: e.ears.heardTick };
+  if (heard && (!e.goal || e.ears.heardTick > e.goal.tick)) {
+    e.goal = { x: heard.x, z: heard.z, tick: e.ears.heardTick };
+    // After missing, she tests the next lure in the same spot. A ringing crystal
+    // always convinces her, as does a fresh sound somewhere else.
+    if (e.ears.by === 'hero' && e.doubt?.until >= run.tick && distance(heard, e.doubt) < LISTENER.sameSpot) {
+      e.goal.half = distance(e, heard) / 2;
+      e.doubt = null;
+    }
+  }
   if (e.goal && run.tick - e.goal.tick > LISTENER.forget) e.goal = null;
   const at = e.goal;
+  if (at?.half != null) return null;
   // A column between her and it: she goes round first (walk), on her ring towards it.
   if (at && e.state === 'move' && pathBlocked(run, e, at)) return null;
   return at;
@@ -76,6 +85,18 @@ const ringPoint = (a, r) => ({ x: HALL.x + Math.cos(a) * r, z: HALL.z + Math.sin
 
 /** Heard nothing: she stands and listens where she struck, else walks her ring clockwise (seen from above). */
 function walk(run, e) {
+  const goal = e.goal;
+  if (goal?.half != null) {
+    const pace = Math.min(LISTENER.hurry / 60, distance(e, goal) - goal.half);
+    Object.assign(e, facingToward(e, goal));
+    const next = { x: e.x + pace * e.fx, z: e.z + pace * e.fz };
+    if (pace > 1e-6 && !blocked(run, next, e.radius)) Object.assign(e, next);
+    else {
+      e.goal = e.ears.at = null;
+      e.listenUntil = run.tick + LISTENER.listen;
+    }
+    return true;
+  }
   if (e.listenUntil > run.tick) return true;
   const r = e.ring ?? RINGS[0], a = Math.atan2(e.z - HALL.z, e.x - HALL.x);
   // Heard behind a column: round it on her ring the short way towards the sound; else clockwise.
@@ -170,7 +191,10 @@ function opening(run, e, move, cast, events) {
     events.push({ type: 'bellSmash', id: e.id, bell: bell.id, ...position(bell) });
     return LISTENER.bell;
   }
-  if (e.landed !== cast && Math.hypot(run.hero.x - aim.x, run.hero.z - aim.z) > LISTENER.missedFrom) return LISTENER.missed;
+  if (e.landed !== cast && Math.hypot(run.hero.x - aim.x, run.hero.z - aim.z) > LISTENER.missedFrom) {
+    if (e.part > 0) e.doubt = { ...position(aim), until: run.tick + LISTENER.doubt };
+    return LISTENER.missed;
+  }
   return 0;
 }
 
