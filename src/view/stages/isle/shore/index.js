@@ -900,7 +900,9 @@ export const shoreView = {
     const h = run.hero;
     if (h.y > LEDGE.y + 3 || y < h.y + .45 || Math.hypot(x - h.x, z - h.z) > 5) return false;
     const approach = h.x >= LEDGE.x1 - 2 && h.x <= TRENCH.x1 && h.z < LEDGE.z1 && h.z >= TRENCH.z1;
-    const rock = z <= CROWN.z1 && (x <= LEDGE.x1 || x > TRENCH.x1);
+    // Include the eye's half-metre margin (isle/camera.js NEAR). Landing against the east cliff would
+    // otherwise pull the camera into his hood even before the slope reaches the Crown.
+    const rock = x >= TRENCH.x1 - .5 || (z <= CROWN.z1 + .5 && x <= LEDGE.x1 + .5);
     return (approach && rock) || run.story.fight?.state === 'on';
   },
   /** While the flood carries the floater across, and while the ebb runs out from under her lying across the gut (the
