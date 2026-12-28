@@ -221,7 +221,7 @@ export const caveView = {
     ...[FORD_1, FORD_2].map(f => ({ role: 'stair', x0: f.x0, x1: f.x1, y0: f.y - .4, y1: f.y + .03, z0: f.z0, z1: f.z1 }))
   ],
   /**
-   * The Listener's hall has no fourth wall: while the hero is in it, the eye may stand in the rock round it (12 m deep,
+   * The Listener's hall has no fourth wall: while the hero is in it, the eye may stand in the rock round it (5 m deep,
    * up to under its vault) and look in. Its rock is drawn from the inside only (the field's faces look up and in, the
    * ceilings' slabs out), so from there the hall is seen whole; a column on the line is cut out (cave-column).
    */
@@ -243,16 +243,14 @@ export const caveView = {
     const speed = Math.hypot(h.vx, h.vz);
     const room = e ? Math.max(0, flankGap(h, e) - run.tuning.hero.radius) : 0;
     const round = { drift: 2.4, cap: 80, lead: speed > 0 ? Math.min(.8, room / speed) : 0 };
-    // At arm's length his path can cross her flank faster than the capped turn. Rise over the
-    // shoulder as he approaches. The rig eases both this request and the resulting pitch.
-    const lift = e ? 14 * Math.max(0, 1 - room / 4) : 0;
-    return portrait ? { back: 4, up: 4 + lift, ...round } : { back: 3.5, up: 5 + lift, ...round };
+    return portrait ? { back: 4, up: 4, ...round } : { back: 3.5, up: 5, ...round };
   },
   soft(x, y, z, run) {
     const h = run?.hero;
     if (!h || run.part !== 'cave' || Math.hypot(h.x - HALL.x, h.z - HALL.z) > HALL.r || Math.abs(h.y - HALL.y) > 3) return false;
     const d = Math.hypot(x - HALL.x, z - HALL.z);
-    return d > HALL.r - 1 && d < HALL.r + 12 && y > HALL.y + .5 && y < HALL.vault - 4;
+    // The mountain extends 7 m beyond the hall. Stay inside its outer face, including the grid rim.
+    return d > HALL.r - 1 && d < HALL.r + 5 && y > HALL.y + .5 && y < HALL.vault - 4;
   },
   /** The eye keeps under the rooms' ceilings and out of their rock. */
   eyeBlock(x, y, z) {
@@ -371,15 +369,27 @@ glow += vGlass * vec3(.5, .78, 1.5) * uEars; glow += vSick * vec3(.75, .25, 1.15
     });
     // Her hall: six slim columns of slate between her two gold rings, inlaid in the floor (she walks them blind); each
     // bell crystal grows round its column's foot, wider than it, so it shows.
-    // A column on the line from the eye to the hero is cut out cleanly (1.4 m round it): her hall has no blind side.
+    // Fade a whole column between the eye and the hero. Cutting a disc out of the shaft left
+    // its top hanging in the picture, as if it ran through the Listener's back.
     const cut = { uCutA: { value: new THREE.Vector3(0, -99, 0) }, uCutB: { value: new THREE.Vector3(0, -99, 0) } };
-    const slate = toon({ key: 'cave-column', ash: false, uniforms: cut, head: 'uniform vec3 uCutA; uniform vec3 uCutB;\n',
-      albedo: `{ vec3 ab = uCutB - uCutA; float t = clamp(dot(vAt - uCutA, ab) / max(dot(ab, ab), 1e-4), 0., 1.); if (length(vAt - (uCutA + ab * t)) < 1.4) discard; }
+    const slate = toon({ key: 'cave-column', ash: false, uniforms: cut,
+      head: 'uniform vec3 uCutA; uniform vec3 uCutB; varying float vKeep;\n',
+      vertexHead: 'attribute vec2 _axis;\n',
+      vertex: `vec2 line = uCutA.xz - uCutB.xz;
+float t = dot(_axis - uCutB.xz, line) / max(dot(line, line), .0001);
+float off = length(_axis - uCutB.xz - line * clamp(t, 0., 1.));
+vKeep = 1. - smoothstep(0., .06, t) * (1. - smoothstep(1.2, 1.8, off));`,
+      albedo: `if (vKeep < .001 || hash1(floor(gl_FragCoord.xy)) > vKeep) discard;
 diffuseColor.rgb = vec3(.25, .25, .29) * (.85 + .3 * vnoise(vAt.xz * 2. + vAt.y * .7));` });
-    const columns = new THREE.Mesh(mergeGeometries(BELLS.map(b => new THREE.CylinderGeometry(b.column.r * .55, b.column.r * .7, HALL.vault - HALL.y, 9, 1)
-      .translate(b.column.x, (HALL.vault + HALL.y) / 2, b.column.z))), slate);
+    const columns = new THREE.Mesh(mergeGeometries(BELLS.map(({ column: b }) => {
+      const g = new THREE.CylinderGeometry(b.r * .55, b.r * .7, HALL.vault - HALL.y, 9, 1);
+      const axis = new THREE.BufferAttribute(new Float32Array(g.attributes.position.count * 2), 2);
+      for (let i = 0; i < axis.count; i++) axis.setXY(i, b.x, b.z);
+      g.setAttribute('_axis', axis);
+      return g.translate(b.x, (HALL.vault + HALL.y) / 2, b.z);
+    })), slate);
     columns.castShadow = columns.receiveShadow = true;
-    // Cut out on the line to him by its shader: the lab's depth test leaves it out as the player sees it (view.js heroSeen).
+    // Faded on the line to him by its shader: the lab's depth test leaves it out as the player sees it (view.js heroSeen).
     columns.userData.cutOnLine = true;
     const gold = toon({ key: 'cave-rings', ash: false, albedo: 'diffuseColor.rgb = vec3(.42, .33, .16); glow = vec3(.55, .38, .1) * (.5 + .25 * sin(uTime * .6 + vAt.x));' });
     // ... and the spoke where she changes rings (listener.js SPOKE, 296°): her path across the belt of pockets.
@@ -388,14 +398,22 @@ diffuseColor.rgb = vec3(.25, .25, .29) * (.85 + .3 * vnoise(vAt.xz * 2. + vAt.y 
     const goldRings = new THREE.Mesh(mergeGeometries([...[12, 7].map(r => new THREE.RingGeometry(r - .14, r + .14, 96).rotateX(-Math.PI / 2).translate(HALL.x, HALL.y + .03, HALL.z)), spokeGeo]), gold);
     group.add(columns, goldRings);
     // The door of her hall: a slab of slate that rises out of the antechamber's floor behind him (script.js HALL_DOOR).
-    const door = new THREE.Mesh(new THREE.BoxGeometry(ANTE.x1 - ANTE.x0 + 2, 6, .8).translate((ANTE.x0 + ANTE.x1) / 2, 3, ANTE.z0 + 1.5), slate.clone());
-    door.material = toon({ key: 'cave-hall-door', ash: false, albedo: 'diffuseColor.rgb = vec3(.2, .2, .24) * (.85 + .3 * vnoise(vAt.xy * 1.5)); glow = vec3(.55, .38, .1) * .35 * step(.96, fract(vAt.x * .5));' });
+    const doorZ = ANTE.z0 + 1.5;
+    const doorMat = toon({ key: 'cave-hall-door', ash: false, albedo: 'diffuseColor.rgb = vec3(.2, .2, .24) * (.85 + .3 * vnoise(vAt.xy * 1.5)); glow = vec3(.55, .38, .1) * .35 * step(.96, fract(vAt.x * .5));' });
+    const door = new THREE.Mesh(new THREE.BoxGeometry(ANTE.x1 - ANTE.x0 + 2, 6, .8).translate((ANTE.x0 + ANTE.x1) / 2, 3, doorZ), doorMat);
     door.position.y = HALL.y - 6.5;
     door.castShadow = door.receiveShadow = true;
     group.add(door);
     // The lab's depth test counts him seen through her apart (view.js heroSeen `foe`).
     if (listener) listener.group.userData.seeThrough = true;
-    if (listener) { listener.blows = files.listener.scene.userData?.listener?.blows; listener.group.position.set(LISTENER_AT.x, HALL.y, LISTENER_AT.z); group.add(listener.group); }
+    if (listener) {
+      // The middle legs splay over 3 m to either side at sword height. Bring the stance in
+      // so the hero fighting at her flank stays visible when she kneels.
+      listener.group.scale.x = .85;
+      listener.blows = files.listener.scene.userData?.listener?.blows;
+      listener.group.position.set(LISTENER_AT.x, HALL.y, LISTENER_AT.z);
+      group.add(listener.group);
+    }
     // The seal: a disc of crystal in the door, its charge filling it from below; open, it is gone.
     const sealMat = toon({ key: 'cave-seal', ash: false, albedo: 'diffuseColor.rgb = vec3(.34, .3, .5); glow = vec3(.32, .26, .7);' });
     const seal = new THREE.Mesh(new THREE.BoxGeometry(8, 4, .4), sealMat);
@@ -499,7 +517,9 @@ diffuseColor.rgb = vec3(.25, .25, .29) * (.85 + .3 * vnoise(vAt.xz * 2. + vAt.y 
         if (listener && !indoor) listener.group.visible = tells.mesh.visible = false;
         // The door rises in a second when it shuts, and sinks when the fight is over.
         door.position.y += ((s?.listener?.shut ? HALL.y - 0.05 : HALL.y - 6.5) - door.position.y) * Math.min(1, dt * 5);
-        door.visible = indoor && door.position.y > HALL.y - 6.4;
+        // The camera can still be in the passage when the door rises behind him.
+        const behindDoor = frame?.camera && frame.camera.position.z >= doorZ - .4 && run.hero.z < doorZ;
+        door.visible = indoor && !behindDoor && door.position.y > HALL.y - 6.4;
         if (frame?.camera) { cut.uCutA.value.copy(frame.camera.position); cut.uCutB.value.set(run.hero.x, run.hero.y + 1.2, run.hero.z); }
         const beam = s?.beam;
         legs.forEach((leg, i) => {
