@@ -533,13 +533,31 @@ function offRamp(root) {
     if (free && from === null) from = t;
     if ((!free || i === n) && from !== null) {
       const to = free ? t : (i - 1) / n;
-      if (to - from > .05) parts.push({ ...root, x0: root.x0 + (root.x1 - root.x0) * from, z0: root.z0 + (root.z1 - root.z0) * from,
-        x1: root.x0 + (root.x1 - root.x0) * to, z1: root.z0 + (root.z1 - root.z0) * to });
+      if (to - from > .05) {
+        const part = { ...root, x0: root.x0 + (root.x1 - root.x0) * from, z0: root.z0 + (root.z1 - root.z0) * from,
+          x1: root.x0 + (root.x1 - root.x0) * to, z1: root.z0 + (root.z1 - root.z0) * to };
+        // The west root arches over the pool. Only the last knuckle reaches a
+        // wader at knee to head height. Its footprint is measured on GreatTree.
+        if (to === 1 && root === ROOT_MASS_ROOTS[0]) {
+          const dx = root.x1 - root.x0, dz = root.z1 - root.z0, len = Math.hypot(dx, dz);
+          const ux = dx / len, uz = dz / len;
+          part.x0 = root.x1 - ux * .29 - uz * .08;
+          part.z0 = root.z1 - uz * .29 + ux * .08;
+          part.x1 = root.x1 - ux * .12 - uz * .08;
+          part.z1 = root.z1 - uz * .12 + ux * .08;
+          part.w = 1.14;
+        }
+        parts.push(part);
+      }
       from = null;
     }
   }
   return parts;
 }
+
+// The east buttress flares at ground level under the upper spiral.
+const buttresses = ROOT_MASS_ROOTS.map(root => offRamp(root).map(rootWall));
+export const BANK_ROOT = buttresses[1].at(-1);
 
 export const EDGES = [
   // Only the trunks that stand in a room or by a way are walls: in the closed wood the land itself is the wall, and a
@@ -547,7 +565,7 @@ export const EDGES = [
   ...GIANTS.filter(([x, z, r]) => outside(x, z) < trunkWall(r) + 1).map(g => trunk(g)),
   ...ROOTS.walls.filter(w => outside(w.x, w.z) < 1),
   { x: ROOT_MASS.x, z: ROOT_MASS.z, r: ROOT_MASS.r, name: 'trunk' },
-  ...ROOT_MASS_ROOTS.flatMap(offRamp).map(rootWall).filter(w => outside(w.x, w.z) < 1),
+  ...buttresses.flat().filter(w => outside(w.x, w.z) < 1),
   ...GLADE_RIM.map(r => ({ ...rootWall(r), low: FLOOR - 3, name: 'rim' })),
   { x: ELDER.x, z: ELDER.z, r: ELDER.r, high: ELDER.top ?? 55.5, name: 'elder' },
   // Pip's stump stands as a low wall.

@@ -310,6 +310,25 @@ test('the great tree\'s root is walked up from the bank\'s lip round its trunk t
   assert.equal(run.hero.hearts, run.hero.maxHearts, 'no fall on the way');
 });
 
+test('both edges of the west bridge carry a runner in both directions after the thorns burn', () => {
+  for (const dir of [-1, 1]) for (const z of [-210.9, -210, -209.1]) {
+    const run = forestRun(7), h = run.hero;
+    run.enemies = [];
+    run.world.broken.push(2030, 2031);
+    run.world.rev++;
+    run.solids = isle.solids(run);
+    // Start on either landing, clear of the brazier on the east deck.
+    put(run, dir > 0 ? -140.3 : -123.7, z, 30, dir, 0);
+    const supports = new Set();
+    for (let i = 0; i < 135; i++) {
+      step(run, { x: dir, z: 0, run: true });
+      supports.add(h.on);
+      assert.equal(h.y, 30, `fell at ${h.x},${h.z}`);
+    }
+    assert.deepEqual([...supports], dir > 0 ? [2903, 2902, 2901] : [2901, 2902, 2903]);
+  }
+});
+
 /** Walks the hero along `line` (world points) with plain direction input; gives the index of the last point reached. */
 function walkLine(run, line, limit = 60 * 40) {
   let i = 0;

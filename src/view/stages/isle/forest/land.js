@@ -8,7 +8,7 @@ import { FOOTPATH } from '../trail.js';
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { drawnBody } from '../../../../levels/isle/body.js';
-import { BANK, BED, BOUNDS, BROOK, ELDER, EMBER, EDGES, FIXED, FLOOR, GIANTS, GLADE, GLADE_RIM, GRID, HALL, POOL, RAMP, ROOTS as ROOTWORK, ROOT_MASS, SPIT, UPPER, WATER, brookX, fineAt, giantLook, land as ruleLand, rampAt, rampTop, rawLand, SHEET, trunkRadius, TRUNK_BODY }
+import { BANK, BANK_ROOT, BED, BOUNDS, BROOK, ELDER, EMBER, EDGES, FIXED, FLOOR, GIANTS, GLADE, GLADE_RIM, GRID, HALL, POOL, RAMP, ROOTS as ROOTWORK, ROOT_MASS, SPIT, UPPER, WATER, brookX, fineAt, giantLook, land as ruleLand, rampAt, rampTop, rawLand, SHEET, trunkRadius, TRUNK_BODY }
   from '../../../../levels/isle/forest/land.js';
 import { FIELDS, MUSHROOMS, ROAD } from '../../../../levels/isle/forest/toys.js';
 import { RIM_TRUNKS, WINGS, outside, wallAt } from '../../../../levels/isle/forest/rooms.js';
@@ -479,6 +479,13 @@ function fallenLeaves(itemSize) {
   return mergeGeometries(parts);
 }
 
+// The spiral meets the west bridge from the side. Leave the join open, with posts on
+// projecting bearers clear of both the last turn of the root and the full width of the slats.
+function westRails(p) {
+  const west = p.x0 + .55, east = p.x1 - .55, join = RAMP.x - .65;
+  return [[west, join, p.z0 - .5], [west, join, p.z1 + .5], [RAMP.x + 4, east, p.z1 + .5]];
+}
+
 /** The decks of the way above as plank floors, and its bridges as rope bridges (06): slats across, two hand ropes on
  *  posts, the slats' top the rules' top (the rules do not sag: the picture sags its ropes only). */
 function deckGeometry() {
@@ -497,8 +504,13 @@ function deckGeometry() {
       const slat = alongX ? new THREE.BoxGeometry(.42, .1, wide * 1.06) : new THREE.BoxGeometry(wide * 1.06, .1, .42);
       parts.push(paint(slat.rotateY((hash(p.id, x) - .5) * .06).translate(c.x, p.top - .05, c.z), [.42 * tone, .25 * tone, .11 * tone]));
     }
-    for (const side of [-1, 1]) {
-      const a = at(0, side), b = at(1, side);
+    const rails = p.id === 2902 ? westRails(p).map(([x0, x1, z]) => [new THREE.Vector3(x0, p.top, z), new THREE.Vector3(x1, p.top, z)])
+      : [-1, 1].map(side => [at(0, side), at(1, side)]);
+    for (const [a, b] of rails) {
+      if (p.id === 2902) for (const q of [a, b]) {
+        const inward = q.z < p.z0 ? 1 : -1;
+        parts.push(paint(new THREE.BoxGeometry(.24, .18, 1.1).translate(q.x, p.top - .18, q.z + inward * .34), [.30, .17, .08]));
+      }
       for (const q of [a, b]) parts.push(paint(new THREE.CylinderGeometry(.09, .11, 1.4, 6).translate(q.x, p.top + .6, q.z), [.30, .17, .08]));
       parts.push(paint(rope(a.clone().setY(p.top + 1.15), b.clone().setY(p.top + 1.15), .5), [.55, .44, .26]));
       parts.push(paint(rope(a.clone().setY(p.top - .02), b.clone().setY(p.top - .02), .02, .04), [.50, .40, .24]));
@@ -594,11 +606,16 @@ function placements() {
     const ground = land(st.x, st.z) ?? FLOOR;
     walls.push(m4(st.x, ground - .3, st.z, st.r * 1.05, Math.max(.4, (st.high - ground + .3) / 1.55), st.r * 1.6, hash(st.x, st.z) * 6.28));
   }
+  // The spiral folds the south buttress into the trunk. Restore its foot on
+  // the dry bank so the player can see the obstacle before reaching it.
+  const foot = BANK_ROOT;
+  walls.push(m4(foot.x, FLOOR - .25, foot.z, foot.hx / 1.42, (foot.high - FLOOR + .25) / 1.6, foot.hz / .63, foot.turn));
   // The glade's low rim of root along its cliff to the sea (land.js GLADE_RIM, 1.1 m): one root along each piece.
   for (const r of GLADE_RIM) {
     const mx = (r.x0 + r.x1) / 2, mz = (r.z0 + r.z1) / 2, len = Math.hypot(r.x1 - r.x0, r.z1 - r.z0), ground = land(mx, mz) ?? FLOOR;
     // (never a negative height: where the ground stands over the rim's top that flipped the root inside out)
-    walls.push(m4(mx, ground - .25, mz, len / 2 + 1.3, Math.max(.35, (r.top - ground + .25) / 1.55), r.w * 1.25, Math.atan2(-(r.z1 - r.z0), r.x1 - r.x0)));
+    // RootWall already tapers past both ends. Keep the hump inside the rim at knee height.
+    walls.push(m4(mx, ground - .25, mz, len / 2 + .2, Math.max(.35, (r.top - ground + .25) / 1.55), r.w * .84, Math.atan2(-(r.z1 - r.z0), r.x1 - r.x0)));
   }
   for (const w of ROOTWORK.walls) {
     if (inWings(w.x, w.z, 0)) continue;
@@ -778,6 +795,11 @@ function placements() {
   }
   // Two lanterns on each rope bridge, on its first and last post (06).
   for (const p of FIXED) if (isBridge(p)) {
+    if (p.id === 2902) {
+      const [west, , east] = westRails(p);
+      lamps.push(m4(west[0], p.top + 1.25, west[2], .32, .32, .32, 0), m4(east[1], p.top + 1.25, east[2], .32, .32, .32, 0));
+      continue;
+    }
     const alongX = p.x1 - p.x0 > p.z1 - p.z0;
     for (const [x, z] of alongX ? [[p.x0 + .2, p.z1], [p.x1 - .2, p.z0]] : [[p.x0, p.z0 + .2], [p.x1, p.z1 - .2]]) lamps.push(m4(x, p.top + 1.25, z, .32, .32, .32, 0));
   }

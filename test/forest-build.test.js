@@ -5,6 +5,9 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
+import { createLab } from '../src/lab/control.js';
+import { makeAntler } from '../src/view/stages/isle/forest/beings.js';
 import { floor } from '../src/levels/ground.js';
 import { createRun, step } from '../src/sim.js';
 import { LEVELS } from '../src/levels/index.js';
@@ -17,6 +20,44 @@ import { BOUNDS, GRID, land as ground, rawLand } from '../src/levels/isle/forest
 import { SHEET_Z1 } from '../src/levels/isle/forest/sheet.js';
 import { buildLand } from '../src/view/stages/isle/forest/land.js';
 import { forestView } from '../src/view/stages/isle/forest/index.js';
+
+test('the breathing moss supports the rider even where the ground under it drops away', async t => {
+  const saved = ['window', 'self', 'createImageBitmap'].map(k => [k, Object.getOwnPropertyDescriptor(globalThis, k)]);
+  t.after(() => {
+    for (const [k, d] of saved) if (d) Object.defineProperty(globalThis, k, d); else delete globalThis[k];
+  });
+  globalThis.self = globalThis;
+  globalThis.window = {};
+  globalThis.createImageBitmap = async () => ({ width: 1, height: 1 });
+  const buf = readFileSync(new URL('../public/antler.glb', import.meta.url));
+  const gltf = await new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).parseAsync(buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength), '');
+  const antler = makeAntler(gltf, toon), run = createRun({ level: 'isle', seed: 7 });
+  createLab({ run, three: THREE, advance() {}, view: { stage: antler, reset() {} } });
+  const lab = window.__lab;
+  lab.forest('hall');
+  const points = [-233.5, -232, -230.5].map(z => [-189, z, 16.5]);
+  let moss;
+  antler.group.traverse(o => { if (o.userData.boardSurface === run.story.board.id) moss = o; });
+  const phases = [];
+  for (const tick of [90, 270]) {
+    run.tick = tick;
+    antler.update(run, run.story);
+    moss.visible = false;
+    assert.deepEqual(lab.boardSurfaces(points), [null, null, null], 'no body, prop or hidden moss counts as a floor');
+    moss.visible = true;
+    const tops = lab.boardSurfaces(points);
+    phases.push(tops);
+    for (const [i, y] of tops.entries()) {
+      const [x, z, feet] = points[i];
+      assert.ok(ground(x, z) < feet - .15);
+      assert.equal(floor(run, x, z, feet).id, 'antler');
+      assert.ok(Math.abs(y - feet) <= .15, `moss at ${x},${z} tick ${tick}: ${y}`);
+    }
+  }
+  assert.ok(phases[0].every((y, i) => y > phases[1][i] + .1), 'ray follows the breathing skin');
+  run.story.antler.mode = 'wake';
+  assert.deepEqual(lab.boardSurfaces(points), [null, null, null]);
+});
 
 // Inspect the actual triangles on both sides of the change of view. Every length of the Hearth
 // edge must meet both the drawn village surface and the top of the bank, even away from the road.
@@ -102,7 +143,7 @@ function seeBend(group, cam, start) {
     const screen = point.clone().project(cam);
     assert.ok(Math.max(Math.abs(screen.x), Math.abs(screen.y)) < .95 && screen.z < 1, `step at ${deg} degrees out of frame`);
     const ray = new THREE.Raycaster(cam.position, point.clone().sub(cam.position).normalize(), 0, point.distanceTo(cam.position) - .05);
-    for (const name of ['forest-great-tree', 'forest-ramp-root']) {
+    for (const name of ['forest-great-tree', 'forest-ramp-root', 'forest-roots']) {
       assert.equal(ray.intersectObject(group.getObjectByName(name), false).length, 0, `${name} hides step at ${deg} degrees`);
     }
   }
@@ -123,6 +164,46 @@ test('the forest land builds whole, inside and from outside', async t => {
     land.update({ hero: { x: -110, y: 14, z: -219 }, part: 'forest', lit: [], tick: 1 });
     checkBank(group.getObjectByName('forest-land'));
     checkBank(group.getObjectByName('forest-hill'));
+    await t.test('both bridge edges and the spiral landing clear the posts and ropes', () => {
+      const deck = group.getObjectByName('forest-decks');
+      const ray = new THREE.Raycaster(new THREE.Vector3(), new THREE.Vector3(0, -1, 0), 0, 1.2);
+      for (let x = -140; x <= -124; x += .125) {
+        for (const z of [-211.35, -211, -210, -209, -208.65]) {
+          ray.ray.origin.set(x, 31.8, z);
+          assert.equal(ray.intersectObject(deck, false).length, 0, `rail in the way at ${x},${z}`);
+        }
+      }
+      for (let z = -211.75; z <= -210; z += .1) {
+        ray.ray.origin.set(-128, 31.8, z);
+        assert.equal(ray.intersectObject(deck, false).length, 0, 'approach from the spiral');
+      }
+    });
+    await t.test('low roots do not cover a walker at the cliff or close the bank beyond the bark', () => {
+      const isle = LEVELS.isle, roots = group.getObjectByName('forest-roots');
+      const ray = new THREE.Raycaster(new THREE.Vector3(), new THREE.Vector3(0, -1, 0), 0, 1.2);
+      for (const [x, z] of [[-225, -223], [-210, -259]]) {
+        const y = ground(x, z), h = isle.settle({ x, y, z }, .35, {});
+        for (const p of [{ x, z }, h]) {
+          ray.ray.origin.set(p.x, y + 1.8, p.z);
+          assert.equal(ray.intersectObject(roots, false).length, 0, `root at ${p.x},${p.z}`);
+        }
+      }
+      const h = isle.settle({ x: -138, y: ground(-138, -208), z: -208 }, .35, {});
+      assert.ok(Math.hypot(h.x + 138, h.z + 208) < .02, 'shoved under the arch');
+      // The dry buttress narrows near the ground. Check the same body radius as settle.
+      const body = new THREE.Raycaster(new THREE.Vector3(), new THREE.Vector3(), 0, .35);
+      function touches({ x, y, z }) {
+        for (const height of [.5, 1, 1.6]) for (let i = 0; i < 16; i++) {
+          body.ray.origin.set(x, y + height, z);
+          body.ray.direction.set(Math.cos(i * Math.PI / 8), 0, Math.sin(i * Math.PI / 8));
+          if (body.intersectObject(roots, false).length) return true;
+        }
+        return false;
+      }
+      const at = { x: -126, y: ground(-126, -208), z: -208 };
+      assert.ok(touches(at), 'dry bank wall has a visible foot');
+      assert.ok(!touches(isle.settle({ ...at }, .35, {})), 'body clears the foot after the slide');
+    });
     await t.test('the chase eye tests the visible hill on leaving the wood', () => {
       // On the way to the Hearth the hill replaces the wood at x = -72. Its hidden trunks used to
       // stop the chase eye even after the hero crossed that seam (seed 7, portrait).

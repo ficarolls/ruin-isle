@@ -3,7 +3,7 @@
 import * as THREE from 'three';
 import { clone as cloneSkinned } from 'three/addons/utils/SkeletonUtils.js';
 import { EMBER, FLOOR, GLADE, PIP, land } from '../../../../levels/isle/forest/land.js';
-import { ROOTS, TORCHES, points } from '../../../../levels/isle/forest/antler.js';
+import { BOARD_ID, ROOTS, TORCHES, points } from '../../../../levels/isle/forest/antler.js';
 import { sample } from '../../../../levels/isle/forest/antlerPath.js';
 import { GLOW_FLAME, auraMaterial } from '../../../flick.js';
 import { HOURS } from '../mood.js';
@@ -512,6 +512,7 @@ export function makeAntler(gltf, toon) {
   const model = cloneSkinned(gltf.scene), spin = new THREE.Group(), group = new THREE.Group();
   model.traverse(o => {
     if (!o.isMesh) return;
+    if (o.material.name === 'Turf') o.userData.boardSurface = BOARD_ID;
     // A great foe: seen through where he stands between the eye and the hero (src/camera.js `near`).
     o.material = toonFor(o, toon, uniforms, 'forest-antler', true, true);
     o.castShadow = o.receiveShadow = true;

@@ -1526,6 +1526,10 @@ def check_ground(browser, url, out):
                 found[area] = (len(points), [], [], phantom)
                 continue
             air = [(x, z, y, d) for (x, z, y), d in zip(points, under) if d is None or d < y - .15]
+            if area == 'forest' and air:
+                # The sleeping board breathes. Check its actual moss after the static surfaces have settled.
+                tops = page.evaluate('p => __lab.boardSurfaces(p)', [p[:3] for p in air])
+                air = [p for p, top in zip(air, tops, strict=True) if top is None or top < p[2] - .15]
             stone = [(x, z, y, d) for (x, z, y), d in zip(points, body) if d is not None and d > y + .6]
             # Inside a drawn trunk a ray from above sees nothing: a walked point inside a drawn solid is stone too.
             inside = drawn_at(page, points, near=0, open=list(OPEN)) if area.startswith('forest') else [None] * len(points)

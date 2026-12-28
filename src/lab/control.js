@@ -230,6 +230,24 @@ export function createLab(game) {
     /** Counts of what the renderer holds: programs, geometries, textures. */
     held: () => game.view.held(),
     surfaces: (points, how) => game.view.surfaces(points, how),
+    // The sleeper's back is moving ground. Only his visible turf can support a rider.
+    boardSurfaces(points) {
+      const run = game.run, story = run.story;
+      if (story?.antler?.mode !== 'sleep') return points.map(() => null);
+      const id = story.board.id, group = game.view.stage.group, meshes = [];
+      group.updateMatrixWorld(true);
+      group.traverseVisible(o => {
+        if (!o.isSkinnedMesh || o.userData.boardSurface !== id || !o.material.visible || o.userData.isShadowTwin) return;
+        o.computeBoundingSphere(); // Cached bounds may belong to an earlier pose.
+        meshes.push(o);
+      });
+      const ray = new THREE.Raycaster(new THREE.Vector3(), new THREE.Vector3(0, -1, 0), 0, 1.2);
+      return points.map(([x, z, y]) => {
+        if (floor(run, x, z, y)?.id !== id) return null;
+        ray.ray.origin.set(x, y + .6, z);
+        return ray.intersectObjects(meshes, false)[0]?.point.y ?? null;
+      });
+    },
     find: name => game.view.find(name),
     /** How much of the hero the eye truly sees (the depth test): { seen, whole } pixels of a 160x90 picture. */
     heroSeen: () => game.view.heroSeen(),
