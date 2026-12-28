@@ -438,7 +438,8 @@ void main() {
       parts.reduce((own, view) => own ?? view.hour?.(run) ?? null, null) ?? hours[Math.min(hours.length - 2, Math.max(0, count))];
   }
   const hourOf = parts.some(view => view.bend) ? run => {
-    const hour = usualHour(run), patch = byName[run.part]?.bend?.(run, hour);
+    // An hour marked `unbent` (the hunt's dark) keeps itself: no part's patch lights it as its own (the forest's roof).
+    const hour = usualHour(run), patch = hour?.unbent ? null : byName[run.part]?.bend?.(run, hour);
     if (!patch) return hour;
     if (hour !== baseHour || !samePatch(patch, lastPatch)) {
       baseHour = hour;

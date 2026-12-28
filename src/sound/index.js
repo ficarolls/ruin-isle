@@ -88,7 +88,8 @@ export function createSound({ music = .8, effects = .8 } = {}) {
     options.rate = 1;
     options.pan = placed.pan;
     options.at = time;
-    options.gain = placed.gain;
+    // `loud`: an event's own share of its loudness (the hunt's rumble swells as the hand opens).
+    options.gain = placed.gain * (e.loud ?? 1);
     let names;
     if (e.type === 'flash') {
       if (score.wanted === 'silence') return;   // the fall and the sea keep their silence; the storm is far behind

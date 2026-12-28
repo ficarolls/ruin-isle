@@ -21,7 +21,7 @@ const DRIFT = 40, FAST = 120, HAND = 1.2;
 export function createCamera() {
   const camera = new THREE.PerspectiveCamera(48, 1, .1, 1400);
   const lastTurn = { q: new THREE.Quaternion(), full: new THREE.Quaternion(), limited: new THREE.Quaternion(), chest: new THREE.Vector3(), ok: false }, pivot = new THREE.Vector3(), look = new THREE.Vector3(), offset = new THREE.Vector3(), shake = new THREE.Vector3(), freeAt = new THREE.Vector3(), seen = {};
-  let tightSide = 0, aside = 0, asideOn = false, asideFor = 0, yaw = 0, pitch = 20 * RAD, hand = 0, length = 7.5, free = 7.5, spread = 0, trauma = 0, clock = 0, push = 0, foe = 0, squeeze = 0, vista = 0, fast = 0;
+  let tightSide = 0, aside = 0, asideOn = false, asideFor = 0, yaw = 0, pitch = 20 * RAD, hand = 0, length = 7.5, free = 7.5, spread = 0, trauma = 0, chaseRaise = 0, chaseWider = 0, clock = 0, push = 0, foe = 0, squeeze = 0, vista = 0, fast = 0;
   // glide: an open cloak, the eye comes in close and a little above; aloft: the hero far over his floor, the eye goes
   // with him; rise: a wall behind a flier lifts the eye over him; roll: the eye leans with his turn; turnAt: his last way.
   let glide = 0, aloft = 0, rise = 0, risen = false, roll = 0, turnAt = null, rush = 0, lift = 0;
@@ -302,8 +302,8 @@ export function createCamera() {
       // On when the wall pulls the eye in under 60% of its length, off only past 85%: lifting it must not switch it off.
       risen = glide > .3 && (risen ? free < length * .85 : free < length * .6);
       rise = ease(rise, risen ? 1 : 0, 4, dt);
-      // The hunt (a place asks: chase): the eye turns toward the King's hand at its side and stands a little higher, so
-      // it is in the upper corner of the picture and the way ahead stays free (src/view/stages/isle/hunt.js).
+      // The hunt (a place asks: chase): the eye turns toward the King's hand at its side, stands higher or lower (lift),
+      // looks higher (raise, m) and wider (wider, degrees), so the hand is in the picture (src/view/stages/isle/hunt.js).
       const chase = place.chase?.(run, yaw) ?? null;
       let high = (chase?.lift ?? 0) + Math.min(steady ? 50 * RAD : 75 * RAD, (aloft > 0 ? Math.max(pitch + squeeze, aloft * 10 * RAD) : pitch + squeeze) + rise * 30 * RAD);
       let cp = Math.cos(high), dx = -Math.sin(yaw) * cp, dy = Math.sin(high), dz = -Math.cos(yaw) * cp;
@@ -329,6 +329,16 @@ export function createCamera() {
       // the plain line is shut under 2.4 m (before the eye is so near him that each small step swings it), comes out only
       // after the plain line has been free past 3.6 m for .3 s; its side is chosen once (tightSide). While he walks or
       // the hand holds it goes at most 1 rad round: past that the eye stays near. The keys follow it (heading).
+      // The hunt's turn toward the hand goes only as far as the eye keeps its room: a wood or a bank beside the road would
+      // squeeze it in onto him (and both he and the hand left the picture).
+      const chaseAside = () => {
+        for (const k of [1, .75, .5, .25]) {
+          const a = yaw + chase.aside * k;
+          offset.set(-Math.sin(a) * cp, dy, -Math.cos(a) * cp);
+          if (place.clip(pivot, offset, length, run) >= length * .8) return chase.aside * k;
+        }
+        return 0;
+      };
       if (place.swingTight?.(run) && !still) {
         const plain = limit, most = walking || hand > 1.7 ? 1 : 2.2;
         if (plain < 2.4) { asideFor = 0; asideOn = true; }
@@ -346,9 +356,9 @@ export function createCamera() {
           }
           wantAside = tightSide * most;
           for (let t = .25; t <= most + 1e-6; t += .25) if (tryTurn(tightSide * t) >= Math.min(3, length * .5)) { wantAside = tightSide * t; break; }
-        }
+        } else if (chase) wantAside = chaseAside();
         aside += clamp(wantAside - aside, -1.8 * dt, 1.8 * dt);
-      } else if (chase) aside += clamp(chase.aside - aside, -.6 * dt, .6 * dt);
+      } else if (chase) aside += clamp(chaseAside() - aside, -.6 * dt, .6 * dt);
       else aside += clamp(-aside, -1.8 * dt, 1.8 * dt);
       if (Math.abs(aside) > 1e-4) {
         const a = yaw + aside;
@@ -370,6 +380,11 @@ export function createCamera() {
       look.copy(pivot);
       // A wide picture of a glide looks a little lower, so the whole flier sits in its lower third, his head near the middle.
       look.y += (.25 + .45 * (1 - spread)) * tall + foe * .75 + vista * 1.6 - glide * (portrait ? 0 : .85);
+      // The hunt's eye (chase) also looks a little higher and wider, eased, so the hand over him comes into the picture.
+      chaseRaise = ease(chaseRaise, chase?.raise ?? 0, 2, dt);
+      chaseWider = ease(chaseWider, chase?.wider ?? 0, 2, dt);
+      // (pulled in close by a wall or a tree it looks less high: from close over him it would leave him under the frame)
+      look.y += chaseRaise * Math.min(1, Math.max(0, (free - 1.5) / (length * .6)));
       // Squeezed close (a wall right behind him), the eye stands barely over his head: looking at a point above it, it
       // looked up into the sky (blind players by the Hearth's walls). Then it looks down at him, never up.
       if (free < 1.5) look.y = Math.min(look.y, camera.position.y - .25 * (1.5 - free));
@@ -382,7 +397,7 @@ export function createCamera() {
         const k = .25 * near;
         look.set(look.x + (boss.x - look.x) * k, look.y, look.z + (boss.z - look.z) * k);
       }
-      let lens = (portrait ? place.portrait.lens : place.lens) + vista * 10 + glide * 2 + rush * 7 + fast * (place.sprint?.lens ?? 0) + near * (portrait ? WIDER.tall : WIDER.wide);
+      let lens = chaseWider + (portrait ? place.portrait.lens : place.lens) + vista * 10 + glide * 2 + rush * 7 + fast * (place.sprint?.lens ?? 0) + near * (portrait ? WIDER.tall : WIDER.wide);
       if (place.follow) {
         heroAt.set(x, y, z);
         place.followTarget?.(run, heroAt, target);

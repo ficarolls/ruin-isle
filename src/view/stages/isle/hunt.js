@@ -9,11 +9,20 @@ import { HOURS } from './mood.js';
 import { AIR, NOISE } from '../../light.js';
 import { summit } from '../../../levels/isle/far/index.js';
 
-/** Noon gone dark: the night's light and sky, its moon hidden, while the hand hunts. */
-const DARK = { ...HOURS[4], stormEye: 1 };
 // The eye of the storm over the temple (far/index.js makeStorm: its disc at 270 m, 90 m north of the peak).
 const EYE = new THREE.Vector3((summit.bounds.x0 + summit.bounds.x1) / 2, 266, (summit.bounds.z0 + summit.bounds.z1) / 2 - 90);
+// The light while it hunts comes from the eye: from the Hearth (0, -180) up to it, north and high.
+const FROM_EYE = new THREE.Vector3(EYE.x, EYE.y - 2, EYE.z + 180).normalize();
+/**
+ * Noon gone dark while the hand hunts: the night's sky with no friendly moon (night.y 0; the bitten moon in the storm's
+ * eye stays), a cold dim light from the eye itself. `unbent`: no part bends it (make.js hourOf: the forest's roof would
+ * light it as a day). It falls in 3 s (`blend`, view.js), before the hand's first reach.
+ */
+const DARK = { ...HOURS[4], stormEye: 1, unbent: true, blend: 3, sun: FROM_EYE.toArray(), sunlight: [.2, .23, .32], skylight: [.11, .12, .16],
+  bounce: [.06, .07, .1], night: [1, 0, 1, 0] };
 const TAU = Math.PI * 2;
+// What flies from under the palm: the field's snow and the dark earth under it.
+const SNOW = [.82, .85, .92], EARTH = [.22, .17, .13];
 const clamp01 = x => Math.max(0, Math.min(1, x));
 const smooth = (a, b, x) => { const t = clamp01((x - a) / (b - a)); return t * t * (3 - 2 * t); };
 
@@ -47,7 +56,7 @@ float hot = smoothstep(.30, .62, ink.r - ink.b);
 diffuseColor.rgb = ink * vec3(.19, .18, .2) + .004;
 float beat = .8 + .2 * sin(uTime * 1.9 + vHand.z * .35) * vnoise(q.xy * 2. - uTime * .4);
 vec3 ember = mix(vec3(1.5, .20, .02), vec3(2.6, 1.05, .22), smoothstep(.35, 1.4, uHeat * beat * (1. + uFlare)));
-glow += ember * hot * uHeat * beat * (1. + uFlare * 1.4) * mix(.3, 1., smoothstep(-6., 0., vHand.z));
+glow += ember * hot * uHeat * beat * (1. + uFlare * 1.4) * mix(.1, 1., smoothstep(-4., 0., vHand.z));
 // Seams that crawl slowly over it, brighter as it wants: it is all fire under the skin.
 float seam = abs(vnoise(q.xy * 1.9 + vec2(q.z * 1.6, uTime * .05)) - .5) + abs(vnoise(q.zy * 2.7 - uTime * .04) - .5) * .5;
 float crack = smoothstep(.05, .008, seam);
@@ -56,7 +65,7 @@ glow += vec3(2.1, .42, .05) * crack * uHeat * (.3 + uFlare * .9) * beat;
 float claw = vTip * vTip * vTip;
 glow += vec3(2.6, .95, .18) * claw * uHeat * beat * (crack * (.6 + uFlare * 2.) + (smoothstep(.12, .03, seam) * .25 + .05) * (.3 + uFlare * 1.6));
 // Where the smoke eats it, its edge burns.
-glow += vec3(2.4, .66, .10) * smoothstep(.05, .0, wisp - eaten + .04) * smoothstep(.15, .4, eaten) * (.12 + uGone) * uHeat;`;
+glow += vec3(2.4, .66, .10) * smoothstep(.05, .0, wisp - eaten + .04) * smoothstep(.15, .4, eaten) * (.03 + uGone) * uHeat;`;
 const HAND_AFTER = /* glsl */`
 outgoingLight = (outgoingLight - glow) * .55 + glow;
 // A thin grey edge from the storm keeps the black shape apart from the night.
@@ -70,7 +79,7 @@ uniform vec3 uP0, uP1, uP2, uP3;
 vec3 bez(float t) { float s = 1. - t; return s * s * s * uP0 + 3. * s * s * t * uP1 + 3. * s * t * t * uP2 + t * t * t * uP3; }
 vec3 bezD(float t) { float s = 1. - t; return normalize(3. * s * s * (uP1 - uP0) + 6. * s * t * (uP2 - uP1) + 3. * t * t * (uP3 - uP2)); }
 // Its half width: full over the forearm, thinner toward the sky.
-float wide(float t) { return mix(5.2, 1.8, pow(t, .45)) * (1. + .35 * smoothstep(.0, .03, t) * (1. - smoothstep(.03, .2, t))); }`;
+float wide(float t) { return mix(6.2, 1.8, pow(t, .45)) * (1. + .3 * (1. - smoothstep(.0, .18, t))); }`;
 const SLEEVE_VERTEX = /* glsl */`
 attribute vec3 aAlong; varying vec3 vAt; varying vec2 vUv; varying float vLayer;
 uniform float uTime;
@@ -79,7 +88,9 @@ void main() {
   float t = aAlong.x, side = aAlong.y, layer = aAlong.z;
   vec3 c = bez(t), d = bezD(t);
   // Each layer meanders on its own, slowly, like smoke that holds together.
-  c += vec3(sin(t * 23. - uTime * .7 + layer * 2.1), 0., cos(t * 19. - uTime * .6 + layer * 1.3)) * wide(t) * .25;
+  c += vec3(sin(t * 23. - uTime * .7 + layer * 2.1), 0., cos(t * 19. - uTime * .6 + layer * 1.3)) * wide(t) * .25 * smoothstep(.0, .1, t);
+  // Over the wrist it stands before the arm (toward the eye), so the forearm's end is always inside the smoke.
+  c += normalize(cameraPosition - c) * wide(t) * .5 * (1. - smoothstep(.0, .12, t));
   vec3 across = normalize(cross(d, normalize(cameraPosition - c)));
   vAt = c + across * side * wide(t) * (1. + layer * .35);
   vUv = vec2(side, t); vLayer = layer;
@@ -94,10 +105,16 @@ void main() {
   // Smoke that climbs: billows along it, torn at its edges.
   vec2 p = vec2(x * 1.6 + vLayer * 3.7, t * 150. - uTime * 1.1);
   float s = fbm(p * vec2(1., .5)) + (vnoise(p * vec2(2.6, 1.4) + 9.) - .5) * .4;
-  float body = 1. - smoothstep(.3, 1., abs(x) + (s - .5) * .8);
+  float base = 1. - smoothstep(.0, .15, t);
+  // Its edge torn in the world's own noise too, so seen from near (the ribbon's few metres filling the picture) it
+  // never shows a straight line.
+  float torn = vnoise(vAt.xy * .35 + vAt.zx * .27 - uTime * .2) - .5;
+  float body = (1. - smoothstep(mix(.25, .45, base), 1., abs(x) + (s - .5) * .9 + torn * .7)) * (1. - smoothstep(.55, 1., abs(x) - torn * .3));
   // It grows out of the forearm and goes into the storm; the outer layers are thinner.
-  float a = body * smoothstep(.0, .008, t) * (1. - smoothstep(.85, 1., t)) * mix(1., .45, vLayer * .5) * smoothstep(.25, .5, s + .25);
+  float a = body * smoothstep(.0, .004, t + (s - .5) * .004) * (1. - smoothstep(.85, 1., t)) * mix(1., .45, vLayer * .5) * mix(smoothstep(.25, .5, s + .25), smoothstep(.1, .35, s + .2), base);
   a *= 1. - uGone;
+  // Passing close over the eye it thins away: a few metres of ribbon filling the picture would read as a flat sheet.
+  a *= smoothstep(3., 12., distance(cameraPosition, vAt));
   // Black smoke: its billows' tops grey in the storm's light so it stands out of the night, its heart lit by the
   // embers inside, near the hand.
   float lit = smoothstep(.45, .9, s) * (.35 + .65 * (1. - abs(x)));
@@ -171,10 +188,23 @@ function turn(j, ax, a, ay = 0, b = 0) {
 }
 
 export const huntView = {
+  /**
+   * The eye in the hunt (src/camera.js asks): turned up to 25 degrees toward the side the hand stalks on (as far as it
+   * has room), 8 degrees higher, looking 1.5 m higher and 14 degrees wider, while it is near him (not in the dark's first coming, nor after the
+   * circle), so the hand over him is in the picture. The keys walk by the eye's heading as for any turn aside; a key
+   * held keeps its way.
+   */
+  chase(run, yaw) {
+    const h = run.hunt;
+    if (!h || run.tale?.hunt !== 'active' || run.status !== 'play' || h.phase === 'burn' || h.phase === 'dark' && h.t < 120) return null;
+    const rel = Math.atan2(h.hand.x - run.hero.x, h.hand.z - run.hero.z) - yaw, side = Math.sin(rel) >= 0 ? 1 : -1;
+    // Tuned by the warnings' frame count (src/lab/control.js huntWatch); a lower eye was squeezed against the banks.
+    return { aside: side * 25 * Math.PI / 180, lift: 8 * Math.PI / 180, raise: 1.5, wider: 14 };
+  },
   name: 'hunt',
   files: ['hand'],
   hour: run => run.tale?.hunt === 'active' || run.hunt?.phase === 'burn' ? DARK : null,
-  build({ toon, shared }, files) {
+  build({ toon, shared, cue = () => {}, rig: eye = null, effects = null }, files) {
     const group = new THREE.Group();
     group.name = 'hunt';
     group.visible = false;
@@ -210,7 +240,7 @@ export const huntView = {
     palmMark.position.copy(rig.bones.Hand.worldToLocal(palm.clone()));
     const forearm = rig.bones.ForeArm;
     forearm.add(elbowMark, armMark);
-    elbowMark.position.copy(forearm.worldToLocal(new THREE.Vector3(0, .3, -3.5)));
+    elbowMark.position.copy(forearm.worldToLocal(new THREE.Vector3(0, .3, -2.2)));
     armMark.position.copy(forearm.worldToLocal(new THREE.Vector3(0, .3, -9)));
     const hand = new THREE.Group();
     hand.add(model);
@@ -274,7 +304,21 @@ export const huntView = {
     const was = { tick: -1, of: null, x: 0, z: 0, h: 0 }, now = { x: 0, z: 0, h: 0 };
     const look = { yaw: null, open: 0, claws: 1, fist: 0, heat: 1, flare: 0, pitch: .7, droop: .25 };
     const target = new THREE.Vector3(), mark = new THREE.Vector3(), elbow = new THREE.Vector3(), arm = new THREE.Vector3(), n = new THREE.Vector3();
-    let clock = 0;
+    let clock = 0, rumble = 0, lastGround = () => null;
+    // What the lab measures (src/lab/control.js huntWatch): the shadow's middle and points of the hand, in the world.
+    const picture = globalThis.__huntPicture = {
+      shadow: new THREE.Vector3(),
+      get shown() { return group.visible; },
+      /** The shadow's palm (its middle and both sides) and fingers, in the world: what of it may be in the picture. */
+      shadowPoints() {
+        shade.updateMatrixWorld();
+        return [[0, -.225], [-.2, -.225], [.2, -.225], [0, .19], [0, .4]].map(([x, z]) => shade.localToWorld(new THREE.Vector3(x, 0, z)));
+      },
+      hand() {
+        const marks = [palmMark, elbowMark, rig.bones.Hand, ...rig.fingers.map(f => f.joints[2].bone), rig.thumb[2].bone];
+        return marks.map(m => m.getWorldPosition(new THREE.Vector3()));
+      }
+    };
 
     /** What the hand wants to look like now: its pose, its fire, its tilt, a jerk back; and where it is drawn. */
     function want(h, tt, run) {
@@ -327,6 +371,23 @@ export const huntView = {
     return {
       group,
       reset() { was.tick = -1; look.yaw = null; },
+      /**
+       * Its touch shakes the ground, more the nearer he is; earth and snow fly from under the palm. A near miss (within
+       * about 3 m, or saved by a roll or a turn: 'missed') shakes as hard as a catch, so it is felt.
+       */
+      event(e, run) {
+        if (!effects || e.x === undefined) return;
+        const hero = run.hero, d = Math.hypot(hero.x - e.x, hero.z - e.z);
+        if (e.type === 'slam') {
+          const y = lastGround(e.x, e.z) ?? hero.y;
+          effects.dustRing?.(e.x, y, e.z, 26, 7, 6);
+          effects.dust(e.x, y, e.z, d < 4 ? 34 : 20, 8, 1.3, SNOW);
+          effects.dust(e.x, y, e.z, 14, 5, .9, EARTH);
+          effects.stones?.(e.x, y + .4, e.z, d < 4 ? 12 : 6);
+          eye?.shake(Math.max(.25, 1 - Math.max(0, d - 3) / 16));
+          eye?.kick?.(d < 4 ? .9 : .4);
+        } else if (e.type === 'hunt' && e.state === 'missed') eye?.shake(.6);
+      },
       update(run, frame) {
         const h = run.hunt;
         group.visible = !!h;
@@ -379,6 +440,7 @@ export const huntView = {
         });
         rig.thumb.forEach((j, i) => turn(j, 'z', mixJoint('thumb', i), 'y', i === 0 ? mixPose('thumbOut') : 0));
         // The palm's underside where the rules hold it, its height over the ground under it.
+        lastGround = frame?.ground ?? lastGround;
         const ground = frame?.ground?.(x, z) ?? run.hero.y;
         hand.position.set(0, 0, 0);
         hand.updateMatrixWorld(true);
@@ -399,18 +461,40 @@ export const huntView = {
         curve.uP2.value.copy(EYE).add(mark.set(Math.sin(time * .05) * 30, -far * .35, 40));
         emberU.uPx.value = (frame.tall ?? 720) / (2 * Math.tan((frame.camera?.fov ?? 48) * Math.PI / 360));
 
-        // ---- the shadow: under the palm, larger and darker as it comes down
+        // ---- the shadow: the eye of the storm stands behind the hand (north, high), so the palm's shadow falls before
+        // it, along the light, sliding over the ground; once a reach locks it goes to where it will strike and grows.
         const lowness = 1 - clamp01(y / (t.over + 10));
-        const size = .55 + .45 * lowness;
+        const toEye = n.subVectors(EYE, target).normalize(), along = Math.min(40, y / Math.max(.2, toEye.y));
+        let px = x - toEye.x * along, pz = z - toEye.z * along;
+        if (h.phase === 'reach') {
+          // The warning: from its first tick the shadow slides to where the palm is going (where he will be, as the
+          // rules aim it), and from the lock exactly there; so it is in his picture all through the warning.
+          const ahead = (t.reach - t.lock) * t.lead, k = smooth(0, 8, tt), locked = h.aim ? smooth(t.lock, t.lock + 4, tt) : 0;
+          const gx = hero.x + (hero.x - (hero.px ?? hero.x)) * ahead, gz = hero.z + (hero.z - (hero.pz ?? hero.z)) * ahead;
+          px += (gx - px) * k; pz += (gz - pz) * k;
+          if (h.aim) { px += (h.aim.x - px) * locked; pz += (h.aim.z - pz) * locked; }
+        }
+        const size = (.75 + .25 * lowness) * (1 + .15 * look.open);
         shade.scale.set(12 * size, 1, 18 * size);
-        shadowU.uDark.value = (.15 + .7 * lowness * lowness) * (1 - w.gone);
+        shadowU.uDark.value = Math.min(.95, .5 + .4 * lowness * lowness + .2 * look.flare) * (1 - w.gone);
         shadowU.uSharp.value = lowness;
         shadowU.uOpen.value = look.open;
-        // Laid on the ground's slope: four heights round it.
-        const gx = (frame?.ground?.(x + 3, z) ?? ground) - (frame?.ground?.(x - 3, z) ?? ground);
-        const gz = (frame?.ground?.(x, z + 3) ?? ground) - (frame?.ground?.(x, z - 3) ?? ground);
-        shade.position.set(x + sx * 4 * size, ground + .12, z + sz * 4 * size);
+        // Laid on the ground's slope: four heights round it; its palm where the palm's shadow falls.
+        const under = frame?.ground?.(px, pz) ?? ground;
+        const gx = (frame?.ground?.(px + 3, pz) ?? under) - (frame?.ground?.(px - 3, pz) ?? under);
+        const gz = (frame?.ground?.(px, pz + 3) ?? under) - (frame?.ground?.(px, pz - 3) ?? under);
+        shade.position.set(px + sx * 4 * size, under + .12, pz + sz * 4 * size);
         shade.rotation.set(Math.atan2(gz, 6), look.yaw, -Math.atan2(gx, 6), 'YXZ');
+        picture.shadow.set(px, under + .1, pz);
+
+        // ---- its sound from its side: a low rumble while it is near, more often and louder as its fingers open
+        if (!still && dt > 0 && h.phase !== 'burn' && !(h.phase === 'dark' && h.t < t.descend)) {
+          rumble -= dt;
+          if (rumble <= 0) {
+            rumble = h.phase === 'reach' ? .6 : 1.8;
+            cue({ type: 'rumble', x, z, loud: .45 + .8 * look.open + .3 * look.flare });
+          }
+        }
       },
       dispose() {
         sleeveG.dispose(); emberG.dispose(); shade.geometry.dispose();

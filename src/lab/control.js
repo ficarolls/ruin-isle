@@ -463,6 +463,49 @@ export function createLab(game) {
       game.advance(0);
       return { pose, phase, house: H.kind, tavi, palm };
     },
+    /**
+     * Lab (isle-hunt): a hunt player of src/lab/hunt.js ('walker', 'clumsy', 'runner') runs the hunt from the forest's
+     * bank (court hunt) in live pictures, one drawn each tick. For every warning (phase reach, its ticks 0..40): where he
+     * was (forest, field, village), and in how many ticks some part of the palm's shadow (its palm or fingers) and some
+     * part of the hand stood in the frame.
+     * `stop` ({ phase, t, field }) ends the run there, for a look at what the player's eye sees.
+     */
+    async huntWatch(style = 'walker', { ticks = 3600, stop = null } = {}) {
+      if (!held) throw new Error('Pause live play before running the hunt.');
+      const { huntBot } = await import('./hunt.js');
+      game.rig.hold.on = false;
+      window.__lab.court('hunt');
+      const bot = huntBot(style), picture = globalThis.__huntPicture, eye = game.rig.camera, v = new THREE.Vector3();
+      const framed = p => { v.copy(p).project(eye); return v.z < 1 && Math.abs(v.x) <= 1 && Math.abs(v.y) <= 1; };
+      const where = h => h.x < -74 ? 'forest' : h.x < -26 ? 'field' : 'village';
+      const warnings = [];
+      let now = null, frames = 0;
+      driving = () => bot(game.run);
+      try {
+        for (; frames < ticks; frames++) {
+          game.advance(FRAME, true);
+          const run = game.run, h = run.hunt;
+          if (run.tale?.hunt === 'done') break;
+          if (h?.phase === 'reach' && h.t <= 40) {
+            const key = `${h.tries}:${h.tick - h.t}`;
+            if (now?.key !== key) warnings.push(now = { key, at: run.tick, where: where(run.hero), ticks: 0, shadow: 0, hand: 0 });
+            now.ticks++;
+            if (picture.shadowPoints().some(framed)) now.shadow++;
+            // Where the shadow and he stand in the picture (x, y from -1 to 1) at three ticks of it, to see why it was missed.
+            if (h.t % 12 === 6) { const at = p => (v.copy(p).project(eye), [+v.x.toFixed(2), +v.y.toFixed(2)]); (now.seen ??= []).push({ t: h.t, shadow: at(picture.shadow), hero: at(new THREE.Vector3(run.hero.x, run.hero.y + 1, run.hero.z)), palm: at(picture.hand()[0]), aside: +(game.rig.heading - game.rig.yaw).toFixed(2), eye: +eye.position.distanceTo(new THREE.Vector3(run.hero.x, run.hero.y + 1, run.hero.z)).toFixed(1) }); }
+            if (picture.hand().some(framed)) now.hand++;
+          }
+          if (stop && h && h.phase === stop.phase && h.t >= (stop.t ?? 0) && (!stop.field || where(run.hero) === 'field')) break;
+          if (frames % 60 === 59) await new Promise(resolve => setTimeout(resolve, 0));
+        }
+      } finally {
+        driving = null;
+        game.advance(0);
+      }
+      const run = game.run;
+      return { style, frames, done: run.tale?.hunt === 'done', tries: run.hunt?.tries ?? null, phase: run.hunt?.phase ?? null,
+        warnings: warnings.map(({ key, ...w }) => w) };
+    },
     court(kind = 'watcher') {
       const run = game.run;
       if (!run || run.level !== 'isle') throw new Error('The court is on the isle (?level=isle&lab).');

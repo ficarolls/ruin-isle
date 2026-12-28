@@ -850,6 +850,22 @@ Object.assign(SOUNDS, {
   crackle: fixed('burn', 1)
 });
 
+// The hunt (isle-hunt, src/hunt.js): the King's hand. Each is placed at the hand (or where it struck), so it comes from
+// its side. The dark falls with thunder and his roar; the reach (its fingers opening, the warning) is his roar, the
+// touch a slam; the Ward's burn his hurt and a fire going out; what holds it up groans by its kind. The rumble while it
+// stalks is the picture's cue (view/stages/isle/hunt.js), louder (`loud`) as its fingers open. Fleeing foes are silent:
+// the hand speaks; one swept up by its touch dies as a kill does.
+const huntSounds = { begin: ['thunder0', 'shadowRoar'], again: 'shadowRise', take: ['slam', 'crumble'], reach: 'shadowRoar',
+  caught: ['slam', 'shadowRoar'], burnt: ['shadowHurt0', 'fireOut'], beat: ['gust', 'slam'], missed: 'aftershock' };
+const snagSounds = { heavy: ['toyGroan', 'shadowHurt1'], wood: ['toyWood0', 'shadowHurt1'], fire: ['toyHiss', 'shadowHurt1'] };
+Object.assign(SOUNDS, {
+  hunt: sound(e => huntSounds[e.state] ?? 'shadowRoar', 3),
+  slam: sound(() => ['slam', 'aftershock'], 3),
+  snag: sound(e => snagSounds[e.kind] ?? snagSounds.heavy, 3),
+  rumble: fixed('guardianShift', 1),
+  flee: null, swept: fixed('kill', 2)
+});
+
 export function place(e, ear, out = {}) {
   const located = ear && Number.isFinite(e.x) && Number.isFinite(e.z);
   const dx = located ? e.x - ear.x : 0, dz = located ? e.z - ear.z : 0;

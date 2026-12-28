@@ -481,7 +481,8 @@ export async function createView(canvas, rig, { quality = null, picture = 'auto'
     // A stage whose sky follows the run (the isle's hour by its fires) names the mood it wants; a change blends.
     const wanted = stage.moodOf?.(run);
     // A mood marked `cut` (a memory's gold, and the hour it leaves for) comes at once, as a cut of a film.
-    if (wanted && wanted !== moodNow) { mood.set(wanted, moodNow && !wanted.cut && !moodNow.cut ? stage.moodBlend ?? 8 : 0); moodNow = wanted; }
+    // An hour may name its own blend in seconds (`blend`: the hunt's dark falls in 3).
+    if (wanted && wanted !== moodNow) { mood.set(wanted, moodNow && !wanted.cut && !moodNow.cut ? wanted.blend ?? stage.moodBlend ?? 8 : 0); moodNow = wanted; }
     stage.fade?.(camera.position, at, real);
     effects.finish(dt);
   }
