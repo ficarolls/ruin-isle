@@ -1906,7 +1906,7 @@ SEEN_EVERY = 6
 SEEN_PIXELS = 6
 WANDER_WATCH = """(() => {
   const tally = () => ({ ticks: 0, close: 0, run: 0, longest: 0, at: null });
-  const w = window.__wander = { frames: 0, ticks: 0, hidden: 0, near: 0, turnMax: 0, turnsOver: 0, shotCuts: 0, frameSaves: 0, turnAt: [],
+  const w = window.__wander = { frames: 0, ticks: 0, hidden: 0, near: 0, turnMax: 0, turnsOver: 0, handTurns: 0, shotCuts: 0, frameSaves: 0, turnAt: [],
     raw: tally(), play: tally(), flame: tally(), closeAt: [], turns: [], badIntervals: 0,
     sampled: 0, blind: 0, through: 0, blindRun: 0, throughRun: 0, blindLongest: 0, throughLongest: 0, blindAt: [], throughAt: [], probes: [] };
   let wayWas = null, last = null, seenAt = 0, sampleAt = -1e9;
@@ -1933,7 +1933,8 @@ WANDER_WATCH = """(() => {
     // The picture's turn in one tick, outside the hand's own turns and a settle (isle-wood's jump gate: never over 4°).
     const v = __lab.viewWay();
     // Only a new rig update has a new picture. A missing or skipped interval cannot prove the turn limit.
-    if (wayWas && v.turns === wayWas.turns && !v.settle) {
+    if (wayWas && !v.settle) {
+      const hand = v.turns !== wayWas.turns;
       const dot = v.d[0] * wayWas.d[0] + v.d[1] * wayWas.d[1] + v.d[2] * wayWas.d[2];
       const angle = Math.acos(Math.min(1, Math.max(-1, dot))) * 180 / Math.PI;
       const prev = wayWas.seen.frame, next = v.seen.frame, seconds = v.seen.dt;
@@ -1942,20 +1943,23 @@ WANDER_WATCH = """(() => {
         const valid = Number.isInteger(prev) && next === prev + 1 && Number.isFinite(seconds) && seconds > 0;
         const deg = valid ? angle / (seconds * 60) : null;
         const oldDeg = angle / Math.min(3, Math.max(.5, frame * 60));
-        const pair = { tick: s.tick, prev, next, angle, seconds, deg, callback: frame, oldDeg, shot };
+        const pair = { tick: s.tick, prev, next, angle, seconds, deg, callback: frame, oldDeg, shot, hand };
         w.turns.push(pair);
         if (!valid) w.badIntervals++;
+        else if (hand) w.handTurns++;
         else if (shot) { if (deg > 4) w.shotCuts++; }
         else {
           w.turnMax = Math.max(w.turnMax, deg);
           if (deg > 4) w.turnsOver++;
         }
-        if ((!valid || (!shot && deg > 4)) && w.turnAt.length < 40)
+        if ((!valid || (!hand && !shot && deg > 4)) && w.turnAt.length < 40)
           w.turnAt.push({ ...pair, eye: s.eye, hero: s.hero, yaw: v.yaw, was: wayWas.yaw, seen: v.seen });
       }
     }
     w.frameSaves = Math.max(w.frameSaves, v.seen.saves ?? 0);
-    wayWas = v;
+    // While a screenshot holds this picture, turnView can queue a turn for
+    // the next one. Keep the input count that belonged to the rendered frame.
+    if (!wayWas || v.seen.frame !== wayWas.seen.frame) wayWas = v;
     w.ticks += dt;
     if (s.hidden) w.hidden += dt;
     if (__lab.eyeNear(1.2)) w.near += dt;
@@ -2090,9 +2094,9 @@ def check_wander(browser, url, out):
         w = page.evaluate('() => window.__wander')
         (frames_dir / 'turns.json').write_text(json.dumps(w['turns']), encoding='utf-8')
         (frames_dir / 'watch.json').write_text(json.dumps({k: v for k, v in w.items() if k not in ('turns', 'probes')}), encoding='utf-8')
-        pairs = [p for p in w['turns'] if not p['shot'] and p['deg'] is not None]
+        pairs = [p for p in w['turns'] if not p['shot'] and not p['hand'] and p['deg'] is not None]
         if pairs:
-            print(f"forest wander seed {seed}: {len(pairs)} measured turns, {w['badIntervals']} unverified; "
+            print(f"forest wander seed {seed}: {len(pairs)} measured turns, {w['handTurns']} by hand, {w['badIntervals']} unverified; "
                   f"first {pairs[0]}, largest callback estimate {max(pairs, key=lambda p: p['oldDeg'])}, "
                   f"largest measured {max(pairs, key=lambda p: p['deg'])}", flush=True)
         (frames_dir / 'probes.json').write_text(json.dumps(w.get('probes', []), indent=1), encoding='utf-8')
