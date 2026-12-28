@@ -3,11 +3,12 @@
 // power skips it, and a skipped memory gives what a played one gives (src/story.js endMemory).
 import { doors } from '../make.js';
 import { FLOOR } from '../meadow/land.js';
+import { spark } from './spark.js';
 import { winters } from './winters.js';
 import { bindTerrace } from './memory.js';
 
 /** The scenes of memories 2-4 by number (memory.js): one line each. */
-const SCENES = { 2: winters };
+const SCENES = { 2: winters, 3: spark };
 
 // Where the terrace stands and which way the isle lies (place.js, so the memories' scenes import no cycle).
 import { TERRACE, TOWARD } from './place.js';

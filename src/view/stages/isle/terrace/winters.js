@@ -451,7 +451,7 @@ const DOWN = new THREE.Vector3(0, -1, 0);
  * Gives the shield's place on his arm and the top of his head (`on` false while the clip alone poses him), or null while his
  * model is not in the world.
  */
-function makeOrrinPose(scene, y0) {
+export function makeOrrinPose(scene, y0) {
   let rig = null, wait = 0;
   // His body in the world: castfoes' copy of orrin.glb, named as in the file (one Orrin in the terrace's pool).
   const shown = o => { for (; o; o = o.parent) if (!o.visible) return false; return true; };
@@ -489,14 +489,14 @@ function makeOrrinPose(scene, y0) {
     return rig;
   }
   const held = { at: new THREE.Vector3(), q: new THREE.Quaternion(), head: new THREE.Vector3(), on: false };
-  const pose = (e, weight, give) => {
+  const pose = (e, weight, give, gift = null) => {
     const r = find();
     if (!r) return null;
     const { by, bones, base, wrote } = r, hips = by.Hips;
     // The mixer writes a bone only when its sample changes: one still as this pose left it gets the clip's pose back.
     bones.forEach((b, j) => { if (r.written && b.quaternion.equals(wrote[j])) b.quaternion.copy(base[j]); else base[j].copy(b.quaternion); });
     if (r.written && hips.position.equals(r.wrotePos)) hips.position.copy(r.basePos); else r.basePos.copy(hips.position);
-    const stretch = 1 + (SHIELD_REACH - 1) * Math.max(0, weight);
+    const stretch = gift ? 1 : 1 + (SHIELD_REACH - 1) * Math.max(0, weight);
     by.LeftForeArm.position.copy(r.lengths[0]).multiplyScalar(stretch);
     by.LeftHand.position.copy(r.lengths[1]).multiplyScalar(stretch);
     hips.updateWorldMatrix(true, true);
@@ -528,21 +528,33 @@ function makeOrrinPose(scene, y0) {
     o3.copy(o1).addScaledVector(fwd, thigh * .98).addScaledVector(left, .07).setY(g + ankle);
     reach(by.LeftUpLeg, by.LeftLeg, by.LeftFoot, o3, o4.copy(fwd).addScaledVector(UP, .7));
     aim(by.LeftFoot, by.LeftToeBase, o4.copy(fwd).addScaledVector(DOWN, .3));
-    // He looks up at the shield, toward the boy who falls on it; a fall tucks his chin hard down to his chest.
-    turn(by.Neck, left, -.10 + give * .45);
-    turn(by.Head, left, -.28 + give * .75);
-    // The shield arm: the shoulder lifted, the arm up over the bowed head, the hand under the shield's near half.
-    aim(by.LeftShoulder, by.LeftArm, o1.copy(left).addScaledVector(UP, .45));
-    const top = wpos(by.HeadTop_End, o1);
-    o3.copy(top).addScaledVector(UP, .24 - give * .10).addScaledVector(left, .02).addScaledVector(fwd, .03);
-    reach(by.LeftArm, by.LeftForeArm, by.LeftHand, o3, o4.copy(left).addScaledVector(fwd, .45).addScaledVector(DOWN, .3));
-    const elbow = wpos(by.LeftForeArm, o4), hand = wpos(by.LeftHand, o5);
-    aim(by.LeftHand, by.LeftHandMiddle1, o3.copy(hand).sub(elbow).addScaledVector(right, .3));
-    // The shield over his head on that hand: facing up and a little toward the boy, its far side over his head; a fall
-    // tips it toward him.
-    const normal = oNormal.copy(UP).addScaledVector(fwd, .26 - give * .10).addScaledVector(left, .05).normalize();
-    held.at.copy(hand).addScaledVector(normal, .07).addScaledVector(right, .13).addScaledVector(fwd, .02);
-    held.q.setFromUnitVectors(UP, normal);
+    if (gift) {
+      // M3: his left hand rests on his breast, closes round the spark and offers it to the boy.
+      turn(by.Neck, left, .08 + .18 * gift.chest);
+      turn(by.Head, left, .12 + .24 * gift.chest - .24 * gift.out);
+      const rest = wpos(by.LeftArm, o1).addScaledVector(DOWN, .37).addScaledVector(fwd, .26);
+      const heart = wpos(by.Spine2, o2).addScaledVector(fwd, .21).addScaledVector(left, .04);
+      o3.copy(rest).lerp(heart, gift.chest).addScaledVector(fwd, .4 * gift.out).addScaledVector(UP, .09 * gift.out);
+      reach(by.LeftArm, by.LeftForeArm, by.LeftHand, o3, o4.copy(left).addScaledVector(DOWN, 1));
+      aim(by.LeftHand, by.LeftHandMiddle1, o4.copy(fwd).multiplyScalar(gift.out).addScaledVector(right, 1 - gift.out).addScaledVector(UP, .35));
+      held.at.lerpVectors(wpos(by.LeftHand, o1), wpos(by.LeftHandMiddle1, o2), .7).addScaledVector(UP, .085);
+    } else {
+      // He looks up at the shield, toward the boy who falls on it; a fall tucks his chin hard down to his chest.
+      turn(by.Neck, left, -.10 + give * .45);
+      turn(by.Head, left, -.28 + give * .75);
+      // The shield arm: the shoulder lifted, the arm up over the bowed head, the hand under the shield's near half.
+      aim(by.LeftShoulder, by.LeftArm, o1.copy(left).addScaledVector(UP, .45));
+      const top = wpos(by.HeadTop_End, o1);
+      o3.copy(top).addScaledVector(UP, .24 - give * .10).addScaledVector(left, .02).addScaledVector(fwd, .03);
+      reach(by.LeftArm, by.LeftForeArm, by.LeftHand, o3, o4.copy(left).addScaledVector(fwd, .45).addScaledVector(DOWN, .3));
+      const elbow = wpos(by.LeftForeArm, o4), hand = wpos(by.LeftHand, o5);
+      aim(by.LeftHand, by.LeftHandMiddle1, o3.copy(hand).sub(elbow).addScaledVector(right, .3));
+      // The shield over his head on that hand: facing up and a little toward the boy, its far side over his head; a fall
+      // tips it toward him.
+      const normal = oNormal.copy(UP).addScaledVector(fwd, .26 - give * .10).addScaledVector(left, .05).normalize();
+      held.at.copy(hand).addScaledVector(normal, .07).addScaledVector(right, .13).addScaledVector(fwd, .02);
+      held.q.setFromUnitVectors(UP, normal);
+    }
     // The sword hand: on the hilt at his right side, the blade straight down into the snow.
     if (r.tip) {
       const handNow = wpos(by.RightHand, o1), length = by.RightHand.localToWorld(o2.copy(r.tip.at)).distanceTo(handNow);

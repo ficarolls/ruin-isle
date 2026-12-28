@@ -10,7 +10,9 @@ import { makeIsle } from '../src/levels/isle/make.js';
 import { yardHearth, yardPart } from '../src/levels/isle/yard/index.js';
 import { terrace } from '../src/levels/isle/terrace/index.js';
 import { WINTER, KEEPERS, keeperAt } from '../src/levels/isle/terrace/winters.js';
-import { keepIsle } from '../src/story.js';
+import { finishTarget } from '../src/blows.js';
+import { SPARK } from '../src/levels/isle/terrace/spark.js';
+import { keepIsle, QUIET, hushOf, talePhase } from '../src/story.js';
 import * as arsenal from '../src/arsenal.js';
 
 const disc = (name, x, z) => ({
@@ -153,21 +155,19 @@ test('a save made in memory 2 reloads at the forest with the memory owed, and th
   assert.equal(back.part, 'terrace', 'begun again');
 });
 
-test('a memory with no scene yet (3 and 4) is skipped with its art, as before; 2 is not skipped any more', async () => {
+test('only memory 4 still has no scene and takes the old skip path', async () => {
   const { talePhase } = await import('../src/story.js');
   const run = lit();
+  assert.ok(isle.memory[2].begin && isle.memory[3].begin);
+  run.lit.push('cave', 'shore');
+  Object.assign(run.tale, { memory: 4, hunt: 'done', huntFrom: 'forest' });
+  Object.assign(run.powers, { hammer: true, dawn: true });
+  Object.assign(run.arts, { plunge: true, finish: true });
   const events = [];
   talePhase(run, events);
-  assert.equal(run.tale.memory === null && run.part !== 'terrace', false, 'memory 2 waits for its scene');
-  run.lit = ['meadow', 'forest', 'cave'];
-  Object.assign(run.tale, { memory: 3, hunt: 'done', huntFrom: 'forest' });
-  run.powers.hammer = true;
-  run.arts.plunge = true;
-  const more = [];
-  talePhase(run, more);
   assert.equal(run.tale.memory, null);
-  assert.equal(run.arts.finish, true);
-  assert.ok(more.some(e => e.type === 'art' && e.name === 'finish' && e.skipped));
+  assert.equal(run.tale.phase, 'bridge');
+  assert.ok(!events.some(e => e.type === 'art'));
 });
 
 test('one filter of lines, by reason: quiet after M3, then the hunt, then a film; the mend needs a real end of silence', async () => {
@@ -259,4 +259,98 @@ test('back from memory 1 or 2, about 8 s of calm: no banter, story lines still s
   const { endMemory } = await import('../src/story.js');
   endMemory(first, [], { skipped: true });
   assert.equal(hushOf(first), 'calm');
+});
+
+const idle = { x: 0, z: 0 };
+function third(part = 'cave') {
+  const run = lit();
+  const second = part === 'cave' ? 'forest' : 'cave';
+  run.lit = ['meadow', second];
+  if (second === 'cave') run.parts.cave = { ...run.parts.forest };
+  Object.assign(run.powers, { flame: second === 'forest', hammer: second === 'cave' });
+  Object.assign(run.tale, { memory: null, hunt: 'done', huntFrom: second });
+  run.arts.plunge = true;
+  const anchor = part === 'forest' ? FOREST : { x: -158, z: 303, y: 2 };
+  Object.assign(run.hero, { ...anchor, px: anchor.x, pz: anchor.z, safe: { ...anchor, support: 0 } });
+  isle.goTo(run, part, []);
+  talePhase(run, [{ type: 'light', part }]);
+  assert.equal(run.tale.memory, 3);
+  step(run, idle);
+  assert.equal(run.story.n, 3);
+  assert.ok(arsenal.knows(run, 'finish') && !run.arts.finish);
+  return run;
+}
+
+test('M3: he answers with normal blows, then one fresh press finishes the kneeling teacher, never a held button', () => {
+  const r = third(), seen = [];
+  const o = r.enemies[0], h = r.hero;
+  for (let i = 0; i < SPARK.lesson && r.story.phase === 'lesson'; i++) {
+    const dx = o.x - h.x, dz = o.z - h.z, d = Math.hypot(dx, dz);
+    seen.push(...step(r, { x: d > 1.4 ? dx / d : 0, z: d > 1.4 ? dz / d : 0, strike: i % 36 === 0 }));
+  }
+  assert.equal(r.story.hits, 3);
+  assert.ok(seen.some(e => e.type === 'hit' && e.move !== 'counter'));
+  assert.equal(r.story.phase, 'kneel');
+  assert.ok(!seen.some(e => e.type === 'finish'));
+  const held = { ...idle, strike: true };
+  r.buttons.strike = true;
+  for (let i = 0; i < 100; i++) assert.ok(!step(r, held).some(e => e.type === 'finish'));
+  assert.equal(finishTarget(r), o);
+  for (const [obj, key, value] of [[r.story, 'n', 2], [o, 'finishLesson', false], [o, 'state', 'move'],
+    [r, 'part', 'forest'], [h, 'air', 1], [o, 'x', h.x + 5], [o, 'y', h.y + 5], [o, 'airy', true]]) {
+    const old = obj[key];
+    obj[key] = value;
+    assert.equal(finishTarget(r), null, key);
+    obj[key] = old;
+  }
+  step(r, idle);
+  const begin = r.tick;
+  const after = step(r, held);
+  for (let i = 0; i < 110 && r.story.phase !== 'gift'; i++) after.push(...step(r, idle));
+  assert.equal(after.filter(e => e.type === 'finish').length, 1);
+  assert.equal(r.story.phase, 'gift');
+  assert.ok(r.tick - begin <= 90);
+  assert.equal(h.hearts, h.maxHearts);
+  assert.ok(o.hp > 0 && !r.arts.finish);
+  const back = play(r, ['none']);
+  assert.deepEqual(back.filter(e => e.type === 'say').map(e => e.line), ['m3Hurts', 'm3Warm', 'm3Tavi']);
+  assert.ok(r.arts.finish && !r.film && !h.locked);
+  assert.equal(r.part, 'cave');
+  assert.equal(hushOf(r), 'quiet');
+});
+
+test('M3: skipping during the gift releases the pupil and grants the art just once', () => {
+  const r = third();
+  for (let i = 0; i < SPARK.lesson + SPARK.window + SPARK.extra + 20; i++) step(r, idle);
+  assert.equal(r.story.phase, 'gift');
+  assert.ok(r.hero.locked && !r.arts.finish);
+  const events = play(r, ['none'], { hold: true });
+  assert.equal(r.part, 'cave');
+  assert.ok(!r.hero.locked && !r.film && r.arts.finish);
+  assert.deepEqual(events.filter(e => e.type === 'art'), [{ type: 'art', name: 'finish', skipped: true }]);
+});
+
+for (const part of ['cave', 'forest']) test('M3: wait, skip, Continue and return to the third fire in ' + part, () => {
+  const r = third(part), back = r.memoryBack;
+  for (let i = 0; i < SPARK.lesson + SPARK.window + 5; i++) step(r, idle);
+  assert.ok(r.story.again && !r.arts.finish);
+  const saved = JSON.parse(JSON.stringify(keepIsle(r)));
+  assert.equal(saved.part, part);
+  const again = createRun({ level: 'isle', seed: 3, checkpoint: saved });
+  step(again, idle);
+  assert.equal(again.story.n, 3);
+  for (const run of [r, again]) {
+    const events = play(run, ['none'], { hold: run === again });
+    const art = events.filter(e => e.type === 'art');
+    assert.deepEqual(art, [{ type: 'art', name: 'finish', skipped: run === again }]);
+    assert.equal(run.part, part);
+    assert.deepEqual([run.hero.x, run.hero.z, run.hero.y], [back.x, back.z, back.y]);
+    assert.equal(run.tale.memory, null);
+    assert.ok(run.arts.finish && run.arts.plunge && run.arts.counter && run.hero.hearts > 0);
+    assert.equal(run.tale.quietUntil - run.tale.clock, QUIET - 1);
+    const loaded = createRun({ level: 'isle', seed: 3, checkpoint: keepIsle(run) });
+    assert.equal(loaded.part, part);
+    assert.equal(hushOf(loaded), 'quiet');
+    assert.ok(loaded.arts.finish && !loaded.tale.memory);
+  }
 });

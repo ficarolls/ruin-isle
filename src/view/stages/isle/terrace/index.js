@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import { TERRACE, TOWARD } from '../../../../levels/isle/terrace/index.js';
 import { HOURS } from '../mood.js';
 import { buildWinters, winterHour } from './winters.js';
+import { buildSpark, sparkShot, sparkPose, sparkNight } from './spark.js';
 import { wintersFrame } from '../../../../levels/isle/terrace/winters.js';
 
 const morning = HOURS[1];
@@ -27,6 +28,7 @@ export const MEMORY = {
 
 /** Memory 2's winter dusk (winters.js). */
 const WINTER = winterHour(MEMORY, TOWARD);
+const NIGHT = sparkNight(WINTER);
 
 const eyeAt = new THREE.Vector3(), lookAt = new THREE.Vector3(), v = new THREE.Vector3();
 // The frame rule of src/camera.js (the forest's eye): he stays in the middle 80 % of the picture, feet and head (held
@@ -48,7 +50,7 @@ function keepInFrame(at, aspect, lens) {
 }
 // Memory 2's eye at rest (see shot): how long the hand has been still, where the hero stood, and the eye's turn round him.
 const rest = { still: 0, x: null, z: null, turn: 0 };
-let winterLights = null;
+let winterLights = null, spark = null;
 
 export const terraceView = {
   name: 'terrace',
@@ -58,6 +60,11 @@ export const terraceView = {
   bodies: ['keeper'],
   body: run => run.part === 'terrace' ? 'keeper' : null,
   foes: { orrin: 1 },
+  heroPose(run, at, mix, hero) {
+    if (run.part !== 'terrace' || run.story.n !== 3) return null;
+    spark?.hold(hero);
+    return sparkPose(run, mix);
+  },
   // The eye of the lesson: low over Halden's right shoulder, Orrin's face and sword in the middle.
   shot(run, rig, at, real, calm) {
     const shot = rig.shot;
@@ -66,6 +73,7 @@ export const terraceView = {
       if (shot.memory) { shot.on = 0; shot.free = false; shot.memory = false; }
       return;
     }
+    if (run.story.n === 3) return sparkShot(run, rig, at, orrin, real, calm);
     const h = run.hero, dx = orrin.x - h.x, dz = orrin.z - h.z, d = Math.hypot(dx, dz) || 1;
     let fx = dx / d, fz = dz / d;
     // Memory 2: once the hand has been still about a second, the eye turns slowly round Halden (over about 1.5 s, eased)
@@ -146,10 +154,10 @@ export const terraceView = {
     shot.free = true;
     shot.memory = true;
   },
-  hour: run => run.part === 'terrace' ? run.story?.n === 2 ? WINTER : MEMORY : null,
+  hour: run => run.part === 'terrace' ? run.story?.n === 3 ? NIGHT : run.story?.n === 2 ? WINTER : MEMORY : null,
   past: run => run.part === 'terrace',
   // Memory 2's warm sources: the open gate's gold, then the four bowls (winters.js); none in memory 1.
-  lights: run => winterLights?.(run) ?? [],
+  lights: run => run.part === 'terrace' && run.story.n === 3 ? spark?.lights() ?? [] : winterLights?.(run) ?? [],
   build({ toon, renderer }, files = {}) {
     const group = new THREE.Group();
     // The temple whole, as it was: a floor of rings and joints round a gold inlaid sun, a balustrade on round
@@ -234,14 +242,16 @@ diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.95, .66, .2), band);` }));
     fires.visible = false;
     const winter = buildWinters({ toon, renderer, keeper: files.keeper, stone, baluster });
     winterLights = winter.lights;
+    const gift = spark = buildSpark();
     // Memory 2 has its own balustrade, with a gap at its gate.
     // and the red cloak is not hung over it: it would stand in the gate (and red is the hero's alone there).
     const whole = [rail, base, balusters, ...cloth];
     return {
-      group: new THREE.Group().add(group, bread, fires, winter.group),
+      group: new THREE.Group().add(group, bread, fires, winter.group, gift.group),
       event(e, run) { winter.event(e, run); },
       update(run, frame) {
         winter.update(run, frame);
+        gift.update(run, frame);
         for (const o of whole) o.visible = !winter.on;
         fires.visible = run.part === 'terrace';
         const s = run.part === 'terrace' ? run.story : null, orrin = s && run.enemies.find(e => e.type === 'orrin');
