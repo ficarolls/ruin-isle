@@ -8,6 +8,10 @@ import { createCamera } from '../src/camera.js';
 import { eyeFor } from '../src/view/stages/isle/camera.js';
 import { caveView } from '../src/view/stages/isle/cave/index.js';
 import { makeBodyLand } from '../src/view/stages/isle/hearth/land.js';
+import { makeToys } from '../src/view/toys.js';
+import { shared, toon } from '../src/view/light.js';
+import { indexOf } from '../src/toys.js';
+import { BELLS } from '../src/levels/isle/cave/toys.js';
 import { forestView } from '../src/view/stages/isle/forest/index.js';
 import { step } from '../src/sim.js';
 import { floor } from '../src/levels/ground.js';
@@ -17,6 +21,21 @@ import { BOTS, newMemory } from '../src/lab/bots.js';
 import { HALL, land } from '../src/levels/isle/cave/land.js';
 
 const isle = LEVELS.isle;
+
+test('only the six hall bells get the sight cut in the shared crystal draw', () => {
+  const toys = makeToys({ toon, shared, rig: {}, effects: {} }, isle, () => 2);
+  const mesh = toys.group.getObjectByName('toys-things');
+  const { aSlot, aPart } = mesh.geometry.attributes, things = indexOf(isle).things;
+  const bells = new Set(BELLS.map(b => b.id)), marked = new Set();
+  for (let i = 0; i < aPart.count; i++) {
+    const thing = things[aSlot.getX(i)];
+    if (aPart.getX(i) === 2.25) marked.add(thing.id);
+    if (thing?.kind === 'cluster') assert.equal(aPart.getX(i), bells.has(thing.id) ? 2.25 : 2);
+  }
+  assert.deepEqual(marked, bells);
+  assert.equal(mesh.material.userData.sightCut, true);
+  toys.dispose();
+});
 
 test('the eye looking back into the healed hall stays in front of the entrance wall', () => {
   const eye = eyeFor(isle, [caveView]);
