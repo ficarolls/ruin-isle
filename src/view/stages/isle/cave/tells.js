@@ -1,4 +1,4 @@
-// The Listener's two violet wind-ups share a draw. The sweep lifts a low breaking crest.
+// The Listener's violet wind-ups share a draw. The sweep lifts a low breaking crest.
 // The charge pulls three streams of dust towards the sound, along the line she actually runs.
 import * as THREE from 'three';
 
@@ -59,13 +59,34 @@ export function listenerTells() {
     }
   }
 
-  function update(e, mark) {
-    mesh.visible = !!mark && (e.move === 'sweep' || e.move === 'charge');
+  // Three vibrating strings in the air. Each tightens, flares and vanishes on its own beat.
+  function fan(e, marks) {
+    mesh.position.set(e.x, e.y, e.z);
+    mesh.rotation.y = 0;
+    color.array.fill(0);
+    for (const m of marks) {
+      if (m.cast !== e.cast) continue;
+      const t = m.t / m.total, w = .085 + .16 * t ** 5;
+      for (let i = 0; i <= STEPS; i++) {
+        const k = 2 * (m.swing * ROW + i), s = i / STEPS, d = s * m.length;
+        const y = 1.1 + .17 * Math.sin(52 * s - 30 * t) * (1 - t);
+        const b = (.67 + 2.8 * t ** 6) * (.85 + .25 * Math.cos(32 * s - 41 * t));
+        pos.setXYZ(k, m.fx * d - m.fz * w, y - w, m.fz * d + m.fx * w);
+        pos.setXYZ(k + 1, m.fx * d + m.fz * w, y + w, m.fz * d - m.fx * w);
+        color.setXYZ(k, b * .8, b * .3, b);
+        color.setXYZ(k + 1, b, b * .76, b * 1.4);
+      }
+    }
+  }
+
+  function update(e, mark, marks) {
+    mesh.visible = !!mark && (e.move === 'sweep' || e.move === 'charge' || e.move === 'beam');
     if (!mesh.visible) return;
     mesh.position.set(mark.x, e.y + .04, mark.z);
     mesh.rotation.y = Math.atan2(mark.fx, mark.fz);
     const t = mark.t / mark.total;
-    if (e.move === 'sweep') crest(mark, t);
+    if (e.move === 'beam') fan(e, marks);
+    else if (e.move === 'sweep') crest(mark, t);
     else trail(mark, t);
     pos.needsUpdate = color.needsUpdate = true;
   }

@@ -2165,10 +2165,11 @@ def check_listener(browser, url, out):
             page.evaluate('() => __lab.advance(5)')
         page.evaluate("() => __lab.cave('pocket')")
         page.evaluate('() => __lab.advance(30)')
-        page.evaluate(LISTENER_WATCH)
-        page.evaluate('() => __lab.live(true)')
+        # Load the bot while paused. A slow import after live() used to give her a head start
+        # and change the route even with a fixed seed.
         page.evaluate("() => __lab.drive('skilled')")
-        start = page.evaluate("() => __lab.state('tick')")
+        page.evaluate(LISTENER_WATCH)
+        start = page.evaluate("() => { __lab.live(true); return __lab.state('tick'); }")
         began, shot_at, depth = time.monotonic(), -1, {}
         while time.monotonic() - began < 300:
             tick = page.evaluate("() => __lab.state('tick')")
@@ -2232,6 +2233,15 @@ def check_outside(browser, url, out):
             page.screenshot(path=str(frames_dir / f'{name}.png'))
             draws = page.evaluate('() => __lab.draws()')
             text = json.dumps(draws)
+            found[name] = [k for k in inner if k in text]
+        # Keep the four player positions above, even when a close camera spoils the view.
+        # A fixed eye sees both the west rock face and the seam where it meets the shore.
+        for name, eye in {'west-rock': [75, 32, -313], 'south-west': [87, 32, -332], 'south-high': [140, 78, -332]}.items():
+            page.evaluate('eye => __lab.eye(eye, [122, 23, -315])', eye)
+            actual = page.evaluate('() => __lab.sight().eye')
+            assert all(abs(a - b) < .05 for a, b in zip(actual, eye)), (name, eye, actual)
+            page.screenshot(path=str(frames_dir / f'{name}.png'))
+            text = json.dumps(page.evaluate('() => __lab.draws()'))
             found[name] = [k for k in inner if k in text]
         assert not page.problems, f'errors: {page.problems[:5]}'
     print(f'cave outside: inner draws seen from outside {found}; pictures in {frames_dir}', flush=True)

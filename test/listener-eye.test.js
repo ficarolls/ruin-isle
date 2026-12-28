@@ -7,6 +7,11 @@ import * as THREE from 'three';
 import { createCamera } from '../src/camera.js';
 import { eyeFor } from '../src/view/stages/isle/camera.js';
 import { caveView } from '../src/view/stages/isle/cave/index.js';
+import { makeBodyLand } from '../src/view/stages/isle/hearth/land.js';
+import { makeToys } from '../src/view/toys.js';
+import { shared, toon } from '../src/view/light.js';
+import { indexOf } from '../src/toys.js';
+import { BELLS } from '../src/levels/isle/cave/toys.js';
 import { forestView } from '../src/view/stages/isle/forest/index.js';
 import { step } from '../src/sim.js';
 import { floor } from '../src/levels/ground.js';
@@ -16,6 +21,52 @@ import { BOTS, newMemory } from '../src/lab/bots.js';
 import { HALL, land } from '../src/levels/isle/cave/land.js';
 
 const isle = LEVELS.isle;
+
+test('only the six hall bells get the sight cut in the shared crystal draw', () => {
+  const toys = makeToys({ toon, shared, rig: {}, effects: {} }, isle, () => 2);
+  const mesh = toys.group.getObjectByName('toys-things');
+  const { aSlot, aPart } = mesh.geometry.attributes, things = indexOf(isle).things;
+  const bells = new Set(BELLS.map(b => b.id)), marked = new Set();
+  for (let i = 0; i < aPart.count; i++) {
+    const thing = things[aSlot.getX(i)];
+    if (aPart.getX(i) === 2.25) marked.add(thing.id);
+    if (thing?.kind === 'cluster') assert.equal(aPart.getX(i), bells.has(thing.id) ? 2.25 : 2);
+  }
+  assert.deepEqual(marked, bells);
+  assert.equal(mesh.material.userData.sightCut, true);
+  toys.dispose();
+});
+
+test('the eye looking back into the healed hall stays in front of the entrance wall', () => {
+  const eye = eyeFor(isle, [caveView]);
+  const run = { part: 'cave', tick: 1, hero: { x: 135.79, y: 12, z: -306.10 }, story: { vault: { down: true } } };
+  const chest = new THREE.Vector3(run.hero.x, run.hero.y + 1.35, run.hero.z);
+  const field = new THREE.Mesh(caveView.shapes()[0].geometry);
+  const ray = new THREE.Raycaster();
+  for (let yaw = 205; yaw <= 232; yaw++) {
+    const a = yaw * Math.PI / 180;
+    const back = new THREE.Vector3(-Math.sin(a), Math.tan(eye.pitch), -Math.cos(a)).normalize();
+    for (const length of [eye.length, eye.portrait.length]) {
+      ray.far = eye.clip(chest, back, length, run);
+      ray.set(chest.clone().addScaledVector(back, ray.far), back.clone().negate());
+      assert.ok(ray.far > 2, `too close at ${yaw}°`);
+      assert.equal(ray.intersectObject(field, false).length, 0, `entrance at ${yaw}°, ${length} m`);
+    }
+  }
+});
+
+test('a foothill rock cannot protrude into the camera space at the hall rim', () => {
+  const rocks = makeBodyLand(() => new THREE.MeshBasicMaterial(), {}).group.getObjectByName('body-rocks');
+  const matrix = new THREE.Matrix4(), centre = new THREE.Vector3();
+  for (let i = 0; i < rocks.count; i++) {
+    rocks.getMatrixAt(i, matrix);
+    centre.setFromMatrixPosition(matrix);
+    const d = Math.hypot(centre.x - HALL.x, centre.z - HALL.z);
+    const k = 1 - matrix.getMaxScaleOnAxis() / d;
+    const x = HALL.x + (centre.x - HALL.x) * k, z = HALL.z + (centre.z - HALL.z) * k;
+    assert.ok(d > HALL.r && !caveView.soft(x, HALL.y + 5, z, { part: 'cave', hero: HALL }), `rock ${i}`);
+  }
+});
 
 function fly(run, eye, bot, ticks, each) {
   const rig = createCamera(), memory = newMemory(run.seed ?? 1);
@@ -66,14 +117,54 @@ function seen(rig, run) {
   return true;
 }
 
+test('the hall caps the summed automatic turn from reset, across pi and out of close, while the hand turns freely', () => {
+  const run = FIGHTS['listener-1'].setup({ seed: 7 }), h = run.hero;
+  const e = run.enemies.find(f => f.guard === 'listener');
+  const rig = createCamera();
+  rig.resize(1280, 720);
+  rig.place(eyeFor(isle, [caveView]), () => HALL.y);
+  Object.assign(h, { x: HALL.x, z: HALL.z + 8, fx: 0, fz: 1 });
+  function tick() {
+    const before = rig.yaw;
+    rig.update(run, h.x, h.y, h.z, 1 / 60, false);
+    const delta = rig.yaw - before;
+    const rate = Math.atan2(Math.sin(delta), Math.cos(delta)) * 60 * 180 / Math.PI;
+    assert.ok(Math.abs(rate) <= 80.001, `turn ${rate}°/s`);
+    return rate;
+  }
+  for (let trial = 0; trial < 2; trial++) {
+    rig.reset(h);
+    Object.assign(e, { x: HALL.x - 11, z: HALL.z - 6, fx: 1, fz: 0 });
+    assert.ok(tick() < 0 && rig.near < .01);
+    rig.yaw = Math.PI - .001;
+    assert.ok(tick() > 0 && rig.yaw < 0);
+    Object.assign(e, { x: HALL.x + 2, z: HALL.z });
+    for (let i = 0; i < 100; i++) tick();
+    assert.ok(rig.near > .9);
+    Object.assign(e, { x: HALL.x - 11, z: HALL.z - 6 });
+    for (let i = 0; i < 180; i++) tick();
+    assert.ok(rig.near < .1);
+    const before = rig.yaw;
+    rig.turn(1, 0);
+    tick();
+    assert.ok(Math.abs(Math.sin(rig.yaw - before) + Math.sin(1)) < 1e-6);
+  }
+});
+
 test('a practised player\'s minute with the Listener: his chest seen in 90 % of the frames, never hidden 1 s', () => {
   const run = FIGHTS['listener-1'].setup({ seed: 7 });
-  let frames = 0, shown = 0, gap = 0, worst = 0;
+  let frames = 0, shown = 0, gap = 0, worst = 0, previous, peak = 0;
   fly(run, eyeFor(isle, [caveView]), 'skilled', 60 * 60, (rig, r) => {
+    if (previous != null) {
+      const delta = rig.yaw - previous;
+      peak = Math.max(peak, Math.abs(Math.atan2(Math.sin(delta), Math.cos(delta))) * 60 * 180 / Math.PI);
+    }
+    previous = rig.yaw;
     frames++;
     if (seen(rig, r)) { shown++; gap = 0; } else worst = Math.max(worst, ++gap);
   });
-  console.log(`listener eye: seen ${(100 * shown / frames).toFixed(1)} % of ${frames}, longest hidden ${worst} ticks`);
+  console.log(`listener eye: seen ${(100 * shown / frames).toFixed(1)} % of ${frames}, longest hidden ${worst} ticks, peak turn ${peak.toFixed(2)}°/s`);
+  assert.ok(peak <= 80.001, `auto turn ${peak}°/s`);
   assert.ok(shown / frames >= .9, `seen in ${(100 * shown / frames).toFixed(1)} % of ${frames}`);
   assert.ok(worst < 60, `hidden at most ${worst} ticks in a row`);
 });

@@ -22,6 +22,8 @@ const CRYSTAL = [.52, .72, .92], CRYSTAL_ROSE = [.95, .62, .86], DULL = [.42, .4
 // Parts a vertex may be: what the shader does with it.
 const PLAIN = 0, CHAR = 1, SHINE = 2, SEAM = 3, CRACK = 4, FIRE_BOWL = 5, LEAVES = 6, TRUNK = 7, LAMP = 8;
 const ROWS = 3, SLOTS = 256, STATIC = SLOTS - 1;
+const hallBell = thing => thing.kind === 'cluster' && thing.fight === 'listener';
+const BELL = SHINE + .25; // Same crystal light, with a gap for the hero.
 
 // ---------------------------------------------------------------- shapes, built once
 
@@ -125,10 +127,11 @@ function shapeOf(thing) {
     // (rose on the road, blue aside); a prism in its socket; the dull crystal, grey and clouded.
     case 'cluster': {
       const h = thing.size ?? 2.4, colour = thing.family === 'blue' ? CRYSTAL : CRYSTAL_ROSE;
+      const part = hallBell(thing) ? BELL : SHINE;
       return [0, 1, 2, 3, 4].map(i => {
         const k = i ? .45 + .12 * ((i * 7) % 4) : 1, a = s * 3 + i * 1.256, r = i ? .45 + .1 * (i % 2) : 0;
         return shaped(new THREE.OctahedronGeometry(.16 * h * k, 0).scale(1, 2.6, 1).translate(0, .42 * h * k, 0)
-          .rotateZ(i ? (i % 2 ? .38 : -.34) : .06).rotateY(a).translate(Math.cos(a) * r * h * .3, 0, Math.sin(a) * r * h * .3), colour, SHINE);
+          .rotateZ(i ? (i % 2 ? .38 : -.34) : .06).rotateY(a).translate(Math.cos(a) * r * h * .3, 0, Math.sin(a) * r * h * .3), colour, part);
       });
     }
     case 'prism': return [shaped(cyl(.42, .5, 1.5, 6, .3), CRYSTAL_ROSE, SHINE), shaped(cyl(.62, .66, .3, 8, 0), STONE_DARK)];
@@ -268,6 +271,17 @@ if (vPart > 5.5 && vHeat > 0.) {
 }
 // A crystal: pale, lit from within; warm when fire touched it, bright for a minute after the Dawn.
 if (vPart > 1.5 && vPart < 2.5) {
+  // A hall bell can sit on the eye line even with its column cut away.
+  // Project its facets onto the plane of his chest, keeping the lit rim.
+  if (vPart > 2.125) {
+    vec3 hero = (viewMatrix * vec4(uThorn.xyz, 1.)).xyz;
+    vec3 shard = (viewMatrix * vec4(vAt, 1.)).xyz;
+    if (hero.z < shard.z && shard.z < 0.) {
+      vec2 gap = shard.xy * (hero.z / shard.z) - hero.xy;
+      float rim = length(gap * vec2(1., .54));
+      if (rim < .46 || (rim < .68 && hash1(floor(gl_FragCoord.xy)) > smoothstep(.46, .68, rim))) discard;
+    }
+  }
   float edge = pow(1. - abs(dot(n, v)), 2.);
   c = mix(c, vec3(.85, .95, 1.), edge * .5);
   // A rose crystal (the cave's road) glows its own rose; the others the old pale blue.
@@ -746,8 +760,10 @@ export function makeToys(kit, level, ground) {
   const geometry = pieces.length ? mergeGeometries(pieces) : new THREE.BufferGeometry();
   for (const g of pieces) g.dispose();
   const uniforms = { uToys: { value: texture } };
-  const material = toon({ key: 'toys', head: 'varying vec3 vTint; varying float vPart; varying float vHeat; varying float vGlow; varying vec3 vLocal;\n',
+  uniforms.uThorn = shared.uSee;
+  const material = toon({ key: 'toys', head: 'uniform vec4 uThorn; varying vec3 vTint; varying float vPart; varying float vHeat; varying float vGlow; varying vec3 vLocal;\n',
     vertexHead: THINGS_HEAD, normal: THINGS_NORMAL, vertex: THINGS_VERTEX, albedo: THINGS_ALBEDO, uniforms });
+  if (things.some(hallBell)) material.userData.sightCut = true;
   const mesh = new THREE.Mesh(geometry, material);
   mesh.customDepthMaterial = depth({ key: 'toys', vertexHead: 'vec3 vTint; float vPart; float vHeat; float vGlow; vec3 vLocal;\n' + THINGS_HEAD, vertex: THINGS_SHADOW, uniforms });
   mesh.castShadow = mesh.receiveShadow = true;

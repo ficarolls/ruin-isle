@@ -880,6 +880,8 @@ Object.assign(SOUNDS, {
   turn: fixed('toyChime', 2), heard: null, roostWake: null, roost: null, grounded: fixed('toyThud', 2), lurkWake: null,
   dig: fixed('toyRoll', 1), surface: fixed('toyThud', 2), swell: fixed('toyGroan', 2), thrownOut: fixed('toyThud', 3),
   echo: fixed('toyBoom', 3), hammer: null, seal: fixed('toyGlow', 3), listen: fixed('heartbeat', 3), bellSmash: fixed('toyBoom', 3), listenerWake: null, giveUp: null, dorn: null, whistle: null,
+  guardianFinale: fixed('guardianShift', 3), vaultDown: fixed('toyBoom', 3),
+  vaultFall: sound(e => e.what === 'column' ? noSound : 'toyStone0', 2),
   echoNote: fixed('toyChime', 2), echoFlat: fixed('toyClang', 1), echoBack: fixed('toyGlow', 3)
 });
 

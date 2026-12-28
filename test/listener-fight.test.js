@@ -6,7 +6,8 @@ import { step } from '../src/sim.js';
 import { whole } from '../src/toys.js';
 import { HALL, LISTENER_AT } from '../src/levels/isle/cave/land.js';
 import { BELLS } from '../src/levels/isle/cave/toys.js';
-import { LISTENER, RINGS, fightOf } from '../src/levels/isle/cave/listener.js';
+import { make } from '../src/levels/isle/cave/noise.js';
+import { LISTENER, RINGS, SPEC, fightOf } from '../src/levels/isle/cave/listener.js';
 import { caveRun, place } from './cave-run.js';
 
 /** A run in her hall with the seal open: the hero at `at`, inside, so she wakes on the next tick. */
@@ -20,6 +21,61 @@ function hall(at) {
   return run;
 }
 const pocket = deg => ({ x: HALL.x + Math.cos(deg * Math.PI / 180) * 9.5, z: HALL.z + Math.sin(deg * Math.PI / 180) * 9.5 });
+
+// In the third part her outside ring crosses the bearing of a noise behind
+// the east pillar. The old shorter-side choice reversed 118 times in 133 ticks.
+function behindPost() {
+  const run = { tick: 10137, story: {} };
+  const e = { state: 'move', part: 2, x: 138, z: -307.48, ring: 12, radius: SPEC.radius,
+    goal: { x: 133.73306, z: -310.96579, tick: 10120 } };
+  return { run, e };
+}
+
+function turn(run, e) {
+  const x = e.x - HALL.x, z = e.z - HALL.z;
+  SPEC.walk(run, e);
+  run.tick++;
+  return Math.sign(x * (e.z - HALL.z) - z * (e.x - HALL.x));
+}
+
+test('the same sound keeps one way around the pillar, including across a restore (tick 10137)', () => {
+  let { run, e } = behindPost();
+  for (let i = 0; i < 120; i++) {
+    if (i === 20) ({ run, e } = JSON.parse(JSON.stringify({ run, e })));
+    if (SPEC.target(run, e)) break;
+    assert.equal(turn(run, e), -1);
+  }
+  assert.ok(run.tick > 10157);
+  assert.equal(SPEC.target(run, e), e.goal);
+  assert.equal(e.goal.around, undefined);
+});
+
+test('a new sound can reverse her detour and forgetting it restores her clockwise walk', () => {
+  const { run, e } = behindPost();
+  for (let i = 0; i < 12; i++) {
+    assert.equal(SPEC.target(run, e), null);
+    assert.equal(turn(run, e), -1);
+  }
+  make(run, { x: 133, z: -310, y: HALL.y, r: 30, by: 'hero' });
+  run.tick++;
+  assert.equal(SPEC.target(run, e), null);
+  assert.equal(turn(run, e), 1);
+  run.tick += SPEC.forget + 1;
+  assert.equal(SPEC.target(run, e), null);
+  assert.equal(e.goal, null);
+  assert.equal(turn(run, e), -1);
+});
+
+test('off the ring, the step past the base of a post does not shove her backwards (tick 10465)', () => {
+  const run = { tick: 10465, story: {} };
+  const e = { state: 'move', part: 2, x: 118.33, z: -316.25, ring: 12, radius: SPEC.radius,
+    goal: { x: 122.9907, z: -317.20257, tick: 10438 } };
+  for (let i = 0; i < 150 && !SPEC.target(run, e); i++) {
+    assert.equal(turn(run, e), 1);
+    for (const b of BELLS) assert.ok(Math.hypot(e.x - b.x, e.z - b.z) >= e.radius + b.column.r);
+  }
+  assert.ok(SPEC.target(run, e));
+});
 
 test('the Listener wakes on her far ring when he is in, the door shut behind him; still in a pocket, she passes him by and never touches him', () => {
   const run = hall(pocket(176)), e = fightOf(run);

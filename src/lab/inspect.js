@@ -74,7 +74,7 @@ const states = {
     roar: ['move', 'tell'], kneel: ['move', 'tell', 'dying'], dying: [] },
   // The engine of guardian.js: a part's border or zero may come in any state but a change of part.
   guardian: { sleep: ['move'], move: ['tell', 'stun', ...awake], tell: ['move', 'open', 'recover', 'stun', ...awake],
-    open: ['move', 'tell', 'stun', ...awake], recover: ['move', 'tell', 'stun', ...awake], stun: ['move', 'tell', ...awake], shift: ['move', 'tell'], awake: [] }
+    open: ['move', 'tell', 'stun', ...awake], recover: ['move', 'tell', 'stun', ...awake], stun: ['move', 'tell', ...awake], shift: ['move', 'tell'], finale: ['awake'], awake: [] }
 };
 
 const kingStates = {
@@ -526,7 +526,7 @@ export function createInspector(run) {
       // A counter ends the whole attack; a guardian's change of part or waking takes back what was still to land;
       // the vigil's downed, catch, caught, stagger, still, finish, doom and spare do the same for the King and the colossus.
       // `withdraw`: a place takes a foe back whole (Mother Tide sinks when he leaves her trench).
-      const ends = ['kill', 'flinch', 'roar', 'kneel', 'counter', 'guardianPart', 'awake', 'foeFall', 'withdraw',
+      const ends = ['kill', 'flinch', 'roar', 'kneel', 'counter', 'guardianPart', 'guardianFinale', 'awake', 'foeFall', 'withdraw',
         ...(run.level === 'vigil' ? ['downed', 'catch', 'caught', 'stagger', 'still', 'finish', 'doom', 'spare'] : [])];
       const cancelled = new Set(events.filter(e => ends.includes(e.type)).map(e => e.id));
       blockFlight(events);
@@ -551,8 +551,12 @@ export function createInspector(run) {
       const doom = king && e.state === 'move' && doomFrom.includes(past) && events.some(event => event.id === e.id && event.type === 'doom');
       const risesAfterDuel = king && run.stepName === 'fall' && past === 'kneel' && e.state === 'still';
       const looms = king && run.stepName === 'fall' && e.state === 'loom';
+      const finale = e.state === 'finale' && guardianSpec(e)?.finale &&
+        (past === 'finale' || events.some(x => x.type === 'guardianFinale' && x.id === e.id));
+      const inSun = e.guard === 'listener' && e.state === 'open' && run.story.vault?.face === tick;
       after.set(e.id, e.state);
-      if (!allowed || !Object.hasOwn(allowed, e.state) || past && past !== e.state && !allowed[past]?.includes(e.state) && !doom && !risesAfterDuel && !looms) {
+      if (!allowed || !Object.hasOwn(allowed, e.state) || (e.state === 'finale' ? !finale :
+          past && past !== e.state && !allowed[past]?.includes(e.state) && !doom && !risesAfterDuel && !looms && !inSun)) {
         fault('states', e.id, `${e.type} switched from ${past ?? 'entry'} to ${e.state}`);
       }
       if (past !== e.state) count(`${e.type}:${past ?? 'entry'}>${e.state}`);

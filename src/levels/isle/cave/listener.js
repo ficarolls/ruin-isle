@@ -4,13 +4,14 @@
 // columns; heard, she goes for the point: a snap of her head near, a low sweep, a charge from afar along her body's
 // path. Struck in the side, a bell crystal on a column calls her there: she smashes it and stands with her back
 // turned, open. A move that finds no one where she heard him leaves her listening, and open a moment if he went away.
-// Part 1 only so far (the driver's word, 27.12): parts 2 and 3 hold her first part's moves until they are built.
+// When she rises, three sound fronts fan out from the noise's bearing. The vault answers her charge.
 // Rules only: her table here, her place's sense in the hooks; numbers in LISTENER.
 import { distance, facingToward, position } from '../../../enemies.js';
 import { breakThing, whole } from '../../../toys.js';
 import { HALL } from './land.js';
 import { listen } from './noise.js';
 import { BELLS } from './toys.js';
+import { finale, lastColumn } from './vault.js';
 
 /** The hall's rings and columns: two gold rings she walks, six columns between them with a bell crystal each. */
 export const RINGS = [12, 7];
@@ -26,18 +27,22 @@ export const LISTENER = {
   name: 'listener', hp: 2400, keeps: 1, radius: 1.2, speed: 2, tall: 6, tire: 3, rest: 120, shift: 150, recover: 24,
   armor: .2, vulnerable: 1.5, leash: 13.5, shrug: 3, heavy: .12, stun: 150,
   /** Her walk on a ring and her hurry to a sound behind a column, m/s; how long she listens where she struck; open after a miss, at a smashed bell. */
-  walk: 2, hurry: 4.5, listen: 120, forget: 600, missed: 110, bell: 120, missedFrom: 3, bellNear: 3.5,
+  walk: 2, hurry: 4.5, listen: 120, forget: 600, doubt: 360, sameSpot: 2, missed: 110, bell: 120, missedFrom: 3, bellNear: 3.5,
   /** The charge: her run from the end of the scrape to the hit, and how far it goes at most. */
   charge: { run: 32, far: 18 },
   parts: [
     { below: 1, moves: ['snap', 'sweep', 'charge'] },
-    // Parts 2 and 3 are still to be built (anger, the icicles, the vault): her first part's moves hold them.
-    { below: 2 / 3, moves: ['snap', 'sweep', 'charge'], enter: 'anger' },
-    { below: 1 / 3, moves: ['snap', 'sweep', 'charge'], enter: 'vault' }
+    { below: 2 / 3, moves: ['snap', 'sweep', 'charge', 'beam'], enter: 'anger' },
+    { below: 1 / 3, moves: ['snap', 'sweep', 'charge', 'beam', 'shards'], enter: 'vault' }
   ],
   moves: {
     snap: { near: 0, far: 4.5, glint: 'white', amount: 1, hits: [at(34, { kind: 'sector', r: 4, arc: 90, ahead: .8 })] },
     sweep: { near: 0, far: 6, glint: 'violet', amount: 1, hits: [at(40, { kind: 'sector', r: 6, arc: 200, low: true })] },
+    // Width in touches() is half the width of the whole front.
+    beam: { near: 0, far: 20, glint: 'violet', amount: 1, hits: [-40, 0, 40].map((angle, i) =>
+      at(44 + i * 14, { kind: 'line', on: 'beam', angle, length: 18, width: .6 })) },
+    shards: { near: 0, far: 12, glint: 'violet', amount: 1, hits: [[0, 0], [-2.5, 0], [2.5, 0], [0, -2.5]].map(([side, along], i) =>
+      at(50 + i * 12, { kind: 'circle', on: 'shards', side, along, r: 1.3 })) },
     // A line as wide as her body, as long as her run to the point heard (`mark` cuts it at the first column or wall).
     // Heard from farther than her line: she runs at it all the same, her line as long as it goes.
     charge: { near: 5, far: 30, glint: 'violet', amount: 2, paced: false, hits: [at(60, { kind: 'line', length: 18, width: 3, on: 'charge' })] }
@@ -50,12 +55,34 @@ export const fightOf = run => run.enemies.find(e => e.guard === 'listener') ?? n
 function target(run, e) {
   const heard = listen(run, e, 'hall', 0);
   // What she heard she goes for until she has struck there, or a newer sound calls her (or it is long gone).
-  if (heard && (!e.goal || e.ears.heardTick > e.goal.tick)) e.goal = { x: heard.x, z: heard.z, tick: e.ears.heardTick };
+  if (heard && (!e.goal || e.ears.heardTick > e.goal.tick)) {
+    e.goal = { x: heard.x, z: heard.z, tick: e.ears.heardTick };
+    // After missing, she tests the next lure in the same spot. A ringing crystal
+    // always convinces her, as does a fresh sound somewhere else.
+    if (e.ears.by === 'hero' && e.doubt?.until >= run.tick && distance(heard, e.doubt) < LISTENER.sameSpot) {
+      e.goal.half = distance(e, heard) / 2;
+      e.doubt = null;
+    }
+  }
   if (e.goal && run.tick - e.goal.tick > LISTENER.forget) e.goal = null;
   const at = e.goal;
+  if (at?.half != null) return null;
   // A column between her and it: she goes round first (walk), on her ring towards it.
-  if (at && e.state === 'move' && pathBlocked(run, e, at)) return null;
+  if (at && e.state === 'move') {
+    if (pathBlocked(run, e, at)) {
+      // Crossing the bearing of the sound does not mean she has cleared the post.
+      // Keep the side on this particular sound so a replacement starts afresh.
+      at.around ??= sideTo(e, at);
+      return null;
+    }
+    delete at.around;
+  }
   return at;
+}
+
+function sideTo(e, at) {
+  const a = Math.atan2(e.z - HALL.z, e.x - HALL.x);
+  return Math.sign(Math.sin(Math.atan2(at.z - HALL.z, at.x - HALL.x) - a)) || -1;
 }
 
 /** Whether a column stands in her body's way within 3 m on the straight line to `at`. */
@@ -71,10 +98,22 @@ const ringPoint = (a, r) => ({ x: HALL.x + Math.cos(a) * r, z: HALL.z + Math.sin
 
 /** Heard nothing: she stands and listens where she struck, else walks her ring clockwise (seen from above). */
 function walk(run, e) {
+  const goal = e.goal;
+  if (goal?.half != null) {
+    const pace = Math.min(LISTENER.hurry / 60, distance(e, goal) - goal.half);
+    Object.assign(e, facingToward(e, goal));
+    const next = { x: e.x + pace * e.fx, z: e.z + pace * e.fz };
+    if (pace > 1e-6 && !blocked(run, next, e.radius)) Object.assign(e, next);
+    else {
+      e.goal = e.ears.at = null;
+      e.listenUntil = run.tick + LISTENER.listen;
+    }
+    return true;
+  }
   if (e.listenUntil > run.tick) return true;
   const r = e.ring ?? RINGS[0], a = Math.atan2(e.z - HALL.z, e.x - HALL.x);
   // Heard behind a column: round it on her ring the short way towards the sound; else clockwise.
-  const heard = e.goal, toward = heard ? Math.sign(Math.sin(Math.atan2(heard.z - HALL.z, heard.x - HALL.x) - a)) || -1 : -1;
+  const heard = e.goal, toward = heard ? (heard.around ?? sideTo(e, heard)) : -1;
   // A little ahead on her ring: off it, she comes back onto it on a slant. Changing rings, straight along the spoke.
   const to = e.crossing === 'spoke' ? ringPoint(SPOKE, e.ring) : ringPoint(a + toward * 1.2 / r, r), dx = to.x - e.x, dz = to.z - e.z, d = Math.hypot(dx, dz) || 1;
   // Called from behind a column she goes at once and fast (her head and ears already turned): the player must see that
@@ -86,11 +125,18 @@ function walk(run, e) {
   else if (!blocked(run, aside, e.radius)) Object.assign(e, aside, { fx: (aside.x - e.x) / pace, fz: (aside.z - e.z) / pace });
   else {
     // Pressed between a column and her way: a step off the nearest column, to the middle when the wall is near.
-    const c = COLUMNS.reduce((b, k) => Math.hypot(k.x - e.x, k.z - e.z) < Math.hypot(b.x - e.x, b.z - e.z) ? k : b);
+    const last = lastColumn(run), posts = last ? [...COLUMNS, last] : COLUMNS;
+    const c = posts.reduce((b, k) => distance(k, e) < distance(b, e) ? k : b);
     let ox = e.x - c.x, oz = e.z - c.z;
-    if (Math.hypot(e.x - HALL.x, e.z - HALL.z) > HALL.r - e.radius - .3) { ox += HALL.x - e.x; oz += HALL.z - e.z; }
+    if (heard?.around && e.crossing !== 'spoke') {
+      // A radial shove away from the post can undo the previous step. Take its
+      // tangent with the chosen sense of rotation about the hall instead.
+      const sign = (e.x - HALL.x) * ox + (e.z - HALL.z) * oz < 0 ? -toward : toward;
+      [ox, oz] = [-sign * oz, sign * ox];
+    } else if (round > HALL.r - e.radius - .3) { ox += HALL.x - e.x; oz += HALL.z - e.z; }
     const o = Math.hypot(ox, oz) || 1, off = { x: e.x + ox / o * pace, z: e.z + oz / o * pace };
-    if (!blocked(run, off, e.radius) || Math.hypot(off.x - c.x, off.z - c.z) > Math.hypot(e.x - c.x, e.z - c.z)) Object.assign(e, off);
+    if (!blocked(run, off, e.radius) || (distance(off, c) > distance(e, c) &&
+        (!last || distance(off, last) >= e.radius + last.r))) Object.assign(e, off);
   }
   // One lap on a ring, then the other: the angle she has walked round, unwrapped.
   const now = Math.atan2(e.z - HALL.z, e.x - HALL.x), turned = Math.atan2(Math.sin(a - now), Math.cos(a - now));
@@ -106,6 +152,8 @@ function walk(run, e) {
 /** Whether a body of radius `r` at `p` would stand in a column or out of her hall. */
 function blocked(run, p, r) {
   if (Math.hypot(p.x - HALL.x, p.z - HALL.z) > HALL.r - r) return true;
+  const last = lastColumn(run);
+  if (last && distance(p, last) < r + last.r) return true;
   // The bell grown round a column stands out of it by a tenth: a fifth of a metre clear of both.
   return COLUMNS.some(c => Math.hypot(p.x - c.x, p.z - c.z) < c.r + .2 + r);
 }
@@ -129,6 +177,14 @@ function drive(run, e, move) {
 
 /** Where a hit lands: the charge's line from where she stands, cut where her body would meet a column or the wall. */
 function mark(run, e, shape) {
+  if (shape.on === 'shards') {
+    const { side, along } = shape, { aim, fx, fz, y } = e;
+    return { x: aim.x + fx * along + fz * side, z: aim.z + fz * along - fx * side, fx, fz, y };
+  }
+  if (shape.on === 'beam') {
+    const yaw = Math.atan2(e.fx, e.fz) + shape.angle * Math.PI / 180;
+    return { ...position(e), y: e.y, fx: Math.sin(yaw), fz: Math.cos(yaw) };
+  }
   if (shape.on !== 'charge') return null;
   const aim = e.aim ?? position(e), length = chargeLength(run, e, aim);
   e.run = { x: e.x, z: e.z, length };
@@ -153,9 +209,12 @@ function opening(run, e, move, cast, events) {
     events.push({ type: 'bellSmash', id: e.id, bell: bell.id, ...position(bell) });
     return LISTENER.bell;
   }
-  if (e.landed !== cast && Math.hypot(run.hero.x - aim.x, run.hero.z - aim.z) > LISTENER.missedFrom) return LISTENER.missed;
+  if (e.landed !== cast && Math.hypot(run.hero.x - aim.x, run.hero.z - aim.z) > LISTENER.missedFrom) {
+    if (e.part > 0) e.doubt = { ...position(aim), until: run.tick + LISTENER.doubt };
+    return LISTENER.missed;
+  }
   return 0;
 }
 
 /** The Listener as the engine knows her: her table and her place's sense. The part gives her (make.js `guardians`). */
-export const SPEC = { ...LISTENER, target, walk, drive, mark, opening };
+export const SPEC = { ...LISTENER, target, walk, drive, mark, opening, finale };

@@ -7,7 +7,7 @@ import { MEADOW } from '../meadow/full/land.js';
 import { HEARTH, built } from '../../../../levels/isle/hearth/land.js';
 import { PAVING, SQUARE } from '../../../../levels/isle/hearth/village.js';
 import { POOL_HEAD, POOL_LIGHT } from './pools.js';
-import { drawnByCave } from '../cave/index.js';
+import { drawnByCave, reachesHall } from '../cave/index.js';
 import { BOUNDS as FOREST } from '../../../../levels/isle/forest/land.js';
 
 // The grid the rules read the Hearth's floor from (levels/isle/body.js): the same corners and triangles; what grows on
@@ -226,16 +226,20 @@ export function makeBodyLand(toon, pools) {
   const ROCKS = 150, rocks = new THREE.InstancedMesh(new THREE.DodecahedronGeometry(1, 0), toon({
     key: 'isle-rocks', albedo: 'diffuseColor.rgb = mix(vec3(.31, .28, .29), vec3(.52, .45, .39), vnoise(vAt.xz * .35 + vAt.y * .5));\n'
   }), ROCKS);
-  n = 0;
+  n = kept = 0;
   for (let guard = 0; n < ROCKS && guard < ROCKS * 30; guard++) {
     const x = 36 + next() * 200, z = -120 - next() * 240, y = onBody(x, z);
     // Not in the wreck coast's box (z under -334): its own land is drawn there, and the sea goes out (isle-shore).
     if (y === null || y < 2.4 || Math.hypot(x - HEARTH.x, z - HEARTH.z) < 36 || drawnByCave(x, z) || z < -334) continue;
     const k = 1.2 + Math.pow(next(), 2) * 4.5;
     q.setFromEuler(new THREE.Euler(next() * 3, next() * 6.28, next() * 3));
-    rocks.setMatrixAt(n++, m.compose(p.set(x, y - k * .35, z), q, s.set(k * (.8 + next() * .6), k * (.5 + next() * .4), k * (.8 + next() * .6))));
+    s.set(k * (.8 + next() * .6), k * (.5 + next() * .4), k * (.8 + next() * .6));
+    // Count the original pose even if its bounding sphere reaches the hall. Never draw a replacement.
+    n++;
+    if (reachesHall(x, z, Math.max(s.x, s.y, s.z))) continue;
+    rocks.setMatrixAt(kept++, m.compose(p.set(x, y - k * .35, z), q, s));
   }
-  rocks.count = n;
+  rocks.count = kept;
   rocks.castShadow = true;
   rocks.frustumCulled = false;
   rocks.name = 'body-rocks';
