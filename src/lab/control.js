@@ -478,6 +478,20 @@ export function createLab(game) {
       const bot = huntBot(style), picture = globalThis.__huntPicture, eye = game.rig.camera, v = new THREE.Vector3();
       const framed = p => { v.copy(p).project(eye); return v.z < 1 && Math.abs(v.x) <= 1 && Math.abs(v.y) <= 1; };
       const where = h => h.x < -74 ? 'forest' : h.x < -26 ? 'field' : 'village';
+      // What refuses the eye: along the line from his chest out through the eye, to 12 m, the first test that says no
+      // (the isle camera's inside: land, gradient, closed, rock-box, disc, eyeBlock (and whose), platform) and where.
+      const eyeWhy = run => {
+        const place = game.view?.stage?.camera, parts = game.view?.stage?.parts ?? [];
+        if (!place?.blocked) return null;
+        const from = new THREE.Vector3(run.hero.x, run.hero.y + 1.35, run.hero.z), way = eye.position.clone().sub(from).normalize();
+        for (let d = .4; d < 12; d += .3) {
+          const p = from.clone().addScaledVector(way, d), why = place.blocked(p.x, p.y, p.z, run);
+          if (!why) continue;
+          const who = why === 'eyeBlock' ? parts.filter(v => v.eyeBlock?.(p.x, p.y, p.z, run)).map(v => v.name).join('+') : '';
+          return `${why}${who ? ':' + who : ''} at ${d.toFixed(1)} m (${p.x.toFixed(1)}, ${p.y.toFixed(1)}, ${p.z.toFixed(1)})`;
+        }
+        return 'free';
+      };
       const warnings = [];
       let now = null, frames = 0;
       driving = () => bot(game.run);
@@ -492,7 +506,7 @@ export function createLab(game) {
             now.ticks++;
             if (picture.shadowPoints().some(framed)) now.shadow++;
             // Where the shadow and he stand in the picture (x, y from -1 to 1) at three ticks of it, to see why it was missed.
-            if (h.t % 12 === 6) { const at = p => (v.copy(p).project(eye), [+v.x.toFixed(2), +v.y.toFixed(2)]); (now.seen ??= []).push({ t: h.t, shadow: at(picture.shadow), hero: at(new THREE.Vector3(run.hero.x, run.hero.y + 1, run.hero.z)), palm: at(picture.hand()[0]), aside: +(game.rig.heading - game.rig.yaw).toFixed(2), eye: +eye.position.distanceTo(new THREE.Vector3(run.hero.x, run.hero.y + 1, run.hero.z)).toFixed(1) }); }
+            if (h.t % 12 === 6) { const at = p => (v.copy(p).project(eye), [+v.x.toFixed(2), +v.y.toFixed(2)]); (now.seen ??= []).push({ t: h.t, shadow: at(picture.shadow), hero: at(new THREE.Vector3(run.hero.x, run.hero.y + 1, run.hero.z)), palm: at(picture.hand()[0]), aside: +(game.rig.heading - game.rig.yaw).toFixed(2), eye: +eye.position.distanceTo(new THREE.Vector3(run.hero.x, run.hero.y + 1, run.hero.z)).toFixed(1), why: eyeWhy(run) }); }
             if (picture.hand().some(framed)) now.hand++;
           }
           if (stop && h && h.phase === stop.phase && h.t >= (stop.t ?? 0) && (!stop.field || where(run.hero) === 'field')) break;

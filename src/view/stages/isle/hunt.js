@@ -41,10 +41,13 @@ const FINGERS = ['Index', 'Middle', 'Ring', 'Pinky'];
 const HAND_HEAD = /* glsl */`
 uniform float uHeat, uFlare, uGone;
 varying vec3 vHand; varying float vTip;`;
+// Never black: what of it comes within a few metres of the eye thins away (a dither, as the great foes' see-through),
+// and what stands between the eye and him is seen through (toon see, its own uSee: his middle, w how much).
 // The rest point of the skin (the hand's own metres: wrist at 0, fingers along +z): the smoke and the seams keep to
 // the hand however it moves.
 const HAND_VERTEX = 'vHand = position; vTip = aTip;';
 const HAND_ALBEDO = /* glsl */`
+if (hash1(floor(gl_FragCoord.xy) + 7.) > smoothstep(2., 7., length(vAt - cameraPosition))) discard;
 vec3 ink = diffuseColor.rgb, q = vHand * .45;
 float smoke = vnoise(q.xz * 1.5 + vec2(q.y * 1.7, -uTime * .5)) * .62 + vnoise(q.xy * 4.2 + vec2(q.z * 3.1, -uTime * .9)) * .38;
 // The forearm goes into the sleeve: eaten from the elbow toward the wrist, and all of it when it goes.
@@ -190,16 +193,19 @@ function turn(j, ax, a, ay = 0, b = 0) {
 export const huntView = {
   /**
    * The eye in the hunt (src/camera.js asks): turned up to 25 degrees toward the side the hand stalks on (as far as it
-   * has room), 8 degrees higher, looking 1.5 m higher and 14 degrees wider, while it is near him (not in the dark's first coming, nor after the
+   * has room), 8 degrees higher, 4 m farther back (about 11.5 m, 14.5 m on a tall screen, eased in as the dark falls),
+   * looking 1.5 m higher and 14 degrees wider, while it is near him (not in the dark's first coming, nor after the
    * circle), so the hand over him is in the picture. The keys walk by the eye's heading as for any turn aside; a key
    * held keeps its way.
    */
   chase(run, yaw) {
     const h = run.hunt;
-    if (!h || run.tale?.hunt !== 'active' || run.status !== 'play' || h.phase === 'burn' || h.phase === 'dark' && h.t < 120) return null;
+    if (!h || run.tale?.hunt !== 'active' || run.status !== 'play' || h.phase === 'burn') return null;
+    // As the dark falls the eye only draws back; it turns to the hand once the hand is near.
+    if (h.phase === 'dark' && h.t < 120) return { aside: 0, lift: 0, raise: 0, wider: 0, back: 4 };
     const rel = Math.atan2(h.hand.x - run.hero.x, h.hand.z - run.hero.z) - yaw, side = Math.sin(rel) >= 0 ? 1 : -1;
     // Tuned by the warnings' frame count (src/lab/control.js huntWatch); a lower eye was squeezed against the banks.
-    return { aside: side * 25 * Math.PI / 180, lift: 8 * Math.PI / 180, raise: 1.5, wider: 14 };
+    return { aside: side * 25 * Math.PI / 180, lift: 8 * Math.PI / 180, raise: 1.5, wider: 14, back: 4 };
   },
   name: 'hunt',
   files: ['hand'],
@@ -219,9 +225,9 @@ export const huntView = {
     const si = g.attributes.skinIndex, sw = g.attributes.skinWeight, tip = new Float32Array(si.count);
     for (let i = 0; i < si.count; i++) for (let k = 0; k < 4; k++) tip[i] += tipBone[si.getComponent(i, k)] * sw.getComponent(i, k);
     g.setAttribute('aTip', new THREE.BufferAttribute(tip, 1));
-    const handU = { uHeat: { value: 1 }, uFlare: { value: 0 }, uGone: { value: 0 } };
+    const handU = { uHeat: { value: 1 }, uFlare: { value: 0 }, uGone: { value: 0 }, uSee: { value: new THREE.Vector4() } };
     skin.material = toon({ key: 'hunt-hand', map: skin.material.map, head: HAND_HEAD, vertexHead: 'attribute float aTip;\n', uniforms: handU,
-      vertex: HAND_VERTEX, albedo: HAND_ALBEDO, after: HAND_AFTER, ash: false });
+      vertex: HAND_VERTEX, albedo: HAND_ALBEDO, after: HAND_AFTER, ash: false, see: true });
     skin.castShadow = skin.receiveShadow = false;
     skin.name = 'hunt-hand';
     const rig = rigOf(model);
@@ -414,9 +420,22 @@ export const huntView = {
         for (const key of ['open', 'claws', 'fist', 'heat', 'flare', 'pitch', 'droop']) look[key] += (w[key] - look[key]) * ease;
         // Its fingers turn toward him, slowly; over him it keeps its heading.
         const hero = run.hero, dx = hero.x - x, dz = hero.z - z;
-        const yawWant = Math.hypot(dx, dz) > 2.5 ? Math.atan2(dx, dz) : look.yaw ?? 0;
+        let yawWant = Math.hypot(dx, dz) > 2.5 ? Math.atan2(dx, dz) : look.yaw ?? 0;
+        // Its strike comes down across the eye's line, never onto the eye: from the lock (and while it lies, or beats
+        // him down) its fingers point across the picture, a little toward the eye's side, and its back and sleeve lie
+        // on the far side, toward where it came from.
+        const across = h.phase === 'reach' ? smooth(t.lock - 8, t.lock, tt) : ['stuck', 'beat'].includes(h.phase) ? 1 : 0;
+        const cam = frame.camera?.position;
+        if (across > 0 && cam) {
+          let fx = hero.x - cam.x, fz = hero.z - cam.z;
+          const fl = Math.hypot(fx, fz) || 1; fx /= fl; fz /= fl;
+          const from = h.lockedFrom ?? h.hand, side = Math.sign((from.x - hero.x) * -fz + (from.z - hero.z) * fx) || 1;
+          const gx = fz * side * .85 - fx * .3, gz = -fx * side * .85 - fz * .3;
+          const crossYaw = Math.atan2(gx, gz);
+          yawWant += Math.atan2(Math.sin(crossYaw - yawWant), Math.cos(crossYaw - yawWant)) * across;
+        }
         if (look.yaw === null || still) look.yaw = yawWant;
-        else look.yaw += Math.atan2(Math.sin(yawWant - look.yaw), Math.cos(yawWant - look.yaw)) * (1 - Math.exp(-1.6 * dt));
+        else look.yaw += Math.atan2(Math.sin(yawWant - look.yaw), Math.cos(yawWant - look.yaw)) * (1 - Math.exp(-(across > 0 ? 7 : 1.6) * dt));
         const time = still ? 0 : clock, drift = w.drift;
         const sx = Math.sin(look.yaw), sz = Math.cos(look.yaw);
         // A slow drift and sway while it stalks: something that big never stands still.
@@ -451,6 +470,8 @@ export const huntView = {
         handU.uHeat.value = look.heat;
         handU.uFlare.value = look.flare * (.85 + .15 * Math.sin(time * 9));
         handU.uGone.value = w.gone;
+        // Seen through between the eye and his middle (most at the strike, when it is over him).
+        handU.uSee.value.set(hero.x, hero.y + .8, hero.z, 1.5);
 
         // ---- the sleeve: from the forearm, out along it, then up into the eye
         elbowMark.getWorldPosition(elbow);

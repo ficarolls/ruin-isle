@@ -21,7 +21,7 @@ const DRIFT = 40, FAST = 120, HAND = 1.2;
 export function createCamera() {
   const camera = new THREE.PerspectiveCamera(48, 1, .1, 1400);
   const aheadAt = new THREE.Vector3(), lastTurn = { saves: 0, has: false, pos: new THREE.Vector3(), went: new THREE.Vector3(), q: new THREE.Quaternion(), full: new THREE.Quaternion(), limited: new THREE.Quaternion(), chest: new THREE.Vector3(), ok: false }, pivot = new THREE.Vector3(), look = new THREE.Vector3(), offset = new THREE.Vector3(), shake = new THREE.Vector3(), freeAt = new THREE.Vector3(), seen = {};
-  let handTick = false, steepCap = 80 * RAD, tightSide = 0, aside = 0, asideOn = false, asideFor = 0, yaw = 0, pitch = 20 * RAD, hand = 0, length = 7.5, free = 7.5, spread = 0, trauma = 0, chaseRaise = 0, chaseWider = 0, clock = 0, push = 0, foe = 0, squeeze = 0, vista = 0, fast = 0;
+  let handTick = false, steepCap = 80 * RAD, tightSide = 0, aside = 0, asideOn = false, asideFor = 0, yaw = 0, pitch = 20 * RAD, hand = 0, length = 7.5, free = 7.5, spread = 0, trauma = 0, chaseRaise = 0, chaseWider = 0, chaseBack = 0, clock = 0, push = 0, foe = 0, squeeze = 0, vista = 0, fast = 0;
   // glide: an open cloak, the eye comes in close and a little above; aloft: the hero far over his floor, the eye goes
   // with him; rise: a wall behind a flier lifts the eye over him; roll: the eye leans with his turn; turnAt: his last way.
   let glide = 0, aloft = 0, rise = 0, risen = false, roll = 0, turnAt = null, rush = 0, lift = 0;
@@ -281,7 +281,9 @@ export function createCamera() {
       // In the glide the hero with his open wing fills about a third of a wide picture and half of a tall one; a stage may
       // open the lens and draw the eye back a little at the full run (place.sprint); never with reduced motion.
       fast = ease(fast, place.sprint && !calm && h.state === 'move' && !h.air ? h.haste : 0, 3, dt);
-      const resting = portrait ? place.portrait.length : place.length, flying = portrait ? 8 : 3.6;
+      // The hunt's eye (chase.back, metres): farther back, eased in slowly as the dark falls; he may become small.
+      chaseBack = ease(chaseBack, place.chase?.(run, yaw)?.back ?? 0, .8, dt);
+      const resting = (portrait ? place.portrait.length : place.length) + chaseBack, flying = portrait ? 8 : 3.6;
       const want = resting + (flying - resting) * glide + spread * 2.1 + foe * 1.5 + near * (portrait ? BACK.tall : BACK.wide) + under * (portrait ? LOW_BACK.tall : LOW_BACK.wide) + vista * (portrait ? 9 : 7) - rush * .5 + fast * (place.sprint?.back ?? 0);
       length = ease(length, want, 2, dt);
       // With a wall at your back the camera climbs and looks down instead of creeping into your hood.
