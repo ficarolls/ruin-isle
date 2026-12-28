@@ -1501,7 +1501,7 @@ glow = vStone.b * vec3(1.15, .98, .58) * (.22 + uHot * 1.4) * (1. - uBroken) * (
           near: filmT !== null && flickOpen(filmT) > 0 || scene?.flick ? 1 : 0 });
         armCracks.value = look.cracks;
         // Both hands hold the cloak in a glide: the sword is put away while the wing is open.
-        const sheathed = wing > .3;
+        const sheathed = wing > .3 || !!scene?.sheathed;
         sword.visible = !kitHeld && !sheathed;
         // A fire just lit: hold the light, then let the steel grow into it (about 1.4 s). Only one fire more, in the
         // same run, after the first picture of it: a loaded save or a new run shows its sword as it is; any other jump
@@ -1523,7 +1523,7 @@ glow = vStone.b * vec3(1.15, .98, .58) * (.22 + uHot * 1.4) * (1. - uBroken) * (
           whole = !(growing.broken && k <= 0);
         }
         broken.value = whole ? 0 : 1;
-        fracture.visible = !whole && !kitHeld && wing <= .3;
+        fracture.visible = !whole && !kitHeld && !sheathed;
         sword.scale.set(swordScale.x * b.width, swordScale.y * (whole ? Math.max(.05, (steel - gripOffset) / bladeTop) : 1), swordScale.z * b.width);
         const blow = h.state === 'strike' ? h.move : null;
         // Active, or just after: a picture that comes after a short active phase still shows the blade, then its fade.

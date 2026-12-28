@@ -3,6 +3,7 @@
 // settle. Views: road (the road's end on the Hearth's rim), tower-low, tower-middle, tower-high (the bell tower from the
 // beach at each level), floater (the bridge across the gut), ledge (the Crown ledge before the trench), hole (the
 // Dawn's hole from its rim at low water), dawn (at its stone), rim-low and deck-low (the floor at low water to the hole).
+import { freeHands } from '../levels/isle/shore/folk.js';
 import { tideGuardian } from '../levels/isle/shore/tide-guardian.js';
 import { hurtGuardian } from '../guardian.js';
 import { apply } from '../toys.js';
@@ -12,7 +13,15 @@ import { FLOATER_AT, HOLE, LEDGE, TOWER, TRENCH } from '../levels/isle/shore/lan
 import { BELLS } from '../levels/isle/shore/index.js';
 import { LEVEL, TIMES } from '../levels/isle/shore/tide.js';
 
+const spot = (x,z,fx = 0,fz = -1,level = 'middle') => ({ at: { x,z }, face: { fx,fz }, level, floated: true });
 const VIEWS = {
+  summit: spot(48,-430,0,-1), approach: spot(59,-339),
+  statue: spot(-43,-341), nib: spot(59,-341), mirel: spot(-43,-342),
+  wheel: spot(-8,-447,0,-1,'low'), burden: spot(-8,-452,0,1,'low'), helped: spot(-44,-342),
+  nest: spot(-96,-447,0,-1,'low'), shell: spot(-68.85,-426.9,-.45,-1,'low'),
+  hall: spot(-139,-432,-1,0,'low'), treasure: spot(-144,-430.8,-1,-.2,'low'),
+  hatch: spot(-135,-425), cabin: spot(127,-386,1,0), cabinOpen: spot(128,-386,1,0),
+  bend: spot(33.7,-433.2,0,1), back: spot(46,-433.2,-1,0), causeway: spot(33,-421,-1,0),
   road: { at: { x: 18, z: -331 }, face: { fx: .2, fz: -1 }, level: 'middle' },
   // The rim and the tower at low water, looking out over the floor to the Dawn's hole (the tone's two views).
   'rim-low': { at: { x: 18, z: -331 }, face: { fx: -.3, fz: -1 }, level: 'low' },
@@ -116,6 +125,10 @@ export function shoreAt(lab, game, { view = 'road', guns = [], walk } = {}) {
     Object.assign(game.run, { status: 'down', downTick: 0 });
     return game.run.tuning.stage.retry;
   }
+  if (view === 'wheel-wave') {
+    game.run.story.tide.t = TIMES.wave + 63;
+    return game.run.tick;
+  }
   const v = VIEWS[view];
   if (!v) throw new Error(`Views: ${Object.keys(VIEWS).join(', ')}`);
   const run = game.run;
@@ -132,6 +145,23 @@ export function shoreAt(lab, game, { view = 'road', guns = [], walk } = {}) {
   if (v.share !== undefined) Object.assign(s.floater, { floated: false, share: v.share, pose: null, prev: null });
   if (v.floated) Object.assign(s.floater, { floated: true, share: 1, pose: null, prev: null });
   if (v.floated === false) Object.assign(s.floater, { floated: false, share: 0, pose: null, prev: null });
+  if (s.wheel) freeHands(run);
+  if (['mirel','wheel','burden','helped','back','causeway','bend','summit'].includes(view)) {
+    run.lit = ['meadow','shore'];
+    s.fight = { state: 'won' };
+    run.powers.flame = true;
+    if (view === 'mirel') run.friends.mirel = 'asleep';
+    if (view === 'helped') run.friends.mirel = 'helped';
+  }
+  if (view === 'hall' || view === 'treasure') {
+    Object.assign(run.hero, { y:-8, py:-8, vy:0, air:0, on:0 });
+    s.hallMist = view === 'hall' ? 'standing' : 'gone';
+  }
+  if (view === 'back' || view === 'causeway' || view === 'bend') {
+    const y = view === 'back' ? 25 : view === 'bend' ? 14 : 3.5;
+    Object.assign(run.hero, { y, py:y, vy:0, air:0 });
+  }
+  if (view === 'cabinOpen') s.cabinOpen = true;
   if (view === 'ledge' || view === 'ledge-west') Object.assign(run.hero, { y: LEDGE.y });
   // On the ship as she floats: stood first on the floor under her, he is set down from over her walk instead.
   // (her walk floats 1.5 m over the still sea, as the level's floaterPose has it; the pose itself waits for a tick)

@@ -1,6 +1,7 @@
 // Mother Tide. The water reads the same pose as the model. In the wall only her shadow shows.
 // Outside it, the head stays over the guardian the sword can strike, even as the jaw moves.
 import * as THREE from 'three';
+import { depth } from '../../../light.js';
 import { clone } from 'three/addons/utils/SkeletonUtils.js';
 import { FIELD, LEAD, TIDE_HITS } from '../../../../levels/isle/shore/tide-guardian.js';
 import { LIFT, saddle } from '../../../../levels/isle/shore/lift.js';
@@ -15,21 +16,37 @@ const clamp = v => Math.min(1, Math.max(0, v));
 function serpent(file, toon, uniforms) {
   const model = clone(file.scene), bones = {}, group = new THREE.Group();
   const flash = { value: 0 }, hero = { value: new THREE.Vector3() };
-  const healed = { value: 0 };
+  const healed = { value: 0 }, seated = { value: 0 };
+  // Fold the crest under the saddles as she settles. Outside the two
+  // narrow strips keep the profile of the fins, including their shadows.
+  const fold = {
+    vertexHead: 'uniform float uSeated;\n',
+    vertexEnd: `
+      if (uSeated > 0.) {
+        vec3 p = (modelMatrix * vec4(transformed, 1.)).xyz;
+        vec2 gap = vec2(length(p.xz - vec2(clamp(p.x, 33.7, 48.), -433.2)),
+                        length(p.xz - vec2(33.7, clamp(p.z, -433.2, -421.35))));
+        float bed = clamp(p.x - 21., 14., 26.) - clamp((p.z + 431.9) * 10.5 / 9.2, 0., 10.5);
+        float tuck = uSeated * (1. - smoothstep(1.45, 3.1, min(gap.x, gap.y)));
+        float dy = min(0., bed - .19 - p.y) * tuck;
+        transformed += inverse(mat3(modelMatrix)) * vec3(0., dy, 0.);
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(transformed, 1.);
+      }`
+  };
   model.traverse(o => {
     if (o.isBone) bones[o.name] = o;
     if (!o.isMesh) return;
     o.material = toon({
       key: 'shore-tide-' + o.name, map: o.material.map, color: o.material.map ? 0xffffff : o.material.color,
-      ash: false, uniforms: { ...uniforms, uTideHit: flash, uHealed: healed, uSwimmer: hero },
+      ash: false, uniforms: { ...uniforms, uTideHit: flash, uHealed: healed, uSeated: seated, uSwimmer: hero },
       head: SERPENT_CLIP.head + 'varying vec3 vMarks; uniform float uTideHit, uHealed; uniform vec3 uSwimmer;\n',
-      vertexHead: 'attribute float _eyes, _sick, _ash;\n',
+      vertexEnd: fold.vertexEnd, vertexHead: fold.vertexHead + 'attribute float _eyes, _sick, _ash;\n',
       vertex: 'vMarks = vec3(_eyes, _sick, _ash);\n',
       albedo: SERPENT_CLIP.albedo + `
         // A small dithered window through scales between the camera and the hero. Nothing behind him is cut.
         vec3 ray = normalize(vAt - cameraPosition), toHero = uSwimmer - cameraPosition;
         float depth = dot(toHero, ray);
-        if (uHealed == 0. && depth > 0. && length(vAt - cameraPosition) < depth - .24) {
+        if (depth > 0. && length(vAt - cameraPosition) < depth - .24) {
           vec3 across = toHero - ray * depth;
           float gap = length(across * vec3(1., .57, 1.));
           float grain = fract(52.982 * fract(dot(gl_FragCoord.xy, vec2(.06711, .00584))));
@@ -40,6 +57,7 @@ function serpent(file, toon, uniforms) {
         glow += vec3(.65, .18, 1.1) * vMarks.y * .32 * (1. - uHealed);
         glow += vec3(.6, .8, .95) * uTideHit;`
     });
+    o.customDepthMaterial = depth({ ...fold, uniforms: { uSeated: seated } });
     o.material.userData.sightCut = true;
     o.castShadow = o.receiveShadow = true;
     o.frustumCulled = false;
@@ -48,7 +66,7 @@ function serpent(file, toon, uniforms) {
   const mixer = new THREE.AnimationMixer(model);
   const clips = Object.fromEntries(file.animations.map(a => [a.name, mixer.clipAction(a).setLoop(THREE.LoopOnce, 1)]));
   const spine = [...Array.from({ length: 24 }, (_, i) => bones['Spine' + (i + 1)]), bones.TailFin];
-  const p = new THREE.Vector3(), dir = new THREE.Vector3(), aim = new THREE.Vector3();
+  const dive = new THREE.Vector3(), p = new THREE.Vector3(), dir = new THREE.Vector3(), aim = new THREE.Vector3();
   const q = new THREE.Quaternion(), parent = new THREE.Quaternion(), rotation = new THREE.Matrix4();
   const rest = spine.map(b => b.quaternion.clone());
   // The file gives the saddle in the author's z-up rest pose. Follow the head bone,
@@ -68,7 +86,7 @@ function serpent(file, toon, uniforms) {
     mixer.update(0);
   }
   // Lay the articulated spine from the neck back into the sea. Each segment retains its authored length.
-  function lay(side, z, time, list) {
+  function lay(side, z, time, list, home = 0) {
     let arc = 0;
     for (let i = 0; i < 24; i++) {
       const bone = spine[i], next = spine[i + 1];
@@ -79,7 +97,18 @@ function serpent(file, toon, uniforms) {
       dir.setFromMatrixPosition(next.matrixWorld).sub(p);
       arc += dir.length();
       const wave = Math.sin(arc * .5 - time * 3);
-      if (healed.value) aim.set(.09 * wave, -1, -.23);
+      if (healed.value) {
+        // Her back settles round the Crown's west corner. Follow the two slopes
+        // of BACK, below their saddles, then let the last rings trail into the sea.
+        aim.set(.09 * wave, -1, -.23);
+        if (home) {
+          const x = Math.max(33.7, p.x - 2);
+          if (p.x > 34.3) aim.set(x - p.x, Math.max(14, x - 21) - 4.8 - p.y, -434.65 - p.z);
+          else if (p.z < -422) aim.set(32.75 - p.x, Math.max(3.5, 14 - (p.z + 431.9) * 10.5 / 9.2) - 3.65 - p.y, 2);
+          else aim.set(.42, -1, .6);
+          aim.normalize().lerp(dive.set(.09 * wave, -1, -.23), 1 - home);
+        }
+      }
       else if (!list) aim.set(side, .012 * Math.sin(arc * .55 - time * 3), .04 * wave);
       else aim.set(side, (FIELD.y + 1.55 + .65 * wave - p.y) * .48, (z + 1.15 * wave - p.z) * .45);
       aim.normalize();
@@ -94,20 +123,22 @@ function serpent(file, toon, uniforms) {
   }
   return {
     group,
-    hero, healed,
+    hero, healed, seated,
     carry(fight, now) {
       const h = saddle(fight, now), age = fight.lift ? now - fight.lift.since : LIFT;
       group.position.set(0, 0, 0);
       group.scale.y = 1;
-      group.rotation.y = -Math.PI / 2;
+      const home = THREE.MathUtils.smoothstep(age, LIFT - 50, LIFT);
+      seated.value = home;
+      group.rotation.y = -Math.PI / 2 * (1 - home);
       model.scale.setScalar(file.scene.userData.tide.tall);
       model.rotation.z = 0;
       pose(age < LIFT ? 'Lift' : 'Healed', age < LIFT ? age / 60 : 0);
       group.updateMatrixWorld(true);
       p.copy(seat).applyMatrix4(bones.Head.matrixWorld);
-      group.position.set(h.x - p.x, h.y - p.y, h.z - p.z);
+      group.position.set(h.x - p.x, h.y - p.y - 1.12 * home, h.z - p.z - 1.04 * home);
       group.updateMatrixWorld(true);
-      lay(0, h.z, now / 60);
+      lay(0, h.z, now / 60, null, home);
       flash.value = 0;
     },
     gape(e, tick, list) {
@@ -203,6 +234,7 @@ export function makeMotherTide(file, toon) {
       const rise = won ? fight.lift ? clamp((run.tick - fight.lift.since) / LIFT) : 1 : 0;
       u.uFall.value = rise * (.38 + .62 * THREE.MathUtils.smoothstep(rise, .36, .64));
       walls.visible = u.uFall.value < 1;
+      body.seated.value = 0;
       body.healed.value = won ? 1 : 0;
       group.visible = run.part === 'shore';
       if (!group.visible) return;

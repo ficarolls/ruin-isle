@@ -1,6 +1,7 @@
 // The wreck coast as a part of the isle (see make.js for what a part gives): its land, the tower of bells, the decks of
 // the wrecks, the floater, the tide that covers and uncovers its floor, where one comes back to from the water.
 // The guardian, the foes, the cannons, the Dawn and the folk come in their own commits (plan.md, step B).
+import { ROOF, PIERS, WAY_HOME, PLUG, STAIR, indoors } from './secrets.js';
 import { SUMMIT, saddleBoards } from './lift.js';
 import { wreckBoards, wreckSolids } from './narrow.js';
 import { BOUNDS, CROWN, FLOATER, FLOATER_AT, LEDGE, MAST, SPOTS, TOWER, TRENCH, WRECKS, land } from './land.js';
@@ -25,7 +26,7 @@ export const FIXED = [
   wreck(4010, 'kettle', WRECKS.kettle),
   wreck(4020, 'gull', WRECKS.gull),
   wreck(4030, 'barrow', WRECKS.barrow),
-  MIREL_HULL
+  MIREL_HULL, ...ROOF, ...PIERS
 ];
 
 /** The three bells on the tower's beam, over its deck's sea side, struck from the deck. */
@@ -104,6 +105,8 @@ function floaterSolids(run) {
   const out = [{ box: true, x: p.x, z: p.z, hx: FLOATER.beam / 2, hz: FLOATER.long / 2, low: -14, high: p.y - .5, name: 'floater-hull' }];
   for (const side of [-1, 1]) out.push({ box: true, x: x(side), z: p.z, hx: .08, hz: FLOATER.long / 2, low: p.y - .5, high: p.y + .8, name: 'floater-rail' });
   for (const [end, edge, dir] of [['stern', south, 1], ['bow', north, -1]]) {
+    // The raised causeway meets the bow from the east. Leave that landing clear.
+    if (end === 'bow' && notes.fight?.state === 'won') continue;
     const ramp = rampPose(p, end), foot = edge + dir * (RAMP_RUN - 1.2), rise = Math.tan(Math.abs(ramp.pitch)), n = 3;
     for (let k = 0; k < n; k++) {
       const z0 = edge + (foot - edge) * k / n, z1 = edge + (foot - edge) * (k + 1) / n, top = p.y - Math.abs(z0 - edge) * rise;
@@ -123,7 +126,7 @@ export function held(run, x, z) {
   // Her dry floor continues up the east ramp to the ledge, even at high tide.
   const ramp = x > LEDGE.x1 && x <= TRENCH.x1 && z >= TRENCH.z1 && z < LEDGE.z1;
   const trench = x >= TRENCH.x0 - HELD && x <= TRENCH.x1 + HELD && z >= TRENCH.z0 - HELD && z <= TRENCH.z1 + HELD;
-  return (ramp || trench) && notesOf(run)?.fight?.state !== 'won';
+  return indoors(notesOf(run), x, z) || (ramp || trench) && notesOf(run)?.fight?.state !== 'won';
 }
 
 /** The highest the water will stand at (x, z) before the sea is still again, the bells that wait included. */
@@ -142,9 +145,15 @@ const shore = {
   fixed: FIXED,
   // The wrecks' ribs, masts' feet and anchors (wrecks.js): thin walls.
   edges: [...wreckEdges(land), ...bellEdges],
-  boards: run => [...floaterBoards(run), ...wreckBoards(notesOf(run)?.fight), ...saddleBoards(notesOf(run)?.fight, run.tick)],
+  boards(run) {
+    const s = notesOf(run), fight = s?.fight;
+    const boards = [s?.roofOpen ? STAIR : PLUG, ...floaterBoards(run), ...wreckBoards(fight), ...saddleBoards(fight, run.tick)];
+    if (fight?.state === 'won' && !fight.lift) boards.push(...WAY_HOME);
+    return boards;
+  },
   toys: shoreToys,
   fire: SPOTS.bowl,
+  warmOf: run => run.lit?.includes('shore') ? [{ x: SPOTS.bowl.x, z: SPOTS.bowl.z, r: 4.5, y0: CROWN.y, top: CROWN.y + 40, rise: 6 }] : [],
   anchor: SPOTS.beach,
   anchors: [SPOTS.seam, SPOTS.beach, { ...SPOTS.tower, y: TOWER.rock }, { x: WRECKS.kettle.x, z: WRECKS.kettle.z, y: WRECKS.kettle.top },
     { x: SPOTS.ledge.x, z: SPOTS.ledge.z, y: SPOTS.ledge.y }],

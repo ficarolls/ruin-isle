@@ -5,7 +5,7 @@
 // (src/levels/isle/shore/tide.js) through the uniforms below, every frame.
 import * as THREE from 'three';
 import { AIR, NOISE, shared } from '../../../light.js';
-import { CROWN, LEDGE, TRENCH } from '../../../../levels/isle/shore/land.js';
+import { CROWN, HALL, LEDGE, TRENCH } from '../../../../levels/isle/shore/land.js';
 
 /** The bay's band of the sea: full tide inside, none at its rim (where it meets the open sea's grid at y 0). */
 export const BAND = { x0: -264, x1: 264, z0: -540, z1: -290 };
@@ -23,6 +23,7 @@ export const tide = {
   uShoreArea: { value: new THREE.Vector4(DEPTH.x0, DEPTH.z0, DEPTH.w, DEPTH.d) },
   uShoreRange: { value: new THREE.Vector2(DEPTH.low, DEPTH.high) },
   // The corridor Mother Tide holds open (x0, z0, x1, z1): no sea over it while her walls stand; x0 > x1: none.
+  uVault: { value: 0 },
   uTideCut: { value: new THREE.Vector4(1, 0, -1, 0) }
 };
 
@@ -141,10 +142,11 @@ void main() {
   gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.);
 }`;
   let f = m.fragmentShader;
-  f = f.replace('varying vec3 vAt;', `varying vec3 vAt; varying float vLevel; uniform vec4 uTideCut;\n${SHORE_FLOOR}`);
+  f = f.replace('varying vec3 vAt;', `varying vec3 vAt; varying float vLevel; uniform vec4 uTideCut; uniform float uVault;\n${SHORE_FLOOR}`);
   // In the shore's box the depth is the water's face over the shore's own floor, and its colours are whole there.
   f = f.replace('float near = max(-texture2D(uWorld, uv).r, 0.), depth = mix(5., near, inside);',
     `// Cut the narrow approach per pixel. Dropping sea vertices pulls a sheet of water across the ramp.
+  if (uVault > .5 && p.x >= ${HALL.x0}. && p.x <= ${HALL.x1}. && p.y >= ${HALL.z0}. && p.y <= ${HALL.z1}.) discard;
   if (p.x >= uTideCut.x && p.x <= uTideCut.z && p.y >= uTideCut.y &&
       (p.y <= uTideCut.w || (p.x >= ${LEDGE.x1}. && p.x <= ${TRENCH.x1}. && p.y < ${LEDGE.z1}.))) discard;
   float inShore = shoreIn(p);

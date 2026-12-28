@@ -1,5 +1,7 @@
 // The shore's own story, tick by tick: the tide and its bells, the floater, the Dawn at the bottom of its hole and the
 // black mist that is its first trial. The foes, the guardian, the chests and the folk join in their own commits.
+import { CABIN, DOOR, PLUG, breakIn } from './secrets.js';
+import { folkStep, freeHands, touchNib } from './folk.js';
 import { doors } from '../make.js';
 import { HALL, HOLE, SHELL, TOWER } from './land.js';
 import { distance, position, touches as reaches } from '../../../enemies.js';
@@ -21,15 +23,14 @@ export const MIST = { x: HOLE.x + 6.45, z: HOLE.z + 2.7, hx: 1.6, hz: 1.6, low: 
 
 /** The three chests (plan.md section 7): the mast's nest, the sunken hall behind its mist, Mirel's cabin on her hull. */
 export const CHESTS = [
-  { name: 'shore.nest', x: MARKS.c1.x + 1.2, z: MARKS.c1.z - 1.2, y: MARKS.c1.y },
+  { name: 'shore.nest', x: MARKS.c1.x - .6, z: MARKS.c1.z - 2.3, y: MARKS.c1.y },
   { name: 'shore.hall', x: HALL.x0 + 3, z: (HALL.z0 + HALL.z1) / 2, y: HALL.floor },
   { name: 'shore.cabin', x: MIREL_HULL.x1 - 2, z: (MIREL_HULL.z0 + MIREL_HULL.z1) / 2, y: MIREL_HULL.top }
 ];
 const CHEST_REACH = 1.6;
 /** The hall's own black mist across its room, before its chest: only the Dawn's light burns it. */
 export const HALL_MIST = { x: HALL.x0 + 7, z: (HALL.z0 + HALL.z1) / 2, hx: .8, hz: (HALL.z1 - HALL.z0) / 2 - HALL.thick, low: HALL.floor - 1, high: HALL.wall + 2 };
-/** Nib on the beach, under an upturned boat, his hands over his head. */
-export const NIB = { x: 60, z: -345, r: .45, low: -2, high: 9, wave: 4.5 };
+export { NIB } from './folk.js';
 
 export const newStory = () => ({ tide: newTide(), floater: { share: 0, floated: false, pose: null, prev: null },
   dawn: 'lying', dawnTick: 0, skipHeld: 0, mist: 'none', shades: [], hallMist: 'standing', shell: false, nib: { waved: false },
@@ -160,7 +161,7 @@ function mistStep(run, events) {
       s.mist = 'gone';
       events.push({ type: 'mist', state: 'gone', x: MIST.x, z: MIST.z }, { type: 'save', why: 'mist' });
     }
-    if (s.hallMist === 'standing' && Math.hypot(hero.x - HALL_MIST.x, hero.z - HALL_MIST.z) <= 12) {
+    if (s.hallMist === 'standing' && hero.y < HALL.wall && Math.hypot(hero.x - HALL_MIST.x, hero.z - HALL_MIST.z) <= 12) {
       s.hallMist = 'gone';
       events.push({ type: 'mist', state: 'gone', x: HALL_MIST.x, z: HALL_MIST.z }, { type: 'save', why: 'mist' });
     }
@@ -171,6 +172,7 @@ function mistStep(run, events) {
 function chests(run, events) {
   const s = run.story, { hero } = run;
   for (const c of CHESTS) {
+    if (c.name === 'shore.hall' && s.hallMist !== 'gone') continue;
     if (s.found.includes(c.name) || s.chests[c.name] === 'opening' || hero.air || Math.abs(hero.y - c.y) > .6 || distance(hero, c) > CHEST_REACH) continue;
     s.chests[c.name] = 'opening';
     events.push({ type: 'chest', which: c.name, ...position(c) });
@@ -179,18 +181,8 @@ function chests(run, events) {
     else {
       heal(run, hero.maxHearts, events);
       s.found.push(c.name);
+      events.push({ type: 'save', why: 'chest' });
     }
-  }
-}
-
-/** Nib waves to a hero who comes near and does not strike him. */
-function nibStep(run, events) {
-  const s = run.story;
-  if (!run.friends || run.friends.nib === 'gone' || s.nib.waved) return;
-  if (distance(run.hero, NIB) < NIB.wave && !run.hero.air) {
-    s.nib.waved = true;
-    if (run.friends.nib === 'asleep') run.friends.nib = 'awake';
-    events.push({ type: 'nib', state: 'wave', ...position(NIB) });
   }
 }
 
@@ -201,7 +193,10 @@ export function onChoose(run, id, events, chest) {
 
 /** The mist stands as a wall on the ramp until the Dawn burns it. */
 export function mistSolids(run) {
-  const s = run.story, out = [];
+  const s = run.story, out = s?.cabinOpen ? [...CABIN] : [...CABIN, DOOR];
+  // The cracked slab under his feet asks for the hammer like the cave's columns.
+  const h = run.hero;
+  if (!s?.roofOpen && h?.on === PLUG.id) out.push({ name: 'skylight', hammer: true, x: h.x, z: h.z, r: .1, low: -.05, high: .1 });
   if (s?.mist === 'standing') out.push({ box: true, x: MIST.x, z: MIST.z, hx: MIST.hx, hz: MIST.hz, low: MIST.low, high: MIST.high, name: 'dawn-mist' });
   if (s?.hallMist === 'standing') out.push({ box: true, x: HALL_MIST.x, z: HALL_MIST.z, hx: HALL_MIST.hx, hz: HALL_MIST.hz, low: HALL_MIST.low, high: HALL_MIST.high, name: 'hall-mist' });
   return out;
@@ -259,13 +254,16 @@ export function update(run, events, pose, refuges = []) {
   }
   s.tide.seen = run.tick;
   floaterStep(run, events, pose);
-  if (run.status !== 'play' && run.status !== undefined) return;
+  if (run.status !== 'play' && run.status !== undefined) {
+    if (run.status === 'down') freeHands(run);
+    return;
+  }
   dawnStep(run, events);
   fightStep(run, events);
   mistStep(run, events);
   groups(run, events);
   chests(run, events);
-  nibStep(run, events);
+  folkStep(run, events);
   chains(run, events);
   wave(run, s.tide, events);
 }
@@ -274,14 +272,10 @@ export function update(run, events, pose, refuges = []) {
 export function contact(run, shape, events, bells, deck) {
   const s = run.story, dawn = run.hero.move?.name === 'dawn';
   if (dawn) lightMouth(run, events);
-  // Nib does not fight: struck, he is gone for good, and Flick says one thing. The Dawn's light only makes him hide.
-  if (!dawn && run.friends && run.friends.nib !== 'gone' && reaches(shape, NIB, NIB.r)) {
-    run.friends.nib = 'gone';
-    events.push({ type: 'nib', state: 'gone', ...position(NIB) }, { type: 'say', line: 'nibGone', always: true }, { type: 'save', why: 'nib' });
-    return;
-  }
+  else breakIn(run, shape, events);
+  if (touchNib(run, shape, events, dawn)) return;
   // The shell on the reef remembers a voice: struck, it says its line once (a hint before the turn, story.md).
-  if (!s.shell && reaches(shape, { ...SHELL, low: SHELL.y ?? -6, high: (SHELL.y ?? -6) + 2 }, SHELL.r)) {
+  if (!dawn && !s.shell && reaches(shape, { ...SHELL, low: SHELL.y ?? -6, high: (SHELL.y ?? -6) + 2 }, SHELL.r)) {
     s.shell = true;
     events.push({ type: 'shell', ...position(SHELL) }, { type: 'say', line: 'shellVoice', always: true }, { type: 'save', why: 'shell' });
   }
@@ -311,6 +305,7 @@ export function contact(run, shape, events, bells, deck) {
 export function setup(run, events = []) {
   const s = run.story;
   if (!s) return;
+  freeHands(run);
   retryTide(run, events);
   if (s.dawn === 'scene') s.dawn = run.powers?.dawn ? 'taken' : 'lying';
 }
@@ -327,6 +322,7 @@ export function leave(run) {
   const s = run.story;
   if (!s) return;
   if (s.dawn === 'scene') s.dawn = run.powers?.dawn ? 'taken' : 'lying';
+  freeHands(run);
   s.shades = [];
   for (const g of Object.values(s.groups ?? {})) if (g.state === 'awake' || g.state === 'sunk') Object.assign(g, { state: 'idle', ids: [], sunk: null });
   // Mother Tide's fight unwon is forgotten whole when he leaves the shore (rule 3).

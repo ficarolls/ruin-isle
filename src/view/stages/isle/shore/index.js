@@ -15,6 +15,7 @@ import { makeCrest, makeDepthTexture, seaGrid, tide, tideSea, TIDE } from './wat
 import { MOUTH } from '../../../../levels/isle/shore/mouth.js';
 import { CENTER, WRECKS, rise } from '../../../../levels/isle/shore/narrow.js';
 import { TIDE_HITS } from '../../../../levels/isle/shore/tide-guardian.js';
+import { shoreFolk } from './folk.js';
 import { makeMotherTide } from './mother.js';
 
 /** The colours of the blocks, in the plain pictures' range (the ash takes most of their colour; the colour wave of the
@@ -170,7 +171,7 @@ function wreckParts() {
 }
 
 function thingsGeometry() {
-  const parts = FIXED.flatMap(p => p.name && WRECK_NAMES.has(p.name) ? hullParts(p) : [block(p.x0, p.x1, Math.max(p.low, -6), p.top, p.z0, p.z1, TINT.deck)]);
+  const parts = FIXED.filter(p => p.name !== 'vault').flatMap(p => p.name && WRECK_NAMES.has(p.name) ? hullParts(p) : [block(p.x0, p.x1, Math.max(p.low, -6), p.top, p.z0, p.z1, TINT.deck)]);
   parts.push(...wreckParts());
   // The mast on its isle, and the hall's ruined walls are the land's.
   parts.push(block(MAST.x - .3, MAST.x + .3, MAST.nest, MAST.nest + 9, MAST.z - .3, MAST.z + .3, TINT.deck));
@@ -789,9 +790,27 @@ export const shoreView = {
   // The pillar of light of its fire before the Crown's bowl is lit.
   pillar: { x: (CROWN.x0 + CROWN.x1) / 2, y: CROWN.y, z: (CROWN.z0 + CROWN.z1) / 2 },
   fire: { x: (CROWN.x0 + CROWN.x1) / 2, y: CROWN.y + 1.5, z: (CROWN.z0 + CROWN.z1) / 2, reach: 230, box: { x0: BOUNDS.x0, z0: BOUNDS.z0, x1: BOUNDS.x1, z1: -300 } },
-  foes: { crab: 4, drowned: 3, soldier: 1 }, files: ['husk', 'crab', 'drowned', 'tide', 'ship'],
+  foes: { crab: 4, drowned: 3, soldier: 1 }, files: ['husk', 'crab', 'drowned', 'tide', 'ship', 'mirel', 'nib'],
+  heroPose: run => run.part === 'shore' && run.story.wheel && run.hero.state === 'move' ? { sheathed: true } : null,
   // Look along the attack, including the tail from the other wall. Keep looking that way as her head passes
   // through him: turning all the way round at arm's length put the eye into his back. His hand still wins.
+  // Both runs of her back fall faster than the usual eye line. Lift that
+  // line above the saddle, keeping the player's own yaw and steering.
+  shot(run, rig, at) {
+    if (run.part !== 'shore' || run.story.fight?.state !== 'won' || run.story.fight.lift) return;
+    const { x, y, z } = at;
+    const crest = THREE.MathUtils.smoothstep(-z, 427, 432) * THREE.MathUtils.smoothstep(53 - x, 0, 5);
+    const toe = THREE.MathUtils.smoothstep(-z, 417, 421) * THREE.MathUtils.smoothstep(x, 15, 24)
+      * THREE.MathUtils.smoothstep(39 - x, 0, 4);
+    const weight = Math.max(crest, toe) * THREE.MathUtils.smoothstep(y, -1, .25);
+    if (!weight) return;
+    const { shot, yaw } = rig, fx = Math.sin(yaw), fz = Math.cos(yaw);
+    shot.at.set(x - fx * 4.5, y + 9.8, z - fz * 4.5);
+    shot.to.set(x + fx * .9, y + .65, z + fz * .9);
+    shot.lens = 57;
+    shot.free = true;
+    shot.on = weight;
+  },
   room(run) {
     if (run.part !== 'shore') return null;
     const h = run.hero;
@@ -799,6 +818,10 @@ export const shoreView = {
       // Keep the first flash in front of him. Turn with the climb, showing her in profile before the bowl.
       const t = THREE.MathUtils.smoothstep(run.tick - run.story.fight.lift.since, 0, 166);
       return { aim: THREE.MathUtils.lerp(Math.PI, .12, t), lens: 18 };
+    }
+    if (run.story.fight?.state === 'won') {
+      if (h.on >= 4162 && h.on <= 4164) return { aim: h.on === 4162 ? -1.13 : 0, lens: 24 };
+      if (h.y >= CROWN.y && h.z < SPOTS.bowl.z - 1 && h.fz < 0) return { aim: -1.93, lens: 22 };
     }
     if (run.story.fight?.state !== 'on') {
       // When he returns with the Dawn, look round the Crown's blind corner into the channel.
@@ -902,6 +925,8 @@ export const shoreView = {
     }))).mesh;
     fire.visible = false;
     group.add(fire);
+    const folk = shoreFolk(toon, tinted, files);
+    group.add(folk.group);
     const mother = makeMotherTide(files.tide, toon);
     const wrecks = narrowWrecks(files.ship, toon, tinted);
     group.add(mother.group, wrecks);
@@ -926,11 +951,13 @@ export const shoreView = {
           ring.mesh.position.set(BELLS[e.bell].x, 0, BELLS[e.bell].z);
         }
       },
-      update(run) {
+      update(run, frame) {
         hideBody();
         const s = notesOf(run);
         if (!s?.tide) return;
         const l = levels(s.tide);
+        tide.uVault.value = s.roofOpen ? 1 : 0;
+        folk.update(run, s, frame);
         tide.uTide.value.set(l.ahead, l.behind, l.front, l.crest);
         // The sea closes behind the saddle. Bringing the surface back at zero health
         // hid the rider while the eye crossed the waterline.
@@ -1018,6 +1045,10 @@ export const shoreView = {
   /** The gold light in the Dawn's hole (where to go, seen at low water from the bars); the Crown's bowl when lit. */
   lights(run) {
     const s = notesOf(run), out = [];
+    if (s && Math.abs(run.hero.x + 140) < 25 && run.hero.z < -414) {
+      out.push({ x:-146, y:-5, z:-432, r:10, strength:2.5, color:[1,.63,.28], steady:true },
+        { x:-135, y:-3, z:-432, r:11, strength:2, color:[.25,.81,1], steady:true });
+    }
     if (s && s.dawn !== 'taken') out.push({ x: HOLE.x, y: HOLE.y + 1.4, z: HOLE.z, r: 12, strength: 2, color: [1, .78, .4], steady: true });
     // The lantern at the floater's bow: its far end, seen from the bar.
     const pose = s?.floater?.pose;

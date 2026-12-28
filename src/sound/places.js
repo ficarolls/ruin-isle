@@ -58,7 +58,7 @@ export const ISLE_PARTS = {
   hearth: ['toyPot*', 'toyLeaves*', 'toyKnock0', 'voiceChild*', 'voiceHeart*'],
   forest: ['toyHiss', 'toyLaunch', 'toyCatch', 'toyKnock*', 'toyGrass*', 'toyClang', 'toyLeaves*', ...SHADES, 'slam', 'shadowHurt*'],
   cave: ['toyGlass*', 'toyGlow', 'toyChime', 'toyBoom', 'toyRope*', 'toyClack', 'toyClang', ...SHADES, 'slam', 'shadowHurt1'],
-  shore: ['toyCannon', 'toyClang', 'toyHiss', 'toyBoom', ...SHADES, 'slam', 'shadowHurt1', 'shoreBell*', 'surge'],
+  shore: ['nibWave', 'nibGone', 'toyCannon', 'toyClang', 'toyHiss', 'toyBoom', ...SHADES, 'slam', 'shadowHurt1', 'shoreBell*', 'surge'],
   none: ['shadow']
 };
 /** The levels whose sounds are kept by part: the parts' names are those of `ISLE_PARTS`. */

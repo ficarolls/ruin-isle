@@ -187,6 +187,7 @@ export const GRID = { step: 2, fine: [
   { x0: 16, x1: 40, z0: -362, z1: -338, step: .5 },        // the tower's rock
   { x0: 26, x1: 64, z0: -436, z1: -414, step: .5 },        // the ledge, its stair and ramp, the Crown's foot
   { x0: -44, x1: -24, z0: -450, z1: -430, step: .5 },      // the Dawn's hole and its spiral
+  { x0: -80, x1: -60, z0: -438, z1: -418, step: .5 },     // the shell's tidal moat
   { x0: -100, x1: -92, z0: -454, z1: -430, step: .5 },     // the mast's nest and rigging
   { x0: -152, x1: -128, z0: -442, z1: -422, step: .5 },    // the sunken hall's walls and door
   // The ways up of wreckage, so their sides stay sharp.
@@ -311,13 +312,15 @@ function landAbove(x, z) {
   if (fromTower <= 3) return TOWER.rock;
   if (fromTower <= TOWER.r) return TOWER.rock - (fromTower - 3) * (TOWER.rock - .2) / (TOWER.r - 3);
   if (Math.abs(x - MAST.x) <= MAST.half && Math.abs(z - MAST.z) <= MAST.half) return MAST.nest;
+  const shell = Math.hypot(x - SHELL.x, z - SHELL.z);
+  if (shell > 2 && shell < 8) return GUT.y;
   const rope = rigging(x, z);
   if (rope !== null) return rope;
   if (inBox(HALL, x, z)) {
     // Inside its walls the floor; the walls round it, open on the east at the door (a ramp down from the reef).
     const inner = x > HALL.x0 + HALL.thick && x < HALL.x1 - HALL.thick && z > HALL.z0 + HALL.thick && z < HALL.z1 - HALL.thick;
+    if (x >= HALL.x1 - 4 && z > HALL.door.z0 && z < HALL.door.z1) return REEF.y + (HALL.floor - REEF.y) * (HALL.x1 - x) / 4;
     if (inner) return HALL.floor;
-    if (x >= HALL.x1 - HALL.thick && z > HALL.door.z0 && z < HALL.door.z1) return REEF.y + (HALL.floor - REEF.y) * (HALL.x1 - x) / HALL.thick;
     return HALL.wall;
   }
   const pit = hole(x, z);

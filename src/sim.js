@@ -1425,6 +1425,11 @@ export const ISLE_PHASES = {
     Object.assign(hero, { px: hero.x, pz: hero.z, py: hero.y });
     if (hero.state === 'held') dropPresses(run);
     // An open cloak takes the stick to steer; the feet take nothing.
+    // Both hands on Mirel's wheel: keep walking and fighting, no roll or running lunge.
+    if (run.part === 'shore' && run.story.wheel) {
+      run.buffer.dash = false;
+      at.input = { ...at.input, run: false };
+    }
     const gliding = hero.cloak > 0;
     at.firstActive = moveHero(run, gliding ? { ...at.input, x: 0, z: 0 } : at.input, at.events);
     if (hero.state !== 'fallen' && hero.state !== 'held') glide(run, level, at.input, at.events);
