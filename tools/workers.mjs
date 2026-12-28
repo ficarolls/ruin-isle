@@ -23,6 +23,7 @@ export function runWorker(file, workerData, { label = 'Worker', stuckMinutes = 1
       const minutes = (Date.now() - since) / 60000;
       if (minutes > stuckMinutes) fail(`made no progress for ${minutes.toFixed(1)} minutes`);
     }, every);
+    watch.unref();                                         // the worker holds the run open, never this watch alone
     worker.on('message', message => {
       if (message?.begin) { job = message.begin; since = Date.now(); return; }
       if (done) return;
@@ -37,5 +38,4 @@ export function runWorker(file, workerData, { label = 'Worker', stuckMinutes = 1
 /** Stops every worker still running: a run that has failed must not be kept standing by the others. */
 export function stopAll() {
   for (const worker of running) worker.terminate();
-  running.clear();
 }

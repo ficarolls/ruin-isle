@@ -14,10 +14,14 @@ test('a worker that ends without its report fails the run and names its job', as
     /^Error: Fight worker for seeds 1,2 ended without its report \(on its start\)$/);
 });
 
-test('a worker that makes no progress fails the run with the job it stands on, and stopAll ends the rest', async () => {
-  const other = runWorker(file('stalls'), {}, { stuckMinutes: 60 });
-  await assert.rejects(runWorker(file('stalls'), {}, { stuckMinutes: .002, every: 50 }),
+test('a worker that makes no progress fails the run with the job it stands on', async () => {
+  await assert.rejects(runWorker(file('stalls'), {}, { stuckMinutes: .02, every: 50 }),
     /made no progress for 0\.0 minutes \(on a job that never ends\)/);
+});
+
+test('stopAll ends a worker still running: the run is not kept standing by it', async () => {
+  const running = runWorker(file('stalls'), {}, { stuckMinutes: 60, every: 50 });
+  await new Promise(resolve => setTimeout(resolve, 200));
   stopAll();
-  await assert.rejects(other, /exited with code 1|ended without its report/, 'the other worker is stopped, not left running');
+  await assert.rejects(running, /exited with code 1|ended without its report/);
 });
