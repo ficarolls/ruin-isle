@@ -713,8 +713,9 @@ export const shoreView = {
       // When he returns with the Dawn, look round the Crown's blind corner into the channel.
       if (!run.powers.dawn || run.story.fight?.state === 'won' || h.x < LEDGE.x1 - 4 || h.x > TRENCH.x1 ||
           h.z < TRENCH.z1 || h.z >= LEDGE.z1 || h.y > LEDGE.y + 2) return null;
-      // Ease back to the runnel. A sharp correction swung the eye outside the cliff at the turn.
-      const turn = Math.max(-.26, (LEDGE.x1 + TRENCH.x1) / 2 - h.x);
+      // Once past the runnel, look straight down the channel. With forward held he can skim the east
+      // bank all the way down: steering back would put the eye behind the sea on that side.
+      const turn = Math.max(0, (LEDGE.x1 + TRENCH.x1) / 2 - h.x);
       return { aim: Math.atan2(turn, -1.5), lens: 10 };
     }
     const e = run.enemies.find(f => f.id === run.story.fight.id);
@@ -724,9 +725,14 @@ export const shoreView = {
     const tail = e.state === 'tell' && e.move === 'tail' && e.stateTick <= TIDE_HITS.tail;
     const side = tail ? -e.tide.side : e.tide.side;
     const dx = side * Math.max(5, Math.abs(e.x - h.x)), dz = (tail ? e.aim.z : e.z) - h.z;
-    const end = h.z > (TRENCH.z0 + TRENCH.z1) / 2 ? 1 : -1;
-    const angle = e.state === 'open' || e.state === 'stun' ? .86 : .16;
-    return { aim: Math.atan2(dx, end * Math.max(end * dz, angle * Math.abs(dx))), lens: 16 };
+    // Beside the attacking wall look along it, across the low sweep. A full reversal here
+    // outran the eye's turn limit and carried him behind the thumb on a tall screen.
+    const gap = side < 0 ? h.x - TRENCH.x0 : TRENCH.x1 - h.x;
+    const along = 2.4 * (1 - THREE.MathUtils.smoothstep(gap, 1, 6));
+    const angle = Math.max(along, e.state === 'open' || e.state === 'stun' ? .86 : .16);
+    // Always turn through the same end. Crossing the middle after the sweep must
+    // not reverse the turn while the eye is coming back to her head.
+    return { aim: Math.atan2(dx, Math.max(dz, angle * Math.abs(dx))), lens: 16 };
   },
   shapes: () => [{ geometry: once().things }],
   /** What the shore draws of its own all the time: the tide on the isle's sea, the floater where the rules put it. */
@@ -906,12 +912,17 @@ export const shoreView = {
   soft(x, y, z, run) {
     if (run?.part !== 'shore') return false;
     const h = run.hero;
-    if (h.y > LEDGE.y + 3 || y < h.y + .45 || Math.hypot(x - h.x, z - h.z) > 5) return false;
+    if (h.y > LEDGE.y + 3 || y < h.y + .45) return false;
+    // The near wall is cut away. Leave room for the full portrait boom behind it, out to the
+    // edge of the backing plane in water.js. At 5 m the eye climbed and lost the opposite swell.
+    const distance = Math.hypot(x - h.x, z - h.z);
+    if (run.story.fight?.state === 'on') return distance <= 11;
+    if (distance > 5) return false;
     const approach = h.x >= LEDGE.x0 && h.x <= TRENCH.x1 && h.z < LEDGE.z1 && h.z >= TRENCH.z1;
     // Include the eye's half-metre margin (isle/camera.js NEAR). Landing against the east cliff would
     // otherwise pull the camera into his hood even before the slope reaches the Crown.
     const rock = (x >= TRENCH.x1 - .5 && z < LEDGE.z1 - 1) || (z <= CROWN.z1 + 1 && x <= LEDGE.x1 + 1);
-    return (approach && rock) || run.story.fight?.state === 'on';
+    return approach && rock;
   },
   /** While the flood carries the floater across, and while the ebb runs out from under her lying across the gut (the
    * great bell's blow: on a tall screen she stood out of the picture behind the bell), the eye offers her once from the

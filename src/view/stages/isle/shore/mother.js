@@ -196,12 +196,17 @@ export function makeMotherTide(file, toon) {
         if (reach > 0) {
           body.group.visible = true;
           body.sweep(side, z, reach, tick / 60);
-          foam.mesh.visible = true;
-          foam.mesh.position.set(x + side * reach * .5, FIELD.y + .085, z);
-          foam.mesh.scale.set(reach, 2.7, 1);
-          foam.age.value = clamp((age + 12) / 30);
           breach.set(x + side * reach, FIELD.y + .25, z, 1.2);
         }
+        // Water pushed ahead of the fin runs out from the foot of the wall. At arm's
+        // length his cloak hides the middle of the breach, but the breaking lip leads away.
+        const wash = 5 * clamp(tick / (TIDE_HITS.tail - 12));
+        const length = Math.max(wash, reach);
+        foam.mesh.visible = length > 0 && age < 18;
+        foam.mesh.position.set(x + side * length * .5, FIELD.y + .085, z);
+        foam.mesh.scale.set(side * length, 2.7, 1);
+        foam.age.value = clamp((age + 12) / 30);
+        foam.press.value = clamp(tick / (TIDE_HITS.tail - 12));
       } else if (t.out) {
         const x = face(side);
         breach.set(x - side * 1.1, FIELD.y + 1, e.z, move ? 1.8 : .7);
@@ -219,32 +224,38 @@ export function makeMotherTide(file, toon) {
 // One ribbon of white water along her low sweep.
 function makeFoam() {
   const geometry = new THREE.PlaneGeometry(1, 1, 64, 6);
-  const age = { value: 0 };
+  const age = { value: 0 }, press = { value: 0 };
   const material = new THREE.ShaderMaterial({
     name: 'tide-white-water', transparent: true, depthWrite: false, side: THREE.DoubleSide,
-    uniforms: { age },
+    uniforms: { age, press },
     vertexShader: `
       varying vec2 vUv;
-      uniform float age;
+      uniform float age, press;
       void main() {
         vUv = uv;
         vec3 p = position;
         p.z += .04 * sin(uv.x * 43. + age * 3.) * sin(uv.x * 17. - age * 6.);
+        p.z += .18 * press * smoothstep(.66, .91, uv.x) * (1. - smoothstep(.91, 1., uv.x)) * (1. - age);
         gl_Position = projectionMatrix * modelViewMatrix * vec4(p, 1.);
       }`,
     fragmentShader: `
       varying vec2 vUv;
-      uniform float age;
+      uniform float age, press;
       void main() {
-        float wave = sin(vUv.x * 72. + age * 4.) * sin(vUv.x * 31. - age * 7.);
-        float edge = abs(vUv.y - .5 + .11 * wave);
-        float water = (1. - smoothstep(.16, .46, edge)) * sin(vUv.x * 3.14159);
-        vec3 colour = mix(vec3(.1, .66, .79), vec3(.9, 1., 1.), smoothstep(.1, .28, edge + .09 * wave));
-        gl_FragColor = vec4(colour, water * (1. - age * age));
+        float time = press * 7. + age * 14.;
+        vec2 p = vUv * vec2(19. + age * 63., 15.);
+        float wave = sin(p.x - time + sin(p.y)) * sin(p.y * 1.7 + time);
+        float lace = sin(p.x * 3. + p.y * 4. + time) * sin(p.y * 3.7 - p.x + wave * 3.);
+        float edge = abs(vUv.y - .5) + .05 * wave + .025 * lace;
+        float lip = abs(vUv.x - .92 + 1.4 * edge * edge + .02 * wave);
+        float froth = (1. - smoothstep(.018, .12 + .06 * lace, lip)) * (1. - smoothstep(.22, .47, edge)) * press;
+        float water = (1. - smoothstep(.12, .43, edge)) * sin(vUv.x * 3.14159);
+        vec3 colour = mix(vec3(.08, .6, .74), vec3(.8, .99, 1.), smoothstep(.1, .32, edge + .12 * lace));
+        gl_FragColor = vec4(mix(colour, vec3(1.), froth), max(froth, water * (.38 + .55 * age)) * (1. - age * age));
       }`
   });
   const mesh = new THREE.Mesh(geometry, material);
   mesh.name = 'shore-tide-foam';
   mesh.rotation.x = -Math.PI / 2;
-  return { mesh, age };
+  return { mesh, age, press };
 }

@@ -5,7 +5,7 @@
 // (src/levels/isle/shore/tide.js) through the uniforms below, every frame.
 import * as THREE from 'three';
 import { AIR, NOISE, shared } from '../../../light.js';
-import { LEDGE, TRENCH } from '../../../../levels/isle/shore/land.js';
+import { CROWN, LEDGE, TRENCH } from '../../../../levels/isle/shore/land.js';
 
 /** The bay's band of the sea: full tide inside, none at its rim (where it meets the open sea's grid at y 0). */
 export const BAND = { x0: -264, x1: 264, z0: -540, z1: -290 };
@@ -336,6 +336,20 @@ export function makeWalls(uniforms, { rows = 14, along = .7, back = 6 } = {}) {
     kind.push(2, 0, 0);
   }
   index.push(base, base + 2, base + 1, base + 1, base + 2, base + 3);
+  // Close the two ends beside the ramp. When the near face is cut for a turn along
+  // the water, the view must end in deep water here, before the back of the island.
+  function closeEnd(x0, z0, x1, z1, face) {
+    const start = positions.length / 3;
+    for (const top of [0, 1]) for (const [x, z] of [[x0, z0], [x1, z1]]) {
+      positions.push(x, top, z);
+      kind.push(face, 0, 0);
+    }
+    index.push(start, start + 2, start + 1, start + 1, start + 2, start + 3);
+  }
+  closeEnd(c.x - reach, c.w, CROWN.x0, c.w, 3);
+  closeEnd(c.z, c.w, c.z + reach, c.w, 3);
+  // In a wide turn the edge of the picture sees past the end into the back of the cliff.
+  for (const x of [c.x - reach, c.z + reach]) closeEnd(x, c.w, x, c.y - reach, 4);
   const geometry = new THREE.BufferGeometry();
   // position.y is a share up the face (0..1) or 1 + the lip's rise; the shader puts it between floor and top.
   geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
@@ -355,7 +369,7 @@ void main() {
   if (kind.x > 1.5) {
     vFace = kind.x;
     vOut = vec2(0.);
-    vAt = vec3(position.x, uWallY.x - .04, position.z);
+    vAt = vec3(position.x, mix(uWallY.x - .04, wallTop(), position.y), position.z);
     gl_Position = projectionMatrix * viewMatrix * vec4(vAt, 1.);
     return;
   }
@@ -411,9 +425,11 @@ float shoal(vec3 q) {
 void main() {
   if (vFace > 1.5) {
     if (uWallHero.w == 0.) discard;
+    if (vFace > 2.5 && vFace < 3.5 && cameraPosition.z >= uCorridor.w) discard;
     float depth = length(vAt.xz - clamp(vAt.xz, uCorridor.xy, uCorridor.zw));
     float light = vnoise(vAt.xz * 1.6 + uTime * .4);
-    gl_FragColor = vec4(mix(uSeaDeep * .4, uSeaClear, (.3 + .3 * light) * exp(-depth)), 1.);
+    float rise = smoothstep(uWallY.x, uWallY.y, vAt.y);
+    gl_FragColor = vec4(mix(uSeaDeep * .4, uSeaClear, (.3 + .3 * light) * exp(-depth) + .64 * rise), 1.);
     return;
   }
   // The face looks into the corridor, the lip up: smooth normals, no facets of the grid.
@@ -421,6 +437,17 @@ void main() {
   if (uWallHero.w > 0. && dot(cameraPosition.xz - vAt.xz, vOut) > 0. && vAt.y > uWallY.x + .09) discard;
   vec3 n = normalize(mix(vec3(-vOut.x, 0., -vOut.y), vec3(-vOut.x * .3, 1., -vOut.y * .3), step(.5, vFace)));
   vec3 v = normalize(vAt - cameraPosition);
+  // When the eye is almost parallel to the bank the ripples can still cross his face.
+  // Cut only the sliver in front of his silhouette, leaving the swell behind him.
+  if (uWallHero.w > 0.) {
+    vec3 hero = uWallHero.xyz - cameraPosition;
+    float depth = dot(hero, v);
+    if (length(vAt - cameraPosition) < depth) {
+      float gap = length((hero - v * depth) * vec3(1., .52, 1.));
+      float grain = fract(52.982 * fract(dot(gl_FragCoord.xy, vec2(.06711, .00584))));
+      if (grain > smoothstep(.42, .86, gap)) discard;
+    }
+  }
   vec3 seaDeep = mix(WALL_DEEP, uSeaDeep, .3), seaClear = mix(WALL_CLEAR, uSeaClear, .25), seaShoal = mix(WALL_CLEAR * .75, uSeaShoal, .3);
   // Into the water: the ray from this point on, as far as the water goes.
   float t = wallExit(vAt + v * .02, v);
