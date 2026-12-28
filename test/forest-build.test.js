@@ -15,6 +15,7 @@ import { toon } from '../src/view/light.js';
 import { drawnBody } from '../src/levels/isle/body.js';
 import { BOUNDS, GRID, land as ground, rawLand } from '../src/levels/isle/forest/land.js';
 import { SHEET_Z1 } from '../src/levels/isle/forest/sheet.js';
+import { drawnAt } from '../src/view/solids.js';
 import { buildLand } from '../src/view/stages/isle/forest/land.js';
 import { forestView } from '../src/view/stages/isle/forest/index.js';
 
@@ -121,6 +122,35 @@ test('the forest land builds whole, inside and from outside', async t => {
     assert.ok(took < 6000, `the forest land took ${Math.round(took)} ms to build`);
     group.traverse(o => { if (o.isMesh) assert.ok(o.geometry?.attributes?.position?.count > 0, `${o.name} has no geometry`); });
     land.update({ hero: { x: -110, y: 14, z: -219 }, part: 'forest', lit: [], tick: 1 });
+    await t.test('the blocked feet meet a drawn bank, with clear ground just outside', () => {
+      const blocked = [[-186, -218.5], [-183, -217], [-183, -214], [-181.5, -215.5], [-178.5, -172], [-177, -214],
+        [-175.5, -215.5], [-178.5, -263.5], [-174, -260.5], [-166.5, -260.5], [-165, -283], [-159, -277]];
+      const points = blocked.map(([x, z]) => [x, z, ground(x, z)]);
+      const options = { fit: .35, open: ['forest-land', 'forest-hill', 'forest-small', 'forest-gold'] };
+      const hits = drawnAt(group, {}, points, options);
+      for (const [i, [x, z, y]] of points.entries()) {
+        const pushed = LEVELS.isle.settle({ x, z, y }, .35, {});
+        assert.ok(pushed.hit && hits[i], `empty wall at ${x},${z}`);
+      }
+      const down = new THREE.Raycaster(new THREE.Vector3(), new THREE.Vector3(0, -1, 0), 0, 1.2);
+      for (const [x, z] of [[-190.5, -209.5], [-172.5, -259]]) {
+        down.ray.origin.set(x, ground(x, z) + 1.8, z);
+        const hit = down.intersectObjects(group.children, true).find(h => h.object.visible &&
+          /^forest-(trunks-|great$|elder$)/.test(h.object.name));
+        assert.ok(!hit, `standing in ${hit?.object.name} at ${x},${z}`);
+      }
+    });
+    await t.test('the west cliff looks out to sea between the grounded trees', () => {
+      land.update({ hero: { x: -221, y: 14, z: -224 }, part: 'forest', lit: [], tick: 1 });
+      const backdrop = ['forest-rims', 'forest-edge-wall', 'forest-glade-wall', 'forest-trunks-far']
+        .map(name => group.getObjectByName(name)).filter(o => o?.visible);
+      assert.ok(backdrop.some(o => o.name === 'forest-rims'));
+      for (const z of [-229, -224, -220]) {
+        const west = new THREE.Raycaster(new THREE.Vector3(-221, 16, z), new THREE.Vector3(-1, 0, 0), 0, 60);
+        const hit = west.intersectObjects(backdrop, false)[0];
+        assert.ok(!hit, `horizon blocked by ${hit?.object.name} at z=${z}`);
+      }
+    });
     checkBank(group.getObjectByName('forest-land'));
     checkBank(group.getObjectByName('forest-hill'));
     await t.test('the chase eye tests the visible hill on leaving the wood', () => {

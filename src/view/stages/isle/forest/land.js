@@ -8,7 +8,7 @@ import { FOOTPATH } from '../trail.js';
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { drawnBody } from '../../../../levels/isle/body.js';
-import { BANK, BED, BOUNDS, BROOK, ELDER, EMBER, EDGES, FIXED, FLOOR, GIANTS, GLADE, GLADE_RIM, GRID, HALL, POOL, RAMP, ROOTS as ROOTWORK, ROOT_MASS, SPIT, UPPER, WATER, brookX, fineAt, giantLook, land as ruleLand, rampAt, rampTop, rawLand, SHEET, trunkRadius, TRUNK_BODY }
+import { BANK, BED, BOUNDS, BROOK, ELDER, EMBER, EDGES, FIXED, FLOOR, GIANTS, GLADE, GLADE_RIM, GRID, HALL, POOL, RAMP, ROOTS as ROOTWORK, ROOT_MASS, SPIT, UPPER, WATER, brookX, fineAt, giantLook, land as ruleLand, rampAt, rampTop, rawLand, SHEET, trunkRadius, TRUNK_BODY, elderFoot as elderRadius }
   from '../../../../levels/isle/forest/land.js';
 import { FIELDS, MUSHROOMS, ROAD } from '../../../../levels/isle/forest/toys.js';
 import { RIM_TRUNKS, WINGS, outside, wallAt } from '../../../../levels/isle/forest/rooms.js';
@@ -544,7 +544,9 @@ const m4 = (x, y, z, sx, sy, sz, yaw = 0) => new THREE.Matrix4().compose(new THR
 const PLACES = [[-96, -218, 2], [-140, -205, 7], [-122, -222, 4], [-158, -193.5, 2], [-176, -226, 2], [-140, -258, 2]];
 const RIM = GIANTS.map(([x, z], i) => [i, Math.hypot(x - GLADE.x, z - GLADE.z) - GLADE.r, x])
   .filter(([, d, x]) => d > -1 && d < 10 && x > GLADE.x - 19).sort((a, b) => a[1] - b[1]).slice(0, 7).map(([i]) => i);
-const REAL = new Set([...RIM, ...PLACES.flatMap(([px, pz, n]) => GIANTS.map(([x, z, r], i) => [i, toRoad(x, z) - r, Math.hypot(x - px, z - pz)])
+// The giant behind the sleeping board is reachable from the glade. Its distant
+// silhouette flares outside the wall at knee height, so use the pressed foot here too.
+const REAL = new Set([2, ...RIM, ...PLACES.flatMap(([px, pz, n]) => GIANTS.map(([x, z, r], i) => [i, toRoad(x, z) - r, Math.hypot(x - px, z - pz)])
   .filter(([, d, far]) => d < 16 && far < 30).sort((a, b) => a[2] - b[2]).slice(0, n).map(([i]) => i))]);
 /** Where the gold limbs by the bank reach toward: the middle of the riddle's frame. */
 const RIDDLE_MID = { x: -142, z: -203 };
@@ -622,14 +624,19 @@ function placements() {
   // root humped between each two neighbours, so at eye height one meets wood and roots, never the slope behind.
   const rimRow = RIM_TRUNKS.filter(([x, z]) => rampAt(x, z) === null);
   rimRow.forEach(([x, z, r], i) => {
-    const y = land(x, z) ?? FLOOR, k = r / .75 * (.62 + hash(x, z) * .1);
+    // A room's circle can extend over open sea. Keep the row indices so
+    // omitting offshore trunks never pairs different roots on dry land.
+    const y = land(x, z);
+    if (y === null) return;
+    const k = r / .75 * (.62 + hash(x, z) * .1);
     rims[(hash(z, x) * 2) | 0].push(m4(x, y - .3, z, k, .9 + hash(x * 3, z) * .25, k, hash(x, z * 3) * 6.28));
     const next = rimRow[i + 1];
     // a root humped between every second pair: the rim's trunks stand 2.2 m apart, so it still reads as roots between
     if (!next || i % 2) return;
     const [nx, nz] = next, gap = Math.hypot(nx - x, nz - z);
-    if (gap > 6) return;
-    const mx = (x + nx) / 2, mz = (z + nz) / 2, my = land(mx, mz) ?? y;
+    if (gap > 6 || land(nx, nz) === null) return;
+    const mx = (x + nx) / 2, mz = (z + nz) / 2, my = land(mx, mz);
+    if (my === null) return;
     rimRoots.push(m4(mx, my - .3, mz, gap / 2 + .5, .8 + hash(mx, mz) * .7, .75 + hash(mz, mx) * .35, Math.atan2(-(nz - z), nx - x)));
   });
   // Ferns in the wings, low (under a metre): the dark floor behind the rims is not bare.
@@ -1049,39 +1056,45 @@ export function footOutline(g, bins = 72) {
 
 /** The giants whose roots leave room for him between them however they are turned (ground and the driver, 28 Dec):
  *  GIANTS' indices. */
-const BANKED = [0, 1, 23];
+const BANKED = [0, 1, 2, 23];
 const soft = (a, b) => (Math.sin(a * 1.7 + b * .31) + Math.sin(a * .63 - b * .17 + 1.3)) * .25 + .5;
 /**
  * A mossy bank between a giant's roots: earth and moss rising from the rules' wall (trunkWall) inward to about 1.2 m at
- * the bark, full and soft, the roots coming out of it; one closed body (the ground judge finds it), drawn with the small
- * things of the floor (no draw more). `outline`: the foot's footOutline in the mesh's frame; the giant is turned by yaw
+ * the bark, full and soft, the roots coming out of it; one closed body (the ground judge finds it), drawn with the solid
+ * shelves (no draw more). `outline`: the foot's footOutline in the mesh's frame; the giant is turned by yaw
  * (a mesh angle a stands at the world's a - yaw).
  */
 function mossBank(x, z, r, yaw, outline, itemSize) {
-  const A = 72, R = 9, wall = r * trunkRadius(TRUNK_BODY / 1.15), pos = [], col = [], index = [];
+  const elder = !outline, A = elder ? 144 : 72, R = 9, wall = elder ? r : r * trunkRadius(TRUNK_BODY / 1.15), pos = [], col = [], index = [];
   const moss = [.12, .19, .07], earth = [.2, .13, .07];
   for (let i = 0; i < A; i++) {
     const w = i / A * 2 * Math.PI, f = (((w + yaw) / (2 * Math.PI)) % 1 + 1) % 1 * A, k = Math.floor(f), u = f - k;
-    const out = wall - .02 - .06 * hash(i, x), bark = Math.min((outline[k % A] * (1 - u) + outline[(k + 1) % A] * u) * r, out - .3);
+    const out = wall - .02 - .06 * hash(i, x), bark = elder ? r - 2 : Math.min((outline[k % A] * (1 - u) + outline[(k + 1) % A] * u) * r, out - .3);
     // (soft, never a band: its crest wanders a little round the tree, and its foot never stands past the wall)
-    const top = 1.2 * (.88 + .24 * (soft(w * 2.3, x) * .6 + soft(w * 5.1, z) * .4));
-    for (let j = 0; j <= R; j++) {
+    const top = 1.1 * (.78 + .48 * (soft(w * 3, x) * .6 + soft(w * 7, z) * .4));
+    // The Elder's walkable slope ends at the wall, with flat hidden land
+    // inside. Carry its height up to the bark instead of sinking under it.
+    const edge = a => land(x + Math.cos(a) * (wall + .001), z + Math.sin(a) * (wall + .001)) ?? FLOOR;
+    // At a boundary between two ten-degree sectors cover the higher shoulder.
+    const rim = elder ? Math.max(edge(w - .001), edge(w + .001)) : edge(w);
+    for (let j = 0; j <= R + 1; j++) {
       // from the wall's foot (j 0, a little under the moss, its slope easing out into the floor) up the bank's round shoulder
       // to the bark (j R - 1), and on up into the trunk (j R), so it lies against the tree and never stands as a shelf
-      const t = Math.min(1, j / (R - 1)), rad = j === R ? bark * .8 : out + (bark - out) * t;
-      const lift = j === R ? top + .6 : j === 0 ? -.12 : top * (t * t * (3 - 2 * t)) * .85 + top * .15 * t;
+      const t = Math.min(1, j / (R - 1));
+      const rad = elder && !j ? elderRadius(w) : j >= R ? bark * .8 : out + (bark - out) * t ** 2;
+      const lift = j === R ? top + .6 : j === 0 ? -.12 : top * (1 - (1 - t) ** 2);
       const px = x + Math.cos(w) * rad, pz = z + Math.sin(w) * rad, ground = land(px, pz) ?? FLOOR;
-      pos.push(px, ground + lift, pz);
+      pos.push(px, j > R ? ground - .12 : (j === 0 ? ground : rim) + lift, pz);
       // (moss over the shoulder, earth showing at its foot and in patches; never one flat green)
       const bare = Math.max((1 - t) ** 3, soft(w * 7.3, x * .1 + j) > .78 ? .5 : 0), tone = .75 + .5 * hash(px * 2.1, pz * 1.7);
       const c = moss.map((m, q) => m + (earth[q] - m) * bare);
       col.push(...c.map(v => v * tone), ...(itemSize === 4 ? [1] : []));
     }
   }
-  const at = (i, j) => (i % A) * (R + 1) + j;
-  for (let i = 0; i < A; i++) for (let j = 0; j < R; j++) index.push(at(i, j), at(i, j + 1), at(i + 1, j), at(i + 1, j), at(i, j + 1), at(i + 1, j + 1));
-  // (closed underneath, inside the trunk: its top in the bark to the wall's foot under the moss)
-  for (let i = 0; i < A; i++) index.push(at(i, R), at(i, 0), at(i + 1, R), at(i + 1, R), at(i, 0), at(i + 1, 0));
+  const at = (i, j) => (i % A) * (R + 2) + j;
+  for (let i = 0; i < A; i++) for (let j = 0; j <= R; j++) index.push(at(i, j), at(i, j + 1), at(i + 1, j), at(i + 1, j), at(i, j + 1), at(i + 1, j + 1));
+  // Return down inside the bark before closing below ground, leaving no hollow under the raised roots.
+  for (let i = 0; i < A; i++) index.push(at(i, R + 1), at(i, 0), at(i + 1, R + 1), at(i + 1, R + 1), at(i, 0), at(i + 1, 0));
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
   g.setAttribute('color', new THREE.Float32BufferAttribute(col, itemSize));
@@ -1095,10 +1108,14 @@ export const elderFoot = g => {
   const p = g.attributes.position;
   for (let i = 0; i < p.count; i++) {
     const r = Math.hypot(p.getX(i), p.getZ(i)), y = p.getY(i);
-    // (past 14 m never over .4 m, however high the root was)
+    // Match the walking slope in each sector. The sculpt starts .3 m below the floor.
     // (and past 17 m they sink into the moss, half a metre a metre: the ground falls away east of him, where a root at
     //  his foot's height stood at a walker's head)
-    if (y < 9 && r > 13 / ELDER.r) p.setY(i, Math.min(y * Math.max(.16, 1 - (r - 13 / ELDER.r) / (2 / ELDER.r)), r > 14 / ELDER.r ? .4 : Infinity) - Math.max(0, r * ELDER.r - 17) * .5);
+    if (y < 9 && r > 1) {
+      const x = ELDER.x + p.getX(i) * ELDER.r, z = ELDER.z + p.getZ(i) * ELDER.r;
+      const cap = (ruleLand(x, z) ?? FLOOR) - FLOOR + .55;
+      p.setY(i, Math.min(y, cap) - Math.max(0, r * ELDER.r - 17) * .5);
+    }
   }
   g.computeVertexNormals();
   return g;
@@ -1175,7 +1192,7 @@ export async function buildLand(group, toon, files, phone = false) {
   const far = instanced(geo('TrunkFar'), silhouette, at.far, 'forest-trunks-far', false);
   // Behind the glade's rings a dense dark teal wall of the far wood (no white sky between trunks but at the sea gap):
   // a band round the glade, open to the sea, in the silhouette look.
-  const wallGeo = new THREE.CylinderGeometry(GLADE.r + 34, GLADE.r + 34, 130, 56, 1, true, Math.PI * 1.625, Math.PI * 1.75)
+  const wallGeo = new THREE.CylinderGeometry(GLADE.r + 34, GLADE.r + 34, 130, 56, 1, true, Math.PI * 1.7, Math.PI * 1.6)
     .translate(GLADE.x, FLOOR + 50, GLADE.z);
   {
     const n = wallGeo.attributes.position.count, c = new Float32Array(n * 3);
@@ -1229,17 +1246,16 @@ export async function buildLand(group, toon, files, phone = false) {
   const baked = (name, list) => list.map(mat => geo(name).applyMatrix4(mat));
   const smallParts = [...baked('Reed', at.reeds), ...baked('Leaves', at.leaves), ...baked('Vine', at.vines), ...baked('Stone', at.stones), ...baked('Tuft', at.tufts)];
   smallParts.push(fallenLeaves(smallParts[0].attributes.color.itemSize));
+  const banks = [];
   for (const i of BANKED) {
     const name = giantMeshOf(i, phone), [x, z, r] = GIANTS[i];
-    if (name) smallParts.push(mossBank(x, z, r, giantLook(x, z).yaw, footOutline(geo(name)), smallParts[0].attributes.color.itemSize));
+    if (name) banks.push(mossBank(x, z, r, giantLook(x, z).yaw, footOutline(geo(name)), smallParts[0].attributes.color.itemSize));
   }
   const small = new THREE.Mesh(mergeGeometries(smallParts), wood);
   small.receiveShadow = true;
   small.name = 'forest-small';
   group.add(small);
-  // The Elder's foot (the sculpt spreads its roots to 28 m, over the floor of his room): past 13 m from his middle the
-  // roots sink to low ridges in the moss (a sixth of their height), so the floor one walks round him is the rules' (ELDER
-  // r 12) and no root stands at body height where one walks.
+  // The Elder's sculpt spreads to 28 m. Beyond the rules' steep slope only low ridges remain.
   // The great things, one each: the root mass, the Elder with its shelves and crown, the burning tree.
   // The Elder, and the gold limbs' wood in the same bark as the trunks they leave (one draw).
   const hide = (g, k) => { g.setAttribute('aHide', new THREE.BufferAttribute(new Float32Array(g.attributes.position.count).fill(k), 1)); return g; };
@@ -1256,7 +1272,12 @@ export async function buildLand(group, toon, files, phone = false) {
   const ones = [
     ...FIXED.filter(p => p.id >= 2930 && p.id <= 2932).map(p => [geo('ElderShelf'), m4((p.x0 + p.x1) / 2, p.top - .35, (p.z0 + p.z1) / 2, 1.1, 1, 1.1)])
   ].map(([g, mat]) => g.applyMatrix4(mat));
-  const great = new THREE.Mesh(mergeGeometries(ones), wood);
+  banks.push(mossBank(ELDER.x, ELDER.z, ELDER.r, 0, null, ones[0].attributes.color.itemSize));
+  // Give the banks the same pale edge as the sculpted bark in the ash.
+  const bankWood = toon({ key: 'forest-bank', vertexColors: true, albedo: WOOD + `
+    float key = smoothstep(-.25, .85, dot(n, normalize(vec3(.35, .8, .5))));
+    glow += (diffuseColor.rgb * .6 + .05) * (vec3(.55, .66, .78) * pow(1. - max(dot(n, v), 0.), 2.5) * .5 + vec3(.5, .55, .6) * key * .25) * (1. - warm);` });
+  const great = new THREE.Mesh(mergeGeometries([...ones, ...banks]), bankWood);
   great.castShadow = great.receiveShadow = true;
   great.name = 'forest-great';
   group.add(great);
