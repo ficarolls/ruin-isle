@@ -16,7 +16,7 @@ function* orders() {
   yield { strike: true };
   for (let k = 0; k < 46 * SECOND; k++) yield {};
   // Along the deck east to the great bell, at the far side toward the sea.
-  for (let k = 0; k < 20; k++) yield { x: 1, z: 0 };
+  for (let k = 0; k < 31; k++) yield { x: 1, z: 0 };
   for (let k = 0; k < 2; k++) yield { x: 0, z: -1 };
   for (let k = 0; k < 6; k++) yield {};
   yield { strike: true };

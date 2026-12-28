@@ -30,8 +30,9 @@ export const FIXED = [
 export const BELLS = {
   // Both bells hang on the deck's east half, along its north side, so the picture from the causeway's top and from
   // either bell is open toward the ship's resting place and the hole (north-west): the driver's line, not a post.
-  // The flood's small bell nearer the causeway, the great bell of the ebb at the corner toward the sea.
-  high: { x: TOWER.x - .5, z: TOWER.z - 4.1, low: TOWER.deck + .9, high: TOWER.deck + 1.8, r: .4 },
+  // The flood's small bell nearer the causeway, the great bell of the ebb at the corner toward the sea; 4.5 m apart, so
+  // a careless turn between them no longer strikes the wrong one (found by hand).
+  high: { x: TOWER.x - 1.5, z: TOWER.z - 4.1, low: TOWER.deck + .9, high: TOWER.deck + 1.8, r: .4 },
   low: { x: TOWER.x + 3, z: TOWER.z - 4.1, low: TOWER.deck + .3, high: TOWER.deck + 1.8, r: .8 }
 };
 /** The bells are bodies one does not walk through (he walked through them), each with room to stand before it. */

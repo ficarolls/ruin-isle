@@ -44,14 +44,27 @@ test('the tide: low falls in 6 s and lasts 72 s, high rises in 8 s, middle ends 
   assert.equal(stage(m), 'wave', 'and the wall 20 s later');
 });
 
-test('bells wait for the sea: the order holds, no level jumps', () => {
+test('a bell answers only for what the sea can do next: at most one thing waits, no level jumps', () => {
   const t = newTide();
   ring(t, 'low');
-  // Struck while it falls: the flood and the small bell wait; the small one acts as soon as the sea lies out.
   run(t, 1);
-  assert.equal(ring(t, 'high'), false);
-  assert.equal(ring(t, 'middle'), false);
-  assert.deepEqual(t.queue, ['middle', 'high']);
+  // In a running ebb both bells give the dull knock and nothing waits (careless blows queued three floods by hand).
+  const ev = [];
+  assert.equal(ring(t, 'high', ev), false);
+  assert.equal(ring(t, 'low', ev), false);
+  assert.deepEqual(ev.filter(e => e.type === 'bell').map(e => e.answer), ['none', 'none']);
+  assert.deepEqual(t.queue, []);
+  run(t, 120);
+  assert.equal(t.phase, 'middle');
+  // The flood: the small bell again is a dull knock; the great bell waits, once; a second blow changes nothing.
+  ring(t, 'high');
+  run(t, 2);
+  const flood = [];
+  assert.equal(ring(t, 'high', flood), false);
+  ring(t, 'low', flood);
+  ring(t, 'low', flood);
+  assert.deepEqual(flood.filter(e => e.type === 'bell').map(e => e.answer), ['none', 'waits', 'none']);
+  assert.deepEqual(t.queue, ['low']);
   let last = surface(t, 0, -400), worst = 0;
   for (let k = 0; k < 200 * SECOND; k++) {
     step(t);
@@ -61,8 +74,13 @@ test('bells wait for the sea: the order holds, no level jumps', () => {
   }
   // The deepest jump in one tick is the wall passing (6 m over its 3 m step at .15 m a tick, and its crest).
   assert.ok(worst < 1.2, `the water jumped ${worst} m in a tick`);
-  assert.equal(t.phase, 'middle', 'the flood came after the ebb, and fell');
+  assert.equal(t.phase, 'middle', 'the ebb came after the flood, and its wall passed');
   assert.equal(t.queue.length, 0);
+  // With the ship across the gut the small bell has nothing to do; without her (lost, a reload) a second flood comes.
+  assert.equal(ring(t, 'high', [], { across: true }), false);
+  assert.equal(t.phase, 'middle');
+  assert.equal(ring(t, 'high', [], { across: false }), true);
+  assert.equal(t.phase, 'high');
 });
 
 test('the water is whole in the bay and none out at sea', () => {

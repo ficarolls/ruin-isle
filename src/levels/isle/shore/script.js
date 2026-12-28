@@ -288,7 +288,7 @@ export function contact(run, shape, events, bells, deck) {
   const hit = run.story.bellHit ??= {};
   for (const [bell, at] of Object.entries(bells)) if (reaches(shape, at, at.r)) {
     if (run.tick - (hit[bell] ?? -99) > 12) {
-      ring(run.story.tide, bell, events);
+      ring(run.story.tide, bell, events, { across: !!run.story.floater?.floated });
       // The hand stops a moment on the bronze.
       run.freeze = Math.max(run.freeze ?? 0, 4);
     }
