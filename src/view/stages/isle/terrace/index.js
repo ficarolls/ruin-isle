@@ -2,6 +2,7 @@
 // sky of old gold (story.md: "Цвет тёплый, как старое золото"). Its own hour while the hero is there.
 import * as THREE from 'three';
 import { TERRACE, TOWARD } from '../../../../levels/isle/terrace/index.js';
+import { buildCage, cageShot } from './cage.js';
 import { HOURS } from '../mood.js';
 
 const morning = HOURS[1];
@@ -28,12 +29,14 @@ const eyeAt = new THREE.Vector3(), lookAt = new THREE.Vector3();
 export const terraceView = {
   name: 'terrace',
   files: ['orrin'],
-  // A memory is played as young Halden (story.md, "Воспоминания"): the Keeper's model, not Tavi's.
+  // A memory is played as Halden (story.md, "Воспоминания"): the Keeper's model, not Tavi's.
   bodies: ['keeper'],
   body: run => run.part === 'terrace' ? 'keeper' : null,
   foes: { orrin: 1 },
+  heroPose: run => run.part === 'terrace' && run.story.n === 4 ? { adult: true, weapon: 'sword' } : null,
   // The eye of the lesson: low over Halden's right shoulder, Orrin's face and sword in the middle.
   shot(run, rig, at, real, calm) {
+    if (run.part === 'terrace' && run.story.n === 4) return cageShot(run, rig);
     const shot = rig.shot;
     const orrin = run.part === 'terrace' && run.enemies.find(e => e.type === 'orrin');
     if (!orrin) {
@@ -66,10 +69,10 @@ export const terraceView = {
     shot.free = true;
     shot.memory = true;
   },
-  hour: run => run.part === 'terrace' ? MEMORY : null,
+  hour: run => run.part === 'terrace' ? (run.story.n === 4 ? HOURS[4] : MEMORY) : null,
   past: run => run.part === 'terrace',
   build({ toon }) {
-    const group = new THREE.Group();
+    const group = new THREE.Group(), cage = buildCage(toon);
     // The temple whole, as it was: a floor of rings and joints round a gold inlaid sun, a balustrade on round
     // balusters, six whole columns carrying a ring of lintel, and the hall's wall behind Orrin.
     const floorStone = toon({ key: 'terrace-floor', albedo: /* glsl */`
@@ -151,9 +154,11 @@ diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.95, .66, .2), band);` }));
     fires.frustumCulled = false;
     fires.visible = false;
     return {
-      group: new THREE.Group().add(group, bread, fires),
+      group: new THREE.Group().add(group, bread, fires, cage.group),
       update(run) {
-        fires.visible = run.part === 'terrace';
+        cage.update(run.part === 'terrace' ? run.story : null);
+        group.visible = !cage.group.visible;
+        fires.visible = run.part === 'terrace' && group.visible;
         const s = run.part === 'terrace' ? run.story : null, orrin = s && run.enemies.find(e => e.type === 'orrin');
         bread.visible = !!(orrin && s.phase === 'done' && s.after > 50);
         if (!bread.visible) return;

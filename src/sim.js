@@ -1366,6 +1366,10 @@ function isleBack(run, events) {
 export const ISLE_PHASES = {
   input(run, at) {
     levelOf(run).bind?.(run);
+    if (run.part === 'terrace' && run.tale?.memory) {
+      const scene = levelOf(run).memory?.[run.tale.memory];
+      at.input = scene?.input?.(run, at.input) ?? at.input;
+    }
     run.buttons.jumpHeld = Boolean(at.input.jumpHeld);
     // Held, for the story's choices that are a hold (help): recorded with the input like the jump.
     run.buttons.powerHeld = Boolean(at.input.powerHeld);

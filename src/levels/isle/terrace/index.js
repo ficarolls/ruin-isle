@@ -1,12 +1,14 @@
-// The terrace of the memories (story.md, M1-M3): a small round terrace of the old temple, far out over the sea in
+// The terrace of the memories (story.md, M1-M4): a small round terrace of the old temple, far out over the sea in
 // gold light, high in the sky in the corner of the world (inside its 400 m), where the hero plays Halden. Memory 1: Orrin teaches him to meet a blow. One cannot die here; holding
 // power skips it, and a skipped memory gives what a played one gives (src/story.js endMemory).
 import { doors } from '../make.js';
 import { FLOOR } from '../meadow/land.js';
+import { cage } from './cage.js';
+import { bindTerrace } from './memory.js';
+import { TERRACE, TOWARD } from './place.js';
+export { TERRACE, TOWARD };
 
-export const TERRACE = { x: 330, z: 330, y: 240, r: 9 };
-/** The way to the isle from the terrace: Halden faces it, Orrin stands before him, the island lies beyond Orrin. */
-export const TOWARD = (() => { const x = -330, z = -480, d = Math.hypot(x, z); return { x: x / d, z: z / d }; })();
+const SCENES = { 4: cage };
 // A little to the side of the hero's line, so the eye behind him sees them both.
 const ORRIN = { x: TERRACE.x + TOWARD.x * 3.4 - TOWARD.z * 1.2, z: TERRACE.z + TOWARD.z * 3.4 + TOWARD.x * 1.2 };
 const START = { x: TERRACE.x - TOWARD.x * 3, z: TERRACE.z - TOWARD.z * 3 };
@@ -56,10 +58,13 @@ export const terrace = {
   bounds: { x0: 270, x1: 395, z0: 270, z1: 395 },
   land, anchor: { x: START.x, z: START.z, y: TERRACE.y, fx: TOWARD.x, fz: TOWARD.z },
   // The scenes of the story controller by the memory's number (story.js waits for these and skips the others).
-  memory: { 1: {} },
+  memory: { 1: {}, ...SCENES },
   script: {
     steps: ['memory'], story,
+    solids: run => SCENES[run.story?.n]?.solids?.(run) ?? [],
+    contact: (run, shape, events) => SCENES[run.story?.n]?.contact?.(run, shape, events),
     enter(run, events) {
+      if (SCENES[run.tale?.memory]) return SCENES[run.tale.memory].enter(run, events);
       run.story = story();
       run.story.phase = 'lesson';
       run.story.at = run.tick;
@@ -71,6 +76,7 @@ export const terrace = {
     },
     update(run, events) {
       const s = run.story;
+      if (SCENES[s.n]) return SCENES[s.n].update(run, events);
       if (s.phase === 'none' || !run.tale?.memory) return;
       // Nobody dies in a memory: a blow that lands only teaches.
       if (run.hero.hearts < run.hero.maxHearts) run.hero.hearts = run.hero.maxHearts;
@@ -115,5 +121,7 @@ export const terrace = {
     }
   }
 };
+
+bindTerrace(terrace);
 
 export { FLOOR };

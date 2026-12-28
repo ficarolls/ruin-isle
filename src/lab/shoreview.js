@@ -78,7 +78,23 @@ function trench(state, tick, move, x = (TRENCH.x0 + TRENCH.x1) / 2) {
   return { at: { x, z: -445 }, face: { fx: -1, fz: .15 }, level: 'middle', floated: true, trench: { state, tick, move } };
 }
 
-export function shoreAt(lab, game, { view = 'road', guns = [], walk } = {}) {
+export function shoreAt(lab, game, { view = 'road', guns = [], walk, weapon } = {}) {
+  if (view === 'cage') {
+    shoreAt(lab, game, { view: 'summit' });
+    const r = game.run;
+    r.lit = ['meadow', 'forest', 'cave', 'shore'];
+    Object.assign(r.powers, { spear: true, flame: true, hammer: true, dawn: true });
+    Object.assign(r.tale, { phase: 'isle', hunt: 'done', huntFrom: 'forest', memory: 4, mended: true });
+    r.film = null;
+    r.hero.weapon = weapon === 'hammer' ? 'hammer' : 'spear';
+    lab.advance(2);
+    return r.part;
+  }
+  if (view === 'cage-cut') return import('./bots.js').then(async ({ LAB_BOTS }) => {
+    const [x, z] = walk;
+    LAB_BOTS.cut = () => ({ x, z, strike: true });
+    try { return await lab.bot('cut', null, 1); } finally { delete LAB_BOTS.cut; }
+  });
   // Start at the earned opening, then use the real shift, fuse, flight and retry clocks.
   if (view === 'narrow') {
     shoreAt(lab, game, { view: 'tide-open' });

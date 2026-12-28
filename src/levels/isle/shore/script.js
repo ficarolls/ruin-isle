@@ -119,6 +119,7 @@ function dawnStep(run, events) {
   const s = run.story, { hero } = run;
   if (s.dawn === 'lying' && run.powers?.dawn) s.dawn = 'taken';
   if (s.dawn === 'lying' && !hero.air && Math.hypot(hero.x - DAWN.x, hero.z - DAWN.z) < DAWN_SCENE.near && Math.abs(hero.y - DAWN.y) < 1) {
+    run.film = 'dawn';
     Object.assign(s, { dawn: 'scene', dawnTick: 0, skipHeld: 0 });
     events.push({ type: 'dawnLight', state: 'scene', x: DAWN.x, z: DAWN.z }, { type: 'scene', name: 'dawn', on: true });
     // The sea holds its breath: whatever was left of the ebb, now a minute at most.
@@ -134,6 +135,7 @@ function dawnStep(run, events) {
   s.dawnTick++;
   if (s.dawnTick === DAWN_SCENE.rise) events.push({ type: 'dawnLight', state: 'rise', x: DAWN.x, z: DAWN.z });
   if (s.dawnTick >= DAWN_SCENE.ticks || s.skipHeld >= DAWN_SCENE.skip) {
+    run.film = null;
     s.dawn = 'taken';
     if (run.powers && !run.powers.dawn) {
       run.powers.dawn = true;
@@ -305,6 +307,7 @@ export function contact(run, shape, events, bells, deck) {
 export function setup(run, events = []) {
   const s = run.story;
   if (!s) return;
+  if (run.film === 'dawn') run.film = null;
   freeHands(run);
   retryTide(run, events);
   if (s.dawn === 'scene') s.dawn = run.powers?.dawn ? 'taken' : 'lying';
@@ -319,6 +322,7 @@ export function enter(run) {
 
 /** Leaving: the shades of the mist are forgotten with the place's foes (build.md 3); the mist stays. */
 export function leave(run) {
+  if (run.film === 'dawn') run.film = null;
   const s = run.story;
   if (!s) return;
   if (s.dawn === 'scene') s.dawn = run.powers?.dawn ? 'taken' : 'lying';

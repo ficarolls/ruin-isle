@@ -733,6 +733,7 @@ export const SOUNDS = {
   // The meadow's folk (levels/isle/meadow/folk.js): the hive taken and home, its swarm when dropped; Nib's wave and
   // his going; the goat's bleat and butt. The Hearth's bell in the wind and gulls come from the pictures (cues).
   hive: sound(e => e.state === 'calm' ? noSound : e.state === 'dropped' ? 'bees' : 'hive', 2),
+  cageBeat: fixed('heartbeat', 3),
   nib: sound(e => e.state === 'gone' ? 'nibGone' : 'nibWave', 1),
   goat: sound(e => e.state === 'butt' ? 'goatButt' : e.state === 'tell' ? 'goatBell' : 'goatBleat', 2),
   bell: sound(e => !e.bell ? 'bell' : e.answer === 'none' ? 'shoreBellDull' : { high: 'shoreBellHigh', low: 'shoreBellLow' }[e.bell] ?? 'bell', 1),
