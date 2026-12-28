@@ -2175,6 +2175,24 @@ def check_lean(browser, url, out):
         assert turning['frames'] and not turning['inside'], f'while turning the eye stands inside a thing in {turning["inside"]} pictures: {turning}'
         done(page, 'lean', places=len(points), head=head, depth=by_depth, rest=rest, turning=turning, disagree=differ)
 
+# Chrome's own log for the whole run, cut by part: a part that falls keeps its slice in .local/check/<part>/chrome.log,
+# a part that passes keeps nothing. On a crash of the page its last lines and the memory of this Chrome are printed, so a
+# rare "Target crashed" is read the first time it comes.
+CHECK_LOGS = HERE / '.local' / 'check'
+
+
+def chrome_memory(log):
+    """This run's Chrome processes (found by the log file in their command line): type, pid, private and working MB."""
+    if os.name != 'nt':
+        found = subprocess.run(['ps', '-eo', 'pid,rss,args'], capture_output=True, text=True).stdout.splitlines()
+        return [line for line in found if str(log) in line][:12]
+    script = ("Get-CimInstance Win32_Process -Filter \"Name='chrome.exe'\" | Where-Object { $_.CommandLine -like '*" + str(log) +
+              "*' } | ForEach-Object { $t = if ($_.CommandLine -match '--type=([a-z-]+)') { $Matches[1] } else { 'browser' }; "
+              "'{0} {1} private {2} MB, working {3} MB' -f $t, $_.ProcessId, [math]::Round($_.PrivatePageCount/1MB), [math]::Round($_.WorkingSetSize/1MB) }")
+    found = subprocess.run(['powershell', '-NoProfile', '-Command', script], capture_output=True, text=True, timeout=60)
+    return found.stdout.splitlines()
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument('--out', type=pathlib.Path)
@@ -2187,23 +2205,40 @@ def main():
         port = s.getsockname()[1]
     server = subprocess.Popen(['node', str(HERE / 'serve.mjs')], env={**os.environ, 'PORT': str(port), 'HOST': '127.0.0.1'}, stdout=subprocess.DEVNULL)
     failed = 0
+    CHECK_LOGS.mkdir(parents=True, exist_ok=True)
+    log = CHECK_LOGS / f'chrome-{os.getpid()}.log'
     try:
         with sync_playwright() as p:
-            browser = p.chromium.launch(channel='chrome', headless=True, args=FLAGS)
+            browser = p.chromium.launch(channel='chrome', headless=True, args=[*FLAGS, '--enable-logging', '--v=0', f'--log-file={log}'])
             for name in args.parts or ['keys', 'sprint', 'pad', 'touch', 'camera', 'focus', 'vigil', 'vigil_touch', 'ftue', 'begin', 'skip', 'second', 'menu', 'pause', 'lost', 'reloads', 'power', 'moves', 'shaders', 'isle', 'glide', 'ground']:
                 start = time.monotonic()
+                offset = log.stat().st_size if log.exists() else 0
+                for old in (CHECK_LOGS / name).glob('*'):
+                    old.unlink()                                  # a part that passes keeps no log of an earlier fall
                 try:
                     globals()[f'check_{name}'](browser, f'http://127.0.0.1:{port}/', args.out)
                 except Exception as error:  # noqa: BLE001 - every part reports, the exit code tells
                     failed += 1
                     elapsed = f' after {time.monotonic() - start:.1f} s' if name in ('vigil', 'vigil_touch') else ''
                     print(f'FAIL {name}{elapsed}: {error}', flush=True)
+                    memory = chrome_memory(log) if 'crashed' in str(error).lower() else []
+                    with open(log, 'rb') as file:
+                        file.seek(offset)
+                        lines = file.read().decode('utf-8', 'replace').splitlines()
+                    kept = CHECK_LOGS / name
+                    kept.mkdir(parents=True, exist_ok=True)
+                    (kept / 'chrome.log').write_text('\n'.join(lines) + '\n', encoding='utf-8')
+                    print(f'  Chrome\'s log of this part: {kept / "chrome.log"}', flush=True)
+                    if memory or 'crashed' in str(error).lower():
+                        print('  last lines of it:\n    ' + '\n    '.join(lines[-20:]), flush=True)
+                        print('  this Chrome now:\n    ' + ('\n    '.join(memory) or 'no process of it is left'), flush=True)
                 finally:
                     for context in browser.contexts:
                         context.close()
             browser.close()
     finally:
         server.terminate()
+        log.unlink(missing_ok=True)
     sys.exit(1 if failed else 0)
 
 
