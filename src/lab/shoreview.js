@@ -4,7 +4,7 @@
 // beach at each level), floater (the bridge across the gut), ledge (the Crown ledge before the trench), hole (the
 // Dawn's hole from its rim at low water), dawn (at its stone), rim-low and deck-low (the floor at low water to the hole).
 import { notesOf } from '../levels/isle/shore/index.js';
-import { FLOATER_AT, HOLE, LEDGE, TOWER } from '../levels/isle/shore/land.js';
+import { FLOATER_AT, HOLE, LEDGE, TOWER, TRENCH } from '../levels/isle/shore/land.js';
 import { BELLS } from '../levels/isle/shore/index.js';
 import { LEVEL, TIMES } from '../levels/isle/shore/tide.js';
 
@@ -41,6 +41,15 @@ const VIEWS = {
   'small-struck': { at: { x: BELLS.high.x, z: BELLS.high.z + 1.3 }, face: { fx: 0, fz: -1 }, level: 'middle', tide: { phase: 'high', t: 7 * 60 }, share: .45 },
   'great-struck': { at: { x: BELLS.low.x, z: BELLS.low.z + 1.3 }, face: { fx: 0, fz: -1 }, level: 'low', tide: { phase: 'low', t: 60 }, floated: true },
   'ship-refuge': { at: { x: -12, z: -404 }, face: { fx: .3, fz: 1 }, level: 'middle', floated: true, aboard: true },
+  // Each trench view starts a fresh first lesson. Let the rules carry her to the frame.
+  'tide-shadow': trench('move', 50),
+  'tide-swell': trench('tell', 30, 'burst'),
+  'tide-burst': trench('tell', 42, 'burst'),
+  'tide-open': trench('open', 38, 'burst'),
+  'tide-snap': trench('tell', 38, 'snap', 38),
+  'tide-tail': trench('tell', 53, 'tail'),
+  'tide-wall': trench('move', 6, null, TRENCH.x0 + .38),
+  'tide-start': trench('move', 1, null, 56),
   // On the gut's lip where the straight line from the tower meets it, by the old bridge's stumps, at low water.
   lip: { at: { x: -10, z: -396.5 }, face: { fx: .55, fz: -1 }, level: 'low', floated: true },
   // From the bells at high water, the floater still lying afloat on its bar.
@@ -51,6 +60,10 @@ const VIEWS = {
   hole: { at: { x: HOLE.x + 10, z: HOLE.z }, face: { fx: -1, fz: 0 }, level: 'low', floated: true },
   dawn: { at: { x: HOLE.x + 3.4, z: HOLE.z + 1.2 }, face: { fx: -1, fz: -.35 }, level: 'low', floated: true }
 };
+
+function trench(state, tick, move, x = (TRENCH.x0 + TRENCH.x1) / 2) {
+  return { at: { x, z: -445 }, face: { fx: -1, fz: .15 }, level: 'middle', floated: true, trench: { state, tick, move } };
+}
 
 export function shoreAt(lab, game, { view = 'road' } = {}) {
   const v = VIEWS[view];
@@ -73,6 +86,21 @@ export function shoreAt(lab, game, { view = 'road' } = {}) {
   // On the ship as she floats: stood first on the floor under her, he is set down from over her walk instead.
   // (her walk floats 1.5 m over the still sea, as the level's floaterPose has it; the pose itself waits for a tick)
   if (v.aboard) { const y = Math.max(FLOATER_AT.gut.top, LEVEL[v.level] + 1.5) + 2.5; Object.assign(run.hero, { x: v.at.x, z: v.at.z, y, px: v.at.x, pz: v.at.z, py: y, vy: 0, air: 1 }); }
+  if (v.trench) {
+    const { state, tick, move } = v.trench;
+    s.fight = null;
+    run.marks = run.marks.filter(mark => !mark.enemyId);
+    Object.assign(run.powers, { dawn: true, spear: true });
+    Object.assign(run.hero, { y: TRENCH.y, py: TRENCH.y, vy: 0, air: 0, hearts: 6 });
+    for (let k = 0; k < 900; k++) {
+      game.advance(1000 / 60, false);
+      const e = run.enemies.find(f => f.guard === 'tide');
+      if (e?.state !== state || e.stateTick < tick || move && e.move !== move) continue;
+      game.advance(0);
+      return { view, state, tick: e.stateTick, move: e.move, x: e.x, z: e.z, hero: { x: run.hero.x, z: run.hero.z } };
+    }
+    throw new Error('Did not reach ' + view);
+  }
   lab.advance(90);
   return { view, level: v.level, levelY: LEVEL[v.level], hero: { x: run.hero.x, y: run.hero.y, z: run.hero.z }, part: run.part };
 }

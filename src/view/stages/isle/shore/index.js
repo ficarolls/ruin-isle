@@ -5,12 +5,14 @@
 // the blocks; the water, the bells and the floater stay.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { BOUNDS, CROWN, FLOATER, FLOATER_AT, GRID, GUT, HALL, HOLE, LEDGE, MAST, RAMPS, RING, TOWER, fineAt, land, pondAt, rampAt, ringCorner } from '../../../../levels/isle/shore/land.js';
+import { BOUNDS, CROWN, FLOATER, FLOATER_AT, GRID, GUT, HALL, HOLE, LEDGE, MAST, RAMPS, RING, TOWER, TRENCH, fineAt, land, pondAt, rampAt, ringCorner } from '../../../../levels/isle/shore/land.js';
 import { BELLS, FIXED, RAMP_RUN, notesOf, rampPose } from '../../../../levels/isle/shore/index.js';
 import { TIMES, levels, stage } from '../../../../levels/isle/shore/tide.js';
 const TIMES_WARN = TIMES.warn;
 import { CHAINS, MASTS, RAILS, RIBS, STUMPS } from '../../../../levels/isle/shore/wrecks.js';
 import { makeCrest, makeDepthTexture, seaGrid, tide, tideSea, TIDE } from './water.js';
+import { TIDE_HITS } from '../../../../levels/isle/shore/tide-guardian.js';
+import { makeMotherTide } from './mother.js';
 
 /** The colours of the blocks, in the plain pictures' range (the ash takes most of their colour; the colour wave of the
  * shore's fire, when it comes, wakes them). The sea floor's own ground (dark, wet, rippled) is the shader's (FLOOR). */
@@ -232,6 +234,16 @@ const FLOOR_LIGHT = /* glsl */`
   // The wet floor shines a little, the water in it mirrors.
   outgoingLight = mix(outgoingLight, skyR * .62 + glint, shoreWater * mix(.5, .9, fres));
   outgoingLight += (skyR * .1 * fres + glint * .12) * wetFilm * (1. - shoreWater);
+  // Light thrown back by the two walls, rippling in a thin film on the trench floor.
+  if (uTrenchLight > 0. && vAt.y < ${TRENCH.y + .1} && pXZ.y < ${TRENCH.z1}. && pXZ.y > ${TRENCH.z0}. && pXZ.x > ${TRENCH.x0}. && pXZ.x < ${TRENCH.x1}.) {
+    float bank = min(pXZ.x - ${TRENCH.x0}., ${TRENCH.x1}. - pXZ.x);
+    float wash = exp(-bank * .23);
+    float ripple = vnoise(pXZ * vec2(2., .8) + vec2(uTime, n2 * 4.));
+    float fleck = vnoise(pXZ * vec2(4., 2.) - vec2(uTime * .45, ripple * 1.7));
+    vec3 light = mix(skyR * .38, vec3(.04, .61, .64), wash);
+    outgoingLight = mix(outgoingLight, light, .16 + wash * .36 + ripple * .12);
+    outgoingLight += vec3(.42, .84, .89) * smoothstep(.67, .9, ripple * .55 + fleck * .45) * (.15 + .48 * wash) * sh;
+  }
   if (uDawn.w > 0.) {
     vec3 toD = uDawn.xyz - vAt; float dD = length(toD);
     float fallD = max(0., 1. - dD / 17.); fallD *= fallD;
@@ -669,17 +681,32 @@ export const shoreView = {
   // The pillar of light of its fire before the Crown's bowl is lit.
   pillar: { x: (CROWN.x0 + CROWN.x1) / 2, y: CROWN.y, z: (CROWN.z0 + CROWN.z1) / 2 },
   fire: { x: (CROWN.x0 + CROWN.x1) / 2, y: CROWN.y + 1.5, z: (CROWN.z0 + CROWN.z1) / 2, reach: 230, box: { x0: BOUNDS.x0, z0: BOUNDS.z0, x1: BOUNDS.x1, z1: -300 } },
-  foes: { crab: 4, drowned: 3, soldier: 1 }, files: ['husk', 'crab', 'drowned'],
+  foes: { crab: 4, drowned: 3, soldier: 1 }, files: ['husk', 'crab', 'drowned', 'tide'],
+  // Look along the attack, including the tail from the other wall. Keep looking that way as her head passes
+  // through him: turning all the way round at arm's length put the eye into his back. His hand still wins.
+  room(run) {
+    if (run.part !== 'shore' || run.story.fight?.state !== 'on') return null;
+    const e = run.enemies.find(f => f.id === run.story.fight.id);
+    if (!e?.tide) return null;
+    // Turn through the open end of the trench, never through the rock at his back. As soon as the tail
+    // lands the low wake is visible under him, and the eye can start back towards her next attack.
+    const h = run.hero, tail = e.state === 'tell' && e.move === 'tail' && e.stateTick <= TIDE_HITS.tail;
+    const side = tail ? -e.tide.side : e.tide.side;
+    const dx = side * Math.max(5, Math.abs(e.x - h.x)), dz = (tail ? e.aim.z : e.z) - h.z;
+    const end = h.z > (TRENCH.z0 + TRENCH.z1) / 2 ? 1 : -1;
+    const angle = e.state === 'open' || e.state === 'stun' ? .86 : .16;
+    return { aim: Math.atan2(dx, end * Math.max(end * dz, angle * Math.abs(dx))), lens: 16 };
+  },
   shapes: () => [{ geometry: once().things }],
   /** What the shore draws of its own all the time: the tide on the isle's sea, the floater where the rules put it. */
-  build({ tinted, sea, shared }) {
+  build({ tinted, sea, shared, toon }, files) {
     const group = new THREE.Group();
     group.name = 'shore-own';
     // The land, with its own light on it: dark and shining under the water and where the water has just been, drying.
-    const wetMax = { value: 0 }, fall = { value: 0 }, dawnOn = { value: new THREE.Vector4(HOLE.x, HOLE.y + 1.1, HOLE.z, 1) };
-    const ground = new THREE.Mesh(once().land, tinted('shore-land', { head: `varying vec3 vTint; varying vec3 vN; varying float vPond;\n${TIDE}uniform float uWetMax, uFall; uniform vec4 uDawn;\n`,
+    const trenchLight = { value: 0 }, wetMax = { value: 0 }, fall = { value: 0 }, dawnOn = { value: new THREE.Vector4(HOLE.x, HOLE.y + 1.1, HOLE.z, 1) };
+    const ground = new THREE.Mesh(once().land, tinted('shore-land', { head: `varying vec3 vTint; varying vec3 vN; varying float vPond;\n${TIDE}uniform float uWetMax, uFall, uTrenchLight; uniform vec4 uDawn;\n`,
       vertexHead: 'attribute vec3 _tint;\nattribute float _pond;\n', vertex: 'vTint = _tint; vN = normalize(mat3(modelMatrix) * objectNormal); vPond = _pond;',
-      uniforms: { ...tide, uWetMax: wetMax, uDawn: dawnOn, uFall: fall }, albedo: FLOOR, after: FLOOR_LIGHT }));
+      uniforms: { ...tide, uTrenchLight: trenchLight, uWetMax: wetMax, uDawn: dawnOn, uFall: fall }, albedo: FLOOR, after: FLOOR_LIGHT }));
     ground.name = 'shore-land';
     ground.castShadow = ground.receiveShadow = true;
     group.add(ground);
@@ -728,6 +755,8 @@ export const shoreView = {
     floater.add(lantern, nameBoards());
     const mooring = makeMooring(tinted), pennant = makePennant(tinted);
     group.add(pennant.group);
+    const mother = makeMotherTide(files.tide, toon);
+    group.add(mother.group);
     group.add(mooring.group);
     const ramp = new THREE.Mesh(rampGeometry(), tinted('shore-floater'));
     ramp.name = 'shore-ramp';
@@ -756,6 +785,8 @@ export const shoreView = {
         const l = levels(s.tide);
         tide.uTide.value.set(l.ahead, l.behind, l.front, l.crest);
         cutHero.value.set(run.hero.x, run.hero.y + 1, run.hero.z);
+        trenchLight.value = s.fight?.state === 'on' ? 1 : 0;
+        mother.update(run, s.fight, l.ahead);
         // The bells swing out their blow, damped; the ring widens; the pointers stand where the water stands.
         for (const b of Object.values(bells)) {
           b.speed += -b.angle * .02 - b.speed * .035;

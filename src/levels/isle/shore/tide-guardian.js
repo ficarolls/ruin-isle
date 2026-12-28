@@ -21,6 +21,9 @@ export const LEAD = { stalk: 36, lunge: 12, far: 25, past: 4, pace: 8 / 60, back
  * blow of part 1 costs one heart (parts 2 and 3 may hurt more). */
 export const LESSON = { moves: ['burst', 'snap', 'tail'], stalk: 110, afterHit: 150 };
 
+// The picture reads these too: the lunge, closing jaw and low sweep land on the engine's ticks.
+export const TIDE_HITS = { burst: 48, snap: 46, tail: 56 };
+
 const faceX = side => side < 0 ? FIELD.west : FIELD.east;
 const bodyX = side => faceX(side) + side * FIELD.deep;
 const clampZ = z => Math.min(FIELD.z1 - 1.5, Math.max(FIELD.z0 + 1.5, z));
@@ -53,10 +56,10 @@ export function tideGuardian() {
   parts: [{ below: 1, moves: ['burst', 'snap', 'tail'] }],
   moves: {
     // The burst's warning crosses the whole trench (she may reach the far wall); where she stops is the reach.
-    burst: { near: 8, far: 60, glint: 'violet', amount: 1, open: 90, paced: false, hits: [{ at: 48, shape: { kind: 'line', length: FIELD.east - FIELD.west, width: 1.5, on: 'burst' } }] },
+    burst: { near: 8, far: 60, glint: 'violet', amount: 1, open: 90, paced: false, hits: [{ at: TIDE_HITS.burst, shape: { kind: 'line', length: FIELD.east - FIELD.west, width: 1.5, on: 'burst' } }] },
     // The snap opens her only when answered (a counter's stun); unanswered she is back in the wall.
-    snap: { near: 0, far: 8, glint: 'white', hits: [{ at: 46, shape: { kind: 'sector', r: 5, arc: 70, on: 'snap' } }] },
-    tail: { near: 0, far: 60, glint: 'violet', amount: 1, weight: .5, hits: [{ at: 56, shape: { kind: 'line', length: FIELD.east - FIELD.west, width: 1.25, low: true, on: 'tail' } }] }
+    snap: { near: 0, far: 8, glint: 'white', hits: [{ at: TIDE_HITS.snap, shape: { kind: 'sector', r: 5, arc: 70, on: 'snap' } }] },
+    tail: { near: 0, far: 60, glint: 'violet', amount: 1, weight: .5, hits: [{ at: TIDE_HITS.tail, shape: { kind: 'line', length: FIELD.east - FIELD.west, width: 1.25, low: true, on: 'tail' } }] }
   },
   /** No move fits: she swims along her wall after him. */
   walk(run, e) { follow(run, e); return true; },

@@ -262,7 +262,7 @@ function help() {
 }
 const heart = full => `<svg viewBox="0 0 28 28" aria-hidden="true" class="${full ? '' : 'empty'}"><use href="#i-heart"/></svg>`;
 const BOSSES = { warden: 'The Warden', shadow: 'The Shadow', colossus: 'The Guardian' };
-const GUARDIAN_NAMES = { watcher: 'The Stone Watcher', antler: 'Old Antler', listener: 'The Listener' };
+const GUARDIAN_NAMES = { watcher: 'The Stone Watcher', antler: 'Old Antler', listener: 'The Listener', tide: 'Mother Tide' };
 let heldShown = false, rowOnShore = false, rowArrives = false;
 // The four fires (src/app/fires.js): the Keeper's in the vigil, Tavi's on the isle; the row is spear, flame, hammer, Dawn.
 const weapons = createWeapons(ui.weapons, { now: () => playMs, pick: name => input.weapon(name), lines: linesOf, signs: pressSigns });

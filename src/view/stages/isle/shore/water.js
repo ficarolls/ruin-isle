@@ -372,13 +372,15 @@ varying vec3 vAt; varying float vFace; varying vec2 vOut;
 const vec3 WALL_DEEP = vec3(.015, .24, .30), WALL_CLEAR = vec3(.28, .86, .80);
 float shoal(vec3 q) {
   // A shoal of small fish: cells moving along the wall, an ellipse and a tail in some of them.
-  vec2 g = vec2(q.z * .8 + uTime * .9, q.y * 1.6 + q.x * .2);
+  // Each shoal lives in its wall's plane. Fade the fish as the wall turns round a corner.
+  float side = step(.7, abs(vOut.x));
+  vec2 g = vec2(mix(q.x, q.z, side) * .65 + uTime * .9, q.y * .86);
   vec2 cell = floor(g), f = fract(g) - .5;
   float h = fract(sin(dot(cell, vec2(12.9898, 78.233))) * 43758.5453);
-  if (h < .72) return 0.;
+  if (h < .84) return 0.;
   f.y += sin(uTime * 3. + h * 20.) * .08;
   float body = length(f * vec2(1.6, 4.)) - .32, tail = length((f - vec2(-.32, 0.)) * vec2(3., 3.5)) - .25;
-  return 1. - smoothstep(0., .06, min(body, tail));
+  return (1. - smoothstep(0., .06, min(body, tail))) * smoothstep(.84, .99, max(abs(vOut.x), abs(vOut.y)));
 }
 void main() {
   // The face looks into the corridor, the lip up: smooth normals, no facets of the grid.
@@ -410,15 +412,22 @@ void main() {
   // Her shadow in the water: dark where the ray passes her, softer and fainter the deeper she swims.
   if (uWallDetail.x > 0. && vFace < .5) {
     vec2 s = serpentNear(vAt, exitAt);
-    float soft = .5 + s.y * .3, fade = exp(-s.y * .05);
+    float soft = .16 + s.y * .13, fade = exp(-s.y * .05);
     float shade = (1. - smoothstep(-soft * .5, soft, s.x)) * fade;
     c = mix(c, seaDeep * .22, shade * .92);
-    // Where she breaks through the face: a ring of foam round her.
+    // One broken lip round the whole breach. Separate rings round snout and head looked like a bullseye.
+    float skin = 1e3;
     for (int i = 0; i < ${CAPSULES}; i++) {
       vec4 q = uSerpent[i];
       if (q.w <= 0.) continue;
-      float d = length(vAt - q.xyz) - q.w;
-      c = mix(c, uSeaFoam, (1. - smoothstep(0., 1.1, d)) * smoothstep(-.4, .1, d) * .9);
+      skin = min(skin, length(vAt - q.xyz) - q.w);
+    }
+    if (skin < .7) {
+      vec2 uv = vec2(vAt.x + vAt.z, vAt.y);
+      float eddy = vnoise(uv * 3. + vec2(uTime, uTime * 2.));
+      float lace = vnoise(uv * 11. - uTime * 3.);
+      float edge = abs(skin + .52 * (eddy - .5) + .18 * (lace - .5));
+      c = mix(c, uSeaFoam, (1. - smoothstep(.03, .2 + .28 * lace, edge)) * (.55 + .45 * eddy));
     }
   }
   // The face reflects the sky a little, more at a glancing look.
@@ -430,7 +439,7 @@ void main() {
   float streak = vnoise(vec2(along * 1.1, vAt.y * .22 + uTime * 1.4)) * .7 + vnoise(vec2(along * 3.3, vAt.y * .5 + uTime * 2.)) * .3;
   float curtain = smoothstep(.58, .78, streak) * smoothstep(.25, .95, up) * (.35 + .65 * up);
   float fallFoam = curtain * .85 + smoothstep(.93, .99, up) * .85;
-  float foot = (1. - smoothstep(0., .7, vAt.y - uWallY.x)) * smoothstep(.35, .6, vnoise(vAt.xz * 2.2 + uTime));
+  float foot = 1. - smoothstep(.02, .13 + .68 * streak * streak, vAt.y - uWallY.x);
   float foam = max(max(fallFoam, foot), vFace > .5 ? smoothstep(.3, .65, vnoise(vAt.xz * 1.5 + uTime * .4)) * .8 : 0.);
   foam = max(foam, uFall * smoothstep(.4, .7, vnoise(vAt.xz * .9 + vAt.y * .5 - uTime * 2.)));
   c = mix(c, uSeaFoam, clamp(foam, 0., 1.));
@@ -481,7 +490,7 @@ void main() {
   } else {
     // A breach: thrown out of the face where she comes through.
     float a = s.y * 6.2832, r = uBreach.w * (.6 + life * 1.4);
-    p = uBreach.xyz + vec3(cos(a) * r, life * 5. - life * life * 5. + sin(a) * r * .5, sin(a) * r * .3);
+    p = uBreach.xyz + vec3(cos(a) * r * .48, life * (1. - life) * 3. * uBreach.w + sin(a) * r * .28, sin(a) * r);
     life = uBreach.w > 0. ? life : 1.;
   }
   vLife = life;
