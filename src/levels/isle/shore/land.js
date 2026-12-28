@@ -51,22 +51,29 @@ export function rampAt(x, z) {
   const share = r.along === 'z' ? (r.z1 - z) / (r.z1 - r.z0) : (x - r.x0) / (r.x1 - r.x0);
   return r.from + (r.to - r.from) * share;
 }
-/** The floater lies on the bar (before), and across the gut (after): middle, turn and the height of its walk. */
+/**
+ * The floater, before and after (the driver, after two blind players: the ship lies down where the old bridge stood,
+ * on the straight line from the tower to the hole): moored on the field before the flood, in view of the bells; across
+ * the gut between the old stumps after it, its bow on the old bridge's north landing. `top`: its walk's height lying
+ * there (it floats higher when the water lifts it: index.js floaterPose).
+ */
 export const FLOATER_AT = {
-  bar: { x: 46, z: -392, yaw: -Math.PI / 2, top: 3.6 },
-  gut: { x: 41, z: -409, yaw: -Math.PI / 2, top: 3.5 }
+  bar: { x: -15, z: -385, yaw: -Math.PI / 2, top: .4 },
+  gut: { x: -12, z: -408.5, yaw: -Math.PI / 2, top: .6 }
 };
+/** The old bridge's north landing: a flat of rubble on the reef where the floater's bow ramp comes down. */
+export const LANDING = { x0: -16.5, x1: -7.5, z0: -429, z1: -419, y: -2.6, slope: 7 };
 
 const smooth = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 const inBox = (b, x, z) => x >= b.x0 && x <= b.x1 && z >= b.z0 && z <= b.z1;
 // A gentle swell of the sea floor: the same everywhere a test or the picture reads it.
 const swell = (x, z) => Math.sin(x * .11) * Math.cos(z * .13) * .3 + Math.sin(x * .031 + z * .027) * .2;
 
-/** The runnel along the way, two legs: the tower's foot to the floater's ramp; the ledge's west foot to the hole. */
+/** The runnel along the way, two legs: the tower's foot to the floater's ramp; the landing to the hole. */
 export const RUNNEL = [
-  // Out from the tower's foot on the straight line to the hole, then turning along the gut's lip to the floater's ramp.
-  [[25, -358], [15, -379], [13, -393], [30, -397.2], [39.5, -391]],
-  [[29, -421], [2, -427], [-23, -437.5]]
+  // Out from the tower's foot on the straight line to the hole, to where the floater's ramp comes down.
+  [[25, -358], [8, -372], [-12, -386]],
+  [[-12, -436], [-23, -439]]
 ];
 const nearLine = (lines, x, z) => {
   let best = Infinity;
@@ -93,7 +100,15 @@ function carve(x, z, bar = 0) {
 }
 
 /** At the old bridge's stumps the lip is a low broken kerb (35 cm, a step one takes only on purpose, with a jump). */
-const stumpKerb = (x, z) => z > GUT.z1 && z < GUT.z1 + .7 && x > -14 && x < -6 ? .35 : 0;
+// (The kerb is out: it made a player jump into the gut; the picture lays a low broken edge there.)
+const stumpKerb = () => 0;
+/** The landing over the reef's height: flat, then falling to the reef northward over `slope` metres. */
+function landing(x, z, base) {
+  if (x < LANDING.x0 - 2 || x > LANDING.x1 + 2 || z > LANDING.z1 || z < LANDING.z0 - LANDING.slope) return base;
+  const across = smooth(LANDING.x0 - 2, LANDING.x0, x) * (1 - smooth(LANDING.x1, LANDING.x1 + 2, x));
+  const along = z >= LANDING.z0 ? 1 : 1 - (LANDING.z0 - z) / LANDING.slope;
+  return Math.max(base, base + (LANDING.y - base) * across * Math.max(0, along));
+}
 
 /** The gut's far lip west of the ledge: a broken ridge of rock 2 m over the reef, so its wall shows from the tower. */
 function gutLip(x, z) {
@@ -172,7 +187,7 @@ export const GRID = { step: 2, fine: [
   ...[[29, 35, -384.5, -375], [-96.5, -86.5, -400, -396], [93.5, 98.5, -374.5, -365], [106, 123, -388, -384]].map(([x0, x1, z0, z1]) => ({ x0, x1, z0, z1, step: .5 })),
   // The runnel the sea leaves along the way (RUNNEL): from the tower's foot to the floater's ramp, and from the
   // ledge's west foot over the reef to the hole; fine, so its banks are drawn by the ground.
-  ...[[10, 29, -403, -362], [29, 44, -403, -384.5], [2, 26, -430, -415], [-24, 2, -442, -424]].map(([x0, x1, z0, z1]) => ({ x0, x1, z0, z1, step: .5 })),
+  ...[[10, 29, -403, -362], [29, 44, -403, -384.5], [-16, 10, -392, -362], [2, 26, -430, -415], [-24, 2, -442, -424]].map(([x0, x1, z0, z1]) => ({ x0, x1, z0, z1, step: .5 })),
   // The gut's lips where they are seen from the tower: sharp, so it reads as a chasm and not a step.
   ...[[-40, 10, -403, -397], [44, 60, -403, -397], [-40, 2, -424, -415]].map(([x0, x1, z0, z1]) => ({ x0, x1, z0, z1, step: .5 }))
 ] };
@@ -270,7 +285,7 @@ function floorAt(x, z) {
     return { y: field + (BAR.y - field) * share + stumpKerb(x, z), carve: carve(x, z, share) };
   }
   if (z >= GUT.z0 && x >= GUT.x0 && x <= GUT.x1) return null;
-  if (z >= REEF.z0) return { y: REEF.y + swell(x, z) + gutLip(x, z), carve: carve(x, z) };
+  if (z >= REEF.z0) return { y: landing(x, z, REEF.y + swell(x, z) + gutLip(x, z)), carve: carve(x, z) };
   return null;
 }
 /** Everything that is not the carved sea floor; undefined where the sea floor lies. */

@@ -30,7 +30,9 @@ export const PLACES = {
     'bees', 'hive', 'goatBleat', 'goatButt', 'goatBell', 'nibWave', 'nibGone', 'bell', 'gulls', 'fireBreath', 'fireTake', 'waveWind',
     // The isle's shades (forest, cave, shore) and the forest's foes who speak with the vigil's voices: until these lines
     // they played silent on the isle, as their sounds were the vigil's alone.
-    'shadeTell', 'shadeStrike', 'shadeHit', 'shadeKill', 'slam', 'shadowHurt*']
+    'shadeTell', 'shadeStrike', 'shadeHit', 'shadeKill', 'slam', 'shadowHurt*',
+    // The shore's bells and its sea going out (isle-shore).
+    'shoreBell*', 'surge']
 };
 // The lab's yard plays with the isle's sounds.
 PLACES.yard = PLACES.isle;
@@ -54,7 +56,7 @@ export const ISLE_PARTS = {
   hearth: ['toyPot*'],
   forest: ['toyHiss', 'toyLaunch', 'toyCatch', 'toyKnock*', 'toyGrass*', 'toyClang', 'toyLeaves*', ...SHADES, 'slam', 'shadowHurt*'],
   cave: ['toyGlass*', 'toyGlow', 'toyChime', 'toyBoom', 'toyRope*', 'toyClack', ...SHADES],
-  shore: ['toyCannon', ...SHADES],
+  shore: ['toyCannon', ...SHADES, 'shoreBell*', 'surge'],
   none: ['shadow']
 };
 /** The levels whose sounds are kept by part: the parts' names are those of `ISLE_PARTS`. */

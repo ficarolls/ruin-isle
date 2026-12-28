@@ -154,7 +154,7 @@ export const LINES = {
   dawnTaken: story('FLICK', 'That\'s not a light. That\'s a morning.'),
   waveLine: story('FLICK', 'That white line. Run. Run now.'),
   floaterHint: story('FLICK', 'That ship wants to swim.'),
-  bellsHint: story('FLICK', 'Three bells on that tower. Does the sea listen?'),
+  bellsHint: story('FLICK', 'Two bells on that tower. Does the sea listen?'),
   tideHolds: story('FLICK', 'She\'s holding the sea. For us?'),
   tideMouth: story('FLICK', 'It\'s dark in there. Light it.'),
   tideHealed: story('TAVI', 'Thanks for the lift.'),

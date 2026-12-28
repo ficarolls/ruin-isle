@@ -14,8 +14,8 @@ export const SECOND = 60;
 export const LEVEL = { low: -12, middle: 0, high: 2.4 };
 export const TIMES = {
   fall: 6 * SECOND,          // the ebb's breath
-  warn: 80 * SECOND,         // the white line far out (55 s first: too short; set by the careful first-timer, lab/shore.js)
-  wave: 100 * SECOND,        // the wall at the reef's teeth
+  warn: 52 * SECOND,         // the white line far out (set by the careful first-timer, lab/shore.js; the way is 34 s now)
+  wave: 72 * SECOND,         // the wall at the reef's teeth
   rise: 8 * SECOND,          // the flood's rise
   hold: 14 * SECOND,         // the flood's end of high water (30 s first: the dullest wait of the place, the driver)
   drain: 10 * SECOND,        // the flood's fall

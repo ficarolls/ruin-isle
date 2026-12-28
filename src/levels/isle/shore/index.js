@@ -28,12 +28,11 @@ export const FIXED = [
 
 /** The three bells on the tower's beam, over its deck's sea side, struck from the deck. */
 export const BELLS = {
-  // 1.5 m inside the deck's edges, so a blow's lunge ends on the deck (found by hand: at the edge it carried him off).
-  // The flood's small bell nearest the causeway's top (the one a person strikes first: the ship lifts before his eyes),
-  // the great bell of the ebb at the far side toward the sea; three plainly different sizes (the first blind player).
-  high: { x: TOWER.x - 3, z: TOWER.z - 3.5, low: TOWER.deck + .9, high: TOWER.deck + 1.8, r: .4 },
-  middle: { x: TOWER.x, z: TOWER.z - 3.5, low: TOWER.deck + .7, high: TOWER.deck + 1.8, r: .55 },
-  low: { x: TOWER.x + 3, z: TOWER.z - 3.5, low: TOWER.deck + .3, high: TOWER.deck + 1.8, r: .8 }
+  // Both bells hang on the deck's east half, along its north side, so the picture from the causeway's top and from
+  // either bell is open toward the ship's resting place and the hole (north-west): the driver's line, not a post.
+  // The flood's small bell nearer the causeway, the great bell of the ebb at the corner toward the sea.
+  high: { x: TOWER.x - .5, z: TOWER.z - 4.1, low: TOWER.deck + .9, high: TOWER.deck + 1.8, r: .4 },
+  low: { x: TOWER.x + 3, z: TOWER.z - 4.1, low: TOWER.deck + .3, high: TOWER.deck + 1.8, r: .8 }
 };
 /** The bells are bodies one does not walk through (he walked through them), each with room to stand before it. */
 const bellEdges = Object.entries(BELLS).map(([name, b]) => ({ box: true, x: b.x, z: b.z, hx: b.r * .8, hz: b.r * .8, low: b.low - .2, high: b.high, name: `bell-${name}` }));
@@ -52,65 +51,63 @@ export const REFUGES = [
 
 // ---------------------------------------------------------------- the floater: on the bar, afloat, across the gut
 
-const FLOATER_ID = 4100, RAMP_ID = 4101;
-/** How high it floats on water this deep over the bar's own floor; it lies on the bar under that. */
-const DRAFT = 1.1;
+const FLOATER_ID = 4100, RAMP_ID = 4101, BOW_RAMP_ID = 4102;
+/** Afloat, its walk stands this far over the water (its hull's draft under it). */
+const FLOAT_TOP = 1.5;
 
 /** The part's notes, whether the hero is here or not. */
 export const notesOf = run => run.part === 'shore' ? run.story : run.parts?.shore?.story;
 
-/** The floater's pose this tick from its notes and the tide. */
+/**
+ * The floater's pose this tick from its notes and the tide: moored on the field (lying there at low water, afloat at
+ * the middle), carried by the flood to the gap between the old stumps, turning a little as it drifts; across the gut it
+ * lies on both lips at low water and floats up with the sea (a refuge halfway: whoever stands on it stays dry).
+ */
 function floaterPose(notes) {
-  const { share } = notes.floater, a = FLOATER_AT.bar, b = FLOATER_AT.gut;
-  const x = a.x + (b.x - a.x) * share, z = a.z + (b.z - a.z) * share;
-  // Afloat: water over the bar's floor (-.5) deeper than its draft lifts it.
-  const water = notes.floater.floated ? 0 : surface(notes.tide, a.x, a.z);
-  const lift = Math.max(0, water + .5 - DRAFT);
-  const top = notes.floater.floated ? b.top : a.top + lift;
-  return { x, y: top, z, yaw: a.yaw, pitch: 0, roll: 0 };
+  const { share, floated } = notes.floater, a = FLOATER_AT.bar, b = FLOATER_AT.gut, k = floated ? 1 : share;
+  const x = a.x + (b.x - a.x) * k, z = a.z + (b.z - a.z) * k;
+  const rest = k > 0 ? b.top : a.top, top = Math.max(rest, surface(notes.tide, x, z) + FLOAT_TOP);
+  return { x, y: top, z, yaw: a.yaw + Math.sin(Math.PI * k) * .25, pitch: 0, roll: 0 };
 }
 
 function floaterBoards(run) {
   const notes = notesOf(run);
   if (!notes?.floater) return [];
   const pose = notes.floater.pose ?? floaterPose(notes), prev = notes.floater.prev ?? pose;
-  const boards = [{ id: FLOATER_ID, hl: FLOATER.long / 2, hw: FLOATER.beam / 2, pose, prev, fixed: notes.floater.floated }];
-  // A slope of wreckage from the sand up to its walk at its stern: on the shallows' edge where it lies, on the bar
-  // across the gut. Lying, it rises and falls with it (a ride on the flood); across the gut it stands for good.
-  // Its foot on the ground where it ends, whatever lies there (the bar, the field's sand).
-  const ramp = rampPose(pose), rampPrev = rampPose(prev, land(pose.x, pose.z + FLOATER.long / 2 + RAMP_RUN) ?? -.5);
-  boards.push({ id: RAMP_ID, hl: RAMP_RUN / 2, hw: FLOATER.beam / 2, pose: ramp, prev: notes.floater.floated ? ramp : rampPrev, fixed: notes.floater.floated });
-  return boards;
+  // It rides the water, so it is a moving board always; a ramp of wreckage at each end, its foot on the ground there.
+  return [
+    { id: FLOATER_ID, hl: FLOATER.long / 2, hw: FLOATER.beam / 2, pose, prev, fixed: false },
+    { id: RAMP_ID, hl: RAMP_RUN / 2, hw: FLOATER.beam / 2, pose: rampPose(pose), prev: rampPose(prev), fixed: false },
+    { id: BOW_RAMP_ID, hl: RAMP_RUN / 2, hw: FLOATER.beam / 2, pose: rampPose(pose, 'bow'), prev: rampPose(prev, 'bow'), fixed: false }
+  ];
 }
 
-/** The floater's ramp for its pose (the rules' board, and the picture draws the same): its foot on the ground at its
- * stern, whatever lies there; `low` keeps a given foot. */
+/** A ramp of the floater for its pose (the rules' boards, and the picture draws the same): its foot on the ground
+ * past its stern (south) or its bow (north), its high end at the walk. */
 export const RAMP_RUN = 7;
-export function rampPose(pose, low = land(pose.x, pose.z + FLOATER.long / 2 + RAMP_RUN) ?? -.5) {
-  const end = pose.z + FLOATER.long / 2;
-  return { x: pose.x, y: (pose.y + low) / 2, z: end + RAMP_RUN / 2, yaw: pose.yaw, pitch: Math.atan((pose.y - low) / RAMP_RUN), roll: 0 };
+export function rampPose(pose, end = 'stern') {
+  const dir = end === 'bow' ? -1 : 1, edge = pose.z + dir * FLOATER.long / 2, low = land(pose.x, edge + dir * RAMP_RUN) ?? -.5;
+  // A board's pitch raises its front (-z): the stern's ramp rises toward the floater northward, the bow's falls.
+  return { x: pose.x, y: (pose.y + low) / 2, z: edge + dir * RAMP_RUN / 2, yaw: pose.yaw, pitch: dir * Math.atan((pose.y - low) / RAMP_RUN), roll: 0 };
 }
 
-/** The floater's hull as a wall from the sand to under its walk, so nobody walks through it. */
+/** The floater's hull as a wall from the ground to under its walk, so nobody walks through it; its rope rails and its
+ * ramps' rails real too (found by hand: off a ramp's side into the gut, again and again), its ramps' feet open. */
 function floaterSolids(run) {
   const notes = notesOf(run);
   if (!notes?.floater) return [];
   const p = notes.floater.pose ?? floaterPose(notes);
-  // Its bow rests on the ledge's lip: the hull stands as a wall only south of the ledge, never in its way.
-  const north = Math.max(p.z - FLOATER.long / 2, LEDGE.z1 + .2), south = p.z + FLOATER.long / 2;
-  const hull = { box: true, x: p.x, z: (north + south) / 2, hx: FLOATER.beam / 2, hz: (south - north) / 2, low: -14, high: p.y - .5, name: 'floater-hull' };
-  // Across the gut its rope rails are real: one does not walk off a bridge through its rope (the picture draws them).
-  if (!notes.floater.floated) return [hull];
-  // They end where its bow rests on the ledge, as its hull does, and go on down its ramp to a metre over the sand (found
-  // by hand: off the ramp's side at its top, into the gut, again and again).
-  const r0 = north + .1, r1 = south, x = side => p.x + side * (FLOATER.beam / 2 - .12);
-  const rails = [-1, 1].map(side => ({ box: true, x: x(side), z: (r0 + r1) / 2, hx: .08, hz: (r1 - r0) / 2, low: p.y - .5, high: p.y + .8, name: 'floater-rail' }));
-  const ramp = rampPose(p), foot = ramp.z + RAMP_RUN / 2 - 1.2, n = 3, rise = Math.tan(ramp.pitch);
-  for (let k = 0; k < n; k++) {
-    const z0 = south + (foot - south) * k / n, z1 = south + (foot - south) * (k + 1) / n, top = ramp.y + (ramp.z - z0) * rise;
-    for (const side of [-1, 1]) rails.push({ box: true, x: x(side), z: (z0 + z1) / 2, hx: .08, hz: Math.abs(z1 - z0) / 2, low: -14, high: top + .8, name: 'floater-rail' });
+  const north = p.z - FLOATER.long / 2, south = p.z + FLOATER.long / 2, x = side => p.x + side * (FLOATER.beam / 2 - .12);
+  const out = [{ box: true, x: p.x, z: p.z, hx: FLOATER.beam / 2, hz: FLOATER.long / 2, low: -14, high: p.y - .5, name: 'floater-hull' }];
+  for (const side of [-1, 1]) out.push({ box: true, x: x(side), z: p.z, hx: .08, hz: FLOATER.long / 2, low: p.y - .5, high: p.y + .8, name: 'floater-rail' });
+  for (const [end, edge, dir] of [['stern', south, 1], ['bow', north, -1]]) {
+    const ramp = rampPose(p, end), foot = edge + dir * (RAMP_RUN - 1.2), rise = Math.tan(Math.abs(ramp.pitch)), n = 3;
+    for (let k = 0; k < n; k++) {
+      const z0 = edge + (foot - edge) * k / n, z1 = edge + (foot - edge) * (k + 1) / n, top = p.y - Math.abs(z0 - edge) * rise;
+      for (const side of [-1, 1]) out.push({ box: true, x: x(side), z: (z0 + z1) / 2, hx: .08, hz: Math.abs(z1 - z0) / 2, low: -14, high: top + .8, name: 'floater-rail' });
+    }
   }
-  return [hull, ...rails];
+  return out;
 }
 
 // ---------------------------------------------------------------- the water and the hero

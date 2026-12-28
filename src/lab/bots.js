@@ -7,7 +7,7 @@ import { PLACES, SECRET_CHESTS, STONES, TOWER, TOWER_WAY, ground } from '../leve
 import { goalOf } from './places.js';
 import { aside, forestOrder, wanderer } from './forest.js';
 import { listenerOrder } from './cave.js';
-import { shoreWalker } from './shore.js';
+import { shoreWalker, shoreWanderer } from './shore.js';
 import { edgeAt } from '../blows.js';
 import { levelOf } from '../levels/index.js';
 import { directions, REACTION } from './dodge.js';
@@ -536,6 +536,8 @@ export const LAB_BOTS = {
   wanderer,
   /** The shore's road with the spear alone (src/lab/shore.js): bells, floater, ebb, the Dawn, back to the ledge. */
   shoreWalker: (run, memory) => shoreWalker(run, memory),
+  /** The shore's eye test: a tour of the places where walls stand close (src/lab/shore.js). */
+  shoreWanderer: (run, memory) => shoreWanderer(run, memory),
   /**
    * The chapter's end as a player goes it, for live measures (the bench's `?lab` and `__lab.drive`): in the memory it
    * faces Orrin and answers each white blow a few ticks before it lands (the counter); back on the crag it flies as the

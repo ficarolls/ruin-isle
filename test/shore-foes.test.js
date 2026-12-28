@@ -89,6 +89,8 @@ test('groups by fires: sizes, a soldier with three fires before, at most eight a
     const run = createRun({ level: 'isle', seed: 9 });
     run.enemies = [];
     run.lit = lit;
+    // The bar's group wakes once the Dawn is taken (the first crossing is learnt alone) or from the second fire.
+    run.powers.dawn = true;
     put(run.hero, run, 16, -384);
     play(run, {}, 3);
     assert.equal(notesOf(run).groups.bar.state, 'awake');
@@ -107,6 +109,7 @@ test('the water forgives his own will only: hooked or struck into the deep it co
   const { shore, REFUGES } = await import('../src/levels/isle/shore/index.js');
   const run = createRun({ level: 'isle', seed: 4 });
   run.lit = ['meadow'];
+  run.powers.dawn = true;
   put(run.hero, run, 10, -380);
   play(run, {}, 2);
   // In the wreck field's water, two metres deep at the middle level.
@@ -133,6 +136,7 @@ test('the water forgives his own will only: hooked or struck into the deep it co
   // A group's fight: he steps into the sea and comes back; the group is as it was, the ebb runs on.
   const fight = createRun({ level: 'isle', seed: 4 });
   fight.lit = ['meadow'];
+  fight.powers.dawn = true;
   put(fight.hero, fight, 16, -384);
   play(fight, {}, 3);
   const g = notesOf(fight).groups.bar, ids = [...g.ids], crab = fight.enemies.find(e => e.type === 'crab');

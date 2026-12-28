@@ -358,6 +358,8 @@ function shoreGroup(group, fires) {
     run.powers.spear = true;
     if (fires > 1) run.powers.flame = true;
     if (fires > 2) run.powers.hammer = true;
+    // The bar's group meets him once the Dawn is taken (the first crossing is learnt alone).
+    if (group === 'bar') run.powers.dawn = true;
     for (const name of Object.keys(run.story.groups)) if (name !== group) run.story.groups[name].state = 'cleared';
     if (group === 'reef') {
       ringTide(run.story.tide, 'low');

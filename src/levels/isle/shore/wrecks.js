@@ -17,8 +17,9 @@ export const RIBS = [
 /** The stumps of an old bridge across the gut where the straight line from the tower meets it: posts on both lips,
  * nothing between. Here one crossed once; find another. */
 export const STUMPS = [
-  { x: -11.6, z: -399.3, tall: 1.8 }, { x: -10.1, z: -399.3, tall: 2.7 }, { x: -8.5, z: -399.3, tall: 1.1 },
-  { x: -11.4, z: -418.8, tall: 2.3 }, { x: -9.9, z: -418.8, tall: 1.4 }, { x: -8.4, z: -418.8, tall: 2.9 }
+  // Framing the gap the floater lies down in (its beam 3.2 m about x -12): two on each side, on both lips.
+  { x: -15.6, z: -399.3, tall: 1.8 }, { x: -14.4, z: -399.3, tall: 2.7 }, { x: -9.6, z: -399.3, tall: 2.2 }, { x: -8.4, z: -399.3, tall: 1.1 },
+  { x: -15.6, z: -418.8, tall: 2.3 }, { x: -14.4, z: -418.8, tall: 1.4 }, { x: -9.6, z: -418.8, tall: 2.9 }, { x: -8.4, z: -418.8, tall: 1.6 }
 ];
 /** Masts: a foot on a deck, leaning `lean` radians toward (dx, dz), `long` metres. */
 export const MASTS = [
