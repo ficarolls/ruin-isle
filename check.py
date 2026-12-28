@@ -6,6 +6,7 @@ power builds the lab page (dist-lab) and plays it on its own loopback port.
 Without a part all of them run. Starts and stops its own server.
 """
 import argparse
+from contextlib import suppress
 import json
 import math
 import os
@@ -1550,17 +1551,25 @@ CHECK_LOGS = HERE / '.local' / 'check'
 
 
 def chrome_memory(log):
-    """This run's Chrome processes (found by the log file in their command line): type, pid, private and working MB."""
+    """This run's Chrome: its main process (the one with our log file in its command line) and the processes it started
+    (page, GPU, utility): type, pid, private and working MB."""
     if os.name != 'nt':
-        found = subprocess.run(['ps', '-eo', 'pid,rss,args'], capture_output=True, text=True).stdout.splitlines()
-        return [line for line in found if str(log) in line][:12]
-    script = ("Get-CimInstance Win32_Process -Filter \"Name='chrome.exe'\" | Where-Object { $_.CommandLine -like '*" + str(log) +
-              "*' } | ForEach-Object { $t = if ($_.CommandLine -match '--type=([a-z-]+)') { $Matches[1] } else { 'browser' }; "
+        found = subprocess.run(['ps', '-eo', 'pid,ppid,rss,args'], capture_output=True, text=True).stdout.splitlines()
+        main = {line.split()[0] for line in found if str(log) in line}
+        return [line for line in found if line.split()[0] in main or line.split()[1:2] and line.split()[1] in main][:16]
+    script = ("$all = Get-CimInstance Win32_Process -Filter \"Name='chrome.exe'\"; "
+              "$main = @($all | Where-Object { $_.CommandLine -like '*" + str(log) + "*' } | ForEach-Object { $_.ProcessId }); "
+              "$all | Where-Object { $main -contains $_.ProcessId -or $main -contains $_.ParentProcessId } | ForEach-Object { "
+              "$t = if ($_.CommandLine -match '--type=([a-z-]+)') { $Matches[1] } else { 'browser' }; "
               "'{0} {1} private {2} MB, working {3} MB' -f $t, $_.ProcessId, [math]::Round($_.PrivatePageCount/1MB), [math]::Round($_.WorkingSetSize/1MB) }")
-    found = subprocess.run(['powershell', '-NoProfile', '-Command', script], capture_output=True, text=True, timeout=60)
+    try:
+        found = subprocess.run(['powershell', '-NoProfile', '-Command', script], capture_output=True, text=True, timeout=60)
+    except (OSError, subprocess.SubprocessError) as error:
+        return [f'(could not ask: {error})']
     return found.stdout.splitlines()
 
-def main():
+
+def main():
     parser = argparse.ArgumentParser()
     parser.add_argument('--out', type=pathlib.Path)
     parser.add_argument('parts', nargs='*')
@@ -1588,7 +1597,9 @@ def chrome_memory(log):
                     failed += 1
                     elapsed = f' after {time.monotonic() - start:.1f} s' if name in ('vigil', 'vigil_touch') else ''
                     print(f'FAIL {name}{elapsed}: {error}', flush=True)
-                    memory = chrome_memory(log) if 'crashed' in str(error).lower() else []
+                    # A crash of the page reads "Target crashed"; one that takes Chrome with it, "connection closed".
+                    crashed = any(word in str(error).lower() for word in ('crashed', 'connection closed', 'target closed'))
+                    memory = chrome_memory(log) if crashed else []
                     with open(log, 'rb') as file:
                         file.seek(offset)
                         lines = file.read().decode('utf-8', 'replace').splitlines()
@@ -1596,16 +1607,19 @@ def chrome_memory(log):
                     kept.mkdir(parents=True, exist_ok=True)
                     (kept / 'chrome.log').write_text('\n'.join(lines) + '\n', encoding='utf-8')
                     print(f'  Chrome\'s log of this part: {kept / "chrome.log"}', flush=True)
-                    if memory or 'crashed' in str(error).lower():
+                    if crashed:
                         print('  last lines of it:\n    ' + '\n    '.join(lines[-20:]), flush=True)
                         print('  this Chrome now:\n    ' + ('\n    '.join(memory) or 'no process of it is left'), flush=True)
                 finally:
                     for context in browser.contexts:
-                        context.close()
-            browser.close()
+                        with suppress(Exception):                 # a crashed Chrome has no context left to close
+                            context.close()
+            with suppress(Exception):
+                browser.close()
     finally:
         server.terminate()
-        log.unlink(missing_ok=True)
+        with suppress(OSError):                                   # a Chrome that fell may still hold its log a moment
+            log.unlink(missing_ok=True)
     sys.exit(1 if failed else 0)
 
 
