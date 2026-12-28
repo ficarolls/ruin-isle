@@ -284,6 +284,13 @@ export function createCamera() {
       const resting = portrait ? place.portrait.length : place.length, flying = portrait ? 8 : 3.6;
       const want = resting + (flying - resting) * glide + spread * 2.1 + foe * 1.5 + near * (portrait ? BACK.tall : BACK.wide) + under * (portrait ? LOW_BACK.tall : LOW_BACK.wide) + vista * (portrait ? 9 : 7) - rush * .5 + fast * (place.sprint?.back ?? 0);
       length = ease(length, want, 2, dt);
+      // On a spiral keep the eye on the outside of the bend. Leave the hand a small arc
+      // to turn back, then follow the curve at a bounded speed, including across +/- pi.
+      const orbit = place.orbit?.(h);
+      if (orbit != null) {
+        const side = wrap(orbit - yaw), edge = .35;
+        yaw = wrap(yaw + clamp(side - clamp(side, -edge, edge), -2.7 * dt, 2.7 * dt));
+      }
       // With a wall at your back the camera climbs and looks down instead of creeping into your hood.
       const back = place.room(pivot.x, pivot.z, -Math.sin(yaw), -Math.cos(yaw), length + .4, run) - .45;
       // place.still: only a real wall lifts it (more than .3 m short), never the free room's own margin, so a low hand stays low.
@@ -292,7 +299,7 @@ export function createCamera() {
       // hand holds it: a free line at his height beside him, never the eye pressed on a trunk or lifted over him.
       // Not while his hand turns the eye (.3 s after it lets go), nor while he walks: the way he holds must not curve.
       // The side it turns to is kept until he is free again, so nearly equal rooms do not rock it.
-      const tight = !still && !pitHigh && back < Math.min(2.4, length * .35) && hand < 1.7 && pace0 < .3 && !!place.swingTight?.(run);
+      const tight = orbit == null && !still && !pitHigh && back < Math.min(2.4, length * .35) && hand < 1.7 && pace0 < .3 && !!place.swingTight?.(run);
       if (back > length * .6) tightSide = 0;
       if (tight || back < length * .75 && !hand && (wide || steady && walking) && !still) {
         // Still tight: swing to the side where there is more room (on a narrow way, toward its open side).
@@ -303,7 +310,8 @@ export function createCamera() {
       }
       // (in a vista, standing far back, a wall at his back lifts the eye at most 12°: past that it goes round where
       //  swingTight asks, never to a look straight down from 13 m over him: a bell right behind him on the shore's deck)
-      squeeze = ease(squeeze, Math.max(0, Math.min(climb, far ? pitch + 12 * RAD : climb) - pitch), 5, dt);
+      const incline = orbit != null ? 42 * RAD : Math.min(climb, far ? pitch + 12 * RAD : climb);
+      squeeze = ease(squeeze, Math.max(0, incline - pitch), 5, dt);
       // A flier is never seen from under: the eye keeps above him, and climbs higher when a wall stands behind.
       // On when the wall pulls the eye in under 60% of its length, off only past 85%: lifting it must not switch it off.
       risen = glide > .3 && (risen ? free < length * .85 : free < length * .6);
@@ -325,7 +333,7 @@ export function createCamera() {
       // ...unless he stands in a pit walled round (the mushroom well's floor): with no line under 2 m beside him, the eye
       // stands up over the rim and looks down, 55° to 75°, at least 1.5 m beside the upright through him (the driver,
       // 28 Dec); it comes down again once the plain line has 3 m.
-      if (place.swingTight?.(run) && !still) {
+      if (orbit == null && place.swingTight?.(run) && !still) {
         // (kept while its own line stays open; he moves in the pit, so it is read again each picture)
         const pitOpen = () => { const c = Math.cos(pitHigh), w = yaw + pitAside; offset.set(-Math.sin(w) * c, Math.sin(pitHigh), -Math.cos(w) * c); return place.clip(pivot, offset, length, run) >= Math.max(3, 1.5 / c); };
         if (limit >= 3 || pitHigh && !pitOpen()) pitHigh = 0;
