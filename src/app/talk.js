@@ -95,11 +95,13 @@ export function createTalk({ rate = () => 'often', said = {}, captions = null } 
      * `mended`: the silence is over; `over`: after the end, when he is a tiny spark. Gives what happened: 'said'
      * (queued), 'quiet' (silent: the lantern trembles instead), 'busy' (dropped by a pause, a fight or another line).
      */
-    notice(name, now, { fight = false, quiet = false, memories = 0, mended = false, over = false } = {}) {
+    notice(name, now, { fight = false, quiet = false, hush = quiet ? 'quiet' : null, memories = 0, mended = false, over = false } = {}) {
       sync(now);
       const occasion = OCCASIONS[name];
       if (!occasion) return 'busy';
-      if (quiet) return 'quiet';
+      if (hush === 'quiet') return 'quiet';
+      // A hunt or a film: only what the story needs is said.
+      if (hush && occasion.weight !== 'story') return 'busy';
       if (over) {
         if (name !== 'death' || captions.line || captions.waiting) return 'busy';
         captions.say(chain(SPARK.map(([who, text]) => lineOf('spark', who, text, false))));
@@ -122,7 +124,8 @@ export function createTalk({ rate = () => 'often', said = {}, captions = null } 
       return 'said';
     },
     /** After each frame: what shows now, or null. `quiet`: Flick's banter is not said; `memories` done. */
-    tick(now, { quiet = false, memories = 0 } = {}) {
+    tick(now, { quiet = false, hush = quiet ? 'quiet' : null, memories = 0 } = {}) {
+      quiet = !!hush;
       // Silent, Flick's banter is not said: what waits goes, and what would open next is passed over.
       const banter = line => line.who === 'flick' && !line.important;
       captions.mute = quiet ? banter : null;

@@ -44,6 +44,8 @@ const cyl = (r0, r1, h, n = 10, y = 0) => new THREE.CylinderGeometry(r1, r0, h, 
 /** A soft round lump: smooth normals, so the toon light rounds it instead of cutting facets. */
 /** The forest's things are many on one screen (isle-forest): their rounded parts at a lower detail. */
 const FOREST = thing => thing.id >= 2000 && thing.id < 3000;
+/** The hunt's things by the forest road (isle-hunt, src/levels/isle/hunt-things.js): the woodcutter's yard. */
+const HUNT_YARD = thing => thing.id >= 1900 && thing.id < 1990;
 function blob(r, x, y, z, detail = 2) {
   const g = mergeVertices(new THREE.IcosahedronGeometry(r, detail).deleteAttribute('uv').deleteAttribute('normal'));
   return g.translate(x, y, z);
@@ -104,6 +106,13 @@ function shapeOf(thing) {
     ];
     case 'rope': {
       const pieces = [shaped(cyl(.09, .07, 1.5, 6), WOOD_DARK)];
+      // The woodcutter's frame: a tall post and a beam out over the road, the rope over it to the bundle.
+      if (HUNT_YARD(thing) && thing.path.length > 2) {
+        const top = new THREE.Vector3(...thing.path[1]).sub(new THREE.Vector3(thing.x, thing.y, thing.z)).setY(thing.path[1][1] - thing.y + .12);
+        const end = new THREE.Vector3(...thing.path[2]).sub(new THREE.Vector3(thing.x, thing.y, thing.z)).setY(top.y);
+        pieces.push(shaped(cyl(.14, .11, top.y + .2, 7), WOOD_DARK), shaped(new THREE.TubeGeometry(new THREE.LineCurve3(top.clone().setY(top.y - .1), end.clone().multiplyScalar(1.15).setY(top.y)), 2, .1, 6), WOOD_DARK),
+          shaped(new THREE.TubeGeometry(new THREE.LineCurve3(new THREE.Vector3(0, top.y - 1.1, 0), top.clone().lerp(end, .35).setY(top.y - .05)), 2, .06, 5), WOOD));
+      }
       for (let i = 1; i < thing.path.length; i++) {
         const a = new THREE.Vector3(...thing.path[i - 1]).sub(new THREE.Vector3(thing.x, thing.y, thing.z));
         const b = new THREE.Vector3(...thing.path[i]).sub(new THREE.Vector3(thing.x, thing.y, thing.z));
@@ -111,7 +120,11 @@ function shapeOf(thing) {
       }
       return pieces;
     }
-    case 'load': return [shaped(wobble(box(1.2, 1.2, 1.2), s, .04), STONE_DARK), shaped(box(1.26, .1, 1.26, 0, .25), IRON), shaped(box(1.26, .1, 1.26, 0, .85), IRON),
+    // The woodcutter's load: a bundle of logs bound with rope, hung by its sling (one cut at the post drops it).
+    case 'load': if (HUNT_YARD(thing)) return [[-.44, .22], [0, .22], [.44, .22], [-.22, .6], [.22, .6], [0, .98]].map(([z, y], i) =>
+      shaped(wobble(cyl(.23, .21, 2.6, 8).rotateZ(Math.PI / 2).translate(1.3, y - .02, z), s + i, .03), i % 2 ? BARK : WOOD))
+      .concat([-.75, .75].map(x => shaped(box(.08, 1.26, 1.04, x, -.04), ROPE, CHAR)), [shaped(cyl(.04, .04, .5, 5, 1.1), ROPE, CHAR)]);
+      return [shaped(wobble(box(1.2, 1.2, 1.2), s, .04), STONE_DARK), shaped(box(1.26, .1, 1.26, 0, .25), IRON), shaped(box(1.26, .1, 1.26, 0, .85), IRON),
       shaped(new THREE.TorusGeometry(.16, .035, 5, 10).translate(0, 1.3, 0), IRON)];
     case 'stone': {
       const rock = wobble(new THREE.DodecahedronGeometry(.95, 1).scale(1, .85, .9).translate(0, .78, 0), s, .12);
@@ -783,6 +796,11 @@ export function makeToys(kit, level, ground) {
     if (!w) return p;
     if (w.broken.includes(thing.id) || st?.broken) { p.shown = 0; return p; }
     if (thing.kind === 'load' && st?.y !== undefined) p.y = st.y;
+    // The woodcutter's bundle sways on its rope while it hangs, a little more as the hunt's dark stills the wind.
+    else if (thing.kind === 'load' && HUNT_YARD(thing)) {
+      const t = run.tick / 60, amp = .05 + (run.hunt ? .12 * Math.exp(-(run.hunt.tick ?? 0) / 360) : 0);
+      p.x += Math.sin(t * 1.25) * amp * 2; p.z += Math.sin(t * .9 + 1) * amp * .8; p.yaw = Math.sin(t * .6) * .1;
+    }
     if (thing.id in w.fallen) {
       const d = w.fallen[thing.id], spec = t[kind.falls];
       p.tilt = Math.PI / 2; p.dir = d * Math.PI / 8;

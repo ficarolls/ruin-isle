@@ -27,6 +27,9 @@ import { addEnemy } from '../enemies.js';
 import { floor } from '../levels/ground.js';
 import { LEVELS } from '../levels/index.js';
 import { HEARTH } from '../levels/isle/hearth/land.js';
+import { beginWinters } from '../levels/isle/terrace/winters.js';
+import { HUNT_FROM } from '../hunt.js';
+import { HOUSES } from '../levels/isle/hearth/village.js';
 import { script as forestScript } from '../levels/isle/forest/script.js';
 import { EMBER } from '../levels/isle/forest/land.js';
 import { BOUNDS as FOREST_BOX, ELDER, GIANTS, ROOT_MASS, rampAt } from '../levels/isle/forest/land.js';
@@ -418,6 +421,105 @@ export function createLab(game) {
       const [x, z] = spots[kind] ?? spots.hall;
       return place(run, { at: { x, z }, face: { fx: -1, fz: 0 }, powers });
     },
+    /**
+     * Lab (isle-hunt): the King's hand held still in a pose, 'open' (a reach coming down), 'claws' (stalking), 'fist'
+     * (closed on what it took) or 'burnt' (thrown back by the Ward, its fire nearly out), beside a house of the Hearth
+     * (HOUSES[house]) with Tavi near it, the hunt's dark over all.
+     * `shot`: a held eye on the three (false: the game's own eye). Nothing ticks here; the next advance runs the rules.
+     */
+    hand(pose = 'claws', { house = 6, shot = true, far = false, lens = 55 } = {}) {
+      const run = game.run;
+      if (!run || run.level !== 'isle' || !run.tale) throw new Error('The hand hunts on the isle (?level=isle&lab).');
+      const phase = { open: 'reach', claws: 'stalk', fist: 'take', burnt: 'recoil' }[pose];
+      if (!phase) throw new Error(`Unknown pose "${pose}": open, claws, fist or burnt.`);
+      const H = HOUSES[house], out = Math.hypot(H.x - HEARTH.x, H.z - HEARTH.z) || 1;
+      const ox = (H.x - HEARTH.x) / out, oz = (H.z - HEARTH.z) / out;
+      // Tavi outside the house, a step off its wall; the palm beyond him, out from the square.
+      const tavi = { x: H.x + ox * 9 + oz * 4, z: H.z + oz * 9 - ox * 4 };
+      const palm = { x: H.x + ox * 13 - oz * 6, z: H.z + oz * 13 + ox * 6 };
+      place(run, { at: tavi, face: { fx: -ox, fz: -oz }, powers: ['spear', 'flame'] });
+      run.status = 'play';
+      run.hero.hearts = run.hero.maxHearts;
+      run.lit = ['meadow', 'forest'];
+      Object.assign(run.tale, { phase: 'isle', memory: null, hunt: 'active', huntFrom: 'forest' });
+      const t = run.tuning.hunt, h = { open: 2.5, claws: t.over, fist: 0, burnt: 3 }[pose];
+      run.hunt = { phase, t: { open: t.reach - 6, claws: 10, fist: 32, burnt: 8 }[pose], tick: 300, hand: { ...palm, h, vx: 0, vz: 0 },
+        aim: pose === 'open' ? { ...palm } : null, lockedFrom: { ...palm, h: t.over + 4 }, taken: pose === 'fist' ? { ...palm } : null,
+        glow: { head: null, rolled: false }, passed: 0, snags: [], held: 0, reaches: 0, legCatches: {}, tries: 0, from: 'forest', caught: false, led: null, said: true, still: 300 };
+      game.view.setHourOverride(null, run);
+      if (shot) {
+        // From the open side, low, so the hand stands over the house's roof and Tavi under it; `far`: from the circle of
+        // light across the square, to see its sleeve go up into the storm.
+        const mx = (H.x + tavi.x + palm.x) / 3, mz = (H.z + tavi.z + palm.z) / 3;
+        game.rig.hold.on = true; game.rig.hold.lens = far ? 62 : lens;
+        if (far) {
+          game.rig.hold.at.set(HEARTH.x + oz * 8, run.hero.y + 3, HEARTH.z - ox * 8);
+          game.rig.hold.to.set(palm.x, run.hero.y + 16, palm.z);
+        } else {
+          game.rig.hold.at.set(mx + ox * 34 - oz * 12, run.hero.y + 2.5, mz + oz * 34 + ox * 12);
+          game.rig.hold.to.set(mx, run.hero.y + 8, mz);
+        }
+      } else game.rig.hold.on = false;
+      game.advance(0);
+      return { pose, phase, house: H.kind, tavi, palm };
+    },
+    /**
+     * Lab (isle-hunt): a hunt player of src/lab/hunt.js ('walker', 'clumsy', 'runner') runs the hunt from the forest's
+     * bank (court hunt) in live pictures, one drawn each tick. For every warning (phase reach, its ticks 0..40): where he
+     * was (forest, field, village), and in how many ticks some part of the palm's shadow (its palm or fingers) and some
+     * part of the hand stood in the frame.
+     * `stop` ({ phase, t, field }) ends the run there, for a look at what the player's eye sees.
+     */
+    async huntWatch(style = 'walker', { ticks = 3600, stop = null } = {}) {
+      if (!held) throw new Error('Pause live play before running the hunt.');
+      const { huntBot } = await import('./hunt.js');
+      game.rig.hold.on = false;
+      window.__lab.court('hunt');
+      const bot = huntBot(style), picture = globalThis.__huntPicture, eye = game.rig.camera, v = new THREE.Vector3();
+      const framed = p => { v.copy(p).project(eye); return v.z < 1 && Math.abs(v.x) <= 1 && Math.abs(v.y) <= 1; };
+      const where = h => h.x < -74 ? 'forest' : h.x < -26 ? 'field' : 'village';
+      // What refuses the eye: along the line from his chest out through the eye, to 12 m, the first test that says no
+      // (the isle camera's inside: land, gradient, closed, rock-box, disc, eyeBlock (and whose), platform) and where.
+      const eyeWhy = run => {
+        const place = game.view?.stage?.camera, parts = game.view?.stage?.parts ?? [];
+        if (!place?.blocked) return null;
+        const from = new THREE.Vector3(run.hero.x, run.hero.y + 1.35, run.hero.z), way = eye.position.clone().sub(from).normalize();
+        for (let d = .4; d < 12; d += .3) {
+          const p = from.clone().addScaledVector(way, d), why = place.blocked(p.x, p.y, p.z, run);
+          if (!why) continue;
+          const who = why === 'eyeBlock' ? parts.filter(v => v.eyeBlock?.(p.x, p.y, p.z, run)).map(v => v.name).join('+') : '';
+          return `${why}${who ? ':' + who : ''} at ${d.toFixed(1)} m (${p.x.toFixed(1)}, ${p.y.toFixed(1)}, ${p.z.toFixed(1)})`;
+        }
+        return 'free';
+      };
+      const warnings = [];
+      let now = null, frames = 0;
+      driving = () => bot(game.run);
+      try {
+        for (; frames < ticks; frames++) {
+          game.advance(FRAME, true);
+          const run = game.run, h = run.hunt;
+          if (run.tale?.hunt === 'done') break;
+          if (h?.phase === 'reach' && h.t <= 40) {
+            const key = `${h.tries}:${h.tick - h.t}`;
+            if (now?.key !== key) warnings.push(now = { key, at: run.tick, where: where(run.hero), ticks: 0, shadow: 0, hand: 0 });
+            now.ticks++;
+            if (picture.shadowPoints().some(framed)) now.shadow++;
+            // Where the shadow and he stand in the picture (x, y from -1 to 1) at three ticks of it, to see why it was missed.
+            if (h.t % 12 === 6) { const at = p => (v.copy(p).project(eye), [+v.x.toFixed(2), +v.y.toFixed(2)]); (now.seen ??= []).push({ t: h.t, shadow: at(picture.shadow), hero: at(new THREE.Vector3(run.hero.x, run.hero.y + 1, run.hero.z)), palm: at(picture.hand()[0]), aside: +(game.rig.heading - game.rig.yaw).toFixed(2), eye: +eye.position.distanceTo(new THREE.Vector3(run.hero.x, run.hero.y + 1, run.hero.z)).toFixed(1), why: eyeWhy(run) }); }
+            if (picture.hand().some(framed)) now.hand++;
+          }
+          if (stop && h && h.phase === stop.phase && h.t >= (stop.t ?? 0) && (!stop.field || where(run.hero) === 'field')) break;
+          if (frames % 60 === 59) await new Promise(resolve => setTimeout(resolve, 0));
+        }
+      } finally {
+        driving = null;
+        game.advance(0);
+      }
+      const run = game.run;
+      return { style, frames, done: run.tale?.hunt === 'done', tries: run.hunt?.tries ?? null, phase: run.hunt?.phase ?? null,
+        warnings: warnings.map(({ key, ...w }) => w) };
+    },
     court(kind = 'watcher') {
       const run = game.run;
       if (!run || run.level !== 'isle') throw new Error('The court is on the isle (?level=isle&lab).');
@@ -445,6 +547,38 @@ export function createLab(game) {
         game.view?.reset?.(run);
         game.advance(0);
         return [];
+      }
+      if (kind === 'hunt') {
+        // The hunt owed after memory 2 in the forest (isle-hunt): Tavi in the hall a step before its line, facing the way out.
+        const from = HUNT_FROM.forest.line;
+        place(run, { at: { x: from.x - 6, z: from.z }, face: { fx: 1, fz: 0 }, powers: ['spear', 'flame'] });
+        run.lit = ['meadow', 'forest'];
+        run.arts = { ...(run.arts ?? {}), counter: true, plunge: true };
+        for (const p of run.lit) (run.parts[p] ??= { step: null, stepTick: 0, story: {}, gates: {}, anchor: null }).done = true;
+        if (run.tale) Object.assign(run.tale, { phase: 'isle', memory: null, hunt: 'pending', huntFrom: 'forest' });
+        run.hunt = null;
+        recorder = null;
+        recordingFor(run);
+        game.view?.reset?.(run);
+        game.advance(0);
+        return [];
+      }
+      if (kind === 'winters') {
+        // Memory 2 (isle-hunt): two fires lit, the second's memory owed, begun at once.
+        // In the forest's hall on its road, as after its fire: back there after the memory, the hunt owed on the way out.
+        const from = HUNT_FROM.forest.points[0];
+        place(run, { at: { x: from.x, z: from.z }, face: { fx: from.fx, fz: from.fz }, powers: ['spear', 'flame'] });
+        run.lit = ['meadow', 'forest'];
+        for (const p of run.lit) (run.parts[p] ??= { step: null, stepTick: 0, story: {}, gates: {}, anchor: null }).done = true;
+        run.arts = { ...(run.arts ?? {}), counter: true };
+        if (run.tale) Object.assign(run.tale, { phase: 'isle', memory: 2 });
+        const events = [];
+        beginWinters(run, events);
+        recorder = null;
+        recordingFor(run);
+        game.view?.reset?.(run);
+        game.advance(0);
+        return events.map(e => e.type);
       }
       if (kind === 'flight') {
         // The memory behind, Flick's "Jump." said: on the crag's top facing the Hearth, the cloak ready.

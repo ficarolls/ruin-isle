@@ -751,6 +751,8 @@ export const SOUNDS = {
   fed: sound(e => e.name === 'eye' ? 'fedEye' : 'fed'), fell: fixed('fell', 2),
   flinch: null, // The sword hit already sounds.
   say: null, // A spoken line is text; its scene carries the sound.
+  // Memory 2's shield (isle-hunt): a fall on it is heard by its hit. The snow's puff comes with M2's sound rows.
+  shield: null,
   gate: fixed('gate'), heal: fixed('heal'), heartDrop: fixed('heartDrop'), heartTake: fixed('heartTake'),
   // A blow on a guardian's guard: a dull clang of stone, not the cut's ring (it takes only a share of the blow).
   hit: sound(e => e.guarded ? 'ward' : e.armor ? ['armorClang', 'hitSmall'] : keeperHits[e.move] ? keeperHits[e.move][Number(!!e.fire)] : e.enemyType === 'shadow' ? shadowHits[e.index] ?? shadowHits[0] : hits[hitBy[e.enemyType]]?.[Number(e.index === 2) + (e.fire ? 2 : 0)], 2),
@@ -853,6 +855,22 @@ Object.assign(SOUNDS, {
   smoulder: fixed('toyHiss', 2), shy: fixed('toyGroan', 2),
   // The burning tree's crackle, placed at it: louder as one comes nearer.
   crackle: fixed('burn', 1)
+});
+
+// The hunt (isle-hunt, src/hunt.js): the King's hand. Each is placed at the hand (or where it struck), so it comes from
+// its side. The dark falls with thunder and his roar; the reach (its fingers opening, the warning) is his roar, the
+// touch a slam; the Ward's burn his hurt and a fire going out; what holds it up groans by its kind. The rumble while it
+// stalks is the picture's cue (view/stages/isle/hunt.js), louder (`loud`) as its fingers open. Fleeing foes are silent:
+// the hand speaks; one swept up by its touch dies as a kill does.
+const huntSounds = { begin: ['thunder0', 'shadowRoar'], again: 'shadowRise', take: ['slam', 'crumble'], reach: 'shadowRoar',
+  caught: ['slam', 'shadowRoar'], burnt: ['shadowHurt0', 'fireOut'], beat: ['gust', 'slam'], missed: 'aftershock' };
+const snagSounds = { heavy: ['toyGroan', 'shadowHurt1'], wood: ['toyWood0', 'shadowHurt1'], fire: ['toyHiss', 'shadowHurt1'] };
+Object.assign(SOUNDS, {
+  hunt: sound(e => huntSounds[e.state] ?? 'shadowRoar', 3),
+  slam: sound(() => ['slam', 'aftershock'], 3),
+  snag: sound(e => snagSounds[e.kind] ?? snagSounds.heavy, 3),
+  rumble: fixed('guardianShift', 1),
+  flee: null, swept: fixed('kill', 2)
 });
 
 export function place(e, ear, out = {}) {

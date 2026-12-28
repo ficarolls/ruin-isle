@@ -78,6 +78,12 @@ export const LINES = {
   m2Four: story('ORRIN', 'Then I\'ll be four people. Go to sleep, boy.', ['m2Cold']),
   m2Cold: story('HALDEN', 'You\'re cold.', ['m2Busy']),
   m2Busy: story('ORRIN', 'I\'m busy.'),
+  // M2's lesson: the fall from the air on the shield he holds up.
+  m2Above: story('ORRIN', 'From above. I\'m taller than you.'),
+  m2Good: story('ORRIN', 'Good. Heavier.'),
+  m2Up: story('ORRIN', 'Up first. Then down.'),
+  m2Near: story('ORRIN', 'Down on it. Not near it.'),
+  m2Strike: story('ORRIN', 'Strike while you\'re up.'),
   // M3: the spark.
   m3Hurts: story('ORRIN', 'It hurts less without it.', ['m3What']),
   m3What: story('HALDEN', 'Master. What is that?', ['m3Part']),

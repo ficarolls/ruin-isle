@@ -24,7 +24,8 @@ test('two orders of breaking the Hearth leave a return from every reachable floo
   const failures = [], glides = [];
   for (let seed = 1; seed <= 2; seed++) {
     const { result, trip } = seed === 1 ? wreckedFlight(seed, WRECK_VILLAGE) : { result: wreck(hearth(seed), 'hearth', seed, WRECK_VILLAGE), trip: null };
-    assert.equal(result.broken.length, data.things.length);
+    // Every thing that breaks is broken (a load only falls when its rope is cut; a brazier only burns: the hunt's yard).
+    assert.equal(result.broken.length, data.things.filter(t => !['load', 'brazier'].includes(t.kind)).length);
     if (result.stuck.length) failures.push({ seed, stuck: result.stuck.length, first: result.stuck[0] });
     if (trip && (!trip.won || trip.faults.length)) glides.push({ seed, completed: trip.completed, faults: trip.faults });
   }

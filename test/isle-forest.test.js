@@ -204,7 +204,7 @@ test('the ride, once won, is never played again: a defeat in part 2 or 3 begins 
   }
 });
 
-test('the forest as the second fire: its bowl burns once the light is taken, memory 2 is skipped, the plunge given, kept over a reload', () => {
+test('the forest as the second fire: its bowl burns once the light is taken, memory 2 plays (here skipped), the plunge given, kept over a reload', () => {
   const run = forestRun(5), s = run.story;
   // As the real way leaves him: the meadow's memory gave the counter, the burning tree the flame.
   Object.assign(run.arts, { counter: true });
@@ -223,7 +223,11 @@ test('the forest as the second fire: its bowl burns once the light is taken, mem
   const after = play(run, {}, 60);
   assert.ok(after.some(e => e.type === 'bowl' && e.state === 'lit'), 'lit once taken');
   assert.deepEqual(run.lit, ['meadow', 'forest']);
-  assert.equal(run.tale.memory, null, 'memory 2 skipped: no scene of it yet');
+  // Memory 2 begins on the terrace (isle-hunt); held power skips it, and he stands in the forest again.
+  assert.ok(after.some(e => e.type === 'memory' && e.n === 2 && e.begun), 'memory 2 begins');
+  play(run, { powerHeld: true }, 90);
+  assert.equal(run.part, 'forest');
+  assert.equal(run.tale.memory, null, 'memory 2 over');
   assert.equal(run.arts.plunge, true);
   assert.equal(isle.fireAt(run, 'forest')?.x, SPOTS.glade.x);
   const back = createRun({ level: 'isle', checkpoint: JSON.parse(JSON.stringify(keepIsle(run))) });
