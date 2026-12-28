@@ -54,7 +54,8 @@ export const ISLE_PARTS = {
   fire: ['theme'],
   court: ['drone', 'drum', 'pulse'],
   // The village's folk (game/isle-hearth-life): the child and the heart of the family speak only there.
-  hearth: ['toyPot*', 'voiceChild*', 'voiceHeart*'],
+  // A loaf breaks like leaves and the shut bridge knocks even when no forest sounds linger.
+  hearth: ['toyPot*', 'toyLeaves*', 'toyKnock0', 'voiceChild*', 'voiceHeart*'],
   forest: ['toyHiss', 'toyLaunch', 'toyCatch', 'toyKnock*', 'toyGrass*', 'toyClang', 'toyLeaves*', ...SHADES, 'slam', 'shadowHurt*'],
   cave: ['toyGlass*', 'toyGlow', 'toyChime', 'toyBoom', 'toyRope*', 'toyClack', ...SHADES],
   shore: ['toyCannon', ...SHADES, 'shoreBell*', 'surge'],
