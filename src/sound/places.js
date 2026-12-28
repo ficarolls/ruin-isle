@@ -18,7 +18,7 @@ export const PLACES = {
     'glint*', 'crumble', 'dark'],
   // Tavi's fight on the isle: the weapons he wins back, the glints, the counter, the finish, the guardians.
   isle: ['sword*', 'spear*', 'hammer*', 'plunge*', 'dawn*', 'glintWhite', 'glintViolet', 'counterClang', 'finishBlow', 'aftershock',
-    'guardianShift', 'guardianWake', 'grow', 'toy*',
+    'guardianShift', 'guardianWake', 'grow', 'toy*', 'cloak',
     // Who speaks on the isle, the card of a fall and a new page of the book: they load with the isle only.
     'voice*', 'slap', 'page',
     // The meadow as the isle's first part (isle-meadow): its bushes, hearts, chest and secrets, birds and water, its
