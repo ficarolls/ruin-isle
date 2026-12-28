@@ -11,6 +11,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { ANTE, BOUNDS, BOWL, CEILINGS, CRATER, DORN, LISTENER_AT, NIB, SUN, inRoom, rock, DEEP, FORD_1, FORD_2, HALL, HAMMER, LAKE, LEDGE, ceilingAt, inMountain, land, roomAt } from '../../../../levels/isle/cave/land.js';
 import { BODY_GRID } from '../../../../levels/isle/body.js';
 import { BEAM, BELLS, THINGS } from '../../../../levels/isle/cave/toys.js';
+import { LISTENER } from '../../../../levels/isle/cave/listener.js';
 import { HOURS } from '../mood.js';
 import { body } from '../meadow/full/folk.js';
 
@@ -180,6 +181,33 @@ const shaftColour = run => {
   return night ? [.55, .7, 1.1] : hour.sunlight.map(v => v / Math.max(...hour.sunlight) * 1.6);
 };
 
+// On giving up a repeated lure halfway she listens without a target, yet
+// the noise she heard is newer than her last attack. Fan the ears back,
+// one following the other, then let the ordinary Listen clip take over.
+function searchEars({ group, update }) {
+  const ears = ['EarL1', 'EarR1'].map(name => group.getObjectByName(name));
+  const base = ears.map(ear => ear?.quaternion.clone());
+  const weight = [0, 0];
+  return (e, tick, dt) => {
+    // The mixer may skip writing an unchanged track. Never feed our offset back into it.
+    for (let i = 0; i < ears.length; i++) if (weight[i]) ears[i].quaternion.copy(base[i]);
+    update(dt);
+    const searching = e?.state === 'move' && !e.goal && e.listenUntil > tick && e.ears?.heardTick > e.moveTick;
+    ears.forEach((ear, i) => {
+      if (!ear) return;
+      const t = searching ? (tick - e.listenUntil + LISTENER.listen - i * 12) / 48 : 0;
+      const sweep = t > 0 && t < 1 ? Math.sin(Math.PI * t) : 0;
+      weight[i] += (sweep - weight[i]) * Math.min(1, dt * 22);
+      if (weight[i] < .001 || !e) { weight[i] = 0; return; }
+      base[i].copy(ear.quaternion);
+      // The two root bones have different local axes. Fold out as well as
+      // back so neither blade crosses the crystals along her spine.
+      ear.rotateZ((i ? .64 : .4) * weight[i]);
+      ear.rotateX((i ? .27 : -.56) * weight[i]);
+    });
+  };
+}
+
 /** The clip of the Listener's state, and the rate that lands a blow's frame on the rules' hit (`blows` of her file). */
 const LISTENER_CLIP = { snap: 'Snap', sweep: 'Sweep', charge: 'Charge', beam: 'Beam', shards: 'Shake' };
 function poseListener(run, s, L, dt, tells) {
@@ -224,7 +252,7 @@ function poseListener(run, s, L, dt, tells) {
   L.uniforms.uCracked.value = s?.vault?.cracked && !st?.won ? 1 : 0;
   L.uniforms.uEars.value += (ears - L.uniforms.uEars.value) * Math.min(1, dt * 6);
   L.play(clip, rate, once);
-  L.update(dt);
+  L.searchEars(e, run.tick, dt);
 }
 
 // Clearance to the Listener's long body in the camera's view, before the minimum for the low angle.
@@ -458,6 +486,7 @@ diffuseColor.rgb = vec3(.25, .25, .29) * (.85 + .3 * vnoise(vAt.xz * 2. + vAt.y 
       // The middle legs splay over 3 m to either side at sword height. Bring the stance in
       // so the hero fighting at her flank stays visible when she kneels.
       listener.group.scale.x = .85;
+      listener.searchEars = searchEars(listener);
       listener.blows = files.listener.scene.userData?.listener?.blows;
       listener.group.position.set(LISTENER_AT.x, HALL.y, LISTENER_AT.z);
       group.add(listener.group);
