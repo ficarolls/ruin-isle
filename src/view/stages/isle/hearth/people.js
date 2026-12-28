@@ -16,6 +16,15 @@ const UP = new Vector3(0, 1, 0), axis = new Vector3(), turnQ = new Quaternion(),
 const ease = t => t * t * (3 - 2 * t);
 
 // The stone look of a villager not yet awake: ash grey as the unlit land, never above .36 (the sun lifts it), so the eye finds the living first.
+// The tall one is the third fire's gift: her slate coat (the texture's dark, cool, unsaturated cloth) turns a deep
+// blue-green, away from the child's blue and from the red that is only the hero's; skin, hair and shawl keep theirs.
+const HEART_COAT = /* glsl */`{
+  vec3 c = diffuseColor.rgb;
+  float lum = dot(c, vec3(.3, .59, .11)), spread = max(c.r, max(c.g, c.b)) - min(c.r, min(c.g, c.b));
+  float coat = smoothstep(.004, .02, c.b - max(c.r, c.g)) * (1. - smoothstep(.2, .3, lum)) * (1. - smoothstep(.06, .12, spread));
+  diffuseColor.rgb = mix(c, vec3(.02, .19, .17) * (.55 + lum * 4.), coat);
+}
+`;
 const STILL = /* glsl */`diffuseColor.rgb = mix(diffuseColor.rgb, vec3(dot(diffuseColor.rgb, vec3(.3, .59, .11)) * .16 + .2), uStill);`;
 // The fire on a person: the shared warm term (light.js) wraps round and lights the whole body; here it is a third less and
 // lights only the side that faces it, so the side away keeps the night's blue, and no colour climbs past what still reads
@@ -65,7 +74,7 @@ export function makePeople(group, villagers, optionalModel, disposeModel, greete
         if (!child.isMesh) return;
         child.castShadow = child.receiveShadow = true;
         if (toon) child.material = toon({ key: `hearth-villager-${figure.name}`, map: child.material.map, color: child.material.map ? 0xffffff : child.material.color,
-          ash: false, uniforms, head: 'uniform float uStill;\n', albedo: STILL, after: WARM_SIDE });
+          ash: false, uniforms, head: 'uniform float uStill;\n', albedo: (figure.name === 'heart' ? HEART_COAT : '') + STILL, after: WARM_SIDE });
         if (child.isSkinnedMesh) {
           if (!child.geometry.boundingSphere) child.geometry.computeBoundingSphere();
           child.boundingSphere = child.geometry.boundingSphere.clone();

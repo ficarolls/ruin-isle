@@ -27,7 +27,7 @@ const rand = seed => () => (seed = (seed * 1664525 + 1013904223) >>> 0) / 429496
 const heightAt = (x, z) => drawnBody(x, z);
 // At night the camp fire's warmth reaches out over the grass round the square, fading by 30 m: it draws one in.
 const NIGHT_WARMTH = `float hearthNear = 1. - smoothstep(13., 30., length(vAt.xz - vec2(${HEARTH.x.toFixed(1)}, ${HEARTH.z.toFixed(1)})));
-glow += diffuseColor.rgb * vec3(.9, .5, .18) * hearthNear * hearthNear * (uNightGlow - 1.) * .55;`;
+glow += diffuseColor.rgb * vec3(.9, .5, .18) * hearthNear * hearthNear * (uNightGlow - 1.) * .82;`;
 // Tufts keep this far off the square's paving (and, through built(), off the plinths and stairs).
 const GRASS_MARGIN = .6;
 

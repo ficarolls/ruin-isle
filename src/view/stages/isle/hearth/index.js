@@ -306,9 +306,15 @@ export const hearthView = {
     // The atlas gives the coast its rim colour. The green channel keeps that rim dark as the quarter lights.
     add('HearthMap', mergeBatch(MAP_NODES.map((name, i) => tag(atlasGeometry(node(name), true), i))), villageMaterial('hearth-map', {
       ...SLOT, head: SLOT.head + 'uniform float uLit[4];\n', uniforms: { ...looks, uLit }, vertexColors: true,
+      // A lit quarter warms toward gold, not to a flat bright patch: the stone stays a little darker than the paving
+      // round it under the fire's light, and the paving's own rings and joints show through it.
       albedo: `
         vec3 gold = mix(vec3(.38, .23, .10), vec3(.54, .35, .15), vStone.g);
-        diffuseColor.rgb = mix(diffuseColor.rgb, gold * mix(.67, 1., vStone.g), uLit[int(vSlot + .5)] * .45);`
+        diffuseColor.rgb = mix(diffuseColor.rgb, gold * mix(.67, 1., vStone.g), uLit[int(vSlot + .5)] * .26) * .84;
+        vec2 mq = vAt.xz - vec2(${FIRE_PLACE.x.toFixed(1)}, ${FIRE_PLACE.z.toFixed(1)});
+        float mr = length(mq), ma = atan(mq.y, mq.x), mring = floor(mr / 1.3);
+        float mjoint = max(step(.93, fract(mr / 1.3)), step(.95, fract(ma / 6.2832 * (10. + mring * 5.))));
+        diffuseColor.rgb *= 1. - .22 * mjoint;`
     }));
     // The grey people are stone stand-ins at every look, until their rigged models replace them.
     const stone = villageMaterial('hearth');

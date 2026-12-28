@@ -260,7 +260,7 @@ void main() {
         // A memory is the past: no storm, no bitten moon, no bridge over it.
         group.visible = run.part !== 'terrace';
         BRIDGE_LIGHT.uBridgeLit.value = .55 + .15 * Math.min(4, run.lit?.length ?? 0);
-        BRIDGE_LIGHT.uBridgeDim.value += (1 - BRIDGE_LIGHT.uBridgeDim.value) * Math.min(1, (frameDt ?? 0) * 1.6);
+        BRIDGE_LIGHT.uBridgeDim.value += (1 - BRIDGE_LIGHT.uBridgeDim.value) * Math.min(1, (frameDt ?? 0) * 1.1);
         // The bitten moon and smoke face the eye. The storm fades out with the final dawn.
         storm.moon.lookAt(camera.position);
         smoke.rotation.y = Math.atan2(camera.position.x - smoke.position.x, camera.position.z - smoke.position.z);

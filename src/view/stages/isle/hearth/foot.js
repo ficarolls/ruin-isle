@@ -26,6 +26,7 @@ export function makeFootSigns() {
   }
   const geometry = mergeAll(discs);
   const uLit = { value: [0, 0, 0, 0] }, uNear = { value: 0 }, uDim = { value: 1 }, uTime = { value: 0 };
+  let held = 0;
   const mesh = new THREE.Mesh(geometry, new THREE.ShaderMaterial({
     uniforms: { uLit, uNear, uDim, uTime }, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide,
     vertexShader: 'attribute float aSign; varying float vSign; varying vec2 vUv; void main() { vSign = aSign; vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }',
@@ -46,11 +47,13 @@ void main() {
       const gap = run.hero ? Math.hypot(run.hero.x - BRIDGE_FOOT.x, run.hero.z - BRIDGE_FOOT.z) - BRIDGE_FOOT.r : Infinity;
       const want = 1 - Math.min(1, Math.max(0, (gap - NEAR) / (FAR - NEAR)));
       uNear.value += (want - uNear.value) * Math.min(1, (dt ?? 0) * 2.5);
-      uDim.value += (1 - uDim.value) * Math.min(1, (dt ?? 0) * 1.6);
+      // Struck: dark for a moment, then slowly back (about a second and a half in all).
+      held = Math.max(0, held - (dt ?? 0));
+      if (held <= 0) uDim.value += (1 - uDim.value) * Math.min(1, (dt ?? 0) * 1.1);
       if (dt > 0) uTime.value += dt;
       mesh.visible = uNear.value > .01 && run.part !== 'terrace';
     },
-    shut() { uDim.value = .2; BRIDGE_LIGHT.uBridgeDim.value = .35; }
+    shut() { uDim.value = .15; held = .35; BRIDGE_LIGHT.uBridgeDim.value = .3; }
   };
 }
 
