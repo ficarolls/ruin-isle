@@ -232,20 +232,19 @@ mat3 toyM = toyTurn(toyB, toyC);
 ${THINGS_VERTEX}`;
 const THINGS_ALBEDO = /* glsl */`
 vec3 c = vTint * (.92 + .16 * vnoise(vAt.xz * 3.1 + vAt.y * 2.3));
+// Keep a narrow sight line through thorns between the eye and Tavi, even before ignition.
+if (vPart > 1.125 && vPart < 1.5) {
+  vec3 line = uThorn.xyz - cameraPosition;
+  vec3 ray = vAt - cameraPosition;
+  float t = dot(ray, line) / max(dot(line, line), .0001);
+  if (t > 0. && t < 1.) {
+    vec3 offset = (ray - line * t) / t;
+    float rim = length(offset * vec3(1., .54, 1.));
+    if (rim < .43 || (rim < .63 && hash1(floor(gl_FragCoord.xy)) > smoothstep(.43, .63, rim))) discard;
+  }
+}
 // Burning wood chars from the bottom up and its cracks glow gold.
 if (vPart > .5 && vPart < 1.5 && vHeat > 0.) {
-  // Only burning thorns in front of Tavi. Project a soft-edged opening the size of his
-  // silhouette onto each clump, leaving the fire, tips and the sides of the bridge visible.
-  if (vPart > 1.125) {
-    vec3 line = uThorn.xyz - cameraPosition;
-    vec3 ray = vAt - cameraPosition;
-    float t = dot(ray, line) / max(dot(line, line), .0001);
-    if (t > 0. && t < 1.) {
-      vec3 offset = (ray - line * t) / t;
-      float rim = length(offset * vec3(1., .54, 1.));
-      if (rim < .43 || (rim < .63 && hash1(floor(gl_FragCoord.xy)) > smoothstep(.43, .63, rim))) discard;
-    }
-  }
   float n = vnoise(vAt.xz * 11. + vAt.y * 9. + uTime * .9), m = vnoise(vAt.xz * 2.3 - vAt.y * 1.7);
   c = mix(c, vec3(.06, .05, .045), smoothstep(.0, .7, vHeat) * (.7 + .3 * m));
   glow = vec3(2.1, 1.2, .4) * vHeat * smoothstep(.72, .9, n) * (.5 + .5 * m) * (.7 + .3 * sin(uTime * 9. + vAt.y * 3.));
