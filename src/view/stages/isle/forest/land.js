@@ -378,10 +378,15 @@ function outsideCrowns() {
 const HILL = `diffuseColor.rgb = vStone.rgb;
 ao = 1.;
 float clump = vnoise(vAt.xz * .45 + vAt.y * .2) * .6 + vnoise(vAt.xz * 1.4 - vAt.y * .5) * .4;
-diffuseColor.rgb *= vDown < -.5 ? .85 + .3 * clump : .62 + .62 * clump;
+// (vDown: over 0 the sheet, how far down its side; -1 the Elder's bark; -2 the wood's heads and his crown, as the inside's
+//  instanced crown looks)
+float head = step(vDown, -1.5);
+diffuseColor.rgb *= head > .5 ? .85 + .3 * vnoise(vAt.xz * .3 + vAt.y * .4) : vDown < -.5 ? .85 + .3 * clump : .62 + .62 * clump;
 float trunks = smoothstep(.35, .5, fract((vAt.x * .7 + vAt.z * .7) * .18 + vnoise(vAt.xz * .05) * 2.)) * smoothstep(.15, .65, vDown);
 diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.025, .03, .03), trunks * .85);
-glow += vStone.rgb * vec3(.20, .16, .05) * clump * (vDown < -.5 ? .3 : 1. - vDown) * (.55 + .45 * smoothstep(-.4, .7, n.y));`;
+glow += vStone.rgb * vec3(.20, .16, .05) * clump * (head > .5 ? 0. : vDown < -.5 ? .3 : 1. - vDown) * (.55 + .45 * smoothstep(-.4, .7, n.y));
+// In the ash only the Elder's crown (the one thing over 60 m) keeps a little warmth at its edge, as if it remembered.
+glow += head * vec3(.30, .17, .05) * pow(1. - max(dot(n, v), 0.), 2.5) * smoothstep(58., 64., vAt.y) * clamp(uAsh.x, 0., 1.) * .8;`;
 
 /** Gold leaves fallen on the road (06): small flat flakes scattered over the trodden way, a gold that is never far. */
 function fallenLeaves(itemSize) {
@@ -609,7 +614,13 @@ function placements() {
     if (!bare) arches[g.kind].push(m4(g.x, ground, g.z, fit.wide, 1, 1, Math.atan2(-cz, cx)));
     const size = g.kind === 'road' ? 1 : g.kind === 'above' ? .8 : .42, list = g.kind === 'above' ? coldLamps : lamps;
     for (const side of [-1, 1]) {
-      const lx = g.x + cx * (span - 1.1) * side - g.dx * 1.2, lz = g.z + cz * (span - 1.1) * side - g.dz * 1.2, ly = land(lx, lz);
+      // (never on the floor one walks: the rules have no lamp, and a body walks into it (ground, 28 Dec): out to the
+      //  way's side, up to 3 m, else none)
+      let lx = 0, lz = 0, ly = null;
+      for (let d = span - 1.1; d <= span + 2; d += .25) {
+        lx = g.x + cx * d * side - g.dx * 1.2; lz = g.z + cz * d * side - g.dz * 1.2;
+        if (outside(lx, lz) > .5) { ly = land(lx, lz); break; }
+      }
       if (ly !== null) list.push(m4(lx, ly - .05, lz, size, size, size, hash(lx, lz) * 6.28));
     }
     // Shelf lamps up its shoulders, the road's the brightest thing of a room's edge: one reads the way from afar.
@@ -971,26 +982,29 @@ const soft = (a, b) => (Math.sin(a * 1.7 + b * .31) + Math.sin(a * .63 - b * .17
  * (a mesh angle a stands at the world's a - yaw).
  */
 function mossBank(x, z, r, yaw, outline, itemSize) {
-  const A = 72, R = 7, wall = r * trunkRadius(TRUNK_BODY / 1.15), pos = [], col = [], index = [];
-  const moss = [.16, .25, .09], earth = [.23, .15, .08];
+  const A = 72, R = 9, wall = r * trunkRadius(TRUNK_BODY / 1.15), pos = [], col = [], index = [];
+  const moss = [.12, .19, .07], earth = [.2, .13, .07];
   for (let i = 0; i < A; i++) {
     const w = i / A * 2 * Math.PI, f = (((w + yaw) / (2 * Math.PI)) % 1 + 1) % 1 * A, k = Math.floor(f), u = f - k;
     const out = wall - .02 - .06 * hash(i, x), bark = Math.min((outline[k % A] * (1 - u) + outline[(k + 1) % A] * u) * r, out - .3);
     // (soft, never a band: its crest wanders a little round the tree, and its foot never stands past the wall)
     const top = 1.2 * (.88 + .24 * (soft(w * 2.3, x) * .6 + soft(w * 5.1, z) * .4));
     for (let j = 0; j <= R; j++) {
-      // from the wall's foot (j 0, a little under the moss) up the bank's round shoulder to the bark (j R - 1), then in under it
+      // from the wall's foot (j 0, a little under the moss, its slope easing out into the floor) up the bank's round shoulder
+      // to the bark (j R - 1), and on up into the trunk (j R), so it lies against the tree and never stands as a shelf
       const t = Math.min(1, j / (R - 1)), rad = j === R ? bark * .8 : out + (bark - out) * t;
-      const lift = j === R ? -.4 : j === 0 ? -.12 : top * (1 - (1 - t) ** 2.4);
+      const lift = j === R ? top + .6 : j === 0 ? -.12 : top * (t * t * (3 - 2 * t)) * .85 + top * .15 * t;
       const px = x + Math.cos(w) * rad, pz = z + Math.sin(w) * rad, ground = land(px, pz) ?? FLOOR;
       pos.push(px, ground + lift, pz);
-      const c = moss.map((m, q) => m + (earth[q] - m) * (1 - t) ** 3), tone = .85 + .3 * hash(px * 2.1, pz * 1.7);
+      // (moss over the shoulder, earth showing at its foot and in patches; never one flat green)
+      const bare = Math.max((1 - t) ** 3, soft(w * 7.3, x * .1 + j) > .78 ? .5 : 0), tone = .75 + .5 * hash(px * 2.1, pz * 1.7);
+      const c = moss.map((m, q) => m + (earth[q] - m) * bare);
       col.push(...c.map(v => v * tone), ...(itemSize === 4 ? [1] : []));
     }
   }
   const at = (i, j) => (i % A) * (R + 1) + j;
   for (let i = 0; i < A; i++) for (let j = 0; j < R; j++) index.push(at(i, j), at(i, j + 1), at(i + 1, j), at(i + 1, j), at(i, j + 1), at(i + 1, j + 1));
-  // (closed underneath: the inner foot to the wall's foot, under the moss)
+  // (closed underneath, inside the trunk: its top in the bark to the wall's foot under the moss)
   for (let i = 0; i < A; i++) index.push(at(i, R), at(i, 0), at(i + 1, R), at(i + 1, R), at(i, 0), at(i + 1, 0));
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
@@ -1205,16 +1219,25 @@ export async function buildLand(group, toon, files, phone = false) {
   // (a phone's heads have 20 faces, not 80: from the meadow they are far, and the meadow's walk is the phone's dearest)
   const heads = outsideCrowns(), headGeo = new THREE.IcosahedronGeometry(1, phone ? 0 : 1);  // already non-indexed (a polyhedron)
   headGeo.computeVertexNormals();
-  // The Elder's crown clouds come first: inside the wood only they are drawn (count), from outside all the heads.
+  // Inside the wood the Elder's crown clouds are one instanced draw; from outside they and all the wood's heads are baked
+  // into the sheet's draw (aDown -2), so the meadow draws the whole wood once.
   const allHeads = [...crownHeads, ...heads];
   const outCrowns = new THREE.InstancedMesh(headGeo, toon({ key: 'forest-out-crowns', albedo: `diffuseColor.rgb *= .85 + .3 * vnoise(vAt.xz * .3 + vAt.y * .4);
 // In the ash only the Elder's crown (the one thing over 60 m) keeps a little warmth at its edge, as if it remembered.
-glow += vec3(.30, .17, .05) * pow(1. - max(dot(n, v), 0.), 2.5) * smoothstep(58., 64., vAt.y) * clamp(uAsh.x, 0., 1.) * .8;` }), allHeads.length);
-  allHeads.forEach(([m, c], i) => { outCrowns.setMatrixAt(i, m); outCrowns.setColorAt(i, new THREE.Color(...c)); });
+glow += vec3(.30, .17, .05) * pow(1. - max(dot(n, v), 0.), 2.5) * smoothstep(58., 64., vAt.y) * clamp(uAsh.x, 0., 1.) * .8;` }), crownHeads.length);
+  crownHeads.forEach(([m, c], i) => { outCrowns.setMatrixAt(i, m); outCrowns.setColorAt(i, new THREE.Color(...c)); });
   outCrowns.name = 'forest-out-crowns';
-  outCrowns.count = crownHeads.length;
   outCrowns.computeBoundingSphere();
-  outCrowns.frustumCulled = false;
+  const headsOut = allHeads.map(([m, c]) => {
+    const g = headGeo.clone().applyMatrix4(m), n = g.attributes.position.count;
+    const rgb = new Float32Array(n * 3);
+    for (let q = 0; q < n; q++) rgb.set(c, q * 3);
+    g.setAttribute('color', new THREE.BufferAttribute(rgb, 3));
+    g.setAttribute('aDown', new THREE.Float32BufferAttribute(new Float32Array(n).fill(-2), 1));
+    g.deleteAttribute('uv');
+    g.computeVertexNormals();
+    return g;
+  });
   // (no shadow: from outside the wood is far from the sun's box round the hero; one draw less in the meadow)
   outCrowns.castShadow = false;
   group.add(outCrowns);
@@ -1233,15 +1256,15 @@ glow += vec3(.30, .17, .05) * pow(1. - max(dot(n, v), 0.), 2.5) * smoothstep(58.
     t.computeVertexNormals();
     return t;
   })();
-  const hill = new THREE.Mesh(mergeGeometries([hillGeometry(), ...gateTrunks, elderOut]), toon({ key: 'forest-hill', vertexColors: true, albedo: HILL, head: 'varying float vDown;', vertexHead: 'attribute float aDown;', vertex: 'vDown = aDown;' }));
+  const hill = new THREE.Mesh(mergeGeometries([hillGeometry(), ...gateTrunks, elderOut, ...headsOut]), toon({ key: 'forest-hill', vertexColors: true, albedo: HILL, head: 'varying float vDown;', vertexHead: 'attribute float aDown;', vertex: 'vDown = aDown;' }));
   hill.name = 'forest-hill';
   hill.visible = false;
   group.add(hill);
-  // What only the inside shows: everything of the wood but the outside's own sheet (with the Elder's trunk) and heads (with
-  // his crown, which the inside draws too).
+  // What only the inside shows: everything of the wood but the outside's own sheet (with the Elder's trunk, the heads and
+  // his crown). The crown's instanced draw is inside-only too.
   // (from outside the land and its water lie wholly under the closed sheet: not drawn, 32k triangles and two draws less
   // in the meadow, the phone's dearest place)
-  const keep = new Set(['forest-hill', 'forest-out-trunks', 'forest-out-crowns']);
+  const keep = new Set(['forest-hill', 'forest-out-trunks']);
   const insideOnly = group.children.filter(o => !keep.has(o.name));
   let wasOut = null;
   return {
@@ -1254,7 +1277,6 @@ glow += vec3(.30, .17, .05) * pow(1. - max(dot(n, v), 0.), 2.5) * smoothstep(58.
         wasOut = out;
         hill.visible = out;
         if (outTrunks) outTrunks.visible = out;
-        outCrowns.count = out ? allHeads.length : crownHeads.length;
         outside.value = out ? 1 : 0;
         for (const o of insideOnly) o.visible = !out;
       }
