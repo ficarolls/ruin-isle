@@ -1140,6 +1140,7 @@ export async function buildLand(group, toon, files, phone = false) {
   // from the eye to the hero, or 1.5 m of the eye, is not drawn, with a clean edge of 20 cm. The eye may stand among them.
   const atBank = { value: 0 };
   const softBark = toon({ key: 'forest-soft-bark', vertexColors: true, map: barkMap, albedo: SOFT + BARK, head: 'uniform vec4 uSee; uniform float uBank;', uniforms: { uSee: shared.uSee, uBank: atBank } });
+  softBark.userData.sightCut = true;
   const instanced = (g, material, list, name, shadow = true) => {
     if (!list.length) return null;
     const m = new THREE.InstancedMesh(g, material, list.length);

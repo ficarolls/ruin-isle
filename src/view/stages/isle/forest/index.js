@@ -154,7 +154,8 @@ export const forestView = {
           sleeper.laid++;
           sleeper.grid.clear();
           antler.group.updateMatrixWorld(true);
-          antler.group.traverse(o => { if (o.isMesh && o.visible) sleeper.grid.add(o); });
+          // The posts open a sight window during sleep. Only the solid body and turf obstruct the eye.
+          antler.group.traverseVisible(o => { if (o.isMesh && !o.material.userData.sightCut) sleeper.grid.add(o); });
         }
         if (!lies && sleeper.laid) { sleeper.grid.clear(); sleeper.laid = 0; }
         sleeper.on = lies;

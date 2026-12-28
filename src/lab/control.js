@@ -695,6 +695,9 @@ export function createLab(game) {
       if (game.state === 'playing' || game.state === 'prologue') return;
       for (let i = 0; i < 60 && game.now() - game.opened <= MENU_GUARD; i++) advance(1);
     },
+    // A live screenshot holds just this frame. Restarting the clock would add a
+    // zero-duration step between two measured camera turns.
+    holdFrame(on) { held = on; },
     live(on) {
       held = !on;
       game.pace.restart();

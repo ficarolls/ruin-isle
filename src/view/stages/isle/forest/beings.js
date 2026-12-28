@@ -500,7 +500,25 @@ function toonFor(o, toon, uniforms, key, see = false, alive = false) {
     vertexHead: 'attribute float _ash;\n', vertex: 'vAshes = _ash;\n',
     albedo: `diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.62, .60, .63) * (.8 + .4 * diffuseColor.g), vAshes * .8 * uSick);
 diffuseColor.rgb *= mix(vec3(1.06, 1.04, .9), vec3(.92, .95, 1.), uSick);` + dust });
-  if (name === 'Props') return toon({ key: `${key}-props`, vertexColors: true, uniforms, see, ...ANTLER_PROPS, ...alive ? { ash: false, albedo: ANTLER_PROPS.albedo + dust } : {} });
+  if (name === 'Props') {
+    // The sleeping board can be crossed right through a torch post. Open only
+    // the part of the post in front of Tavi, keeping the turf under his feet.
+    const post = toon({ key: `${key}-props`, vertexColors: true, uniforms, see, ...ANTLER_PROPS, ...alive ? {
+      ash: false, head: ANTLER_PROPS.head + 'uniform float uSleep;\n',
+      albedo: ANTLER_PROPS.albedo + dust + `
+if (uSleep > .5) {
+  vec3 toHero = uSee.xyz - cameraPosition;
+  vec3 ray = toHero / max(.01, length(toHero));
+  vec3 local = vAt - cameraPosition;
+  float along = dot(local, ray);
+  float off = length(local - ray * along);
+  float cut = (1. - smoothstep(.85, 1.1, off)) * (1. - smoothstep(.0, .25, along - length(toHero)));
+  if (hash1(floor(gl_FragCoord.xy)) < cut) discard;
+}`
+    } : {} });
+    if (alive) post.userData.sightCut = true;
+    return post;
+  }
   return toon({ key: `${key}-${o.name}`, map: o.material.map, color: o.material.map ? 0xffffff : o.material.color, uniforms, see, ...alive ? { ash: false, albedo: dust } : {} });
 }
 
@@ -508,7 +526,7 @@ const LOOPS = new Set(['Sleep', 'Idle', 'Walk', 'Run', 'Rest', 'Tired', 'Kneel',
 
 /** Old Antler: his model at his root, playing the clip the rules play, at the rules' time (antler.js). */
 export function makeAntler(gltf, toon) {
-  const uniforms = { uSick: { value: 1 }, uBurnt: { value: new THREE.Vector3() } };
+  const uniforms = { uSick: { value: 1 }, uBurnt: { value: new THREE.Vector3() }, uSleep: { value: 0 } };
   const model = cloneSkinned(gltf.scene), spin = new THREE.Group(), group = new THREE.Group();
   model.traverse(o => {
     if (!o.isMesh) return;
@@ -527,6 +545,7 @@ export function makeAntler(gltf, toon) {
     group,
     update(run, s) {
       const st = s.antler, root = st.root;
+      uniforms.uSleep.value = st.mode === 'sleep' ? 1 : 0;
       group.position.set(root.x, root.y, root.z);
       group.rotation.y = root.yaw;
       const clip = clips[st.clip] ?? clips.Idle;
