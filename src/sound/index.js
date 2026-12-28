@@ -2,7 +2,7 @@ import { createEngine } from './engine.js';
 import { RECIPES, SOUNDS, place } from './effects.js';
 import { FILES, STEP } from './files.js';
 import { createQueue } from './queue.js';
-import { createScore } from './score.js';
+import { SCENES, createScore } from './score.js';
 import { randomFrom } from './synth.js';
 
 const surfaceName = { grass: 'Grass', stone: 'Stone', sand: 'Sand' };
@@ -25,6 +25,14 @@ export function createSound({ music = .8, effects = .8 } = {}) {
   let total = 0, lastStep = -1, stepUntil = -Infinity, lastHit = -Infinity, far = 1, surface, level;
   // The longest single call, and the longest once every buffer is ready (what play costs).
   let slowestCall = 0, slowestPlay = 0;
+  // Cues asked for and not there: `missing` where the hero's parts may not hold them (a list lacks the cue: a gap to
+  // fix); `late` where they may, but the sound is still on its way (play goes on without it).
+  const gaps = { missing: 0, late: 0, last: null };
+  function check(name) {
+    if (typeof name !== 'string' || engine.ready(name)) return;
+    if (queue.allowed(name)) gaps.late++;
+    else { gaps.missing++; gaps.last = name; }
+  }
   function took(ms) {
     slowestCall = Math.max(slowestCall, ms);
     if (queue.done()) slowestPlay = Math.max(slowestPlay, ms);
@@ -65,6 +73,8 @@ export function createSound({ music = .8, effects = .8 } = {}) {
     // A cut (skip, reset, retry) or the silence leaves no thunder on its way to play into it.
     if (engine.open && (opts?.now || name === 'silence')) engine.drop(false, true);
     score.scene(name, opts);
+    // A scene's score parts are asked for as it begins: one not there counts as a cue would.
+    if (engine.state === 'running') for (const part of Object.keys(SCENES[name]?.parts ?? {})) check(part);
   }
   function event(e, ear) {
     const since = performance.now();
@@ -103,6 +113,8 @@ export function createSound({ music = .8, effects = .8 } = {}) {
       options.gain = 1 / (1 + Math.max(0, d - 6) / 60);
       names = sound.choose(flash);
     } else names = sound.choose(e);
+    if (typeof names === 'string') check(names);
+    else if (names) for (let i = 0; i < names.length; i++) check(names[i]);
     if (sound.hold) {
       if (time < (holdUntil[e.type] ?? -Infinity)) return;
       const voice = engine.play(names, options);
@@ -207,7 +219,9 @@ export function createSound({ music = .8, effects = .8 } = {}) {
     engine.hidden(on);
     if (!on) score.apply(true);
   }
-  return { unlock, probe, scene, event, air, hidden, reset, say, loadVoices, keepVoices, voiceBytes, hush: () => { cut('hush'); engine.hush(); }, voiced: name => !!voices.get(name),
+  /** Where the hero is: the parts of the isle he is in or near (where.js), or null. Their sounds load, the others go. */
+  function where(parts) { queue.reach(parts); }
+  return { unlock, probe, scene, event, air, hidden, reset, say, where, gaps: () => ({ ...gaps }), loadVoices, keepVoices, voiceBytes, hush: () => { cut('hush'); engine.hush(); }, voiced: name => !!voices.get(name),
     get speaking() { return engine.speaking; },
     get state() { return engine.state; },
     music: () => score.music?.state() ?? {}, slowestCall: () => slowestCall, slowestPlay: () => slowestPlay, heard: engine.heard,

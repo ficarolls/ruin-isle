@@ -7,7 +7,7 @@ import argparse
 import base64
 from contextlib import contextmanager, suppress
 import gzip
-from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from http.server import BaseHTTPRequestHandler
 import json
 from pathlib import Path
 import statistics
@@ -18,7 +18,7 @@ from urllib.parse import parse_qs
 
 from playwright.sync_api import sync_playwright
 
-from site_server import site
+from site_server import Server, site
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
@@ -70,7 +70,7 @@ def receiver():
         def log_message(self, *_):
             pass
 
-    with ThreadingHTTPServer(('127.0.0.1', 0), Handler) as server:
+    with Server(('127.0.0.1', 0), Handler) as server:  # site_server.py: one server class for the tools
         threading.Thread(target=server.serve_forever, daemon=True).start()
         try:
             yield f'http://127.0.0.1:{server.server_port}', calls, events
