@@ -2063,7 +2063,7 @@ def check_wander(browser, url, out):
         page.evaluate("() => __lab.forest('hall')")
         page.evaluate('() => __lab.advance(30)')
         start_wander(page)
-        began, shot_at, turn_at, k, depth = time.monotonic(), -1, 0.0, 0, {}
+        began, shot_at, turn_at, k, depth, samples = time.monotonic(), -1, 0.0, 0, {}, {}
         while time.monotonic() - began < 360:
             tick = page.evaluate("() => __lab.state('tick')")
             assert not page.problems, f'errors at tick {tick}: {page.problems[:5]}'
@@ -2073,9 +2073,18 @@ def check_wander(browser, url, out):
                 page.evaluate(f'() => __lab.turnView({[.9, -1.3, .5, -.6, 1.6, -.4][k % 6]}, {[.05, -.08, .1, 0, -.05, .06][k % 6]})')
             if tick // 120 > shot_at:
                 shot_at = tick // 120
-                name = f'wander-{tick:06d}.png'
-                page.screenshot(path=str(frames_dir / name))
-                depth[name] = seen_verdict(page.evaluate('() => __lab.heroSeen()'))
+                # Hold one rendered frame. The screenshot can take several live ticks, especially
+                # near a turn. Its name, silhouette and depth must all belong to that same frame.
+                page.evaluate('() => __lab.holdFrame(true)')
+                try:
+                    tick, frame, pixels = page.evaluate('() => [__lab.state("tick"), __lab.viewWay().seen.frame, __lab.heroSeen()]')
+                    name = f'wander-{tick:06d}.png'
+                    page.screenshot(path=str(frames_dir / name))
+                    assert page.evaluate('() => __lab.viewWay().seen.frame') == frame, f'frame changed during {name}'
+                    samples[name] = dict(tick=tick, frame=frame, pixels=pixels)
+                    depth[name] = seen_verdict(pixels)
+                finally:
+                    page.evaluate('() => __lab.holdFrame(false)')
             page.wait_for_timeout(250)
         page.evaluate("() => __lab.drive(null)")
         w = page.evaluate('() => window.__wander')
@@ -2094,6 +2103,7 @@ def check_wander(browser, url, out):
         eye, _ = blind_strip(frames_dir)
         differ = disagree(frames_dir, depth)
         facts['blindeye'], facts['disagree'] = eye, differ
+        (frames_dir / 'depth-samples.json').write_text(json.dumps(samples), encoding='utf-8')
         (frames_dir / 'depth.json').write_text(json.dumps(depth), encoding='utf-8')
         print(f'forest wander seed {seed}: {w["ticks"]} ticks; depth test {seen}; picture turned at most {w["turnMax"]:.1f}° in a tick by itself, {w["turnsOver"]} ticks over 4° (and {w["shotCuts"]} in the shots of a scene, not gated); the frame rule turned past the limit {w["frameSaves"]} times: {json.dumps(w["turnAt"])}', flush=True)
         print(f'forest wander seed {seed}: blindeye (second opinion) {eye}; strip by depth {sum(v != "ok" for v in depth.values())} of {len(depth)} not ok; they disagree on {len(differ)}: {differ}', flush=True)
