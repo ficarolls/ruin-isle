@@ -572,3 +572,19 @@ test('the giants and root walls written in giants.js are the ones land.js places
   const { BAKED } = await import('../src/levels/isle/forest/giants.js');
   assert.equal(JSON.stringify(await reckon()), JSON.stringify(BAKED), 'run node tools/forest-giants.mjs');
 });
+
+test("the riddle's fire costs the clever one heart at most: a second's grace, a step out of it, then rest (the driver, 28 Dec)", () => {
+  for (let seed = 1; seed <= 6; seed++) {
+    const run = forestRun(seed);
+    run.powers.flame = true;
+    const m = RIDDLE.moss[0];
+    // As my own hands did: right by the moss with a burning blade, striking it, then stepping about in the dry grass.
+    put(run, m.x, m.z - 1.2, undefined, 0, 1);
+    run.hero.litUntil = run.tick + 600;
+    const before = run.hero.hearts;
+    strikeAt(run, 3);
+    play(run, { z: -1 }, 40);
+    play(run, {}, 60 * 5);
+    assert.ok(before - run.hero.hearts <= 1, `seed ${seed}: the fire took ${before - run.hero.hearts} hearts`);
+  }
+});
