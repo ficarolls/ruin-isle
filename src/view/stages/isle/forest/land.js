@@ -772,7 +772,12 @@ const EYE_TRUNKS = [...GIANTS.map(([x, z, r]) => ({ x, z, r, y: (land(x, z) ?? F
 const inRampRoot = (x, y, z) => { const top = rampAt(x, z); return top !== null && y < top + .4 && y > top - 3.2; };
 const inBox = (x, z) => x >= BOUNDS.x0 && x <= BOUNDS.x1 && z >= BOUNDS.z0 && z <= -160;
 /** The drawn solid things of the wood as the eye's grid (src/view/eyegrid.js), laid when the wood is built. */
-let grid = null;
+let grid = null, hillGrid = null;
+// Beyond the seam only the hill, its gate and the Elder are drawn. The inside's trunks and roots
+// must stop blocking the eye on the very frame those meshes disappear (the chase to the Hearth).
+export function eyeInHill(x, y, z) {
+  return hillGrid?.at(x, y, z);
+}
 /** The eye's grid laid from outside (the node tests lay the wood's near meshes themselves). */
 export const setEyeGrid = g => { grid = g; };
 /** Whether the eye at (x, y, z) would touch anything the wood draws: with the grid, a sphere of .45 m against the very
@@ -1267,6 +1272,8 @@ export async function buildLand(group, toon, files, phone = false) {
   })();
   const hill = new THREE.Mesh(mergeGeometries([hillGeometry(), ...gateTrunks, elderOut, ...headsOut]), toon({ key: 'forest-hill', vertexColors: true, albedo: HILL, head: 'varying float vDown;', vertexHead: 'attribute float aDown;', vertex: 'vDown = aDown;' }));
   hill.name = 'forest-hill';
+  hillGrid = makeEyeGrid(grid.box, grid.cell);
+  hillGrid.add(hill);
   hill.visible = false;
   group.add(hill);
   // What only the inside shows: everything of the wood but the outside's own sheet (with the Elder's trunk, the heads and
