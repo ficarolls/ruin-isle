@@ -182,6 +182,14 @@ function thingsGeometry() {
  * water now, dark; on sand the water left lately, dark and drying.
  */
 const FLOOR = /* glsl */`
+// At the turn he can land almost flush with the east cliff. Let only its near edge give way over his cloak.
+if (vAt.x >= ${TRENCH.x1}. && uCutHero.x > ${TRENCH.x1 - 1}. && uCutHero.x <= ${TRENCH.x1}. &&
+    uCutHero.z < ${LEDGE.z1}. && uCutHero.z > ${TRENCH.z1}. && vAt.y > uCutHero.y - .95) {
+  vec3 ray = normalize(vAt - cameraPosition), toHero = uCutHero - cameraPosition;
+  float depth = dot(toHero, ray);
+  vec3 gap = toHero - ray * depth;
+  if (length(vAt - cameraPosition) < depth && hash1(floor(gl_FragCoord.xy)) > smoothstep(.5, .95, length(gap * vec3(1., .55, 1.)))) discard;
+}
 float top = smoothstep(.55, .9, vN.y);
 diffuseColor.rgb = vTint * mix(.86, 1.04, top);
 vec2 pXZ = vAt.xz;
@@ -705,8 +713,8 @@ export const shoreView = {
       // When he returns with the Dawn, look round the Crown's blind corner into the channel.
       if (!run.powers.dawn || run.story.fight?.state === 'won' || h.x < LEDGE.x1 - 4 || h.x > TRENCH.x1 ||
           h.z < TRENCH.z1 || h.z >= LEDGE.z1 || h.y > LEDGE.y + 2) return null;
-      // Steer back to the runnel if his momentum carries him past it.
-      const turn = (LEDGE.x1 + TRENCH.x1) / 2 - h.x;
+      // Ease back to the runnel. A sharp correction swung the eye outside the cliff at the turn.
+      const turn = Math.max(-.26, (LEDGE.x1 + TRENCH.x1) / 2 - h.x);
       return { aim: Math.atan2(turn, -1.5), lens: 10 };
     }
     const e = run.enemies.find(f => f.id === run.story.fight.id);
@@ -727,9 +735,9 @@ export const shoreView = {
     group.name = 'shore-own';
     // The land, with its own light on it: dark and shining under the water and where the water has just been, drying.
     const trenchLight = { value: 0 }, wetMax = { value: 0 }, fall = { value: 0 }, dawnOn = { value: new THREE.Vector4(HOLE.x, HOLE.y + 1.1, HOLE.z, 1) };
-    const ground = new THREE.Mesh(once().land, tinted('shore-land', { head: `varying vec3 vTint; varying vec3 vN; varying float vPond;\n${TIDE}uniform float uWetMax, uFall, uTrenchLight; uniform vec4 uDawn;\n`,
+    const ground = new THREE.Mesh(once().land, tinted('shore-land', { head: `varying vec3 vTint; varying vec3 vN; varying float vPond;\n${TIDE}uniform float uWetMax, uFall, uTrenchLight; uniform vec4 uDawn; uniform vec3 uCutHero;\n`,
       vertexHead: 'attribute vec3 _tint;\nattribute float _pond;\n', vertex: 'vTint = _tint; vN = normalize(mat3(modelMatrix) * objectNormal); vPond = _pond;',
-      uniforms: { ...tide, uTrenchLight: trenchLight, uWetMax: wetMax, uDawn: dawnOn, uFall: fall }, albedo: FLOOR, after: FLOOR_LIGHT }));
+      uniforms: { ...tide, uTrenchLight: trenchLight, uWetMax: wetMax, uDawn: dawnOn, uFall: fall, uCutHero: cutHero }, albedo: FLOOR, after: FLOOR_LIGHT }));
     ground.name = 'shore-land';
     ground.castShadow = ground.receiveShadow = true;
     group.add(ground);
@@ -899,10 +907,10 @@ export const shoreView = {
     if (run?.part !== 'shore') return false;
     const h = run.hero;
     if (h.y > LEDGE.y + 3 || y < h.y + .45 || Math.hypot(x - h.x, z - h.z) > 5) return false;
-    const approach = h.x >= LEDGE.x1 - 2 && h.x <= TRENCH.x1 && h.z < LEDGE.z1 && h.z >= TRENCH.z1;
+    const approach = h.x >= LEDGE.x0 && h.x <= TRENCH.x1 && h.z < LEDGE.z1 && h.z >= TRENCH.z1;
     // Include the eye's half-metre margin (isle/camera.js NEAR). Landing against the east cliff would
     // otherwise pull the camera into his hood even before the slope reaches the Crown.
-    const rock = x >= TRENCH.x1 - .5 || (z <= CROWN.z1 + .5 && x <= LEDGE.x1 + .5);
+    const rock = (x >= TRENCH.x1 - .5 && z < LEDGE.z1 - 1) || (z <= CROWN.z1 + 1 && x <= LEDGE.x1 + 1);
     return (approach && rock) || run.story.fight?.state === 'on';
   },
   /** While the flood carries the floater across, and while the ebb runs out from under her lying across the gut (the
@@ -921,6 +929,8 @@ export const shoreView = {
   },
   /** The eye keeps out of the decks and the Crown Rock (the eye grid comes with the full picture). */
   eyeBlock(x, y, z) {
+    // Do not pass through the cliff's seaward face while looking in from its side.
+    if (x >= TRENCH.x1 - .5 && x <= TRENCH.x1 + 5 && z >= LEDGE.z1 - 1 && z < LEDGE.z1) return true;
     if (x >= CROWN.x0 && x <= CROWN.x1 && z >= CROWN.z0 && z <= CROWN.z1 && y < CROWN.y + .5) return true;
     if (Math.abs(x - TOWER.x) <= 4.5 && z >= TOWER.z - 5 && z <= TOWER.z - 1 && y < TOWER.deck + .3 && y > TOWER.rock) return true;
     return false;
