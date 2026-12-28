@@ -114,7 +114,7 @@ export const SCENES = {
   memory: { parts: { isleHush: .25 }, ambience: { wind: .15 } },
   // The cave (isle-cave): almost silence, the hush low and far; held: a bell listens at his face, all else sinks away.
   caveHush: { parts: { isleHush: .16 }, ambience: { wind: .06 } },
-  caveHeld: { parts: {}, ambience: { wind: .02 } }
+  caveHeld: { parts: {}, ambience: { wind: .11 } }
 };
 
 const vigilScenes = { bridge: 'storm', horde: 'fight', colossus: 'fight', king: 'shadow', fall: 'fallen' };

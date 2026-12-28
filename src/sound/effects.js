@@ -366,7 +366,12 @@ export const RECIPES = {
   shoreBellLow: effect(2.4, function* (_, s) { s.thud(0, 70, .18, .6); yield* s.ring(207, 0, .16, 2.35, [1, 2.4, 3.01, 4.2, 5.43]); }, 8000),
   shoreBellDull: effect(.4, function* (_, s) { s.thud(0, 160, .16, .18); yield* s.ring(330, 0, .05, .3, [1, 2.76]); }, 8000),
   // The sea far out while it lies out: a deep sound from beyond the reef, more often as the wall comes near.
-  surge: effect(2.5, function* (_, s) { s.hush(80, 200, .7, 0, .1, 2.4, .9, 'lowpass'); }, 6000),
+  surge: effect(2.5, function* (_, s) {
+    // The lip breaks at once, then the low swell reaches him.
+    s.hush(520, 125, .7, 0, .14, .55, .004, 'lowpass');
+    yield;
+    s.hush(80, 200, .7, 0, .1, 2.4, .9, 'lowpass');
+  }, 6000),
   // The goat's small bell as it lowers its head, twice: the warning before its butt.
   goatBell: effect(.36, function* (_, s) { yield* s.ring(1450, 0, .06, .2, [1, 2.4, 3.01]); yield* s.ring(1450, .16, .04, .2, [1, 2.4, 3.01]); }),
   // Gulls over the shore: three calls falling away.
