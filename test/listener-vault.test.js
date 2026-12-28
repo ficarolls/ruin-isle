@@ -33,6 +33,35 @@ function aimAt(run, part, goal, last) {
   return e;
 }
 
+test('the careful player carries a cut into the spear and hammer while she is open', async () => {
+  const { listenerOrder } = await import('../src/lab/cave.js');
+  const run = hall({ x: HALL.x, z: HALL.z + 2.7 }), e = fightOf(run);
+  Object.assign(e, { part: 1, hp: e.maxHp * .6, x: HALL.x, z: HALL.z, state: 'open', stateTick: 0, stateTicks: 150 });
+  const memory = {}, blows = [];
+  for (let t = 0; t < 140 && blows.length < 4; t++) {
+    for (const event of step(run, listenerOrder(run, memory, 'careful'))) {
+      if (event.type === 'hit' && event.id === e.id) blows.push(event.move);
+    }
+  }
+  assert.deepEqual(blows, ['cut', 'cut', 'whirl', 'smash']);
+});
+
+test('a practiced lure allows for movement between the command and the audible swing', async () => {
+  const { listenerOrder } = await import('../src/lab/cave.js');
+  const run = hall({ x: HALL.x, z: HALL.z + 6.6 }), e = fightOf(run);
+  for (const bell of BELLS) breakThing(run, bell, 'listener', [], 'listener');
+  Object.assign(e, { part: 1, hp: e.maxHp * .6, x: HALL.x, z: HALL.z, calm: 0 });
+  const memory = {};
+  const approach = listenerOrder(run, memory, 'careful');
+  assert.ok(!approach.strike && approach.z < 0);
+  for (let t = 0; t < 60 && e.state !== 'tell'; t++) step(run, listenerOrder(run, memory, 'careful'));
+  assert.equal(e.state, 'tell');
+  assert.equal(e.ears.by, 'hero');
+  // A telegraph takes priority even if a second has passed since the lure.
+  memory.listener.lured = run.tick - 60;
+  assert.equal(listenerOrder(run, memory, 'careful'), null);
+});
+
 test('after a miss she checks a repeated lure halfway, then listens for a fresh sound', () => {
   const at = { x: HALL.x, z: HALL.z + 6.5, y: HALL.y };
   const run = hall(pocket(176)), e = aimAt(run, 1, at, 'charge');
@@ -145,6 +174,18 @@ test('the last prop draws the hammer only at the start of a chain, in reach and 
   run.powers.hammer = true;
   run.solids = run.solids.map(p => ({ ...p, hammer: false }));
   assert.equal(choose(run).name, 'cut');
+});
+
+test('the careful player circles the last pillar and topples it towards her', async () => {
+  const { listenerOrder } = await import('../src/lab/cave.js');
+  const run = lastPart(), e = fightOf(run), memory = {};
+  Object.assign(e, { x: SUN.x, z: SUN.z, state: 'open', stateTick: 0, stateTicks: 500 });
+  place(run, { x: LAST.x + 1.8, z: LAST.z, y: HALL.y });
+  const v = run.story.vault, hearts = run.hero.hearts;
+  for (let t = 0; t < 300 && !v.down; t++) step(run, listenerOrder(run, memory, 'careful'));
+  assert.equal(v.hits, 2);
+  assert.ok(v.down && v.cracked);
+  assert.equal(run.hero.hearts, hearts);
 });
 
 test('before memory two: two real hammer blows fell the column away from him; no third blow draws it', () => {

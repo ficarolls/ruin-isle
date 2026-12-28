@@ -3,6 +3,7 @@
 // second ford, the dull crystal), the seal, into the antechamber and the Listener's hall. With the spear only, and the
 // hammer once won. Foes that hunt it are fought by the careful bot's own way; the blind that only roost, lurk or search
 // it walks past.
+import { NOISE } from '../levels/isle/cave/noise.js';
 import { clearRay } from '../enemies.js';
 import { stage } from '../arsenal.js';
 import { whole } from '../toys.js';
@@ -121,9 +122,22 @@ export function listenerOrder(run, memory, style) {
   // Once she has reared, stay within striking distance. Slip to a flank instead of
   // walking into her tail, where her long body keeps a sword out of reach.
   const practiced = e.part > 0 && style === 'careful';
+  // After the second blow, stay on the safe side until the pillar lands.
+  if (practiced && run.story.vault?.loose.some(m => m.what === 'column')) return {};
   if (practiced && run.story.vault?.standing && gap(hero, LAST) < 5 && gap(e, LAST) > 4) {
     const face = toward(hero, [LAST.x, LAST.z]);
     if (gap(hero, LAST) > 2.1) return face;
+    // The last blow drops the pillar away from Tavi. Circle its base until
+    // she is on the far side, so the fall can catch her.
+    if (run.story.vault.hits && gap(e, LAST) <= 14) {
+      const a = Math.atan2(hero.z - LAST.z, hero.x - LAST.x);
+      const turn = Math.atan2(LAST.z - e.z, LAST.x - e.x) - a;
+      const delta = Math.atan2(Math.sin(turn), Math.cos(turn));
+      if (Math.abs(delta) > .15) {
+        const next = a + Math.sign(delta) * Math.min(.8, Math.abs(delta));
+        return toward(hero, [LAST.x + 1.8 * Math.cos(next), LAST.z + 1.8 * Math.sin(next)]);
+      }
+    }
     const free = hero.state === 'move' && run.tick - (memory.struck ?? -99) > 30;
     if (free) memory.struck = run.tick;
     return { x: face.x * .05, z: face.z * .05, strike: free };
@@ -149,7 +163,10 @@ export function listenerOrder(run, memory, style) {
     }
     if (gap(hero, e) > reach) return toward(hero, [e.x - e.fx * (e.radius + .9), e.z - e.fz * (e.radius + .9)]);
     const face = toward(hero, [e.x, e.z]);
-    const free = hero.state === 'move' && run.tick - (memory.struck ?? -99) > (practiced ? 12 : 24);
+    // Tap again as the blade comes back. Waiting for a standing pose starts
+    // another first cut and never reaches the spear or hammer in the chain.
+    const follow = practiced && hero.state === 'strike' && hero.strikePhase === 'recovery' && !run.buffer.strike;
+    const free = (hero.state === 'move' || follow) && run.tick - (memory.struck ?? -99) > (practiced ? 12 : 24);
     if (free) memory.struck = run.tick;
     L.lured = -1e9;
     return { x: face.x * .05, z: face.z * .05, strike: free };
@@ -177,7 +194,8 @@ export function listenerOrder(run, memory, style) {
   // No bell left: a swing at nothing where she hears it (a swing carries 7 m), far enough that her answer is a charge,
   // then quietly aside before it lands.
   const g = gap(hero, e);
-  if (g > 6.8) return toward(hero, [e.x, e.z]);
+  // The sword sounds on contact. Leave a metre for both steps during the wind-up.
+  if (g > (practiced ? NOISE.swing - 1 : 6.8)) return toward(hero, [e.x, e.z]);
   if (g < 5.2) {
     const p = pocketFrom(e);
     return at(hero, p, .5) ? {} : toward(hero, p);
