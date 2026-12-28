@@ -450,6 +450,8 @@ def main():
     args = parser.parse_args()
     if not (ROOT / 'dist' / 'index.html').is_file():
         parser.error('dist/index.html is missing. Run npm run build first.')
+    from build_stamp import require
+    print(f'build: {require(ROOT / "dist")}', flush=True)    # only the build of HEAD is judged
     code = 0
     with site(ROOT / 'dist') as url, sync_playwright() as p:
         for kind in (args.browser,) if args.browser else ('chromium', 'webkit'):

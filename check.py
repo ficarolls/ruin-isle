@@ -13,6 +13,7 @@ power builds the lab page (dist-lab) and plays it on its own loopback port.
 Without a part all of them run. Starts and stops its own server.
 """
 import argparse
+from contextlib import suppress
 import json
 import math
 import os
@@ -445,7 +446,7 @@ def open_page(browser, url, size=(1440, 900), touch=False, pad=False, second=Fal
 def done(page, name, **facts):
     assert not page.problems, f'{name}: console {page.problems[:5]}'
     page.context.close()
-    print(f'PASS {name} {json.dumps(facts)}', flush=True)
+    print(f'PASS {name} {json.dumps(facts)} [build {BUILD}]', flush=True)
 
 
 
@@ -1902,8 +1903,16 @@ SEEN_PIXELS = 6
 WANDER_WATCH = """(() => {
   const w = window.__wander = { frames: 0, ticks: 0, hidden: 0, near: 0, turnMax: 0, turnsOver: 0, shotCuts: 0, frameSaves: 0, turnAt: [],
     close: 0, closeRun: 0, closeLongest: 0, closeAt: [],
-    sampled: 0, blind: 0, through: 0, blindRun: 0, throughRun: 0, blindLongest: 0, throughLongest: 0, blindAt: [], throughAt: [] };
+    sampled: 0, blind: 0, through: 0, blindRun: 0, throughRun: 0, blindLongest: 0, throughLongest: 0, blindAt: [], throughAt: [], probes: [] };
   let wayWas = null, last = null, seenAt = 0, sampleAt = -1e9;
+  // The page's own reasons where a CLOSE or THROUGH run begins and where a CLOSE run passes its bar (.7 s): the refusing
+  // test of the eye's place and line (eyeWhy), the free length round his chest (around), what the eye-to-chest line
+  // passes through, and the eye's numbers. Node's grid lacks the page's small things (isle-wood, 28 Dec).
+  const probe = (kind, s) => {
+    if (w.probes.length >= 24) return;
+    const h = s.hero, chest = { x: h[0], y: h[1] + 1.1, z: h[2] }, e = { x: s.eye[0], y: s.eye[1], z: s.eye[2] };
+    w.probes.push({ kind, tick: s.tick, why: __lab.eyeWhy(), around: __lab.around(chest.x, chest.y, chest.z), hit: __lab.hit(e, chest), seen: { ...__lab.viewWay().seen } });
+  };
   const loop = () => {
     requestAnimationFrame(loop);
     const s = __lab.sight();
@@ -1933,7 +1942,8 @@ WANDER_WATCH = """(() => {
     // CLOSE: the eye nearer than 2 m to his chest (the driver, 28 Dec: the eye in his hood, three times in one walk by
     // hand, while heroSeen said seen; he fills the picture).
     const chest = Math.hypot(s.eye[0] - s.hero[0], s.eye[1] - s.hero[1] - 1.2, s.eye[2] - s.hero[2]);
-    if (chest < 2) { w.close += dt; w.closeRun += dt; if (w.closeRun > w.closeLongest) w.closeLongest = w.closeRun; if (w.closeAt.length < 12 && w.closeRun === dt) w.closeAt.push({ tick: s.tick, eye: s.eye, hero: s.hero, chest: Math.round(chest * 100) / 100 }); }
+    if (chest < 2) { w.close += dt; w.closeRun += dt; if (w.closeRun > w.closeLongest) w.closeLongest = w.closeRun; if (w.closeAt.length < 12 && w.closeRun === dt) w.closeAt.push({ tick: s.tick, eye: s.eye, hero: s.hero, chest: Math.round(chest * 100) / 100 });
+      if (w.closeRun === dt) probe('close', s); else if (w.closeRun - dt < 42 && w.closeRun >= 42) probe('close-long', s); }
     else w.closeRun = 0;
     if (s.tick - sampleAt >= EVERY) {
       const step = Math.min(s.tick - sampleAt, EVERY);
@@ -1943,7 +1953,7 @@ WANDER_WATCH = """(() => {
         w.sampled += step;
         const blind = k.whole < PIXELS, through = !blind && k.seen < PIXELS;
         if (blind) { w.blind += step; w.blindRun += step; if (w.blindRun > w.blindLongest) { w.blindLongest = w.blindRun; } if (w.blindAt.length < 12 && w.blindRun === step) w.blindAt.push({ tick: s.tick, eye: s.eye, hero: s.hero }); } else w.blindRun = 0;
-        if (through) { w.through += step; w.throughRun += step; if (w.throughRun > w.throughLongest) w.throughLongest = w.throughRun; if (w.throughAt.length < 12 && w.throughRun === step) w.throughAt.push({ tick: s.tick, eye: s.eye, hero: s.hero }); } else w.throughRun = 0;
+        if (through) { w.through += step; w.throughRun += step; if (w.throughRun > w.throughLongest) w.throughLongest = w.throughRun; if (w.throughAt.length < 12 && w.throughRun === step) w.throughAt.push({ tick: s.tick, eye: s.eye, hero: s.hero }); if (w.throughRun === step) probe('through', s); } else w.throughRun = 0;
       }
     }
     if (s.tick - seenAt > 60) { seenAt = s.tick; __lab.fillHearts(); }
@@ -2027,6 +2037,8 @@ def check_wander(browser, url, out):
             page.wait_for_timeout(250)
         page.evaluate("() => __lab.drive(null)")
         w = page.evaluate('() => window.__wander')
+        (frames_dir / 'probes.json').write_text(json.dumps(w.get('probes', []), indent=1), encoding='utf-8')
+        print(f'forest wander seed {seed}: {len(w.get("probes", []))} probes of the eye where CLOSE or THROUGH began, in {frames_dir / "probes.json"}', flush=True)
         seen, fine = seen_bar(w)
         facts = {'seed': seed, 'ticks': w['ticks'], 'hidden': w['hidden'], 'near': w['near'], 'turnMax': round(w['turnMax'], 1), 'turnsOver': w['turnsOver'], 'shotCuts': w['shotCuts'], 'frameSaves': w['frameSaves'], **seen}
         facts['blindAt'], facts['throughAt'], facts['turnAt'], facts['closeAt'] = w['blindAt'], w['throughAt'], w['turnAt'], w['closeAt']
@@ -2117,11 +2129,43 @@ def check_lean(browser, url, out):
         assert turning['frames'] and not turning['inside'], f'while turning the eye stands inside a thing in {turning["inside"]} pictures: {turning}'
         done(page, 'lean', places=len(points), head=head, depth=by_depth, rest=rest, turning=turning, disagree=differ)
 
+# Chrome's own log for the whole run, cut by part: a part that falls keeps its slice in .local/check/<part>/chrome.log,
+# a part that passes keeps nothing. On a crash of the page its last lines and the memory of this Chrome are printed, so a
+# rare "Target crashed" is read the first time it comes.
+CHECK_LOGS = HERE / '.local' / 'check'
+
+
+def chrome_memory(log):
+    """This run's Chrome: its main process (the one with our log file in its command line) and the processes it started
+    (page, GPU, utility): type, pid, private and working MB."""
+    if os.name != 'nt':
+        found = subprocess.run(['ps', '-eo', 'pid,ppid,rss,args'], capture_output=True, text=True).stdout.splitlines()
+        main = {line.split()[0] for line in found if str(log) in line}
+        return [line for line in found if line.split()[0] in main or line.split()[1:2] and line.split()[1] in main][:16]
+    script = ("$all = Get-CimInstance Win32_Process -Filter \"Name='chrome.exe'\"; "
+              "$main = @($all | Where-Object { $_.CommandLine -like '*" + str(log) + "*' } | ForEach-Object { $_.ProcessId }); "
+              "$all | Where-Object { $main -contains $_.ProcessId -or $main -contains $_.ParentProcessId } | ForEach-Object { "
+              "$t = if ($_.CommandLine -match '--type=([a-z-]+)') { $Matches[1] } else { 'browser' }; "
+              "'{0} {1} private {2} MB, working {3} MB' -f $t, $_.ProcessId, [math]::Round($_.PrivatePageCount/1MB), [math]::Round($_.WorkingSetSize/1MB) }")
+    try:
+        found = subprocess.run(['powershell', '-NoProfile', '-Command', script], capture_output=True, text=True, timeout=60)
+    except (OSError, subprocess.SubprocessError) as error:
+        return [f'(could not ask: {error})']
+    return found.stdout.splitlines()
+
+BUILD = 'unknown build'                                  # the build the parts judge (main sets it), named in each PASS
+
+
 def main():
+    global BUILD
     parser = argparse.ArgumentParser()
     parser.add_argument('--out', type=pathlib.Path)
     parser.add_argument('parts', nargs='*')
     args = parser.parse_args()
+    # Only the build of HEAD is judged: a stale dist/ stops the check here, before anything runs.
+    sys.path.insert(0, str(HERE / 'tools'))
+    from build_stamp import require
+    BUILD = require(HERE / 'dist')
     if args.out:
         args.out.mkdir(parents=True, exist_ok=True)
     with socket.socket() as s:
@@ -2129,23 +2173,45 @@ def main():
         port = s.getsockname()[1]
     server = subprocess.Popen(['node', str(HERE / 'serve.mjs')], env={**os.environ, 'PORT': str(port), 'HOST': '127.0.0.1'}, stdout=subprocess.DEVNULL)
     failed = 0
+    CHECK_LOGS.mkdir(parents=True, exist_ok=True)
+    log = CHECK_LOGS / f'chrome-{os.getpid()}.log'
     try:
         with sync_playwright() as p:
-            browser = p.chromium.launch(channel='chrome', headless=True, args=FLAGS)
+            browser = p.chromium.launch(channel='chrome', headless=True, args=[*FLAGS, '--enable-logging', '--v=0', f'--log-file={log}'])
             for name in args.parts or ['keys', 'sprint', 'pad', 'touch', 'camera', 'focus', 'vigil', 'vigil_touch', 'ftue', 'begin', 'skip', 'second', 'menu', 'pause', 'lost', 'reloads', 'power', 'moves', 'shaders', 'isle', 'glide', 'ground', 'day']:
                 start = time.monotonic()
+                offset = log.stat().st_size if log.exists() else 0
+                for old in (CHECK_LOGS / name).glob('*'):
+                    old.unlink()                                  # a part that passes keeps no log of an earlier fall
                 try:
                     globals()[f'check_{name}'](browser, f'http://127.0.0.1:{port}/', args.out)
                 except Exception as error:  # noqa: BLE001 - every part reports, the exit code tells
                     failed += 1
                     elapsed = f' after {time.monotonic() - start:.1f} s' if name in ('vigil', 'vigil_touch') else ''
                     print(f'FAIL {name}{elapsed}: {error}', flush=True)
+                    # A crash of the page reads "Target crashed"; one that takes Chrome with it, "connection closed".
+                    crashed = any(word in str(error).lower() for word in ('crashed', 'connection closed', 'target closed'))
+                    memory = chrome_memory(log) if crashed else []
+                    with open(log, 'rb') as file:
+                        file.seek(offset)
+                        lines = file.read().decode('utf-8', 'replace').splitlines()
+                    kept = CHECK_LOGS / name
+                    kept.mkdir(parents=True, exist_ok=True)
+                    (kept / 'chrome.log').write_text('\n'.join(lines) + '\n', encoding='utf-8')
+                    print(f'  Chrome\'s log of this part: {kept / "chrome.log"}', flush=True)
+                    if crashed:
+                        print('  last lines of it:\n    ' + '\n    '.join(lines[-20:]), flush=True)
+                        print('  this Chrome now:\n    ' + ('\n    '.join(memory) or 'no process of it is left'), flush=True)
                 finally:
                     for context in browser.contexts:
-                        context.close()
-            browser.close()
+                        with suppress(Exception):                 # a crashed Chrome has no context left to close
+                            context.close()
+            with suppress(Exception):
+                browser.close()
     finally:
         server.terminate()
+        with suppress(OSError):                                   # a Chrome that fell may still hold its log a moment
+            log.unlink(missing_ok=True)
     sys.exit(1 if failed else 0)
 
 

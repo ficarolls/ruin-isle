@@ -16,7 +16,6 @@ import functools
 import http.server
 import json
 import os
-import socketserver
 import sys
 import threading
 from pathlib import Path
@@ -26,6 +25,8 @@ from playwright.sync_api import sync_playwright
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 from check import FLAGS, FORCED_ERROR  # noqa: E402
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from site_server import Server
 
 LINE = {'triangles': 480_000, 'draws': 84}
 # Named deviations, accepted by the run's driver until the author's own phone has run the bench: the view may stand
@@ -75,7 +76,7 @@ class Quiet(http.server.SimpleHTTPRequestHandler):
 @functools.cache
 def server(root):
     handler = functools.partial(Quiet, directory=str(root))
-    srv = socketserver.ThreadingTCPServer(('127.0.0.1', 0), handler)
+    srv = Server(('127.0.0.1', 0), handler)           # site_server.py: a queue a page's burst of fetches does not overflow
     threading.Thread(target=srv.serve_forever, daemon=True).start()
     return f'http://127.0.0.1:{srv.server_address[1]}/'
 
@@ -135,6 +136,9 @@ def main():
     args = parser.parse_args()
     if not (args.root / 'index.html').is_file():
         parser.error(f'{args.root}/index.html is missing. Run node build.mjs --lab first.')
+    from build_stamp import describe, require
+    # The lab build of HEAD, unless another build is measured on purpose (--root): then its own commit is named.
+    print(f'build: {require(args.root) if args.root.resolve() == (ROOT / "dist-lab").resolve() else describe(args.root) + " (measured on purpose)"}', flush=True)
     url, results, over = server(args.root), [], []
     views = [v for v in VIEWS if not args.only or args.only in v[0]]
     with sync_playwright() as playwright:
