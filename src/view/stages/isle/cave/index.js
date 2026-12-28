@@ -17,6 +17,12 @@ import { body } from '../meadow/full/folk.js';
 /** The height field of the blocks: 1 m cells over what the cave owns of the drawing (the mountain, the trail). */
 const FIELD = { x0: 72, x1: 222, z0: -334, z1: -194, step: 1 };
 const EYE_RADIUS = HALL.r + 5;
+// At the east jamb the grid folds back towards the antechamber. Unlike the
+// rest of the hall rim, these faces look at the eye as it backs out of the hall.
+// Include half a cell around the sloping faces, as for the land's usual margin.
+const jamb = HALL.x + Math.sqrt(HALL.r ** 2 - (ANTE.z0 - HALL.z) ** 2);
+const atJamb = (x, z) => x > jamb + .5 * FIELD.step && x < ANTE.x1 + .5 * FIELD.step &&
+  z > ANTE.z0 - 1.5 * FIELD.step && z < ANTE.z0 + .5 * FIELD.step;
 /** The camera can stand inside the mountain here. A foothill boulder's edge must stay outside. */
 export const reachesHall = (x, z, radius) => Math.hypot(x - HALL.x, z - HALL.z) < EYE_RADIUS + radius;
 /** What the cave draws itself, not the Hearth's drawing of the isle's body (view/stages/isle/hearth/land.js). */
@@ -274,10 +280,11 @@ export const caveView = {
     if (!h || run.part !== 'cave' || Math.hypot(h.x - HALL.x, h.z - HALL.z) > HALL.r || Math.abs(h.y - HALL.y) > 3) return false;
     const d = Math.hypot(x - HALL.x, z - HALL.z);
     // The mountain extends 7 m beyond the hall. Stay inside its outer face, including the grid rim.
-    return d > HALL.r - 1 && d < EYE_RADIUS && y > HALL.y + .5 && y < HALL.vault - 4;
+    return d > HALL.r - 1 && d < EYE_RADIUS && y > HALL.y + .5 && y < HALL.vault - 4 && !atJamb(x, z);
   },
   /** The eye keeps under the rooms' ceilings and out of their rock. */
   eyeBlock(x, y, z, run) {
+    if (atJamb(x, z) && y > HALL.y && y < HALL.vault) return true;
     if (run && vaultDown(run) && Math.hypot(x - SUN.x, z - SUN.z) < HALL.hole - .6) return false;
     if (x < BOUNDS.x0 || x > BOUNDS.x1 || z < BOUNDS.z0 || z > BOUNDS.z1 || !inMountain(x, z)) return false;
     const top = ceilingAt(x, z);

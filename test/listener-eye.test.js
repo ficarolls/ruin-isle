@@ -18,6 +18,24 @@ import { HALL, land } from '../src/levels/isle/cave/land.js';
 
 const isle = LEVELS.isle;
 
+test('the eye looking back into the healed hall stays in front of the entrance wall', () => {
+  const eye = eyeFor(isle, [caveView]);
+  const run = { part: 'cave', tick: 1, hero: { x: 135.79, y: 12, z: -306.10 }, story: { vault: { down: true } } };
+  const chest = new THREE.Vector3(run.hero.x, run.hero.y + 1.35, run.hero.z);
+  const field = new THREE.Mesh(caveView.shapes()[0].geometry);
+  const ray = new THREE.Raycaster();
+  for (let yaw = 205; yaw <= 232; yaw++) {
+    const a = yaw * Math.PI / 180;
+    const back = new THREE.Vector3(-Math.sin(a), Math.tan(eye.pitch), -Math.cos(a)).normalize();
+    for (const length of [eye.length, eye.portrait.length]) {
+      ray.far = eye.clip(chest, back, length, run);
+      ray.set(chest.clone().addScaledVector(back, ray.far), back.clone().negate());
+      assert.ok(ray.far > 2, `too close at ${yaw}°`);
+      assert.equal(ray.intersectObject(field, false).length, 0, `entrance at ${yaw}°, ${length} m`);
+    }
+  }
+});
+
 test('a foothill rock cannot protrude into the camera space at the hall rim', () => {
   const rocks = makeBodyLand(() => new THREE.MeshBasicMaterial(), {}).group.getObjectByName('body-rocks');
   const matrix = new THREE.Matrix4(), centre = new THREE.Vector3();
