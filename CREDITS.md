@@ -33,14 +33,45 @@
 | The Slasher: animations, sickle | `public/slasher.glb` | Made for this game in `tools/slasher.py` with `tools/castkit.py` | The author's |
 | Flick: body | `public/flick.glb` | Made for this game by the author in [Tripo Studio](https://studio.tripo3d.ai) on a paid (Pro) plan, from the game's own concept pictures | The author's |
 | Flick: animations, face and bones | `public/flick.glb` | Made for this game in `tools/flick.py` with `tools/castkit.py` | The author's |
+| Dorn: body, rig | `public/dorn.glb` | Made for this game by the author in [Tripo Studio](https://studio.tripo3d.ai) on a paid (Pro) plan, from the game's own concept pictures | The author's |
+| Dorn: animations | `public/dorn.glb` | Made for this game in `tools/dorn.py` with `tools/folk.py` and `tools/castkit.py` | The author's |
+| The Ringer: body, bones and animations | `public/ringer.glb` | Made for this game in `tools/ringer.py` with `tools/castkit.py` | The author's |
+| The Digger: body, bones and animations | `public/digger.glb` | Made for this game in `tools/digger.py` with `tools/castkit.py` | The author's |
+| Mother Tide: head and neck | `public/tide.glb` | Made for this game by the author in [Tripo Studio](https://studio.tripo3d.ai) on a paid (Pro) plan, from the game's own concept pictures | The author's |
+| Mother Tide: body, jaw, eyes, bones and animations | `public/tide.glb` | Made for this game in `tools/tide.py` with `tools/castkit.py` | The author's |
+| The Wrecker Crab: body | `public/crab.glb` | Made for this game by the author in [Tripo Studio](https://studio.tripo3d.ai) on a paid (Pro) plan, from the game's own concept pictures | The author's |
+| The Wrecker Crab: shield, bones and animations | `public/crab.glb` | Made for this game in `tools/crab.py` with `tools/castkit.py` | The author's |
+| The Drowned: body, rig | `public/drowned.glb` | Made for this game by the author in [Tripo Studio](https://studio.tripo3d.ai) on a paid (Pro) plan, from the game's own concept pictures | The author's |
+| The Drowned: helmet, lantern, anchor and animations | `public/drowned.glb` | Made for this game in `tools/drowned.py` with `tools/castkit.py` | The author's |
+| The wreck on the shore, whole and broken | `public/ship.glb` | Made for this game in `tools/ship.py` | The author's |
+| Captain Mirel: body, rig | `public/mirel.glb` | Made for this game by the author in [Tripo Studio](https://studio.tripo3d.ai) on a paid (Pro) plan, from the game's own concept pictures | The author's |
+| Captain Mirel: animations | `public/mirel.glb` | Made for this game in `tools/mirel.py` with `tools/castkit.py` | The author's |
+| The Listener: body | `public/listener.glb` | Made for this game by the author in [Tripo Studio](https://studio.tripo3d.ai) on a paid (Pro) plan, from the game's own concept pictures | The author's |
+| The Listener: ears, petals, crystals, cracks, bones and animations | `public/listener.glb` | Made for this game in `tools/listener.py` with `tools/castkit.py` | The author's |
+| The White Flame: body | `public/whiteflame.glb` | Flick's body (above), made for this game by the author in [Tripo Studio](https://studio.tripo3d.ai) on a paid (Pro) plan, pressed narrow and whitened | The author's |
+| The White Flame: animations, face and bones | `public/whiteflame.glb` | Made for this game in `tools/whiteflame.py` with `tools/flick.py` and `tools/castkit.py` | The author's |
 | The Tusker: body | `public/tusker.glb` | Made for this game by the author in [Tripo Studio](https://studio.tripo3d.ai) on a paid (Pro) plan, from the game's own concept pictures | The author's |
 | The Tusker: stone parts, bones and animations | `public/tusker.glb` | Made for this game in `tools/tusker.py` with `tools/castkit.py` | The author's |
 | The Blot: body | `public/blot.glb` | Made for this game by the author in [Tripo Studio](https://studio.tripo3d.ai) on a paid (Pro) plan, from the game's own concept pictures | The author's |
 | The Blot: bones and animations | `public/blot.glb` | Made for this game in `tools/blot.py` with `tools/castkit.py` | The author's |
 | The goat: body | `public/goat.glb` | Made for this game by the author in [Tripo Studio](https://studio.tripo3d.ai) on a paid (Pro) plan, from the game's own concept pictures | The author's |
 | The goat: bones and animations | `public/goat.glb` | Made for this game in `tools/goat.py` with `tools/castkit.py` | The author's |
+| Old Antler: body | `public/antler.glb` | Made for this game by the author in [Tripo Studio](https://studio.tripo3d.ai) on a paid (Pro) plan, from the game's own concept pictures | The author's |
+| Old Antler: reshaped body, antlers, turf, torches, fire bowl, root-spines, bones and animations | `public/antler.glb` | Made for this game in `tools/antler.py` with `tools/antler_motion.py` and `tools/castkit.py` | The author's |
+| The Thornling: body, bones and animations | `public/thornling.glb` | Made for this game in `tools/thornling.py` with `tools/castkit.py` | The author's |
+| The Mimic: body, rig | `public/mimic.glb` | Made for this game by the author in [Tripo Studio](https://studio.tripo3d.ai) on a paid (Pro) plan, from the game's own concept pictures | The author's |
+| The Mimic: animations | `public/mimic.glb` | Made for this game in `tools/mimic.py` with `tools/castkit.py` | The author's |
+| Pip: body, rig | `public/pip.glb` | Made for this game by the author in [Tripo Studio](https://studio.tripo3d.ai) on a paid (Pro) plan, from the game's own concept pictures | The author's |
+| Pip: animations | `public/pip.glb` | Made for this game in `tools/pip.py` with `tools/castkit.py` | The author's |
+| The Heart: body, rig | `public/villager-heart.glb` | Made for this game by the author in [Tripo Studio](https://studio.tripo3d.ai) on a paid (Pro) plan, from the game's own concept pictures | The author's |
+| The Heart: eyes, animations | `public/villager-heart.glb` | Made for this game in `tools/heart.py` with `tools/folk.py` and `tools/castkit.py` | The author's |
+| The Warmer: body, rig | `public/villager-warmer.glb` | Made for this game by the author in [Tripo Studio](https://studio.tripo3d.ai) on a paid (Pro) plan, from the game's own concept pictures | The author's |
+| The Warmer: eyes, animations | `public/villager-warmer.glb` | Made for this game in `tools/warmer.py` with `tools/folk.py` and `tools/castkit.py` | The author's |
+| The Hearth's child: body, rig | `public/villager-child.glb` | Made for this game by the author in [Tripo Studio](https://studio.tripo3d.ai) on a paid (Pro) plan, from the game's own concept pictures | The author's |
+| The Hearth's child: eyes, animations | `public/villager-child.glb` | Made for this game in `tools/child.py` with `tools/folk.py` and `tools/castkit.py` | The author's |
 | Tavi's lantern | `public/lantern.glb` | Made for this game in `tools/lantern.py` | The author's |
 | Flick's mood pictures | `public/flick/*.webp` | Drawn for this game with image generation (OpenAI, through Codex) as edits of the game's own accepted picture of Flick, cut out by `tools/flick_captions.py` | The author's |
+| Pip's, Dorn's and Captain Mirel's pictures beside their lines | `public/faces/*.webp` | Drawn for this game with image generation (OpenAI, through Codex) from the game's own models and accepted pictures, cut out by `tools/captions.py` | The author's |
 | Husk and soldier of the vigil: body, rig | `public/husk.glb` | Made for this game by the author in [Tripo Studio](https://studio.tripo3d.ai) on a paid (Pro) plan, from the game's own concept pictures | The author's |
 | Guardian statue of the vigil: body, rig | `public/guardian.glb` | Made for this game by the author in [Tripo Studio](https://studio.tripo3d.ai) on a paid (Pro) plan, from the game's own concept pictures; kneel and still copies made in `tools/vigil.py` | The author's |
 | The waking guardian: one stone body, rig and animations | `public/guardian-body.glb` | Made for this game: the author's standing Tripo Studio sculpt of the guardian (paid Pro plan) cut down and rigged in Blender by `tools/guardian_body.py` and `tools/guardian_body.mjs`; the motions made in `tools/guardian_anim.py` | The author's |

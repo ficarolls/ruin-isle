@@ -16,6 +16,7 @@ import os
 import struct
 import subprocess
 
+import bmesh
 import bpy
 import numpy as np
 from mathutils import Matrix, Quaternion, Vector
@@ -121,6 +122,13 @@ class Figure:
         bpy.ops.object.mode_set(mode='OBJECT')
 
     def thin(self, triangles):
+        # Weld first: a scan comes split at its texture seams, and thinning pulls the two edges of a seam apart into
+        # slits one sees light through.
+        bm = bmesh.new()
+        bm.from_mesh(self.body.data)
+        bmesh.ops.remove_doubles(bm, verts=bm.verts, dist=1e-4)
+        bm.to_mesh(self.body.data)
+        bm.free()
         bpy.context.view_layer.objects.active = self.body
         now = sum(len(p.vertices) - 2 for p in self.body.data.polygons)
         if now > triangles:
@@ -288,7 +296,7 @@ class Figure:
         print('CLIP', name, frames + 1, 'frames')
 
     # ------------------------------------------------------------ writing
-    def write(self, out, key, extras, texture=1024, quality=88, fingers=True, quantize=False):
+    def write(self, out, key, extras, texture=1024, quality=88, fingers=True, quantize=False, tolerance='0.0006'):
         if 'CAST_LOOK' in os.environ:                    # a look script goes on from the posed rig instead
             return
         order = []
@@ -361,7 +369,7 @@ class Figure:
         text += b' ' * (-len(text) % 4)
         tail = data[20 + size:]
         open(out, 'wb').write(struct.pack('<III', 0x46546C67, 2, 20 + len(text) + len(tail)) + struct.pack('<II', len(text), 0x4E4F534A) + text + tail)
-        steps = [['weld'], ['resample', '--tolerance', '0.0006'], *([['quantize']] if quantize else []), ['prune', '--keep-attributes', 'true', '--keep-leaves', 'true']]
+        steps = [['weld'], ['resample', '--tolerance', tolerance], *([['quantize']] if quantize else []), ['prune', '--keep-attributes', 'true', '--keep-leaves', 'true']]
         for step, *more in steps:
             subprocess.run(f'npx --yes @gltf-transform/cli@4 {step} "{out}" "{out}" ' + ' '.join(more), shell=True, check=True)
         print('WROTE', out)
