@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { drawnAt } from '../src/view/solids.js';
 
 const here = (mesh, fit = 0) => drawnAt(mesh, {}, [[0, 0, 0]], { near: 0, fit })[0];
@@ -35,6 +36,7 @@ test('a narrow tip between heights and spokes touches the cylinder only within i
   tip.position.set(.2, 1.61, .07);
   assert.equal(here(tip, .35), null);
 });
+
 test('an inner obstacle cannot hide the far sides of an enclosing body', () => {
   const group = new THREE.Group();
   const trunk = new THREE.Mesh(new THREE.BoxGeometry(12, 6, 12));
@@ -45,4 +47,33 @@ test('an inner obstacle cannot hide the far sides of an enclosing body', () => {
   second.position.set(0, 0, 2);
   group.add(trunk, root, second);
   assert.deepEqual(here(group, .35), ['trunk', 4]);
+});
+
+test('the far exit of a wide body counts even from an off-centre point', () => {
+  const wide = new THREE.Mesh(new THREE.BoxGeometry(44, 6, 44));
+  wide.name = 'wide';
+  wide.position.set(9, 0, 9);
+  const cache = {}, points = [[0, 0, 0], [9, 9, 0], [-14, 0, 0]];
+  const check = () => drawnAt(wide, cache, points, { fresh: true, fit: .35 });
+  assert.deepEqual(check(), [['wide', 4], ['wide', 4], null]);
+  wide.visible = false;
+  assert.deepEqual(check(), [null, null, null]);
+});
+
+test('separate open faces in one merged mesh do not enclose a body', () => {
+  const side = () => new THREE.PlaneGeometry(4, 4);
+  const pair = new THREE.Mesh(mergeGeometries([
+    side().translate(0, 0, 5), side().rotateY(Math.PI).translate(0, 0, -5)
+  ]));
+  assert.equal(here(pair), null);
+  assert.equal(here(pair, .35), null);
+});
+
+test('an open arc is not a solid even between two opposite back faces', () => {
+  const arc = new THREE.Mesh(new THREE.CylinderGeometry(30, 30, 8, 48, 1, true, .3, Math.PI * 1.8));
+  assert.equal(here(arc), null);
+  assert.equal(here(arc, .35), null);
+  const tube = new THREE.Mesh(new THREE.CylinderGeometry(30, 30, 8, 48, 1, true));
+  tube.name = 'tube';
+  assert.deepEqual(here(tube), ['tube', 4]);
 });
