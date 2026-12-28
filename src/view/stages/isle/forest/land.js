@@ -371,14 +371,20 @@ const HILL = `diffuseColor.rgb = vStone.rgb;
 ao = 1.;
 // (vDown: over 0 the sheet, how far down its side; -2 the wood's heads; -1 the Elder's bark and -3 his crown, in the
 //  inside's own wood look, so from the crag he stays red-brown under deep gold)
-float head = step(abs(vDown + 2.), .5), elder = step(vDown, -.5) * (1. - head);
+float head = step(abs(vDown + 2.), .5), elder = step(vDown, -.5) * (1. - head), bark = step(abs(vDown + 1.), .5);
 float clump = vnoise(vAt.xz * .45 + vAt.y * .2) * .6 + vnoise(vAt.xz * 1.4 - vAt.y * .5) * .4;
 diffuseColor.rgb *= head > .5 ? .85 + .3 * vnoise(vAt.xz * .3 + vAt.y * .4) : elder > .5 ? .86 + .28 * vnoise(vAt.xz * .35 + vAt.y * .25) : .62 + .62 * clump;
 float trunks = smoothstep(.35, .5, fract((vAt.x * .7 + vAt.z * .7) * .18 + vnoise(vAt.xz * .05) * 2.)) * smoothstep(.15, .65, vDown);
 diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.025, .03, .03), trunks * .85);
 float warm = 1. - clamp(uAsh.x, 0., 1.);
+// (his bark as the inside's bark look reads it, its texture's own red-brown in place of the texture, keyed warm from the
+//  upper left; his crown a deeper gold than the heads round it)
+float key = smoothstep(-.25, .85, dot(n, normalize(vec3(.35, .8, .5))));
+diffuseColor.rgb = mix(diffuseColor.rgb, vStone.rgb * vec3(.26, .10, .05) * 1.5 * (.85 + .3 * clump) * mix(vec3(.42, .60, .66), vec3(1.), key), bark);
+diffuseColor.rgb *= 1. - .3 * elder * (1. - bark);
 glow += vStone.rgb * vec3(.20, .16, .05) * clump * (vDown < -.5 ? 0. : 1. - vDown) * (.55 + .45 * smoothstep(-.4, .7, n.y));
-glow += elder * diffuseColor.rgb * vec3(.95, .58, .26) * (pow(max(dot(n, vec3(-.33, .9, -.26)), 0.), 1.6) * .45 + pow(1. - max(dot(n, v), 0.), 3.) * .35) * warm;
+glow += bark * diffuseColor.rgb * vec3(1.0, .70, .34) * key * key * .6 * warm;
+glow += elder * (1. - bark) * diffuseColor.rgb * vec3(.95, .58, .26) * (pow(max(dot(n, vec3(-.33, .9, -.26)), 0.), 1.6) * .45 + pow(1. - max(dot(n, v), 0.), 3.) * .35) * warm;
 // In the ash only the Elder's crown (the one thing over 60 m) keeps a little warmth at its edge, as if it remembered.
 glow += elder * vec3(.30, .17, .05) * pow(1. - max(dot(n, v), 0.), 2.5) * smoothstep(58., 64., vAt.y) * (1. - warm) * .8;`;
 
