@@ -34,7 +34,7 @@ export function makeFootSigns() {
 uniform float uLit[4], uNear, uDim, uTime; varying float vSign; varying vec2 vUv;
 void main() {
   float lit = uLit[int(vSign + .5)], r = length(vUv - .5) * 2.;
-  float soft = smoothstep(1., .15, r) * (.8 + .2 * sin(uTime * 1.7 + vSign * 1.9));
+  float soft = (1. - smoothstep(.15, 1., r)) * (.8 + .2 * sin(uTime * 1.7 + vSign * 1.9));
   gl_FragColor = vec4(vec3(1.9, 1.15, .36) * soft * lit * uNear * uDim, 1.);
 }`
   }));

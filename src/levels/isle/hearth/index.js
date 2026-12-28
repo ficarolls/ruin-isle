@@ -100,7 +100,9 @@ const fireTarget = { ...FIRE_PLACE, low: GROUND - .3, high: FIRE_PLACE.high + 1 
 const footTarget = { x: BRIDGE_FOOT.x, z: BRIDGE_FOOT.z, low: GROUND - 1, high: GROUND + BRIDGE_FOOT.h };
 const FOOT_NEAR = 6, FOOT_SHUT_GAP = 30;
 const footShut = (run, events) => {
-  if (run.tick - (run.story.footShutAt ?? -FOOT_SHUT_GAP) < FOOT_SHUT_GAP) return;
+  // A tick from a later run (a reload starts the clock again) is no reason to keep quiet.
+  const last = run.story.footShutAt;
+  if (typeof last === 'number' && last <= run.tick && run.tick - last < FOOT_SHUT_GAP) return;
   run.story.footShutAt = run.tick;
   events.push({ type: 'footShut', x: BRIDGE_FOOT.x, y: GROUND + BRIDGE_FOOT.h * .55, z: BRIDGE_FOOT.z });
 };
@@ -128,6 +130,13 @@ function setupStory(run) {
   // Older saves recorded the tick of the call, or just that it happened.
   story.flameWait ??= story.flame && !story.kindled ? KINDLE_AFTER : 0;
   story.flame = Boolean(story.flame);
+  // The village's own counters, bounded: a broken save must not pin the child, skip a waking or mute the bridge's foot.
+  const count = (v, top) => Number.isInteger(v) && v >= 0 && v <= top ? v : 0;
+  story.childRun = count(story.childRun, CHILD_PERIOD - 1);
+  story.footSaid = count(story.footSaid, 3);
+  for (const key of ['talks', 'childTalks', 'heartTalks']) story[key] = count(story[key], 1e6);
+  story.heartUp = story.heartUp === true;
+  delete story.footShutAt;
 }
 
 const script = {
@@ -191,11 +200,18 @@ const script = {
     // The bridge's foot: within FOOT_NEAR of its stone Flick says how many of its four stones burn, once for each count
     // (its signs show the same: view/stages/isle/hearth/foot.js). A leap against it: the dull answer of something shut.
     const count = Math.min(4, run.lit?.length ?? 0), footGap = flat(hero, BRIDGE_FOOT) - BRIDGE_FOOT.r;
-    if (warm && !hero.air && footGap < FOOT_NEAR && count < 4 && (story.footSaid ?? 0) < count) {
+    // Flick's silence (story.js silent: from the end of M3 until the reconciliation) holds the count back for a later visit.
+    const quiet = !!run.film || (run.tale?.quietUntil ?? null) !== null && !run.tale?.mended;
+    if (warm && !quiet && !hero.air && footGap < FOOT_NEAR && count < 4 && (story.footSaid ?? 0) < count) {
       story.footSaid = count;
       events.push({ type: 'say', line: `bridgeFoot${count}` });
     }
-    if (hero.air && footGap < .7 && count < 4) footShut(run, events);
+    // A leap against its side, below its top: one knock a leap (flying over it is no contact).
+    if (!hero.air) delete hero.footKnocked;
+    else if (!hero.footKnocked && footGap < .7 && hero.y < GROUND + BRIDGE_FOOT.h + .3 && count < 4) {
+      hero.footKnocked = true;
+      footShut(run, events);
+    }
     // The bench by the fire: sit a moment, and the day is kept; once a visit, again after walking away. The first rest
     // after the meadow's fire lights the camp fire from Flick's lantern.
     const d = flat(hero, BENCH);
