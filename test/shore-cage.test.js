@@ -1,5 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+// Load the stage first to catch a memory that imports the level registry through enemies.
+import { terraceView } from '../src/view/stages/isle/terrace/index.js';
 import { createRun, readCheckpoint, step } from '../src/sim.js';
 import { endMemory, keepIsle, mayLight, QUIET, talePhase } from '../src/story.js';
 import { LEVELS } from '../src/levels/index.js';
@@ -7,7 +9,6 @@ import { TERRACE, beginMemory } from '../src/levels/isle/terrace/index.js';
 import { hand } from '../src/levels/isle/terrace/cage.js';
 import { DAWN } from '../src/levels/isle/shore/script.js';
 import { taviLook, LANTERN } from '../src/view/arms.js';
-import { terraceView } from '../src/view/stages/isle/terrace/index.js';
 import { SOUNDS } from '../src/sound/effects.js';
 import { belongs } from '../src/sound/places.js';
 

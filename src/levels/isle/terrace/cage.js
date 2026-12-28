@@ -1,6 +1,6 @@
 // M4. The light in the King's ribs cannot go out. The hand drawn and
 // the one the sword can reach are the same, even on the last tick.
-import { touches } from '../../../enemies.js';
+import { doors } from '../make.js';
 import { beginMemory, finishMemory } from './memory.js';
 import { TERRACE, TOWARD } from './place.js';
 
@@ -48,7 +48,7 @@ export const cage = {
   },
   contact(run, shape) {
     const s = run.story, p = hand(s);
-    if (!p || s.struck === p.i || p.tick >= 288 || !touches(shape, p, .38)) return;
+    if (!p || s.struck === p.i || p.tick >= 288 || !doors.touches(shape, p, .38)) return;
     s.struck = p.i;
     s.flash = s.age;
     s.light = 1;

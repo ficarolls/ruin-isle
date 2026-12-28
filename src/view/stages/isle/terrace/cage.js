@@ -19,6 +19,9 @@ export function cageShot(run, rig) {
   const angle = yaw + call * 2.66;
   shot.at.set(h.x - Math.sin(angle) * back, h.y + (tall ? 11 : 8) - call * 5, h.z - Math.cos(angle) * back);
   shot.to.set(h.x, h.y + .91 + .2 * call, h.z);
+  // On a wide screen a late hit keeps the flame tall through the
+  // close-up. Leave its tip room even at the top of its sway.
+  if (!tall) shot.at.lerp(shot.to, -.2 * call);
   shot.lens = (tall ? 75 : 58) - call * 8;
   shot.on = 1;
   shot.free = shot.memory = true;
