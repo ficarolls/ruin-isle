@@ -1591,6 +1591,33 @@ SOFT = {
     'forest-small': 'plants walked through',
 }
 
+def check_day(browser, url, out):
+    """The isle's hour after the start of a run: Continue at the crag's top and in the Hearth after the first fire. In
+    each the air's sun comes to the hour the run wants (a start laid
+    the stage's base light over the sky and the hour never came back: a violet haze over the whole first flight). The
+    shore's way into play is not here: before the first fire its hour is the base light itself."""
+    def init_of(where):
+        made = subprocess.run(['node', 'tools/save-at.mjs', where], cwd=HERE, capture_output=True, text=True, timeout=60)
+        assert made.returncode == 0, made.stderr[-400:]
+        save = json.loads(made.stdout)
+        return "try { localStorage.setItem('ruin-isle.isle-trial', %s); localStorage.setItem('ruin-isle.save', %s); } catch {}" % (
+            json.dumps(save['ruin-isle.isle-trial']), json.dumps(save['ruin-isle.save']))
+    seen = {}
+    for where in ['bowl', 'hearth']:
+        page = open_page(browser, url, size=(1280, 720), states=('menu', 'playing'), init=init_of(where))
+        if page.evaluate('() => __game.state') == 'menu':
+            page.keyboard.press('Enter')
+        wait_state(page, 'playing', timeout=60000)
+        # The hour comes in over a few seconds of blending.
+        page.wait_for_function("(() => { const d = __game.day; return d && d.want && d.sun.every((v, i) => Math.abs(v - d.want[i]) < .02); })()", timeout=20000)
+        seen[where] = [round(v, 3) for v in page.evaluate('() => __game.day.sun')]
+        if where == 'hearth':
+            done(page, 'day', **seen)
+        else:
+            assert not page.problems, f'{where}: console {page.problems[:4]}'
+            page.context.close()
+
+
 def check_isle(browser, url, out):
     """The isle behind ?level=isle: a fall into the sea five times is a death; its card shows, the hero is back in under
     3 s with full hearts, the Book of Falls has its page, and the debug link writes no save at all."""
@@ -2105,7 +2132,7 @@ def main():
     try:
         with sync_playwright() as p:
             browser = p.chromium.launch(channel='chrome', headless=True, args=FLAGS)
-            for name in args.parts or ['keys', 'sprint', 'pad', 'touch', 'camera', 'focus', 'vigil', 'vigil_touch', 'ftue', 'begin', 'skip', 'second', 'menu', 'pause', 'lost', 'reloads', 'power', 'moves', 'shaders', 'isle', 'glide', 'ground']:
+            for name in args.parts or ['keys', 'sprint', 'pad', 'touch', 'camera', 'focus', 'vigil', 'vigil_touch', 'ftue', 'begin', 'skip', 'second', 'menu', 'pause', 'lost', 'reloads', 'power', 'moves', 'shaders', 'isle', 'glide', 'ground', 'day']:
                 start = time.monotonic()
                 try:
                     globals()[f'check_{name}'](browser, f'http://127.0.0.1:{port}/', args.out)

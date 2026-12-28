@@ -17,22 +17,34 @@ import { toon } from '../src/view/light.js';
 
 const file = await readFile(new URL('../public/hearth.glb', import.meta.url));
 
-test('the awake child looks and rolls on the spot even if the model has a run clip', async () => {
+test('at two fires the child runs her loop round the well, stops and turns to him near; at four she stands home and rolls', async () => {
+  const { childOnLoop, CHILD } = await import('../src/levels/isle/hearth/village.js');
   const figure = FIGURES.find(f => f.name === 'child'), group = new Group(), stand = new Group(), scene = new Group();
   const animations = ['stone', 'look', 'run', 'roll'].map((name, i) =>
     new AnimationClip(name, 1, [new NumberKeyframeTrack('.rotation[y]', [0, 1], [i, i])]));
   const people = makePeople(group, [{ figure, stand }], async () => ({ scene, animations }), null, new Set());
   people.start();
   await new Promise(resolve => setImmediate(resolve));
-  const child = group.getObjectByName('HearthRig-child'), home = child.position.clone();
-  for (let i = 0; i < 240; i++) people.update({ part: 'hearth' }, 2, 1 / 60);
-  assert.equal(scene.rotation.y, 1, 'look');
+  const child = group.getObjectByName('HearthRig-child');
+  const run = { part: 'hearth', lit: ['meadow', 'forest'], story: { childRun: 50 }, hero: { x: -30, z: -160 } };
+  for (let i = 0; i < 240; i++) people.update(run, 2, 1 / 60);
+  const on = childOnLoop(50);
+  assert.ok(Math.abs(scene.rotation.y - 2) < 1e-6, 'run');
+  assert.ok(Math.hypot(child.position.x - on.x, child.position.z - on.z) < 1e-6, 'where the rules have her');
+  // He comes up to her: she stands and turns to him.
+  Object.assign(run.hero, { x: on.x + CHILD.near - .5, z: on.z });
+  for (let i = 0; i < 240; i++) people.update(run, 2, 1 / 60);
+  assert.ok(Math.abs(scene.rotation.y - 1) < 1e-6, 'look');
+  assert.ok(Math.abs(Math.sin(child.rotation.y) - 1) < 1e-3, `faces him: ${child.rotation.y}`);
+  // Four fires: home by the fire, and a roll by her is answered.
+  run.lit = ['meadow', 'forest', 'cave', 'shore'];
+  for (let i = 0; i < 240; i++) people.update(run, 4, 1 / 60);
   assert.equal(child.position.x, figure.x);
   assert.equal(child.position.z, figure.z);
-  people.roll(figure, 2);
-  people.update({ part: 'hearth' }, 2, .25);
-  assert.equal(scene.rotation.y, 3, 'roll');
-  assert.ok(child.position.equals(home));
+  people.roll(figure, 4);
+  people.update(run, 4, .25);
+  people.update(run, 4, .25);
+  assert.ok(Math.abs(scene.rotation.y - 3) < 1e-6, 'roll');
   people.dispose();
 });
 
