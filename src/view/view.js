@@ -1,5 +1,6 @@
 // Puts the picture together: reads the state of the sim, never changes it.
 import * as THREE from 'three';
+import { drawnAt } from './solids.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { defaultWorld, shared, stone, toon, viewState } from './light.js';
@@ -736,115 +737,9 @@ export async function createView(canvas, rig, { quality = null, picture = 'auto'
         return names ? [found, what, hit?.uv ? [+hit.uv.x.toFixed(3), +hit.uv.y.toFixed(3)] : null] : found;
       });
     },
-    /**
-     * Lab only: what is drawn at body height AT each point ([x, z, y]): [mesh name, ways] or null. The point stands
-     * inside a drawn body (a way's first hit, four ways round at `at` m over y, is a back face; `ways` how many) or a
-     * drawn surface passes within `near` m of it (ways 4). For the places the rules close: a downward ray from inside a trunk sees nothing, its faces look out.
-     */
-    drawnAt(points, { at = 1, near = .3, open = [], fresh = false, fit = 0 } = {}) {
-      // The closed bodies' triangles in world space on a grid of 2 m cells, made once (`fresh` makes it again): a
-      // raycaster over the merged forest ran the page out. Open shells (`open`, by name) are left out: a sheet seen
-      // from behind is no body, and the land is judged by its own height.
-      const CELL = 2;
-      if (fresh || !seeing.tris) {
-        const NOT = /grass|water|sea|foam|flame|smoke|spark|fog|cloud|sky|life|effect|flower|bush|aura|glow|light|toys/i;
-        const tris = [], names = [], cells = new Map(), v = new THREE.Vector3(), m4 = new THREE.Matrix4(), inst = new THREE.Matrix4();
-        scene.updateMatrixWorld(true);
-        stage.group.traverseVisible(o => {
-          if (!o.isMesh || o.isSkinnedMesh || o.userData.isShadowTwin || NOT.test(o.name) || NOT.test(o.parent?.name ?? '')) return;
-          const what = o.name || o.parent?.name || 'mesh';
-          if (open.includes(what)) return;
-          const mat = Array.isArray(o.material) ? o.material[0] : o.material;
-          if (!mat || mat.transparent || mat.depthWrite === false) return;
-          const pos = o.geometry.attributes.position, index = o.geometry.index;
-          if (!pos) return;
-          const count = index ? index.count : pos.count, copies = o.isInstancedMesh ? o.count : 1;
-          for (let c = 0; c < copies; c++) {
-            m4.copy(o.matrixWorld);
-            if (o.isInstancedMesh) { o.getMatrixAt(c, inst); m4.multiply(inst); }
-            for (let i = 0; i + 2 < count; i += 3) {
-              const t = tris.length / 9;
-              let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity;
-              for (let k = 0; k < 3; k++) {
-                v.fromBufferAttribute(pos, index ? index.getX(i + k) : i + k).applyMatrix4(m4);
-                tris.push(v.x, v.y, v.z);
-                x0 = Math.min(x0, v.x); x1 = Math.max(x1, v.x); z0 = Math.min(z0, v.z); z1 = Math.max(z1, v.z);
-              }
-              names.push(what);
-              for (let cx = Math.floor(x0 / CELL); cx <= Math.floor(x1 / CELL); cx++) for (let cz = Math.floor(z0 / CELL); cz <= Math.floor(z1 / CELL); cz++) {
-                const key = cx * 100003 + cz;
-                let list = cells.get(key);
-                if (!list) cells.set(key, list = []);
-                list.push(t);
-              }
-            }
-          }
-        });
-        seeing.tris = { tris: new Float32Array(tris), names, cells };
-      }
-      const { tris, names, cells } = seeing.tris;
-      // The nearest triangle a horizontal ray from (x, y, z) along (dx, dz) meets within `far`: [distance, back face?, t].
-      const cast = (x, y, z, dx, dz, far) => {
-        let best = null;
-        const seen = new Set();
-        for (let s = 0; s <= far + CELL; s += CELL / 2) {
-          const key = Math.floor((x + dx * s) / CELL) * 100003 + Math.floor((z + dz * s) / CELL);
-          for (const t of cells.get(key) ?? []) {
-            if (seen.has(t)) continue;
-            seen.add(t);
-            const o = t * 9, ax = tris[o], ay = tris[o + 1], az = tris[o + 2];
-            const e1x = tris[o + 3] - ax, e1y = tris[o + 4] - ay, e1z = tris[o + 5] - az;
-            const e2x = tris[o + 6] - ax, e2y = tris[o + 7] - ay, e2z = tris[o + 8] - az;
-            // Moller-Trumbore with the ray (dx, 0, dz): p = d x e2.
-            const px = -dz * e2y, py = dz * e2x - dx * e2z, pz = dx * e2y;
-            const det = e1x * px + e1y * py + e1z * pz;
-            if (Math.abs(det) < 1e-12) continue;
-            const inv = 1 / det, tx = x - ax, ty = y - ay, tz = z - az;
-            const u = (tx * px + ty * py + tz * pz) * inv;
-            if (u < 0 || u > 1) continue;
-            const qx = ty * e1z - tz * e1y, qy = tz * e1x - tx * e1z, qz = tx * e1y - ty * e1x;
-            const w = (dx * qx + dz * qz) * inv;
-            if (w < 0 || u + w > 1) continue;
-            const d = (e2x * qx + e2y * qy + e2z * qz) * inv;
-            if (d <= 0 || d > far || best && d >= best[0]) continue;
-            // The face's normal e1 x e2 along the ray: a back face is met from inside.
-            const nx = e1y * e2z - e1z * e2y, nz = e1x * e2y - e1y * e2x;
-            best = [d, nx * dx + nz * dz > 0, t];
-          }
-          if (best && best[0] < s - CELL) break;
-        }
-        return best;
-      };
-      // Inside: a way's first hit is a back face of a closed body (16 m: the widest drawn body round a walked place is
-      // the Elder's foot, 14 m). Each answer: [name, ways of four] or null; fewer than three of four ways is told, a
-      // closed mesh that may be open after all. A surface within `near` answers at once.
-      // `fit`: WOULD HE FIT there (the player's own question at a closed place)? Not, when a closed body stands within
-      // `fit` m of the point at knee, waist or head height (16 ways round), or the point is inside one: then the name.
-      if (fit) {
-        const ROUND = Array.from({ length: 16 }, (_, k) => [Math.cos(k * Math.PI / 8), Math.sin(k * Math.PI / 8)]);
-        return points.map(([x, z, y]) => {
-          for (const h of [.5, 1, 1.6]) for (const [dx, dz] of ROUND) {
-            const hit = cast(x, y + h, z, dx, dz, fit);
-            if (hit) return [names[hit[2]], 4];
-          }
-          let backs = 0, name = null;
-          for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
-            const hit = cast(x, y + at, z, dx, dz, 16);
-            if (hit?.[1]) { backs++; name ??= names[hit[2]]; }
-          }
-          return backs ? [name, backs] : null;
-        });
-      }
-      return points.map(([x, z, y]) => {
-        let backs = 0, name = null;
-        for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
-          const hit = cast(x, y + at, z, dx, dz, 16);
-          if (!hit) continue;
-          if (hit[0] <= near) return [names[hit[2]], 4];
-          if (hit[1]) { backs++; name ??= names[hit[2]]; }
-        }
-        return backs ? [name, backs] : null;
-      });
+    /** Lab only: body contact or enclosure at each [x, z, y]. */
+    drawnAt(points, options) {
+      return drawnAt(stage.group, seeing, points, options);
     },
     /** A film that wants the wide shadow box (`metres`, half its side), or 0 for play's own. */
     filmShadow(metres) {
