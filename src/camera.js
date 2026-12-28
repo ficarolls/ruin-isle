@@ -38,7 +38,7 @@ export function createCamera() {
   const hold = { on: false, at: new THREE.Vector3(), to: new THREE.Vector3(), lens: 24 };
   const heroAt = new THREE.Vector3(), blend = { king: 0, guardian: 0 }, target = { king: 0, guardian: 0 };
   let rest = 0, untouched = 0, keepSpeed = 0, keeping = false, turns = 0, alongWay = false, covered = 0, coverSwing = false, manualCover = false;
-  let portrait = false, place, ground, foot = 0, tall = 1;
+  let portrait = false, place, ground, foot = 0, tall = 1, pitHigh = 0, pitAside = 0;
   // A stage may tilt a tall screen differently (portrait.pitch): there the floor would otherwise fill half the picture.
   const base = () => portrait && place.portrait.pitch !== undefined ? place.portrait.pitch : place.pitch;
   let settling = 0;
@@ -109,7 +109,7 @@ export function createCamera() {
       hand = 0;
       foot = hero.y;
       pivot.set(hero.x, hero.y + EYE * tall, hero.z);
-      spread = foe = squeeze = vista = glide = aloft = rise = roll = rush = fast = lift = near = under = see = shellBack = shellUp = 0;
+      spread = foe = squeeze = vista = glide = aloft = rise = roll = rush = fast = lift = near = under = see = shellBack = shellUp = pitHigh = 0;
       close = false;
       risen = false;
       turnAt = null;
@@ -311,7 +311,9 @@ export function createCamera() {
         if (tight && !tightSide) tightSide = Math.abs(left - right) > .3 ? Math.sign(left - right) : 1;
         yaw = wrap(yaw + (tight ? tightSide : Math.sign(left - right)) * (1 - back / (length * .75)) * 2.2 * dt);
       }
-      squeeze = ease(squeeze, Math.max(0, climb - pitch), 5, dt);
+      // (in a vista, standing far back, a wall at his back lifts the eye at most 12°: past that it goes round where
+      //  swingTight asks, never to a look straight down from 13 m over him: a bell right behind him on the shore's deck)
+      squeeze = ease(squeeze, Math.max(0, Math.min(climb, far ? pitch + 12 * RAD : climb) - pitch), 5, dt);
       // A flier is never seen from under: the eye keeps above him, and climbs higher when a wall stands behind.
       // On when the wall pulls the eye in under 60% of its length, off only past 85%: lifting it must not switch it off.
       risen = glide > .3 && (risen ? free < length * .85 : free < length * .6);
@@ -330,7 +332,23 @@ export function createCamera() {
       const above = limit < (steady ? Math.min(3, length * .6) : Math.min(2.4, length * .45)) ? place.clip(pivot, offset, length, run) : 0;
       // (not where swingTight asks: in the forest's rooms the eye never climbs over his head, where a hair of his motion
       // turns a picture that looks straight down; it goes aside and stays low instead)
-      lift = ease(lift, above > limit + 1.2 && !place.swingTight?.(run) ? 1 : 0, 4, dt);
+      // ...unless he stands in a pit walled round (the mushroom well's floor): with no line under 2 m beside him, the eye
+      // stands up over the rim and looks down, 55° to 75°, at least 1.5 m beside the upright through him (the driver,
+      // 28 Dec); it comes down again once the plain line has 3 m.
+      if (place.swingTight?.(run) && !still) {
+        // (kept while its own line stays open; he moves in the pit, so it is read again each picture)
+        const pitOpen = () => { const c = Math.cos(pitHigh), w = yaw + pitAside; offset.set(-Math.sin(w) * c, Math.sin(pitHigh), -Math.cos(w) * c); return place.clip(pivot, offset, length, run) >= Math.max(3, 1.5 / c); };
+        if (limit >= 3 || pitHigh && !pitOpen()) pitHigh = 0;
+        if (limit < 2 && !pitHigh) {
+          // (the side over the rim nearest to where it looks now: round him in steps, each at three heights)
+          search: for (const turn of [0, .4, -.4, .8, -.8, 1.2, -1.2, 1.6, -1.6, 2, -2, 2.4, -2.4, 2.8, -2.8, Math.PI]) for (const deg of [55, 65, 75]) {
+            const a = deg * RAD, c = Math.cos(a), w = yaw + aside + turn;
+            offset.set(-Math.sin(w) * c, Math.sin(a), -Math.cos(w) * c);
+            if (place.clip(pivot, offset, length, run) >= Math.max(3, 1.5 / c)) { pitHigh = a; pitAside = wrap(aside + turn); break search; }
+          }
+        }
+      } else pitHigh = 0;
+      lift = ease(lift, place.swingTight?.(run) ? (pitHigh ? 1 : 0) : above > limit + 1.2 ? 1 : 0, 4, dt);
       // ...and there it never stands steeper than keeps 1 m between it and the upright through him
       // (the cap itself eases, at most 1.2 rad/s, so lowering the eye never jumps the picture)
       if (place.swingTight?.(run) && !still) {
@@ -348,7 +366,7 @@ export function createCamera() {
         }
       }
       if (lift > .005) {
-        high += (over - high) * lift;
+        high += ((pitHigh || over) - high) * lift;
         cp = Math.cos(high); dx = -Math.sin(yaw) * cp; dy = Math.sin(high); dz = -Math.cos(yaw) * cp;
         offset.set(dx, dy, dz);
         limit = place.clip(pivot, offset, length, run);
@@ -359,7 +377,9 @@ export function createCamera() {
       // after the plain line has been free past 3.6 m for .3 s; its side is chosen once (tightSide). While he walks or
       // the hand holds it goes at most 1 rad round: past that the eye stays near. The keys follow it (heading).
       if (place.swingTight?.(run) && !still) {
-        const plain = limit, most = walking || hand > 1.7 ? 1 : 2.2;
+        // (while he walks or the hand holds, 1 rad round at most; but under 2 m it goes on round, up to 2.2 rad: never
+        //  into his hood, the driver, 28 Dec; the mushroom well's floor walled on three sides)
+        const plain = limit, most = (walking || hand > 1.7) && Math.min(limit, free) >= 2 ? 1 : 2.2;
         if (plain < 2.4) { asideFor = 0; asideOn = true; }
         else if (plain > 3.6) { asideFor += dt; if (asideFor > .3) { asideOn = false; tightSide = 0; } }
         let wantAside = 0;
@@ -376,7 +396,10 @@ export function createCamera() {
           wantAside = tightSide * most;
           for (let t = .25; t <= most + 1e-6; t += .25) if (tryTurn(tightSide * t) >= Math.min(3, length * .5)) { wantAside = tightSide * t; break; }
         }
-        aside = handNow ? wantAside : aside + clamp(wantAside - aside, -1.8 * dt, 1.8 * dt);
+        if (pitHigh) wantAside = pitAside;
+        // (over a pit's rim it goes round faster, 3 rad/s, still under the picture's own 3.8° a tick)
+        const round = (pitHigh ? 3 : 1.8) * dt;
+        aside = handNow ? wantAside : aside + clamp(wrap(wantAside - aside), -round, round);
       } else aside += clamp(-aside, -1.8 * dt, 1.8 * dt);
       if (Math.abs(aside) > 1e-4) {
         const a = yaw + aside;
@@ -395,8 +418,10 @@ export function createCamera() {
         // (at the height he will have there: up a slope the point at today's height lies under the ground ahead, and its
         //  line, refused at once, pulled the eye into his hood on the way in)
         for (let k = 0; k < 10 && place.blocked(aheadAt.x, aheadAt.y, aheadAt.z, run); k++) aheadAt.y += .25;
-        const ahead = Math.hypot(h.vx, h.vz) > .5 ? place.clip(aheadAt, offset, length, run) : limit, target = Math.min(limit, ahead + .4);
-        free = handNow ? target : target < free ? Math.max(target, ease(free, target, 24, dt), free - 18 * dt) : ease(free, target, 3, dt);
+        // (where he will be is inside a wall he walks at, he will not get there: that place says nothing; the mushroom
+        //  well's floor, where it held the eye in his hood for seconds)
+        const ahead = Math.hypot(h.vx, h.vz) > .5 && !place.blocked(aheadAt.x, aheadAt.y, aheadAt.z, run) ? place.clip(aheadAt, offset, length, run) : limit, target = Math.min(limit, ahead + .4);
+        free = handNow ? target : target < free ? Math.max(target, ease(free, target, 24, dt), free - 18 * dt) : ease(free, target, free < 2.4 ? 8 : 3, dt);
       } else {
         free = limit < free ? ease(free, limit, 24, dt) : ease(free, limit, 3, dt);
         if (free > limit + .25) free = limit + .25;
