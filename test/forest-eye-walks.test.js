@@ -104,3 +104,26 @@ test('running up the way in, the eye never comes nearer than 2 m to his chest', 
   }
   assert.ok(nearest >= 2, `the eye came to ${nearest.toFixed(2)} m from his chest`);
 });
+
+// At the wood's mouth beside its outer wall (isle-forest's own hands, look 1100): the rules' wood rises there at the
+// box's edge, and the eye's margin off a rising land refused every place beside him, so it sat in his hood. Pressed
+// there 2 s in 16 ways, the eye stays 2 m off his chest at least 97 % of the time, and never under it for .7 s.
+test('pressed against the outer wall at the mouth, the eye keeps out of his hood', () => {
+  const [x, z, fx, fz] = [-71.95, -219.69, -.78, -.63];
+  let all = 0, close = 0, longest = 0;
+  for (let k = 0; k < 16; k++) {
+    const run = forestRun(), at = floor(run, x, z, 3.8).y;
+    Object.assign(run.hero, { x, z, y: at, px: x, pz: z, py: at, vx: 0, vz: 0, vy: 0, air: 0, top: at, state: 'move', stateTick: 0, fx, fz });
+    const r = rig(run), a = k / 16 * 2 * Math.PI;
+    let stretch = 0;
+    for (let t = 0; t < 156; t++) {
+      tick(run, r, t < 36 ? { x: fx, z: fz } : { x: Math.cos(a), z: Math.sin(a) });
+      if (t < 36) continue;
+      const h = run.hero;
+      all++;
+      if (r.camera.position.distanceTo(new THREE.Vector3(h.x, h.y + 1.35, h.z)) < 2) { close++; longest = Math.max(longest, ++stretch); } else stretch = 0;
+    }
+  }
+  assert.ok(close / all <= .03, `the eye was in his hood ${(close / all * 100).toFixed(1)} % of the time`);
+  assert.ok(longest < 42, `for ${(longest / 60).toFixed(2)} s at once`);
+});
