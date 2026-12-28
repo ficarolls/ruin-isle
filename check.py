@@ -1905,9 +1905,10 @@ def check_antler(browser, url, out):
 SEEN_EVERY = 6
 SEEN_PIXELS = 6
 WANDER_WATCH = """(() => {
+  const start = { still: __lab.viewWay().seen.frame, live: null };
   const tally = () => ({ ticks: 0, close: 0, run: 0, longest: 0, at: null });
   const w = window.__wander = { frames: 0, ticks: 0, hidden: 0, near: 0, turnMax: 0, turnsOver: 0, handTurns: 0, shotCuts: 0, frameSaves: 0, turnAt: [],
-    raw: tally(), play: tally(), flame: tally(), closeAt: [], turns: [], badIntervals: 0,
+    start, savesAt: [], raw: tally(), play: tally(), flame: tally(), closeAt: [], turns: [], badIntervals: 0,
     sampled: 0, blind: 0, through: 0, blindRun: 0, throughRun: 0, blindLongest: 0, throughLongest: 0, blindAt: [], throughAt: [], probes: [] };
   let wayWas = null, last = null, seenAt = 0, sampleAt = -1e9;
   // The page's own reasons where a CLOSE or THROUGH run begins and where a CLOSE run passes its bar (.7 s): the refusing
@@ -1922,6 +1923,13 @@ WANDER_WATCH = """(() => {
     requestAnimationFrame(loop);
     const s = __lab.sight();
     if (!s) { wayWas = last = null; w.raw.run = w.play.run = w.flame.run = 0; return; }
+    const v = __lab.viewWay();
+    if (!start.live) {
+      const { frame, dt } = v.seen;
+      if (Number.isInteger(frame) && frame === start.still) return;
+      start.live = { frame, dt, tick: s.tick };
+      if (!Number.isInteger(start.still) || frame !== start.still + 1) w.badIntervals++;
+    }
     w.frames++;
     // The turn is judged per time, as a person feels it and the eye limits it (3.8° × dt × 60): a picture that took two
     // ticks' time may turn twice as far (the driver, 28 Dec).
@@ -1931,16 +1939,17 @@ WANDER_WATCH = """(() => {
     last = s.tick;
     if (s.state !== 'playing' || s.status !== 'play' || s.film || s.part !== 'forest') { w.blindRun = w.throughRun = w.raw.run = w.play.run = w.flame.run = 0; wayWas = null; return; }
     // The picture's turn in one tick, outside the hand's own turns and a settle (isle-wood's jump gate: never over 4°).
-    const v = __lab.viewWay();
     // Only a new rig update has a new picture. A missing or skipped interval cannot prove the turn limit.
-    if (wayWas && !v.settle) {
+    if (wayWas) {
       const hand = v.turns !== wayWas.turns;
       const dot = v.d[0] * wayWas.d[0] + v.d[1] * wayWas.d[1] + v.d[2] * wayWas.d[2];
       const angle = Math.acos(Math.min(1, Math.max(-1, dot))) * 180 / Math.PI;
       const prev = wayWas.seen.frame, next = v.seen.frame, seconds = v.seen.dt;
       const shot = v.shot > 0 || wayWas.shot > 0;
-      if (!(Number.isInteger(prev) && next === prev && angle < .00001 && dt === 0)) {
-        const valid = Number.isInteger(prev) && next === prev + 1 && Number.isFinite(seconds) && seconds > 0;
+      const held = Number.isInteger(prev) && next === prev && angle < .00001 && dt === 0;
+      const valid = Number.isInteger(prev) && next === prev + 1 && Number.isFinite(seconds) && seconds > 0;
+      // A settle can cut the angle, but still needs a consecutive, timed picture.
+      if (!held && (!v.settle || !valid)) {
         const deg = valid ? angle / (seconds * 60) : null;
         const oldDeg = angle / Math.min(3, Math.max(.5, frame * 60));
         const pair = { tick: s.tick, prev, next, angle, seconds, deg, callback: frame, oldDeg, shot, hand };
@@ -1956,7 +1965,10 @@ WANDER_WATCH = """(() => {
           w.turnAt.push({ ...pair, eye: s.eye, hero: s.hero, yaw: v.yaw, was: wayWas.yaw, seen: v.seen });
       }
     }
-    w.frameSaves = Math.max(w.frameSaves, v.seen.saves ?? 0);
+    if (v.seen.saves > w.frameSaves) {
+      w.frameSaves = v.seen.saves;
+      w.savesAt.push({ tick: s.tick, frame: v.seen.frame, saves: w.frameSaves });
+    }
     // While a screenshot holds this picture, turnView can queue a turn for
     // the next one. Keep the input count that belonged to the rendered frame.
     if (!wayWas || v.seen.frame !== wayWas.seen.frame) wayWas = v;
@@ -1996,6 +2008,7 @@ WANDER_WATCH = """(() => {
     }
     if (s.tick - seenAt > 60) { seenAt = s.tick; __lab.fillHearts(); }
   };
+  __lab.live(true);
   requestAnimationFrame(loop);
 })()""".replace('EVERY', str(SEEN_EVERY)).replace('PIXELS', str(SEEN_PIXELS))
 
@@ -2035,7 +2048,12 @@ def start_wander(page):
     # Load the bot while held. Take the baseline on the first animation frame after the
     # pace restart, so the zero-time redraw at startup is never compared with a lab still.
     page.evaluate("() => __lab.drive('wanderer')")
-    page.evaluate('() => { __lab.live(true); ' + WANDER_WATCH + '; }')
+    page.evaluate(WANDER_WATCH)
+    # A screenshot hold before the first live redraw would use the lab still as the baseline.
+    page.wait_for_function('() => !!window.__wander.start.live', timeout=15000)
+    start = page.evaluate('() => window.__wander.start')
+    print(f'forest wander start: {start}', flush=True)
+    assert isinstance(start.get('still'), int) and start['live'].get('frame') == start['still'] + 1, f'missing first rig update: {start}'
 
 
 def check_wander(browser, url, out):
