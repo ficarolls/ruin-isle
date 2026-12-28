@@ -5,6 +5,7 @@
 // The picture is made from these very numbers: nothing drawn decides a rule.
 
 import { BAKED } from './giants.js';
+import { sheetEdge, sheetTop } from './sheet.js';
 import { RIM_TRUNKS, ROAD_LINES, WINGS, depth, inWay, outside, wallAt } from './rooms.js';
 import { clamp, fbm, mix, smoothstep } from '../../../geometry.js';
 import { body } from '../body.js';
@@ -207,8 +208,57 @@ export function land(x, z) {
 }
 
 /** The land's own height at a point (the grid's corners): what `land` is drawn and walked from; `withRamp` false leaves
- *  the great tree's root out (it is drawn and walked on its own). */
+ *  the great tree's root out (it is drawn and walked on its own). The closed wood is its wall (wallLand) but where the
+ *  sheet the view draws over it from outside (sheet.js) lies lower: toward the box's border, the glade's sky, the way in
+ *  and the coast that sheet folds down to the moss, and the rules fold with it (a cliff the picture did not show stood
+ *  at the box's edge by the way in: the eye was refused there and sat in his hood). Never under the wood's own floor. */
 export function rawLand(x, z, withRamp = true) {
+  const y = wallLand(x, z, withRamp);
+  const fold = y === null ? null : sheetFloor(x, z, y);
+  return fold === null ? y : Math.min(y, fold);
+}
+/** The sheet's height at (x, z) held up to the wood's own floor under it and, near the Hearth, to the Hearth's ground
+ *  past the box's edge (where that stands higher than the wood's floor, a slide down the fold ended in a ditch against
+ *  its bank); or null where the wall stands (no closed wood, or the wall still under the sheet's start). */
+function sheetFloor(x, z, y = wallLand(x, z)) {
+  if (y === null || !closedAt(x, z)) return null;
+  const rise = wallAt(outside(x, z));
+  if (rise <= 0) return null;
+  const top = sheetTop(x, z, SHEET_RULES);
+  return top === null ? null : Math.max(top, y - rise, BOUNDS.x1 - x < 20 ? body(BOUNDS.x1 + .5, z) ?? -Infinity : -Infinity);
+}
+// The closed wood: not the great tree's root, not the meadow's arm north of the hall (as wallLand's wall).
+const closedAt = (x, z) => !(x > -140 && z > -158) && rampAt(x, z) === null;
+/** What the sheet over the closed wood stands on, for the rules and the view (one height for both). */
+const offs = new Map(), OFF = 1.5;
+export const SHEET = { land: (x, z) => wallLand(x, z), BOUNDS, GLADE, FLOOR, off: (x, z) => {
+  // Whether there is no land at (x, z), read on a lattice of OFF m and kept (the coast's looks repeat across the grid;
+  // the view reads the same, so the picture's fold is the rules' one).
+  const i = Math.round(x / OFF), j = Math.round(z / OFF), k = i * 8192 + j;
+  let v = offs.get(k);
+  if (v === undefined) { v = wallLand(i * OFF, j * OFF) === null; offs.set(k, v); }
+  return v;
+} };
+// The rules' sheet: the picture's, but folding only where a slide down it ends on land or in a room: toward the Hearth
+// (the box's east side), the glade's sky and the way in. Not toward its other sides (the shore's black wall, more closed
+// wood, the sea) nor the coast: down those folds a slide ended against a wall or in a pit of the sheet's own swell, for
+// ever; there the wall stays, and the rooms are the way down.
+const SHEET_RULES = { ...SHEET, BOUNDS: { ...BOUNDS, x0: -1e9, z0: -1e9 }, z1: 1e9, off: () => false };
+/** On the sheet's fold (it, not the wall, is the land there, and it leans): the way down it, outward, `{ gx, gz, slope }`;
+ *  else null. */
+export function sheetFold(x, z) {
+  const y = wallLand(x, z), here = sheetFloor(x, z, y);
+  if (here === null || here >= y || sheetEdge(x, z, SHEET_RULES) >= 1) return null;
+  // The way down is out of the fold (the sheet's own height swells and dips with its crowns: down that, a slide stopped
+  // in a dip), also where the land is held up flat under it.
+  const e = .25, at = (a, b) => sheetEdge(a, b, SHEET_RULES);
+  const gx = (at(x + e, z) - at(x - e, z)) / (2 * e), gz = (at(x, z + e) - at(x, z - e)) / (2 * e), n = Math.hypot(gx, gz);
+  if (n < 1e-6) return null;
+  const h = (a, b) => sheetFloor(a, b) ?? here, down = Math.abs(h(x - gx / n * e, z - gz / n * e) - h(x + gx / n * e, z + gz / n * e)) / (2 * e);
+  return { gx: -gx / n, gz: -gz / n, slope: down };
+}
+/** The land with the closed wood as its wall alone (no sheet): what the sheet stands on. */
+function wallLand(x, z, withRamp = true) {
   if (!inBox(x, z)) return null;
   let y = floorAt(x, z);
   if (y === null) return null;
@@ -394,7 +444,8 @@ export const trunkWall = r => r * trunkRadius(TRUNK_BODY / 1.15);
 export const placeGiants = () => rows().filter(([x, z, r]) => !inWay(x, z, trunkWall(r)) &&
   (depth(x, z) >= trunkWall(r) + .5 || outside(x, z) - trunkWall(r) >= WINGS));
 // Placed once and written down (giants.js, by tools/forest-giants.mjs): reckoned at every page's load they cost a phone
-// a second on the title screen. test/isle-forest.test.js holds that the written list is the reckoned one to the bit.
+// a second on the title screen. Since 28 Dec the written list is the truth, not the placing (the ground's fold by the
+// Hearth would have moved trees whose rooms and looks were won): test/isle-forest.test.js holds what each must keep.
 export const GIANTS = BAKED.giants;
 /** How a giant is drawn, shared by the rules and the picture (isle-wood): its turn about its middle and its height
  *  (the model's 40 m times this). The picture's feet are pressed onto the rules' circle (trunkWall), so the turn changes

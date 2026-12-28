@@ -6,7 +6,7 @@
 // its goal. Before its fire the stage's ash pales it all; its fire's wave brings the colours.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { BANK, BED, BOUNDS, BROOK, ELDER, EMBER, EDGES, FIXED, FLOOR, GIANTS, GLADE, GLADE_RIM, GRID, HALL, POOL, RAMP, ROOTS as ROOTWORK, ROOT_MASS, SPIT, UPPER, WATER, brookX, fineAt, giantLook, land as ruleLand, rampAt, rampTop, rawLand, trunkRadius, TRUNK_BODY }
+import { BANK, BED, BOUNDS, BROOK, ELDER, EMBER, EDGES, FIXED, FLOOR, GIANTS, GLADE, GLADE_RIM, GRID, HALL, POOL, RAMP, ROOTS as ROOTWORK, ROOT_MASS, SPIT, UPPER, WATER, brookX, fineAt, giantLook, land as ruleLand, rampAt, rampTop, rawLand, SHEET, trunkRadius, TRUNK_BODY }
   from '../../../../levels/isle/forest/land.js';
 import { FIELDS, MUSHROOMS, ROAD } from '../../../../levels/isle/forest/toys.js';
 import { RIM_TRUNKS, WINGS, outside, wallAt } from '../../../../levels/isle/forest/rooms.js';
@@ -299,7 +299,7 @@ function hillGeometry() {
   // their heads. A little under their middles; at the box's border, the glade's sky and the way in it folds to the moss.
   const S = 3, x0 = BOUNDS.x0, x1 = BOUNDS.x1, z0 = BOUNDS.z0, z1 = SHEET_Z1;
   const nx = Math.round((x1 - x0) / S), nz = Math.round((z1 - z0) / S), pos = [], col = [], downs = [], index = [];
-  const at = { land, BOUNDS, GLADE, FLOOR };
+  const at = SHEET;
   for (let j = 0; j <= nz; j++) for (let i = 0; i <= nx; i++) {
     const x = x0 + i * S, z = z0 + j * S;
     // (the sheet's height is the rules' too, src/levels/isle/forest/sheet.js: off the land it lies at the sea's floor)

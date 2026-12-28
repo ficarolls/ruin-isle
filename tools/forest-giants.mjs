@@ -1,6 +1,7 @@
 // Writes src/levels/isle/forest/giants.js: the forest's giants and root walls as land.js places them (placeGiants,
-// placeRoots), and the turn of each giant whose pressed foot stands by walked ground (turnGiants). Run after any change
-// to the rooms, the ways, the land the placing reads or the feet (tools/forest-feet.json); npm test fails until then.
+// placeRoots), and the turn of each giant whose pressed foot stands by walked ground (turnGiants). Since 28 Dec the
+// written list is the truth (the driver): rooms, looks and pictures were won on it, so this is run for new trees only,
+// and what is written is not replaced wholesale; npm test holds what each written giant must keep.
 import { readFileSync, writeFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 
