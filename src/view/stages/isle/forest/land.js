@@ -946,7 +946,19 @@ const SOFT = `{
   if (cut > .999 || cut > 0. && hash1(floor(gl_FragCoord.xy)) < cut) discard;
 }
 `;
-const LAMP = `diffuseColor.rgb = vStone.rgb;
+// The last roadside lamp and the burning tree share this draw with every lamp
+// in the wood. Only inside the thorn ring, project the foreground onto Tavi's
+// plane. This keeps a narrow window even when a gold seam is close to the eye.
+const LAMP = `
+if (distance(vAt.xz, uEmber.xy) < uEmber.z) {
+  vec3 line = uSee.xyz - cameraPosition, ray = vAt - cameraPosition;
+  float t = dot(ray, line) / max(dot(line, line), .0001);
+  if (t > 0. && t < 1.) {
+    float rim = length((ray / t - line) * vec3(1., .54, 1.));
+    if (rim < .50 || (rim < .68 && hash1(floor(gl_FragCoord.xy)) > smoothstep(.50, .68, rim))) discard;
+  }
+}
+diffuseColor.rgb = vStone.rgb;
 float lamp = step(.85, vStone.r) * step(vStone.b, .3), coldLamp = step(.85, vStone.b) * step(vStone.r, .3);
 glow += (lamp * vec3(1.6, .75, .2) + coldLamp * vec3(.35, .8, 1.7)) * (.8 + .2 * sin(uTime * 1.7 + vAt.x));`;
 /** A lamp mushroom's cap turned from gold to the way above's cold blue (the lamp look tells them by colour). */
@@ -1164,7 +1176,10 @@ export async function buildLand(group, toon, files, phone = false) {
     vertexHead: 'attribute float aWind;\n',
     vertex: 'transformed += aWind * vec3(sin(uTime * 1.7 + position.x * 2.3 + position.y), sin(uTime * 2.3 + position.z * 1.9) * .6, cos(uTime * 1.3 + position.z * 2.1)) * .06;\n' });
   crownLook.alphaTest = .5;
-  const lampLook = toon({ key: 'forest-lamp', vertexColors: true, albedo: LAMP });
+  const ember = { value: new THREE.Vector3(EMBER.x, EMBER.z, 0) };
+  const lampLook = toon({ key: 'forest-lamp', vertexColors: true, albedo: LAMP,
+    head: 'uniform vec4 uSee; uniform vec3 uEmber;', uniforms: { uSee: shared.uSee, uEmber: ember } });
+  lampLook.userData.sightCut = true;
   const pressed = new Map();
   const geo = (name, keepUv = false) => {
     if (PRESSED.has(name) && !pressed.has(name)) pressed.set(name, pressFoot(files.forest.scene.getObjectByName(name).geometry.clone()));
@@ -1445,6 +1460,8 @@ export async function buildLand(group, toon, files, phone = false) {
         for (const o of insideOnly) o.visible = !out;
       }
       if (out) return;
+      // Keep the close shots of the hollow and the flame intact.
+      ember.value.z = run.part === 'forest' && run.story?.flame !== 'scene' ? EMBER.ring : 0;
       // At the brook the sculpted foot can hang between his head and the eye even when the
       // line to his chest is clear. Keep the collision grid, but open the same sight line as the rim.
       const open = underRoot(run.hero);
