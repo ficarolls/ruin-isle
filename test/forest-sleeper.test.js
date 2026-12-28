@@ -5,7 +5,9 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { createCamera } from '../src/camera.js';
-import { createRun } from '../src/sim.js';
+import { createRun, step } from '../src/sim.js';
+import { BED, FLOOR, WELL } from '../src/levels/isle/forest/land.js';
+import { makeEyeGrid } from '../src/view/eyegrid.js';
 import { LEVELS } from '../src/levels/index.js';
 import { floor } from '../src/levels/ground.js';
 import { toon } from '../src/view/light.js';
@@ -74,26 +76,75 @@ test('the sleeper keeps his turned horn in the camera grid while Tavi shows thro
   run.tale.phase = 'isle';
   run.lit = ['meadow'];
   LEVELS.isle.goTo(run, 'forest', []);
-  // Wander 7 at 4810, after the glade's first half turn.
-  Object.assign(run.hero, { x: -188.39, y: 14.51, z: -243.13 });
-  Object.assign(run.story.antler, { since: 1, turns: 1, root: { x: -195.4, y: 9.6, z: -232, yaw: Math.PI * 2 } });
-  for (const tick of [4781, 4811]) { run.tick = tick; forest.update(run); }
-  forest.group.updateMatrixWorld(true);
+  const h = run.hero, st = run.story.antler;
   const antler = forest.group.getObjectByName('forest-antler');
   const [bark, turf, posts] = [1, 2, 3].map(i => antler.getObjectByName(`AntlerBody_${i}`));
   assert.ok(bark.material.userData.sightCut);
   assert.ok(!turf.material.userData.sightCut);
   assert.deepEqual([bark, turf, posts].map(o => !!o.material.userData.eyePass), [false, false, true]);
   const { uSleep } = bark.material.userData.uniforms;
+  // Visit the well twice in one run. Each time compare both ends of the
+  // sleeper and the walkable back with a fresh grid of the actual pose.
+  function compare(turns) {
+    forest.update(run);
+    assert.equal(st.turns, turns);
+    assert.equal(st.since, 0);
+    forest.group.updateMatrixWorld(true);
+    const fresh = makeEyeGrid({ x0: BED.x0 - 16, x1: BED.x1 + 16, z0: BED.z0 - 16, z1: BED.z1 + 16, y0: FLOOR - 8, y1: FLOOR + 24 });
+    fresh.add(bark);
+    fresh.add(turf);
+    for (let x = -211; x <= -181; x += .5) for (let z = -242; z <= -222; z += .5) for (let y = 13; y <= 21; y += .5) {
+      const why = forestView.eyeBlock(x, y, z, null, true);
+      if (why === 'trunk') continue; // the wood's grid has priority
+      assert.equal(why === 'sleeper', !!fresh.at(x, y, z), `turn ${turns} at ${x},${y},${z}`);
+    }
+  }
+  function turn(turns) {
+    Object.assign(h, { x: WELL.x, z: WELL.z, y: WELL.floor });
+    step(run, {});
+    compare(turns);
+    Object.assign(h, { x: -188.39, y: 14.51, z: -243.13 });
+    step(run, {});
+  }
+  function lookUnderHorn(side) {
+    // Stop at the edge, turn both ways, then look back under the horn.
+    const x = -196 + side * 9.26, y = 15.27, z = -232 - side * 9.54;
+    Object.assign(h, { x, y, z, px: x, py: y, pz: z, vx: 0, vy: 0, vz: 0, state: 'idle' });
+    const rig = createCamera();
+    rig.resize(1280, 720);
+    rig.place(eyeFor(LEVELS.isle, [forestView]), (x, z) => floor(run, x, z, y + .6)?.y ?? null);
+    rig.reset(h);
+    rig.turn(rig.yaw + 2.2635 - (side < 0 ? Math.PI : 0), .372 - rig.pitch);
+    for (const turn of [0, Math.PI / 2, -Math.PI, Math.PI / 2]) {
+      if (turn) rig.turn(turn, 0);
+      for (let i = 0; i < 50; i++) {
+        rig.update(run, x, y, z, 1 / 60, false);
+        const eye = rig.camera.position;
+        // No hero in this query: check the final eye without any grace, including the margin.
+        assert.equal(forestView.eyeBlock(eye.x, eye.y, eye.z, null), '');
+        assert.ok(Math.hypot(eye.x - x, eye.y - y - 1.2, eye.z - z) >= 2);
+      }
+    }
+  }
+  run.tick = 1; forest.update(run);
+  run.tick = 31; compare(0);
+  turn(1);
+  // Wander 7 at 4810, after the glade's first half turn.
   assert.equal(uSleep.value, 1);
   const eye = new THREE.Vector3(-182.954, 18.887, -238.621);
   const line = new THREE.Vector3(-188.39, 15.41, -243.13).sub(eye);
   const [horn] = new THREE.Raycaster(eye, line.normalize(), 0, 3).intersectObject(bark, false);
   assert.ok(horn);
-  assert.equal(forestView.eyeBlock(...horn.point.toArray(), run), 'sleeper');
+  assert.equal(forestView.eyeBlock(...horn.point.toArray(), run, true), 'sleeper');
+  lookUnderHorn(1);
+  turn(2);
+  assert.equal(forestView.eyeBlock(...horn.point.toArray(), run), '');
+  lookUnderHorn(-1);
+  assert.equal(forestView.eyeBlock(-193, 15, -235, run), 'sleeper');
   Object.assign(run.story.antler, { mode: 'wake', clip: 'Wake', since: run.tick });
   forest.update(run);
   assert.equal(uSleep.value, 0);
+  assert.equal(forestView.eyeBlock(-193, 15, -235, run), '');
   assert.equal(forestView.eyeBlock(...horn.point.toArray(), run), '');
 });
 
