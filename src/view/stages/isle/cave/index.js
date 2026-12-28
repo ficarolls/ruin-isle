@@ -243,7 +243,10 @@ export const caveView = {
     const speed = Math.hypot(h.vx, h.vz);
     const room = e ? Math.max(0, flankGap(h, e) - run.tuning.hero.radius) : 0;
     const round = { drift: 2.4, cap: 80, lead: speed > 0 ? Math.min(.8, room / speed) : 0 };
-    return portrait ? { back: 4, up: 4, ...round } : { back: 3.5, up: 5, ...round };
+    // At arm's length his path can cross her flank faster than the capped turn. Rise over the
+    // shoulder as he approaches. The rig eases both this request and the resulting pitch.
+    const lift = e ? 14 * Math.max(0, 1 - room / 4) : 0;
+    return portrait ? { back: 4, up: 4 + lift, ...round } : { back: 3.5, up: 5 + lift, ...round };
   },
   soft(x, y, z, run) {
     const h = run?.hero;
