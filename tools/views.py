@@ -16,7 +16,6 @@ import functools
 import http.server
 import json
 import os
-import socketserver
 import sys
 import threading
 from pathlib import Path
@@ -26,6 +25,8 @@ from playwright.sync_api import sync_playwright
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 from check import FLAGS, FORCED_ERROR  # noqa: E402
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from site_server import Server
 
 LINE = {'triangles': 480_000, 'draws': 84}
 # Named deviations, accepted by the run's driver until the author's own phone has run the bench: the view may stand
@@ -71,7 +72,7 @@ class Quiet(http.server.SimpleHTTPRequestHandler):
 @functools.cache
 def server(root):
     handler = functools.partial(Quiet, directory=str(root))
-    srv = socketserver.ThreadingTCPServer(('127.0.0.1', 0), handler)
+    srv = Server(('127.0.0.1', 0), handler)           # site_server.py: a queue a page's burst of fetches does not overflow
     threading.Thread(target=srv.serve_forever, daemon=True).start()
     return f'http://127.0.0.1:{srv.server_address[1]}/'
 
