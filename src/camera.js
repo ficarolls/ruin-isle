@@ -301,7 +301,9 @@ export function createCamera() {
         if (tight && !tightSide) tightSide = Math.abs(left - right) > .3 ? Math.sign(left - right) : 1;
         yaw = wrap(yaw + (tight ? tightSide : Math.sign(left - right)) * (1 - back / (length * .75)) * 2.2 * dt);
       }
-      squeeze = ease(squeeze, Math.max(0, climb - pitch), 5, dt);
+      // (in a vista, standing far back, a wall at his back lifts the eye at most 12°: past that it goes round where
+      //  swingTight asks, never to a look straight down from 13 m over him: a bell right behind him on the shore's deck)
+      squeeze = ease(squeeze, Math.max(0, Math.min(climb, far ? pitch + 12 * RAD : climb) - pitch), 5, dt);
       // A flier is never seen from under: the eye keeps above him, and climbs higher when a wall stands behind.
       // On when the wall pulls the eye in under 60% of its length, off only past 85%: lifting it must not switch it off.
       risen = glide > .3 && (risen ? free < length * .85 : free < length * .6);
