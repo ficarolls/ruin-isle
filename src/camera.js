@@ -508,7 +508,7 @@ export function createCamera() {
       // In a place that asks (swingTight, the forest's rooms) the picture never turns by itself faster than 3.8° a tick (the gate is 4°)
       // (an eye pressed close to him swings wildly with each small step): his hand and a shot's cut are free.
       if (place.swingTight?.(run) && !(shot.on > 0) && !handNow && lastTurn.ok && dt > 0) {
-        const most = 3.8 * RAD * dt * 60;
+        const most = 3.8 * RAD * Math.min(1, dt * 60);  // (a slow picture still turns at most 3.8°: the gate counts by the picture)
         if (camera.quaternion.angleTo(lastTurn.q) > most) {
           // ...but never at the cost of losing him: if his chest would leave the middle 88 % of the picture, it turns
           // (88, not 80: at 80 it turned past the gate where he stood near the edge but plainly seen, the pit by the felling).
