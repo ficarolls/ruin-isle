@@ -743,10 +743,14 @@ function placements() {
     for (let t = 0; t < d; t += 2.6) for (const side of [-1, 1]) {
       const k = hash(px + t * 3.1, pz + side * 7.7), off = 2.8 + k * 2.4;
       if (k < .5) continue;
-      const lx = px + dx / d * t - dz / d * off * side, lz = pz + dz / d * t + dx / d * off * side, ly = land(lx, lz);
-      if (ly === null || clear(lx, lz) || toRoad(lx, lz) < 2.4 || Math.abs(lx - brookX(lz)) < BROOK.half + 1 && lz > BROOK.z0 && lz < BROOK.z1) continue;
+      const lx = px + dx / d * t - dz / d * off * side, lz = pz + dz / d * t + dx / d * off * side;
+      // Keep the south bank of the entrance clear for a roll. Move low leaves
+      // up the slope, keeping their size and turn from the original planting.
+      const inset = line === ROAD.lines[0] && i === 1 && side < 0 && off < 4.2 ? .6 : 0;
+      const fx = lx - dz / d * inset * side, fz = lz + dx / d * inset * side, fy = land(fx, fz);
+      if (fy === null || clear(fx, fz) || toRoad(fx, fz) < 2.4 || Math.abs(fx - brookX(fz)) < BROOK.half + 1 && fz > BROOK.z0 && fz < BROOK.z1) continue;
       const size = .5 + hash(lz, lx) * .4;
-      leaves.push(m4(lx, ly - .05, lz, size, size, size, hash(lx, lz) * 6.28));
+      leaves.push(m4(fx, fy - .05, fz, size, size, size, hash(lx, lz) * 6.28));
     }
   }));
   // Round mossy stones in the shallows (06), their tops a hand over the water: the rules ignore them.
