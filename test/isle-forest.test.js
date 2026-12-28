@@ -489,6 +489,27 @@ test('every hand-placed point of the forest stands in a room or a way (or on a d
   assert.deepEqual(off, []);
 });
 
+test('a fall from the upper spiral leaves a way round the dry root to the bank', async () => {
+  const { createInspector } = await import('../src/lab/inspect.js');
+  for (const degrees of [0, -6, 6]) {
+    const run = forestRun(7), h = run.hero;
+    // Nine ticks into the fall. Turn towards the bank while still airborne.
+    put(run, -126.13761, -217.10145, 26.65978, .86446, .5027);
+    Object.assign(h, { vx: 4.75453, vy: -3, vz: 2.76485, air: 9, on: null, ramp: run.tuning.hero.ramp });
+    const inspect = createInspector(run), a = Math.atan2(-.33924922, .94069653) + degrees * Math.PI / 180;
+    const runOut = { x: Math.sin(a), z: Math.cos(a), run: true };
+    for (let i = 0; i < 193; i++) {
+      const { x, z } = h;
+      const input = i < 14 ? { x: .84395824, z: .53640888 } : i < 97 ? runOut : i < 108 ? {} : { z: 1, run: true };
+      inspect.look(step(run, input));
+      if (i === 56) assert.equal(h.y, FLOOR, 'landed beside the root');
+      assert.ok(Math.hypot(h.x - x, h.z - z) < .2, 'no sideways shove through the root');
+    }
+    assert.deepEqual(inspect.faults, []);
+    assert.ok(h.z > -203, 'back on the bank');
+  }
+});
+
 test('a wader can run past the end of the bank root without entering it or being shoved', async () => {
   const { createInspector } = await import('../src/lab/inspect.js');
   const run = forestRun(7);

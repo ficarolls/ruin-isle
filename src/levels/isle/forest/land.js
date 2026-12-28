@@ -8,6 +8,7 @@ import { BAKED } from './giants.js';
 import { sheetEdge, sheetTop } from './sheet.js';
 import { RIM_TRUNKS, ROAD_LINES, WINGS, depth, inWay, outside, wallAt } from './rooms.js';
 import { clamp, fbm, mix, smoothstep } from '../../../geometry.js';
+import { STEP_UP } from '../../../space.js';
 import { body } from '../body.js';
 import { wall } from '../make.js';
 
@@ -520,7 +521,11 @@ function offRamp(root) {
     if (r < RAMP.r0 - root.w / 2 || r > RAMP.r1 + root.w / 2) return false;
     // Over the pool the root arches above the wader. Keep the same clearance
     // beyond the spiral, or its wall pushes him into the raised lip of the ramp.
-    return rampAt(x, z) !== null || land(x, z) < POOL.water;
+    // Bury the end of a low wall under the high lip. A body on the bank
+    // then slides along its side instead of being pushed into the spiral.
+    const ramp = rampAt(x, z);
+    if (ramp !== null && ramp > root.top + STEP_UP && r >= RAMP.r1 - .5) return false;
+    return ramp !== null || land(x, z) < POOL.water;
   };
   let from = null;
   for (let i = 0; i <= n; i++) {
