@@ -7,6 +7,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { createRun } from '../src/sim.js';
 import { LEVELS } from '../src/levels/index.js';
+import { WATER } from '../src/levels/isle/forest/land.js';
 import { createCamera } from '../src/camera.js';
 import { eyeFor } from '../src/view/stages/isle/camera.js';
 import { toon } from '../src/view/light.js';
@@ -95,8 +96,11 @@ test('the forest land builds whole, inside and from outside', async t => {
       run.tale.phase = 'isle';
       LEVELS.isle.goTo(run, 'forest', []);
       const eye = eyeFor(LEVELS.isle, [forestView]);
+      const tree = group.getObjectByName('forest-great-tree'), bark = tree.material;
       for (const [x, z] of [[-138.26, -212.85], [-138, -218.46]]) {
         const y = LEVELS.isle.land(x, z);
+        land.update({ ...run, hero: { x, y, z } });
+        assert.equal(tree.material, group.getObjectByName('forest-rims').material);
         for (const yaw of [.3, -.67, -1.07, 2]) {
           Object.assign(run.hero, { x, y, z, px: x, py: y, pz: z, vx: 0, vy: 0, vz: 0, fx: Math.sin(yaw), fz: Math.cos(yaw) });
           const rig = createCamera(), chest = new THREE.Vector3(x, y + 1.2, z);
@@ -112,6 +116,23 @@ test('the forest land builds whole, inside and from outside', async t => {
             close = rig.camera.position.distanceTo(chest) < 2 ? close + 1 : 0;
             assert.ok(close <= 42, `under the root at ${x},${z}, yaw ${yaw}: over .7 s within 2 m`);
           }
+        }
+      }
+      land.update({ ...run, hero: { x: -122, y: 14, z: -222 } });
+      assert.equal(tree.material, bark);
+    });
+    await t.test('the brook has no steps between the water slices at either end of the pool', () => {
+      const water = group.getObjectByName('forest-water');
+      const ray = new THREE.Raycaster(new THREE.Vector3(), new THREE.Vector3(0, -1, 0));
+      const height = (x, z) => {
+        ray.ray.origin.set(x, 30, z);
+        return ray.intersectObject(water)[0]?.point.y;
+      };
+      for (const w of WATER) {
+        const x = (w.x0 + w.x1) / 2;
+        assert.ok(Math.abs(height(x, (w.z0 + w.z1) / 2) - w.y - .02) < .001);
+        if (w !== WATER[0]) {
+          assert.ok(Math.abs(height(x, w.z0 - .001) - height(x, w.z0 + .001)) < .001, `water split at z=${w.z0}`);
         }
       }
     });

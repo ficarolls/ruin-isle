@@ -501,21 +501,28 @@ function deckGeometry() {
   return mergeGeometries(parts);
 }
 
-/** The water from the rules' slices, on a 1 m grid whose corners carry how deep the water is there (red: metres,
- *  for the look's bright shallows and rims); corners over dry land sit just under it, the land hides them. */
+/** Each slice keeps the rules' height at its centre. Share the row between neighbours: separate flat
+ *  rectangles left a slit across the brook at every change of height on the way into and out of the pool. */
 function waterGeometry() {
-  return mergeGeometries(WATER.map(w => {
-    const nx = Math.max(1, Math.round(w.x1 - w.x0)), nz = Math.max(1, Math.round(w.z1 - w.z0));
-    const g = new THREE.PlaneGeometry(w.x1 - w.x0, w.z1 - w.z0, nx, nz).rotateX(-Math.PI / 2).translate((w.x0 + w.x1) / 2, w.y + .02, (w.z0 + w.z1) / 2);
-    g.deleteAttribute('uv');
-    const pos = g.attributes.position, depth = new Float32Array(pos.count * 4);
-    for (let i = 0; i < pos.count; i++) {
-      const ground = land(pos.getX(i), pos.getZ(i));
-      depth.set([ground === null ? 2 : Math.max(0, w.y - ground), 0, 0, 1], i * 4);
+  const nx = 10, nz = WATER.length * 2;
+  const g = new THREE.PlaneGeometry(1, 1, nx, nz);
+  g.deleteAttribute('uv');
+  const pos = g.attributes.position, depth = new Float32Array(pos.count * 4);
+  for (let row = 0; row <= nz; row++) {
+    const a = WATER[Math.max(0, Math.floor((row - 1) / 2))];
+    const b = WATER[Math.min(WATER.length - 1, Math.floor(row / 2))];
+    const z = row === 0 ? a.z0 : row === nz ? b.z1 : (a.z1 + b.z0) / 2;
+    const left = (a.x0 + b.x0) / 2, right = (a.x1 + b.x1) / 2, y = (a.y + b.y) / 2;
+    for (let col = 0; col <= nx; col++) {
+      const i = row * (nx + 1) + col, x = left + (right - left) * col / nx;
+      pos.setXYZ(i, x, y + .02, z);
+      const ground = land(x, z);
+      depth.set([ground === null ? 2 : Math.max(0, y - ground), 0, 0, 1], i * 4);
     }
-    g.setAttribute('color', new THREE.BufferAttribute(depth, 4));
-    return g.toNonIndexed();
-  }));
+  }
+  g.setAttribute('color', new THREE.BufferAttribute(depth, 4));
+  g.computeVertexNormals();
+  return g;
 }
 
 // ---------------------------------------------------------------- where the big forms stand (from the rules)
@@ -816,6 +823,8 @@ const inRampRoot = (x, y, z) => { const top = rampAt(x, z); return top !== null 
 const inBox = (x, z) => x >= BOUNDS.x0 && x <= BOUNDS.x1 && z >= BOUNDS.z0 && z <= -160;
 /** The drawn solid things of the wood as the eye's grid (src/view/eyegrid.js), laid when the wood is built. */
 let grid = null, hillGrid = null;
+/** The narrow reach of the brook beneath the walk-up root. */
+export const underRoot = h => h.y < FLOOR && (h.x - RAMP.x) ** 2 + (h.z - RAMP.z) ** 2 < (RAMP.r1 + 2) ** 2;
 // Beyond the seam only the hill, its gate and the Elder are drawn. The inside's trunks and roots
 // must stop blocking the eye on the very frame those meshes disappear (the chase to the Hearth).
 export function eyeInHill(x, y, z) {
@@ -1340,6 +1349,9 @@ export async function buildLand(group, toon, files, phone = false) {
         for (const o of insideOnly) o.visible = !out;
       }
       if (out) return;
+      // At the brook the sculpted foot can hang between his head and the eye even when the
+      // line to his chest is clear. Keep the collision grid, but open the same sight line as the rim.
+      greatTree.material = underRoot(run.hero) ? softBark : bark;
       // Under the roof the far giants are teal silhouettes.
       const inside = run.part === 'forest';
       wall.visible = inside;
