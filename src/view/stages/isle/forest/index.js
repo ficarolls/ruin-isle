@@ -37,6 +37,9 @@ function foeBody(run, e) {
  */
 function thingBlock(run, x, y, z) {
   for (const c of run?.solids ?? []) {
+    // (not the rooms' rim trunks: they are drawn soft, opened round the line to him, so the eye may stand in that row
+    //  and give way back through it rather than come into his hood; the hall's south edge, 28 Dec)
+    if (c.name === 'rim-trunk') continue;
     if (y < (c.low ?? -Infinity) - .3 || y > (c.high ?? Infinity) + .3) continue;
     if (c.r !== undefined ? (x - c.x) ** 2 + (z - c.z) ** 2 < (c.r + .3) ** 2 : Math.abs(x - c.x) < (c.hx ?? 0) + .3 && Math.abs(z - c.z) < (c.hz ?? 0) + .3) return true;
   }
