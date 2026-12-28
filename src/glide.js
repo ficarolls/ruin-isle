@@ -94,6 +94,9 @@ export function glide(run, level, input, events) {
     return false;
   }
   if (!hero.cloak) {
+    // Open again: a fall that comes later is judged again when it is let go (the warm air's care is not kept).
+    delete hero.warmFall;
+    delete hero.warmHeld;
     // A press older than the cloak is forgotten: only one made in the glide folds it.
     run.buffer.strike = false;
     hero.glideSpeed = Math.hypot(hero.vx ?? 0, hero.vz ?? 0);

@@ -733,6 +733,8 @@ export const SOUNDS = {
   // her line and her face.
   // The tall one's stone breaks as she wakes: the stone's knock.
   stoneKnock: fixed('stepStone0', 1), heartWakes: fixed('stepStone0', 1), folkTalk: null, folkStartle: null,
+  // The bridge's foot struck or leapt at before the fourth fire: a dull short knock, shut, not broken.
+  footShut: fixed('toyKnock0', 1),
   chapterEnd: null, // The card at the Hearth: Flick's line and the quiet are its sound.
   firstLook: null, // The eye's glance at the mountain: Flick's line is its sound.
   deedLook: null, // The eye going after the Watcher to the breach: his steps are its sound.

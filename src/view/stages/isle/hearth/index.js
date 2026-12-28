@@ -9,6 +9,7 @@ import { BOARDS, DOORS, FIRE_LIGHT, SHELLS, into, out } from '../../../../levels
 import { topOf } from '../../../../board.js';
 import { MAP_QUARTERS, blockMaterial, doorBlocks, staticBlocks } from './blocks.js';
 import { makePeople } from './people.js';
+import { footShut, makeFootSigns } from './foot.js';
 import { makeHearthMist } from './mist.js';
 import { makePoolMap, poolUniforms, POOL_HEAD, POOL_LIGHT } from './pools.js';
 
@@ -233,8 +234,8 @@ export const hearthView = {
   build({ toon, cue }) {
     const pools = poolUniforms();
     const land = makeBodyLand(toon, pools);
-    const smoke = chimneySmoke();
-    land.group.add(smoke.mesh);
+    const smoke = chimneySmoke(), signs = makeFootSigns();
+    land.group.add(smoke.mesh, signs.mesh);
     const greeted = new Set();
     let bellIn = 9, gullsIn = 14, seed = 3;
     const next = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
@@ -244,6 +245,7 @@ export const hearthView = {
       update(run, { dt, camera }) {
         if (camera && run.hero) land.update(camera.position, run.hero);
         smoke.update(run, dt);
+        signs.update(run, dt);
         if (!(dt > 0) || run.status !== 'play') return;
         if (run.part === 'hearth' && (bellIn -= dt) <= 0) { bellIn = 16 + next() * 12; cue?.({ type: 'bell', x: TOWER.x, z: TOWER.z }); }
         if ((run.part === 'hearth' || run.part === 'meadow') && (gullsIn -= dt) <= 0) {
@@ -304,9 +306,15 @@ export const hearthView = {
     // The atlas gives the coast its rim colour. The green channel keeps that rim dark as the quarter lights.
     add('HearthMap', mergeBatch(MAP_NODES.map((name, i) => tag(atlasGeometry(node(name), true), i))), villageMaterial('hearth-map', {
       ...SLOT, head: SLOT.head + 'uniform float uLit[4];\n', uniforms: { ...looks, uLit }, vertexColors: true,
+      // A lit quarter warms toward gold, not to a flat bright patch: the stone stays a little darker than the paving
+      // round it under the fire's light, and the paving's own rings and joints show through it.
       albedo: `
         vec3 gold = mix(vec3(.38, .23, .10), vec3(.54, .35, .15), vStone.g);
-        diffuseColor.rgb = mix(diffuseColor.rgb, gold * mix(.67, 1., vStone.g), uLit[int(vSlot + .5)] * .45);`
+        diffuseColor.rgb = mix(diffuseColor.rgb, gold * mix(.67, 1., vStone.g), uLit[int(vSlot + .5)] * .26) * .84;
+        vec2 mq = vAt.xz - vec2(${FIRE_PLACE.x.toFixed(1)}, ${FIRE_PLACE.z.toFixed(1)});
+        float mr = length(mq), ma = atan(mq.y, mq.x), mring = floor(mr / 1.3);
+        float mjoint = max(step(.93, fract(mr / 1.3)), step(.95, fract(ma / 6.2832 * (10. + mring * 5.))));
+        diffuseColor.rgb *= 1. - .22 * mjoint;`
     }));
     // The grey people are stone stand-ins at every look, until their rigged models replace them.
     const stone = villageMaterial('hearth');
@@ -368,6 +376,8 @@ export const hearthView = {
     if (e.type === 'hearthFire') full?.people?.fireTook();
     if (e.type === 'folkTalk') full?.people?.turnTo(e.name, e.x, e.z);
     if (e.type === 'folkStartle') full?.people?.startle(e.name);
+    if (e.type === 'footShut') footShut();
+    if (e.type === 'heartWakes') full?.people?.heartWoke();
   },
   update({ doors, doorMesh, uOpen, looks, uLit, flame, column, mist, people }, run, frame) {
     const hearth = run.part === 'hearth' ? run : run.parts?.hearth;

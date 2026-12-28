@@ -1,3 +1,4 @@
+import { FOOTPATH } from '../trail.js';
 // The forest's land as drawn (isle-wood): read from the rules, drawn from public/forest.glb (tools/forest.py, our own
 // Blender script, its giants on one sculpted foot of arched roots) with instanced meshes: the giants, their crowns
 // closing a roof with holes for the light, the walls of root, the root mass behind the burning tree, the Elder with its
@@ -1131,7 +1132,7 @@ export async function buildLand(group, toon, files, phone = false) {
     group.add(m);
     return m;
   };
-  const ground = new THREE.Mesh(landGeometry(), toon({ key: 'forest-ground', vertexColors: true, albedo: GROUND_LOOK }));
+  const ground = new THREE.Mesh(landGeometry(), toon({ key: 'forest-ground', vertexColors: true, albedo: GROUND_LOOK + FOOTPATH }));
   ground.receiveShadow = true;
   ground.name = 'forest-land';
   const decks = new THREE.Mesh(deckGeometry(), wood);
@@ -1322,7 +1323,7 @@ export async function buildLand(group, toon, files, phone = false) {
     t.computeVertexNormals();
     return t;
   })();
-  const hill = new THREE.Mesh(mergeGeometries([hillGeometry(), ...gateTrunks, elderOut, ...headsOut]), toon({ key: 'forest-hill', vertexColors: true, albedo: HILL, head: 'varying float vDown;', vertexHead: 'attribute float aDown;', vertex: 'vDown = aDown;' }));
+  const hill = new THREE.Mesh(mergeGeometries([hillGeometry(), ...gateTrunks, elderOut, ...headsOut]), toon({ key: 'forest-hill', vertexColors: true, albedo: HILL + '\nif (vDown >= 0. && (n.y > .60 || abs(vAt.x + 72.) < .002)) {\n' + FOOTPATH + '\n}', head: 'varying float vDown;', vertexHead: 'attribute float aDown;', vertex: 'vDown = aDown;' }));
   hill.name = 'forest-hill';
   hillGrid = makeEyeGrid(grid.box, grid.cell);
   hillGrid.add(hill);
