@@ -403,7 +403,7 @@ def open_page(browser, url, size=(1440, 900), touch=False, pad=False, second=Fal
 def done(page, name, **facts):
     assert not page.problems, f'{name}: console {page.problems[:5]}'
     page.context.close()
-    print(f'PASS {name} {json.dumps(facts)}', flush=True)
+    print(f'PASS {name} {json.dumps(facts)} [build {BUILD}]', flush=True)
 
 
 
@@ -1568,12 +1568,19 @@ def chrome_memory(log):
         return [f'(could not ask: {error})']
     return found.stdout.splitlines()
 
+BUILD = 'unknown build'                                  # the build the parts judge (main sets it), named in each PASS
+
 
 def main():
+    global BUILD
     parser = argparse.ArgumentParser()
     parser.add_argument('--out', type=pathlib.Path)
     parser.add_argument('parts', nargs='*')
     args = parser.parse_args()
+    # Only the build of HEAD is judged: a stale dist/ stops the check here, before anything runs.
+    sys.path.insert(0, str(HERE / 'tools'))
+    from build_stamp import require
+    BUILD = require(HERE / 'dist')
     if args.out:
         args.out.mkdir(parents=True, exist_ok=True)
     with socket.socket() as s:
