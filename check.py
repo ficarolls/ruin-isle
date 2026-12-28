@@ -2129,7 +2129,11 @@ LISTENER_WATCH = """(() => {
     w.sampled += step;
     const kind = k.whole < PIXELS ? 'blind' : k.seen >= PIXELS ? 'ok' : k.seen + (k.foe ?? 0) >= PIXELS ? 'foe' : 'through';
     w[kind] += step;
-    for (const n of ['foe', 'through', 'blind']) { w.runs[n] = kind === n ? w.runs[n] + step : 0; w.longest[n] = Math.max(w.longest[n], w.runs[n]); }
+    for (const n of ['foe', 'through', 'blind']) {
+      w.runs[n] = kind === n ? w.runs[n] + step : 0;
+      if (w.runs[n] === step) w.from = w.from ?? {}, w.from[n] = { tick: s.tick, eye: s.eye, hero: s.hero };
+      if (w.runs[n] > w.longest[n]) { w.longest[n] = w.runs[n]; (w.worst ??= {})[n] = { ...w.from[n], to: s.tick, eyeTo: s.eye, heroTo: s.hero }; }
+    }
     if (kind !== 'ok' && w.at.length < 20) w.at.push({ tick: s.tick, kind, eye: s.eye, hero: s.hero });
   };
   requestAnimationFrame(loop);
@@ -2139,7 +2143,7 @@ LISTENER_WATCH = """(() => {
 def check_listener(browser, url, out):
     """The Listener's duel eye (isle-cave): the `skilled` bot plays her first part for LISTENER_SECONDS of game time (60)
     from a quiet pocket of her hall. The depth test every SEEN_EVERY ticks (__lab.heroSeen, her see-through counted apart
-    as FOE); the driver's bar: blind at most 5 % and never over 1 s; FOE and THROUGH reported, their bar set by the strip.
+    as FOE); blind at most 5 % and never over 1 s, FOE at most 20 % and never over 1.5 s.
     A picture every second in --out's listener-duel (else .local/check/...), judged again by blindeye (second opinion)."""
     built = subprocess.run(['node', 'build.mjs', '--lab'], cwd=HERE, capture_output=True, text=True, timeout=180)
     assert built.returncode == 0, f'lab build failed: {(built.stderr or built.stdout)[-400:]}'
@@ -2182,7 +2186,7 @@ def check_listener(browser, url, out):
         w = page.evaluate('() => window.__duel')
         n = max(1, w['sampled'])
         facts = {'sampled': w['sampled'], **{k: round(w[k] / n, 3) for k in ('ok', 'foe', 'through', 'blind')},
-                 **{f'{k}_longest_s': round(w['longest'][k] / 60, 2) for k in ('foe', 'through', 'blind')}, 'at': w['at'][:8]}
+                 **{f'{k}_longest_s': round(w['longest'][k] / 60, 2) for k in ('foe', 'through', 'blind')}, 'worst': w.get('worst'), 'at': w['at'][:8]}
         eye, _ = blind_strip(frames_dir)
         norm = {'ok': 'ok', 'FOE': 'THROUGH', 'THROUGH': 'THROUGH', 'BLIND': 'BLIND'}
         differ = disagree(frames_dir, {k: norm[v] for k, v in depth.items()})
@@ -2191,7 +2195,50 @@ def check_listener(browser, url, out):
         print(f'listener duel: strip by depth {dict((v, list(depth.values()).count(v)) for v in ("ok", "FOE", "THROUGH", "BLIND"))}; blindeye (second opinion) {eye}; they disagree on {len(differ)}: {differ}', flush=True)
         assert w['sampled'] > 60 * 30, f'too little played: {facts}'
         assert w['blind'] <= .05 * n and w['longest']['blind'] <= 60, f'the hero unseen too often: {facts}'
+        assert w['foe'] <= .2 * n and w['longest']['foe'] <= 90, f'the Listener blocks the hero too often: {facts}'
         done(page, 'listener', **facts, blindeye=eye)
+
+
+def check_outside(browser, url, out):
+    """The cave seen from outside (the driver's rule: seen from outside, a place is closed): pictures from the Hearth's
+    east road, the shore's east end, the mountain's east shoulder and high in the air south of it, each with its draws
+    (__lab.draws): no draw of the cave's inside (her hall's columns, rings, door, her body) while he is out of it. The
+    pictures in --out's cave-outside (else .local/check/...), to be looked at."""
+    built = subprocess.run(['node', 'build.mjs', '--lab'], cwd=HERE, capture_output=True, text=True, timeout=180)
+    assert built.returncode == 0, f'lab build failed: {(built.stderr or built.stdout)[-400:]}'
+    sys.path.insert(0, str(HERE / 'tools'))
+    from site_server import site
+    frames_dir = (out or HERE / '.local' / 'check') / 'cave-outside'
+    frames_dir.mkdir(parents=True, exist_ok=True)
+    views = {'hearth-road': (60, -200, None, 1, -.15), 'shore-east': (170, -352, 12, -.1, 1), 'shoulder': (210, -300, None, -1, 0),
+             'glide-south': (140, -390, 60, 0, 1)}
+    inner = ('cave-column', 'cave-rings', 'cave-hall-door', 'folk-listener')
+    found = {}
+    with site(HERE / 'dist-lab') as lab:
+        page = open_page(browser, lab + '?lab=1&level=isle&seed=7', size=(1280, 720), states=('playing', 'menu', 'shore'))
+        for _ in range(60):
+            if page.evaluate('() => __game.state') not in ('water', 'shore'):
+                break
+            page.evaluate('() => __lab.advance(15, { draw: false })')
+        if page.evaluate('() => __game.state') == 'menu':
+            page.keyboard.press('Enter')
+            page.evaluate('() => __lab.advance(5)')
+        page.evaluate("() => __lab.cave('mouth')")
+        page.evaluate('() => __lab.advance(10)')
+        for name, (x, z, y, fx, fz) in views.items():
+            at = {'x': x, 'z': z, **({'y': y} if y is not None else {})}
+            page.evaluate('([at, face]) => __lab.stand({ at, face })', [at, {'fx': fx, 'fz': fz}])
+            page.evaluate('() => __lab.advance(3)')
+            page.screenshot(path=str(frames_dir / f'{name}.png'))
+            draws = page.evaluate('() => __lab.draws()')
+            text = json.dumps(draws)
+            found[name] = [k for k in inner if k in text]
+        assert not page.problems, f'errors: {page.problems[:5]}'
+    print(f'cave outside: inner draws seen from outside {found}; pictures in {frames_dir}', flush=True)
+    assert not any(found.values()), f'the inside of the cave is drawn from outside: {found}'
+    done(page, 'outside', found=found)
+
+
 # The eye's distance to his chest (1.2 m over his feet), m: CLOSE under 2.
 CHEST = '() => { const s = __lab.sight(); return Math.round(Math.hypot(s.eye[0] - s.hero[0], s.eye[1] - s.hero[1] - 1.2, s.eye[2] - s.hero[2]) * 100) / 100; }'
 

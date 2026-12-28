@@ -26,7 +26,7 @@ export const LISTENER = {
   name: 'listener', hp: 2400, keeps: 1, radius: 1.2, speed: 2, tall: 6, tire: 3, rest: 120, shift: 150, recover: 24,
   armor: .2, vulnerable: 1.5, leash: 13.5, shrug: 3, heavy: .12, stun: 150,
   /** Her walk on a ring and her hurry to a sound behind a column, m/s; how long she listens where she struck; open after a miss, at a smashed bell. */
-  walk: 2, hurry: 4.5, listen: 120, forget: 600, missed: 90, bell: 120, missedFrom: 3, bellNear: 3.5,
+  walk: 2, hurry: 4.5, listen: 120, forget: 600, missed: 110, bell: 120, missedFrom: 3, bellNear: 3.5,
   /** The charge: her run from the end of the scrape to the hit, and how far it goes at most. */
   charge: { run: 32, far: 18 },
   parts: [
@@ -65,6 +65,8 @@ function pathBlocked(run, e, at) {
   return false;
 }
 
+/** The spoke between her rings, where she changes from one to the other: midway between two columns at 296°. */
+export const SPOKE = 296 * Math.PI / 180;
 const ringPoint = (a, r) => ({ x: HALL.x + Math.cos(a) * r, z: HALL.z + Math.sin(a) * r });
 
 /** Heard nothing: she stands and listens where she struck, else walks her ring clockwise (seen from above). */
@@ -73,8 +75,8 @@ function walk(run, e) {
   const r = e.ring ?? RINGS[0], a = Math.atan2(e.z - HALL.z, e.x - HALL.x);
   // Heard behind a column: round it on her ring the short way towards the sound; else clockwise.
   const heard = e.goal, toward = heard ? Math.sign(Math.sin(Math.atan2(heard.z - HALL.z, heard.x - HALL.x) - a)) || -1 : -1;
-  // A little ahead on her ring: off it, she comes back onto it on a slant.
-  const to = ringPoint(a + toward * 1.2 / r, r), dx = to.x - e.x, dz = to.z - e.z, d = Math.hypot(dx, dz) || 1;
+  // A little ahead on her ring: off it, she comes back onto it on a slant. Changing rings, straight along the spoke.
+  const to = e.crossing === 'spoke' ? ringPoint(SPOKE, e.ring) : ringPoint(a + toward * 1.2 / r, r), dx = to.x - e.x, dz = to.z - e.z, d = Math.hypot(dx, dz) || 1;
   // Called from behind a column she goes at once and fast (her head and ears already turned): the player must see that
   // his blow called her.
   const pace = Math.min(d, (heard ? LISTENER.hurry : LISTENER.walk) / 60), point = { x: e.x + dx / d * pace, z: e.z + dz / d * pace };
@@ -93,7 +95,11 @@ function walk(run, e) {
   // One lap on a ring, then the other: the angle she has walked round, unwrapped.
   const now = Math.atan2(e.z - HALL.z, e.x - HALL.x), turned = Math.atan2(Math.sin(a - now), Math.cos(a - now));
   e.lapped = (e.lapped ?? 0) + Math.abs(turned);
-  if (e.lapped >= 2 * Math.PI) Object.assign(e, { ring: r === RINGS[0] ? RINGS[1] : RINGS[0], lapped: 0 });
+  // One lap done, she changes rings at the spoke only (a gold line in the floor between them): the belt of columns and
+  // pockets is crossed there and nowhere else, so one standing still in a pocket is never walked into.
+  if (e.lapped >= 2 * Math.PI && !e.crossing) e.crossing = 'wait';
+  if (e.crossing === 'wait' && Math.abs(Math.atan2(Math.sin(now - SPOKE), Math.cos(now - SPOKE))) < .06) Object.assign(e, { crossing: 'spoke', ring: r === RINGS[0] ? RINGS[1] : RINGS[0] });
+  if (e.crossing === 'spoke' && Math.abs(Math.hypot(e.x - HALL.x, e.z - HALL.z) - e.ring) < .15) Object.assign(e, { crossing: null, lapped: 0 });
   return true;
 }
 

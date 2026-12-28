@@ -867,11 +867,12 @@ export async function createView(canvas, rig, { quality = null, picture = 'auto'
       // the foes, the effects or the sun.
       const mine = new Set(scene.children.filter(o => o !== stage.group && o !== foes.group && o !== effects.group && !o.isLight && o !== sun.target));
       const kept = scene.children.map(o => [o, o.visible]), soft = [];
-      // Left out of the world's depth: the soft rims (cut round the eye), and what only half hides (leaf cards cut by
+      // Left out of the world's depth: the soft rims (cut round the eye), what its shader cuts out on the line to him
+      // (userData.cutOnLine: the cave hall's columns), and what only half hides (leaf cards cut by
       // their alpha, see-through things): drawn whole by one plain material they would hide him where the picture does not.
       stage.group.traverse(o => {
         const m = Array.isArray(o.material) ? o.material[0] : o.material;
-        if (o.visible && (o.name === 'forest-rims' || o.isMesh && (m?.alphaTest > 0 || m?.transparent || m?.depthWrite === false))) { soft.push(o); o.visible = false; }
+        if (o.visible && (o.name === 'forest-rims' || o.userData?.cutOnLine || o.isMesh && (m?.alphaTest > 0 || m?.transparent || m?.depthWrite === false))) { soft.push(o); o.visible = false; }
       });
       const was = { target: renderer.getRenderTarget(), override: scene.overrideMaterial, background: scene.background, auto: renderer.autoClear,
         shadows: renderer.shadowMap.autoUpdate, hero: hero.group.visible, world: hero.world?.visible, clear: renderer.getClearColor(new THREE.Color()), alpha: renderer.getClearAlpha() };

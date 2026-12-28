@@ -145,6 +145,23 @@ const HALL_DOOR = { box: true, x: (ANTE.x0 + ANTE.x1) / 2, z: ANTE.z0 + 1.5, hx:
 const IN_HALL = HALL.r - 2;
 const inHall = run => Math.hypot(run.hero.x - HALL.x, run.hero.z - HALL.z) < IN_HALL && Math.abs(run.hero.y - HALL.y) < 3;
 
+/** Her body as drawn: a capsule along her length (2.5 m each way of her middle), 1.5 m round its line (on her inner ring
+ *  its ends keep 2 m off the pockets: one standing still there is never touched). The engine knows
+ *  her as a disc of her radius; one who stands under her flank (inside her drawn body) is put out beside her, without
+ *  harm: no one stands inside her, and the eye's duel line from her middle through him never runs through her. */
+const BODY = { half: 2.5, r: 1.5 };
+function shoulder(run, e) {
+  const { hero } = run;
+  if (hero.air || Math.abs(hero.y - (e.y ?? HALL.y)) > 2) return;
+  const u = Math.max(-BODY.half, Math.min(BODY.half, (hero.x - e.x) * e.fx + (hero.z - e.z) * e.fz));
+  const cx = e.x + e.fx * u, cz = e.z + e.fz * u, d = Math.hypot(hero.x - cx, hero.z - cz), room = BODY.r + run.tuning.hero.radius;
+  if (d >= room) return;
+  const nx = d > 1e-6 ? (hero.x - cx) / d : -e.fz, nz = d > 1e-6 ? (hero.z - cz) / d : e.fx;
+  // Gently: at most 15 cm a tick (a body she walks into is moved aside, never thrown).
+  const push = Math.min(room - d, .15);
+  groundOf(run).slide(hero, nx * push, nz * push, run.tuning.hero.radius, run.gates, run.solids);
+}
+
 /** No foe stands where the door would shut. */
 const doorClear = run => !run.enemies.some(e => e.hp > 0 && !e.guardian && Math.abs(e.x - HALL_DOOR.x) < HALL_DOOR.hx + e.radius + .3 && Math.abs(e.z - HALL_DOOR.z) < HALL_DOOR.hz + e.radius + .3);
 
@@ -176,6 +193,7 @@ function listenerStep(run, events) {
   if (!L.shut && inHall(run) && doorClear(run)) L.shut = true;
   const e = fightOf(run);
   if (!e) return;
+  shoulder(run, e);
   L.reached = Math.max(L.reached, e.part);
   if (e.state === 'awake') Object.assign(L, { won: true, mode: 'healed', shut: false });
 }

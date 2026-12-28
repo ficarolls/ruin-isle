@@ -88,8 +88,9 @@ export function caveWalker(run, memory) {
 
 // ---------------------------------------------------------------- the Listener, as a person learns her
 
-/** The quiet pockets of her hall: between two columns, on the columns' circle, where her side passes a metre off. */
-const POCKETS = [56, 116, 176, 236, 296, 356].map(deg => [HALL.x + Math.cos(deg * Math.PI / 180) * 9.5, HALL.z + Math.sin(deg * Math.PI / 180) * 9.5]);
+/** The quiet pockets of her hall: between two columns, on the columns' circle, where her side passes a metre off (not
+ *  the one at 296°: her spoke between the rings runs through it). */
+const POCKETS = [56, 116, 176, 236, 356].map(deg => [HALL.x + Math.cos(deg * Math.PI / 180) * 9.5, HALL.z + Math.sin(deg * Math.PI / 180) * 9.5]);
 const gap = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
 /** Where one stands to strike a bell: beside its column on the columns' circle, out of both her rings, on his side. */
 function bellStand(b, hero) {
