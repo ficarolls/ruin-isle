@@ -7,7 +7,7 @@ import { Worker } from 'node:worker_threads';
 const running = new Set();
 
 /** Runs `file` as a worker with `workerData`; resolves with its report. `label` names it in an error. */
-export function runWorker(file, workerData, { label = 'Worker', stuckMinutes = 15, every = 30000 } = {}) {
+export function runWorker(file, workerData, { label = 'Worker', stuckMinutes = 15, every = 30000, onBegin } = {}) {
   return new Promise((resolve, reject) => {
     const worker = new Worker(file, { workerData });
     running.add(worker);
@@ -25,8 +25,8 @@ export function runWorker(file, workerData, { label = 'Worker', stuckMinutes = 1
     }, every);
     watch.unref();                                         // the worker holds the run open, never this watch alone
     worker.on('message', message => {
-      if (message?.begin) { job = message.begin; since = Date.now(); return; }
       if (done) return;
+      if (message?.begin) { job = message.begin; since = Date.now(); onBegin?.(job); return; }
       end();
       resolve(message);
     });
