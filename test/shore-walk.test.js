@@ -60,12 +60,11 @@ test("straight on along the road's last leg, holding forward, he walks onto the 
   for (const type of ['fell', 'land', 'hurt']) assert.ok(!events.some(e => e.type === type), `no ${type}`);
 });
 
-test("who ignores the road's bend and holds forward along x -4 slides down the Hearth's bank into its slot: no harm, no water; a jump takes him on", () => {
-  // The Hearth's rim there falls from 4.9 at z -332 to -.15 at -333.7; no land at -334; the beach at 1.2 from -334.2.
+test("who ignores the road's bend and holds forward along x -4 walks down the Hearth's bank onto the beach: no harm, no water", () => {
+  // The slot under the rim is gone: isle-hearth's bank to the shore (game/isle-hearth-life) leads down to the beach.
   const run = onRoad(-4, -320), events = [];
   for (let k = 0; k < 6 * 60; k++) events.push(...step(run, { x: 0, z: -1 }));
   for (const type of ['fell', 'hurt', 'down']) assert.ok(!events.some(e => e.type === type), `no ${type}`);
-  assert.ok(Math.abs(run.hero.z + 333.7) < .2 && run.hero.y < 0, `held in the slot (${run.hero.y.toFixed(2)}, ${run.hero.z.toFixed(2)})`);
-  for (let k = 0; k < 120; k++) step(run, { x: 0, z: -1, jump: k === 2 });
-  assert.equal(run.part, 'shore', 'a jump forward takes him onto the beach');
+  assert.equal(run.part, 'shore', `on the shore (${run.hero.y.toFixed(2)}, ${run.hero.z.toFixed(2)})`);
+  assert.ok(run.hero.z < -334.5, 'past the rim, on the beach');
 });
