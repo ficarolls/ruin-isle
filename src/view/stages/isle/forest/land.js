@@ -830,7 +830,8 @@ function placements() {
 
 // Beyond the last step the rules give no footing, but gridGeometry still draws
 // the partly wet squares down to the seabed. The eye must clear that slope.
-export const drawnLand = (x, z) => ruleLand(x, z) ?? (inBox(x, z) && !fineAt(x, z) ? coarse(x, z, true) : null);
+const shoreHeight = (x, z) => inBox(x, z) && !fineAt(x, z) ? coarse(x, z, true) : null;
+export const drawnLand = (x, z) => ruleLand(x, z) ?? shoreHeight(x, z);
 const EYE_TRUNKS = [...GIANTS.map(([x, z, r]) => ({ x, z, r, y: (land(x, z) ?? FLOOR) - .3, tall: knee(x, z) ? .09 : 1.15 })),
   { x: ROOT_MASS.x, z: ROOT_MASS.z, r: MASS_SCALE, y: (land(ROOT_MASS.x, ROOT_MASS.z) ?? FLOOR) - .4, tall: 1.75 },
   { x: ELDER.x, z: ELDER.z, r: ELDER.r, y: (land(ELDER.x + ELDER.r + 2, ELDER.z) ?? FLOOR) - .3, tall: 1.5 }];
@@ -855,7 +856,12 @@ export const setEyeGrid = g => { grid = g; treeGrid = null; };
 /** Whether the eye at (x, y, z) would touch anything the wood draws: with the grid, a sphere of .45 m against the very
  *  meshes drawn; before it is laid, the trunks' radii. The land always by its drawn grid. */
 export function eyeInTrunk(x, y, z, r = .45, open = false) {
-  if (inBox(x, z) && y < (drawnLand(x, z) ?? -Infinity) + (r < .1 ? 0 : .4)) return true;
+  if (inBox(x, z)) {
+    // On the steep drop to the seabed .4 m vertically leaves almost no
+    // clearance across the face while the eye swings. Keep the core exact.
+    const floor = ruleLand(x, z), height = floor ?? shoreHeight(x, z);
+    if (height !== null && y < height + (r < .1 ? 0 : floor === null ? 1 : .4)) return true;
+  }
   if (grid) {
     const hits = g => r < .1 ? g.at(x, y, z) : g.touches(x, y, z, r);
     return hits(grid) || !!(!open && treeGrid && hits(treeGrid));
@@ -923,6 +929,12 @@ diffuseColor.rgb *= mix(vec3(.42, .60, .66), vec3(1.), key);
 glow += diffuseColor.rgb * (vec3(1.0, .70, .34) * key * key * 1.2 + vec3(.95, .58, .26) * pow(1. - max(dot(n, v), 0.), 3.) * .35) * warm;
 // In the ash the bark is silver: a cool rim where the form turns away, the key a pale moonish grey.
 glow += (diffuseColor.rgb * .6 + .05) * (vec3(.55, .66, .78) * pow(1. - max(dot(n, v), 0.), 2.5) * .5 + vec3(.5, .55, .6) * key * .25) * (1. - warm);`;
+function elderRimCut(h) {
+  const gap = Math.hypot(h.x - ELDER.x, h.z - ELDER.z) - ELDER.foot;
+  if (gap >= 1 || h.y > FLOOR + 3) return 0;
+  return THREE.MathUtils.clamp(Math.min(1 - gap, outside(h.x, h.z) * 4), 0, 1);
+}
+
 // The cut-out of what is soft: uSee.xyz is the hero's middle (view.js sets it every frame).
 const SOFT = `{
   vec3 line = uSee.xyz - cameraPosition; float far = max(length(line), .01); vec3 way = line / far;
@@ -1068,19 +1080,26 @@ const soft = (a, b) => (Math.sin(a * 1.7 + b * .31) + Math.sin(a * .63 - b * .17
  * (a mesh angle a stands at the world's a - yaw).
  */
 function mossBank(x, z, r, yaw, outline, itemSize) {
-  const elder = !outline, A = elder ? 144 : 72, R = 9, wall = elder ? r : r * trunkRadius(TRUNK_BODY / 1.15), pos = [], col = [], index = [];
+  const elder = !outline, steps = elder ? 144 : 72, R = 9, wall = elder ? r : r * trunkRadius(TRUNK_BODY / 1.15), pos = [], col = [], index = [];
+  // The Elder's foot changes radius every ten degrees. Keep both shoulders at
+  // each step. A single high vertex buried the boots on the low side for .5 m.
+  const angles = [];
+  for (let i = 0; i < steps; i++) {
+    const w = i / steps * 2 * Math.PI;
+    if (elder && i % 4 === 2) angles.push(w - .0001, w + .0001);
+    else angles.push(w);
+  }
+  const A = angles.length;
   const last = elder ? R : R + 1;
   const moss = [.12, .19, .07], earth = [.2, .13, .07];
   for (let i = 0; i < A; i++) {
-    const w = i / A * 2 * Math.PI, f = (((w + yaw) / (2 * Math.PI)) % 1 + 1) % 1 * A, k = Math.floor(f), u = f - k;
+    const w = angles[i], f = (((w + yaw) / (2 * Math.PI)) % 1 + 1) % 1 * A, k = Math.floor(f), u = f - k;
     const out = wall - .02 - .06 * hash(i, x), bark = elder ? r - 2 : Math.min((outline[k % A] * (1 - u) + outline[(k + 1) % A] * u) * r, out - .3);
     // (soft, never a band: its crest wanders a little round the tree, and its foot never stands past the wall)
     const top = 1.1 * (.78 + .48 * (soft(w * 3, x) * .6 + soft(w * 7, z) * .4));
     // The Elder's walkable slope ends at the wall, with flat hidden land
     // inside. Carry its height up to the bark instead of sinking under it.
-    const edge = a => land(x + Math.cos(a) * (wall + .001), z + Math.sin(a) * (wall + .001)) ?? FLOOR;
-    // At a boundary between two ten-degree sectors cover the higher shoulder.
-    const rim = elder ? Math.max(edge(w - .001), edge(w + .001)) : edge(w);
+    const rim = land(x + Math.cos(w) * (wall + .001), z + Math.sin(w) * (wall + .001)) ?? FLOOR;
     for (let j = 0; j <= last; j++) {
       // from the wall's foot (j 0, a little under the moss, its slope easing out into the floor) up the bank's round shoulder
       // to the bark (j R - 1), and on up into the trunk (j R), so it lies against the tree and never stands as a shelf
@@ -1429,8 +1448,9 @@ export async function buildLand(group, toon, files, phone = false) {
       // At the brook the sculpted foot can hang between his head and the eye even when the
       // line to his chest is clear. Keep the collision grid, but open the same sight line as the rim.
       const open = underRoot(run.hero);
-      // Extend the cut only beyond the west lip. On the spiral keep the bark behind his head.
-      atBank.value = open ? THREE.MathUtils.clamp(RAMP.x - RAMP.r1 - run.hero.x, 0, 1) : 0;
+      // Beyond the room the Elder's shoulder can slide him through a rim
+      // trunk. As on the west bank, keep the cut open past his boots there.
+      atBank.value = open ? THREE.MathUtils.clamp(RAMP.x - RAMP.r1 - run.hero.x, 0, 1) : elderRimCut(run.hero);
       greatTree.material = open ? softBark : bark;
       // Under the roof the far giants are teal silhouettes.
       const inside = run.part === 'forest';

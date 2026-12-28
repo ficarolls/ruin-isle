@@ -158,6 +158,39 @@ test('the forest land builds whole, inside and from outside', async t => {
         assert.ok(!hit, `standing in ${hit?.object.name} at ${x},${z}`);
       }
     });
+    await t.test('the eye sees the sloping coast past the last walkable cell', () => {
+      const mesh = group.getObjectByName('forest-land');
+      const down = new THREE.Raycaster(new THREE.Vector3(), new THREE.Vector3(0, -1, 0));
+      // Wander 7, descending to the sea. The cell has one or more wet corners,
+      // so there is no footing here even where the face still stands above water.
+      for (const [x, z] of [[-204.7, -167.1], [-204.5, -167.4], [-205, -167]]) {
+        assert.equal(ground(x, z), null);
+        down.ray.origin.set(x, 30, z);
+        const y = down.intersectObject(mesh, false)[0]?.point.y;
+        assert.ok(y > 0, `missing shore at ${x},${z}`);
+        assert.ok(Math.abs(forestView.drawn(x, z) - y) < .001, `shore at ${x},${z} stands at ${y}`);
+        assert.ok(forestView.eyeBlock(x, y - .1, z, null, true));
+        assert.equal(forestView.eyeBlock(x, y + .5, z, null, true), '');
+        assert.ok(forestView.eyeBlock(x, y + .5, z, null));
+        assert.equal(forestView.eyeBlock(x, y + 1.1, z, null), '');
+      }
+    });
+    await t.test('the Elder leaves the low side of the step clear through the rim', () => {
+      // The return around the foot crosses the 225-degree step. A single
+      // shared shoulder used to come .82 m up the leg on the lower side.
+      const bank = group.getObjectByName('forest-great');
+      const down = new THREE.Raycaster(new THREE.Vector3(), new THREE.Vector3(0, -1, 0), 0, 6);
+      for (const [x, z] of [[-178.81, -280.72], [-178.72, -280.81]]) {
+        down.ray.origin.set(x, 19, z);
+        const top = down.intersectObject(bank, false)[0]?.point.y ?? 14;
+        assert.ok(Math.abs(top - ground(x, z)) < .05, `shoulder at ${x},${z}: ${top}`);
+      }
+      const cut = group.getObjectByName('forest-rims').material.userData.uniforms.uBank;
+      for (const [x, z, expected] of [[-172.51, -285.2, 1], [-174.52, -284.67, 1], [-167.91, -286.85, 0]]) {
+        land.update({ hero: { x, y: ground(x, z), z }, part: 'forest', lit: [], tick: 1 });
+        assert.equal(cut.value, expected);
+      }
+    });
     await t.test('the west cliff looks out to sea between the grounded trees', () => {
       land.update({ hero: { x: -221, y: 14, z: -224 }, part: 'forest', lit: [], tick: 1 });
       const backdrop = ['forest-rims', 'forest-edge-wall', 'forest-glade-wall', 'forest-trunks-far']
@@ -171,21 +204,6 @@ test('the forest land builds whole, inside and from outside', async t => {
     });
     checkBank(group.getObjectByName('forest-land'));
     checkBank(group.getObjectByName('forest-hill'));
-    await t.test('the eye sees the sloping coast past the last walkable cell', () => {
-      const mesh = group.getObjectByName('forest-land');
-      const down = new THREE.Raycaster(new THREE.Vector3(), new THREE.Vector3(0, -1, 0));
-      // Wander 7, descending to the sea. The cell has one or more wet corners,
-      // so there is no footing here even where the face still stands above water.
-      for (const [x, z] of [[-204.7, -167.1], [-204.5, -167.4], [-205, -167]]) {
-        assert.equal(ground(x, z), null);
-        down.ray.origin.set(x, 30, z);
-        const y = down.intersectObject(mesh, false)[0]?.point.y;
-        assert.ok(y > 0, `missing shore at ${x},${z}`);
-        assert.ok(Math.abs(forestView.drawn(x, z) - y) < .001, `shore at ${x},${z} stands at ${y}`);
-        assert.ok(forestView.eyeBlock(x, y - .1, z, null, true));
-        assert.equal(forestView.eyeBlock(x, y + .5, z, null), '');
-      }
-    });
     await t.test('the chase eye tests the visible hill on leaving the wood', () => {
       // On the way to the Hearth the hill replaces the wood at x = -72. Its hidden trunks used to
       // stop the chase eye even after the hero crossed that seam (seed 7, portrait).
