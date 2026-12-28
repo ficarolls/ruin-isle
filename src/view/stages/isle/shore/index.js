@@ -312,42 +312,112 @@ function beam(a, b, w, colour) {
   return g;
 }
 
+/** A list of triangles (each three [x, y, z]) as one flat-shaded tinted geometry. */
+function facets(tris, colours) {
+  const pos = new Float32Array(tris.length * 9), tint = new Float32Array(tris.length * 9);
+  tris.forEach((t, i) => t.forEach((v, k) => { pos.set(v, i * 9 + k * 3); tint.set(colours[i], i * 9 + k * 3); }));
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  g.setAttribute('_tint', new THREE.BufferAttribute(tint, 3));
+  g.computeVertexNormals();
+  return g;
+}
+
 /**
- * The floater as a bridge, in its own frame (its walk's top at 0, its length along z, its bow north at -z): a dark
- * hull, planks along the way with their seams, a rope on posts along each side sagging between them, and at its bow a
- * tall post with a lantern that shows its far end from the bar.
+ * The floater as a SHIP, in its own frame (its walk's top at 0, its length along z, her bow north at -z): the third
+ * blind player crossed her as "a jetty", and the riddle hangs on her being a ship that swims. From 60 m: a rounded hull
+ * of strakes whose keel sweeps up to bow and stern, a planked bulwark whose sheer rises to both ends (it also says
+ * "not here" from the side), a broken mast leaning out over her side with a rag of sail, the lantern on its post at
+ * the bow, her name on the bow. Her walk is as the rules have it: planks the full beam, end to end.
  */
+const SHIP = { keel: -3.3, ends: -1.1, sheer: .85, rise: { bow: 1.5, stern: 1.05 }, mast: { x: 1.15, z: -3.5 } };
 function bridgeGeometry() {
   const L = FLOATER.long / 2, W = FLOATER.beam / 2, parts = [];
-  parts.push(block(-W + .05, W - .05, -2.6, -.42, -L + .4, L - .4, TINT.hull));
-  parts.push(block(-W + .3, W - .3, -3.4, -2.6, -L + 1.2, L - 1.2, TINT.hull));
-  // Bow and stern: the hull's ends drawn in, so it reads as a boat and not a box.
-  parts.push(block(-W + .5, W - .5, -2.2, -.42, -L, -L + .4, TINT.hull), block(-W + .5, W - .5, -2.2, -.42, L - .4, L, TINT.hull));
+  // The hull: sections along her length, each from the deck's edge round the bilge to the keel; the keel sweeps up to
+  // both ends (more sharply at the bow), and below the deck the sections draw in toward the ends: a ship, not a box.
+  // At the deck's edge she keeps the full beam, where her walk and bulwark stand.
+  const stations = 14, segs = 5, tris = [], colours = [];
+  const depth = z => { const e = Math.abs(z) / L, k = z < 0 ? 1.25 : 1; return SHIP.keel + (SHIP.ends - SHIP.keel) * Math.pow(e, 2.4 * k); };
+  const half = (z, u) => { const e = Math.abs(z) / L; return W * (1 - .5 * Math.pow(e, 3) * Math.min(1, u * 2.5)) * Math.cos(u * Math.PI / 2) ** .7; };
+  const at = (i, j, side) => {
+    const z = -L + 2 * L * i / stations, u = j / segs, d = depth(z);
+    return [side * half(z, u), -.42 + (d + .42) * Math.sin(u * Math.PI / 2), z];
+  };
+  for (const side of [-1, 1]) for (let i = 0; i < stations; i++) for (let j = 0; j < segs; j++) {
+    const a = at(i, j, side), b = at(i + 1, j, side), c = at(i, j + 1, side), d = at(i + 1, j + 1, side);
+    const shade = TINT.hull.map(v => v * (j % 2 ? .82 : 1.08));
+    if (side > 0) tris.push([a, c, b], [b, c, d]); else tris.push([a, b, c], [b, d, c]);
+    colours.push(shade, shade);
+  }
+  // Bow and stern closed: each end a fan from the deck's edges down to the keel.
+  for (const [i, sign] of [[0, -1], [stations, 1]]) for (let j = 0; j < segs; j++) {
+    const a = at(i, j, -1), b = at(i, j + 1, -1), c = at(i, j, 1), d = at(i, j + 1, 1);
+    if (sign < 0) tris.push([a, c, b], [b, c, d]); else tris.push([a, b, c], [b, d, c]);
+    colours.push(TINT.hull, TINT.hull);
+  }
+  parts.push(facets(tris, colours));
+  // Her walk, as before: planks the full beam with their seams, cross battens under the edge.
   const planks = 7, pw = (2 * W) / planks;
   for (let i = 0; i < planks; i++) {
     const x0 = -W + i * pw + .025, shade = .92 + .12 * ((i * 37) % 5) / 4;
     parts.push(block(x0, x0 + pw - .05, -.42, 0, -L + (i % 2) * .3, L - ((i + 1) % 2) * .3, TINT.floater.map(c => c * shade)));
   }
-  // Cross battens under the edge every two metres: the rhythm of a deck seen from the side.
   for (let z = -L + 1; z <= L - 1; z += 2) parts.push(block(-W - .06, W + .06, -.62, -.42, z - .12, z + .12, TINT.deck));
-  // Posts and sagging ropes.
-  const posts = 9, step = (2 * L - 1) / (posts - 1);
+  // The bulwark: her topside, a closed planked wall where the rules' rail stands (a fence of boards read as a jetty), in
+  // the hull's dark with one pale strake, its top rising high to the bow and less to the stern (the sheer), a cap rail
+  // over it; the stanchions only inside, where he walks.
+  const n = 13;
   for (const side of [-1, 1]) {
     const x = side * (W - .12);
-    for (let i = 0; i < posts; i++) {
-      const z = -L + .5 + i * step;
-      parts.push(block(x - .08, x + .08, -.1, 1.05, z - .08, z + .08, TINT.deck));
-      if (i < posts - 1) {
-        const z1 = z + step, mid = (z + z1) / 2;
-        parts.push(beam([x, .98, z], [x, .8, mid], .05, TINT.rope), beam([x, .8, mid], [x, .98, z1], .05, TINT.rope));
-      }
+    for (let i = 0; i < n; i++) {
+      const z0 = -L + 2 * L * i / n, z1 = -L + 2 * L * (i + 1) / n, mid = (z0 + z1) / 2, e = Math.abs(mid) / L;
+      const top = SHIP.sheer + (mid < 0 ? SHIP.rise.bow : SHIP.rise.stern) * Math.pow(e, 3);
+      parts.push(block(x - .07, x + .07, -.42, top - .1, z0, z1 + .01, TINT.hull.map(v => v * 1.2)));
+      parts.push(block(x - .08, x + .08, top * .45, top * .45 + .12, z0, z1 + .01, TINT.deck.map(v => v * 1.15)));
+      parts.push(block(x - .12, x + .12, top - .1, top, z0, z1 + .01, TINT.deck));
+      parts.push(block(x - side * .16 - .06, x - side * .16 + .06, -.1, top - .1, z0 - .06, z0 + .06, TINT.deck));
     }
   }
+  // The mast: broken, its foot against the bulwark, leaning out over her side and aft; a yard hangs from it, a rag of
+  // sail from the yard, torn.
+  const m = SHIP.mast, foot = [m.x, 0, m.z], top = [m.x + 2.6, 6.4, m.z + 1.4];
+  parts.push(beam(foot, top, .32, TINT.deck.map(v => v * .8)));
+  const yardMid = [m.x + 2.1, 5.2, m.z + 1.1];
+  parts.push(beam([yardMid[0] - .4, yardMid[1] + .3, yardMid[2] - 2.4], [yardMid[0] + .4, yardMid[1] - .3, yardMid[2] + 2.4], .14, TINT.deck));
+  const sail = TINT.rope.map(v => v * 1.15), rag = [];
+  const yz = t => [yardMid[0] - .4 + .8 * t, yardMid[1] + .3 - .6 * t, yardMid[2] - 2.4 + 4.8 * t];
+  for (const [t0, t1, drop] of [[0, .3, 2.6], [.3, .55, 1.4], [.6, .95, 2.1]]) {
+    const a = yz(t0), b = yz(t1), lowA = [a[0] + .35, a[1] - drop, a[2] + .1], lowB = [b[0] + .25, b[1] - drop * .7, b[2] - .1];
+    rag.push([a, b, lowA], [b, lowB, lowA], [a, lowA, b], [b, lowA, lowB]);
+  }
+  parts.push(facets(rag, rag.map(() => sail)));
   // The bow's tall post, its arm and the lantern's frame (its flame is its own: LANTERN).
   parts.push(block(.9, 1.12, -.1, 3.1, -L + .3, -L + .52, TINT.deck), block(.05, 1.12, 2.92, 3.08, -L + .33, -L + .49, TINT.deck));
   parts.push(block(.12, .48, 2.22, 2.3, -L + .23, -L + .59, TINT.iron), block(.12, .48, 2.72, 2.82, -L + .23, -L + .59, TINT.iron));
   for (const [dx, dz] of [[.12, .23], [.44, .23], [.12, .55], [.44, .55]]) parts.push(block(dx, dx + .04, 2.3, 2.72, -L + dz, -L + dz + .04, TINT.iron));
   return mergeGeometries(parts);
+}
+/** Her name on both sides of the bow, painted pale on a dark board (one small texture, one draw). */
+function nameBoards() {
+  if (typeof document === 'undefined') return new THREE.Group();
+  const canvas = document.createElement('canvas');
+  canvas.width = 256; canvas.height = 48;
+  const c = canvas.getContext('2d');
+  c.fillStyle = '#2b2622'; c.fillRect(0, 0, 256, 48);
+  c.fillStyle = '#d8cfbd'; c.font = 'bold 30px serif'; c.textAlign = 'center'; c.textBaseline = 'middle';
+  c.fillText('PATIENCE', 128, 26);
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  const L = FLOATER.long / 2, W = FLOATER.beam / 2, boards = [];
+  for (const side of [-1, 1]) {
+    const g = new THREE.PlaneGeometry(1.9, .36);
+    g.rotateY(side * Math.PI / 2);
+    g.translate(side * (W + .02), SHIP.sheer * .3, -L + 2.4);
+    boards.push(g);
+  }
+  const mesh = new THREE.Mesh(mergeGeometries(boards), new THREE.MeshLambertMaterial({ map: texture }));
+  mesh.name = 'shore-ship-name';
+  return mesh;
 }
 /** Where the lantern's flame hangs in the floater's frame. */
 const LANTERN = [.3, 2.5, -FLOATER.long / 2 + .41];
@@ -542,6 +612,23 @@ void main() {
 
 /** The floater's mooring on its bar: a post and a slack rope to its side, laid again only when the ship has moved. */
 const MOOR = { x: FLOATER_AT.bar.x + FLOATER.beam / 2 + 3.2, z: FLOATER_AT.bar.z + 9 };
+/**
+ * A pennant on a tall pole beside the foot of her stern ramp where she lies across the gut: the way aboard, seen from
+ * the deck and from beside her hull (the third blind player spent 1.5 minutes against her side looking for it). Pale,
+ * never red (the cloak's) nor gold (the fire's); it stirs in the wind.
+ */
+function makePennant(tinted) {
+  const x = FLOATER_AT.gut.x + FLOATER.beam / 2 + .9, z = FLOATER_AT.gut.z + FLOATER.long / 2 + RAMP_RUN - .6;
+  const y = land(x, z) ?? -.5, group = new THREE.Group();
+  group.position.set(x, y, z);
+  const pole = new THREE.Mesh(mergeGeometries([beam([0, 0, 0], [0, 5.2, 0], .12, TINT.deck), block(-.2, .2, 0, .25, -.2, .2, TINT.hull)]), tinted('shore-floater'));
+  pole.name = 'shore-pennant-pole';
+  const flag = new THREE.Mesh(facets([[[0, 0, 0], [0, -.7, 0], [1.8, -.35, 0]], [[0, 0, 0], [1.8, -.35, 0], [0, -.7, 0]]], [[.78, .76, .7], [.78, .76, .7]]), tinted('shore-floater'));
+  flag.position.y = 5.1;
+  flag.name = 'shore-pennant';
+  group.add(pole, flag);
+  return { group, flag };
+}
 function makeMooring(tinted) {
   const group = new THREE.Group(), material = tinted('shore-floater');
   const foot = land(MOOR.x, MOOR.z) ?? -.5;
@@ -638,8 +725,9 @@ export const shoreView = {
     const lantern = new THREE.Mesh(new THREE.SphereGeometry(.13, 10, 6), new THREE.MeshBasicMaterial({ color: new THREE.Color(1.6, 1.15, .55) }));
     lantern.position.set(...LANTERN);
     lantern.name = 'shore-lantern';
-    floater.add(lantern);
-    const mooring = makeMooring(tinted);
+    floater.add(lantern, nameBoards());
+    const mooring = makeMooring(tinted), pennant = makePennant(tinted);
+    group.add(pennant.group);
     group.add(mooring.group);
     const ramp = new THREE.Mesh(rampGeometry(), tinted('shore-floater'));
     ramp.name = 'shore-ramp';
@@ -699,6 +787,7 @@ export const shoreView = {
         fall.value += (wantFall - fall.value) * .02;
         dawn.visible = s.dawn !== 'taken';
         if (dawn.visible) dawnBody.update(run.tick ?? 0);
+        pennant.flag.rotation.y = Math.sin((run.tick ?? 0) * .045) * .35 + Math.sin((run.tick ?? 0) * .13) * .1;
         // The Dawn's light while it lies there; its shaft full while the hole stands out of the water.
         dawnOn.value.w = dawn.visible ? 1 : 0;
         const over = levels(s.tide).ahead;
