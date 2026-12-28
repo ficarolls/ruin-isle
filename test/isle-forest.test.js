@@ -5,7 +5,7 @@ import { keepIsle } from '../src/story.js';
 import { floor } from '../src/levels/ground.js';
 import { LEVELS } from '../src/levels/index.js';
 import { worldOf, whole } from '../src/toys.js';
-import { BOUNDS, EMBER, FLOOR, GLADE, POOL, SPOTS, inBed, land } from '../src/levels/isle/forest/land.js';
+import { BOUNDS, ELDER, EMBER, FLOOR, GLADE, POOL, SPOTS, inBed, land } from '../src/levels/isle/forest/land.js';
 import { MUSHROOMS, RIDDLE } from '../src/levels/isle/forest/toys.js';
 import { ROOTS, SLEEP_ROOT, STATIONS, TORCHES, onBoard, points } from '../src/levels/isle/forest/antler.js';
 import { FOREST_LINES } from '../src/levels/isle/forest/words.js';
@@ -638,6 +638,26 @@ test('the rims hold foes in: one thrown out into the wings walks back in, and a 
     }
   }
 });
+
+for (const running of [false, true]) {
+  test(`the Elder's 225° root shoulder lets him return ${running ? 'at a run' : 'without input'}`, async () => {
+    const { outside } = await import('../src/levels/isle/forest/rooms.js');
+    const run = forestRun(7), h = run.hero;
+    run.enemies = [];
+    // On the return from the north rim, just before the root widens from 12.2 to 12.8 m.
+    put(run, -178.81, -280.72, FLOOR);
+    assert.ok(outside(h.x, h.z) > 0);
+    for (let i = 0; i < 360 && outside(h.x, h.z) > 0; i++) {
+      const { x, z } = h, dx = x - ELDER.x, dz = z - ELDER.z, d = Math.hypot(dx, dz);
+      step(run, running ? { x: -dz / d, z: dx / d, run: true } : {});
+      assert.ok(Math.hypot(h.x - ELDER.x, h.z - ELDER.z) >= ELDER.r + run.tuning.hero.radius - .0001);
+      // At most the slide (5 m/s) plus the run (8 m/s) in a tick.
+      assert.ok(Math.hypot(h.x - x, h.z - z) <= (running ? 13 : 5) / 60 + .0001);
+    }
+    assert.equal(outside(h.x, h.z), 0, `still outside at ${h.x}, ${h.z}`);
+    assert.equal(run.part, 'forest');
+  });
+}
 
 test("walked over the Elder's ground mushroom toward him, the hop never sets him down inside his roots (no shove out of them)", () => {
   for (const [x, z, fx, fz] of [[-152, -268.4, -1, 0], [-150, -262, -.7, -.7]]) {

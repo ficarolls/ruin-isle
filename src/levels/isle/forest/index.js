@@ -14,6 +14,10 @@ function roundElder(x, z, { gx, gz }) {
   let tx = gx + into * ux, tz = gz + into * uz;
   if (Math.hypot(tx, tz) < .2) { tx = -uz; tz = ux; }
   const n = Math.hypot(tx, tz);
+  // A wider root in the next sector can stop even a tangential slide.
+  // Look one body radius along it and slide out until the shoulder clears.
+  const ahead = Math.atan2(dz + .35 * tz / n, dx + .35 * tx / n);
+  if (d < elderFoot(ahead)) return { gx: ux, gz: uz };
   return { gx: tx / n, gz: tz / n };
 }
 
