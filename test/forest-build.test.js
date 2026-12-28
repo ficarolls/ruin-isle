@@ -170,6 +170,12 @@ test('the forest land builds whole, inside and from outside', async t => {
           }
         }
       }
+      // Extend the rim cut down to his boots on the way out of the brook (1161),
+      // but keep the wood behind his head when he stands against the trunk (1180).
+      land.update({ ...run, hero: { x: -142.78, y: 13.62, z: -212.55 } });
+      assert.equal(tree.material.userData.uniforms.uBank.value, 1);
+      land.update({ ...run, hero: { x: -132.44, y: 14.92, z: -211.27 } });
+      assert.equal(tree.material.userData.uniforms.uBank.value, 0);
       land.update({ ...run, hero: { x: -122, y: 14, z: -222 } });
       assert.equal(tree.material, bark);
     });
@@ -215,6 +221,25 @@ test('the forest land builds whole, inside and from outside', async t => {
         if (tick % 30 === 0) seeBend(group, cam, a * 180 / Math.PI + 8);
       }
       assert.equal(h.on, 2902);
+    });
+    await t.test('the start of the root meets the bank under both boots', () => {
+      // The idle pose straddles the start angle. His centre sets both boots' height:
+      // just across the angle the rules return the upper deck, 16 m overhead.
+      const x = -131.46, z = -209.79, y = ground(x, z);
+      assert.ok(Math.abs(y - 14.04) < .01);
+      const ray = new THREE.Raycaster(new THREE.Vector3(), new THREE.Vector3(0, -1, 0), 0, 1.5);
+      const meshes = ['forest-ramp-root', 'forest-land'].map(name => group.getObjectByName(name));
+      for (const offset of [0, .1, .2, .3]) {
+        ray.ray.origin.set(x + offset, y + 1, z);
+        const hit = ray.intersectObjects(meshes, false)[0];
+        assert.ok(hit && Math.abs(hit.point.y - y) < .15, `step at +${offset}: ${hit?.point.y}`);
+      }
+    });
+    await t.test('steering from the new picture clears the inner wall on the way in', () => {
+      // The same keys, now relative to the new picture at the bank, land closer to the wall.
+      const { move, at } = spiralAttempt(-131.315, -209.514, -2.923, 4948);
+      move(66, -.216612, -.976258);
+      at(-132.45, -211.26);
     });
     await t.test('the brook has no steps between the water slices at either end of the pool', () => {
       const water = group.getObjectByName('forest-water');
