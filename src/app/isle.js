@@ -2,10 +2,10 @@
 // the map drawn in as Tavi goes, the lessons taught once, and the save of version 2, written at every lasting change,
 // at most once a second, and when the page hides. The rules know none of this (src/story.js is their side).
 import { atColdBowl } from './screens.js';
-import { keepIsle, silent, hushOf, memoriesDone } from '../story.js';
+import { keepIsle, silent, hushOf, memoriesDone, QUIET } from '../story.js';
 import { LOOSE, PAGES, createFallWatch, pageById, record } from './book.js';
 import { keepMap, see } from './map.js';
-import { createTalk } from './talk.js';
+import { createTalk, exchangeOf } from './talk.js';
 import { ISLE_LESSONS, clearIsleSave, emptyIsle, readIsleSave, writeIsleSave } from './save.js';
 import { LEVELS, isIsle } from '../levels/index.js';
 
@@ -39,9 +39,12 @@ export function createIsle({ ui, storage, settings, cue = () => {}, report = () 
     // What lasts now, not at the last mark: a gift chosen a moment ago is in it.
     // The lab's yard keeps nothing.
     if (current && isIsle(current.level) && !LEVELS[current.level].lab) save.game = keepIsle(current);
+    // Continue can start the same checkpoint twice (menu backdrop, then play).
+    // Replace its lines only when writing a new snapshot, never on reading one.
+    save.owed = owed();
     const where = storage();
     if (!where) return;
-    writeIsleSave(where, { game: save.game, book: save.book, map: keepMap(save.map), lessons: [...taught], flick: talk.said, owed: talk.owed() });
+    writeIsleSave(where, { game: save.game, book: save.book, map: keepMap(save.map), lessons: [...taught], flick: talk.said, owed: save.owed });
   };
   const learn = name => { if (!taught.has(name)) { taught.add(name); mark(); } pending = pending.filter(n => n !== name); };
   const teach = name => { if (ISLE_LESSONS.includes(name) && !taught.has(name) && !pending.includes(name)) pending.push(name); };
@@ -54,7 +57,27 @@ export function createIsle({ ui, storage, settings, cue = () => {}, report = () 
     fight: fighting(run), hush: hushOf(run), memories: memoriesDone(run), mended: !!run.tale?.mended, over: !!run.tale?.over
   });
   // Banter that came in the calm after a memory waits for its end (the last two, in order), then is said.
-  let waiting = [], held = [];
+  let waiting = [], held = [], reveal = [];
+  // Only the last exchange is consumed on its voice cue. Ordinary dialogue
+  // keeps the current subtitle on Continue as before.
+  function owed() {
+    const ids = talk.owed();
+    const line = talk.current;
+    if (line && line.who === 'flick' && hushOf(current) === 'quiet' &&
+        ids[0] === line.id && lastHeard === `${line.who}|${line.text}`) ids.shift();
+    return [...ids, ...reveal];
+  }
+  // The pause is part of the play clock. Both its origin and the unspoken
+  // suffix survive Continue in the existing quietUntil and owed fields.
+  const pause = run => run.tale.clock < run.tale.quietUntil - QUIET + 180;
+  function filterQuiet(run) {
+    const silentNow = hushOf(run) === 'quiet';
+    talk.silence(silentNow);
+    if (!silentNow) return;
+    waiting.length = 0;
+    for (const e of held) talk.say(e.line, now());
+    held.length = 0;
+  }
   function notice(name, run) {
     if (hushOf(run) === 'calm') { waiting = [...waiting.filter(n => n !== name), name].slice(-2); return 'busy'; }
     const said = talk.notice(name, now(), context(run));
@@ -97,6 +120,8 @@ export function createIsle({ ui, storage, settings, cue = () => {}, report = () 
       current = run;
       watch = createFallWatch();
       talk.clear({ story: false });
+      waiting = []; held = []; reveal = []; lastHeard = '';
+      filterQuiet(run);
       card = null;
       ui['fall-card'].hidden = true;
       pots = 0; cloakAt = null; glided = false; awakeIds = new Set(run.enemies.filter(e => e.hp > 0 && !e.guardian).map(e => e.id)); still = 0; highIn = new Set(); pending = [];
@@ -105,8 +130,12 @@ export function createIsle({ ui, storage, settings, cue = () => {}, report = () 
       // What was won but not yet tried is taught again after a reload.
       for (const [name, has] of [...Object.entries(run.powers ?? {}), ...Object.entries(run.arts ?? {})]) if (has) teach(name);
       // Story lines owed when the page closed are said again (Flick's revelation, the reconciliation).
-      for (const id of save.owed ?? []) talk.say(id, now(), { only: true });
-      save.owed = [];
+      for (const id of save.owed ?? []) {
+        // The lesson starts over on Continue, including the exchange at the sword.
+        if (run.tale?.memory === 3 && id.startsWith('m3')) continue;
+        if (hushOf(run) === 'quiet' && pause(run) && id === 'm3Tavi') reveal = exchangeOf(id).map(line => line.name);
+        if (!reveal.includes(id)) talk.say(id, now(), { only: true });
+      }
       setTimeout(preload, 4000);
     },
     /** New Game: the save is erased whole. */
@@ -118,17 +147,25 @@ export function createIsle({ ui, storage, settings, cue = () => {}, report = () 
       pending = [];
       // The old run is gone with its save: a page hidden during the new prologue must not write it back.
       current = null;
+      reveal = [];
+      talk.clear({ story: false });
       dirty = false;
       talk = createTalk({ rate: () => settings().flick, said: save.flick, captions });
     },
     /** The events of one step of the isle. */
     events(events, run) {
       current = run;
+      filterQuiet(run);
       for (const e of events) {
         watch.event(e, run);
         switch (e.type) {
           case 'save': case 'card': case 'hunt': mark(); break;
           case 'say':
+            if (e.line === 'm3Tavi' && hushOf(run) === 'quiet' && pause(run)) {
+              reveal = exchangeOf(e.line).map(line => line.name);
+              mark();
+              break;
+            }
             // In the calm after a memory a place's line waits (the last two) and is said after it; the memory's own lines
             // (always) are said.
             if (!e.always && hushOf(run) === 'calm') { held = [...held.filter(x => x.line !== e.line), e].slice(-2); break; }
@@ -165,7 +202,10 @@ export function createIsle({ ui, storage, settings, cue = () => {}, report = () 
           case 'art': teach(e.name); mark(); break;
           // The memory taught the counter on its terrace: its hint goes with the memory (the glide's comes in its place).
           // Memory 2 taught the fall from the air: played, its hint is done; skipped, it waits for the first leap.
-          case 'memory': if (e.over && e.n === 2) { if (!e.skipped) learn('plunge'); } else if (e.over) learn('counter'); break;
+          case 'memory':
+            if (e.over && e.n === 1) learn('counter');
+            if (e.over && e.n === 2 && !e.skipped) learn('plunge');
+            break;
           case 'hive': if (e.state === 'home' || e.state === 'dropped') learn('hive'); break;
           case 'power':
             if (e.won) { teach(e.name); mark(); }
@@ -188,6 +228,12 @@ export function createIsle({ ui, storage, settings, cue = () => {}, report = () 
       current = run;
       clock += real;
       const t = now();
+      filterQuiet(run);
+      if (reveal.length && !pause(run)) {
+        talk.say(reveal[0], t);
+        reveal = [];
+        mark();
+      }
       watch.tick(run);
       if (run.tick % SEE_EVERY === 0 && see(save.map, run.hero.x, run.hero.z)) mark();
       // Standing still a long while; high above the sea; a long glide; a group beaten.
@@ -211,6 +257,7 @@ export function createIsle({ ui, storage, settings, cue = () => {}, report = () 
       const heard = line ? `${line.who}|${line.text}` : '';
       if (heard !== lastHeard) {
         lastHeard = heard;
+        if (hush === 'quiet') mark();
         if (line) cue({ type: 'voice', who: line.voice, words: line.text.split(/\s+/).length });
       }
       if (card) {
@@ -231,7 +278,8 @@ export function createIsle({ ui, storage, settings, cue = () => {}, report = () 
     want(run) {
       if (run?.tale?.offer) return 'help';
       // In the lesson of memory 1 its move stands on the screen until it is learned there.
-      if (run?.part === 'terrace' && run.story?.phase === 'lesson') return run.story.teach === 'plunge' ? 'plunge' : 'counter';
+      if (run?.part === 'terrace' && run.story?.phase === 'lesson') return run.story.n === 3 ? 'counter' : run.story.teach ?? 'counter';
+      if (run?.part === 'terrace' && run.story.phase === 'kneel') return 'finish';
       // Outside its lesson a memory can be passed over: held, the power button skips it.
       if (run?.part === 'terrace') return 'skip';
       // The cloak's lesson only where it is meant: at the crag's edge once Flick has said "Jump.". It is the line he

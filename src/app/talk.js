@@ -3,9 +3,13 @@
 // important and always delivered; Flick's banter keeps a pause after the last (25 s, or 60 s when he is set to
 // "rarely"), is silent in a fight unless it belongs there, waits at most 3 s, and never repeats a variant of its occasion
 // until all were said. While Flick keeps silent after M3, his banter is not said at all, waiting lines too; a story line
-// queued before the silence still is (his revelation).
+// in his own voice survives only if it is his revelation.
 import { createCaptions } from './captions.js';
 import { LINES, OCCASIONS, SPARK, VOICES, moodOf, nameOf, wordsOf } from './words.js';
+
+const banter = line => line.who === 'flick' && !line.important;
+const revelation = new Set(['m3Tavi', 'm3Know', 'm3Quiet']);
+const hushed = line => line.who === 'flick' && !revelation.has(line.name);
 
 export const SHOW = { base: 1.2, word: .25, wait: 3 };
 export const PAUSE = { often: 25, rarely: 60 };
@@ -45,6 +49,13 @@ export function createTalk({ rate = () => 'often', said = {}, captions = null } 
     captions.advance(clock === null ? 0 : Math.max(0, now - clock));
     clock = clock === null ? now : Math.max(clock, now);
   };
+  let silent = false;
+  function silence(on) {
+    if (on === silent) return;
+    silent = on;
+    captions.mute = on ? hushed : null;
+    if (on) captions.drop(hushed, { replies: true });
+  }
   const lastOf = {};
   const count = {};
 
@@ -78,14 +89,15 @@ export function createTalk({ rate = () => 'often', said = {}, captions = null } 
   }
 
   return {
-    said,
+    said, silence,
     /**
      * A story line by id (a place's `say { line }`), with the lines that follow it. While Flick keeps silent (`quiet`)
      * his own lines are left out; the others are said. Story lines once queued are always said.
      */
     say(id, now, { quiet = false, only = false, replace = false, interrupt = false } = {}) {
       sync(now);
-      const lines = (only ? exchangeOf(id).slice(0, 1) : exchangeOf(id)).filter(line => !quiet || line.who !== 'flick');
+      const lines = (only ? exchangeOf(id).slice(0, 1) : exchangeOf(id)).filter(line =>
+        silent ? !hushed(line) : !quiet || line.who !== 'flick');
       if (!lines.length) return false;
       captions.say(chain(lines), { replace, interrupt });
       return true;
@@ -99,7 +111,7 @@ export function createTalk({ rate = () => 'often', said = {}, captions = null } 
       sync(now);
       const occasion = OCCASIONS[name];
       if (!occasion) return 'busy';
-      if (hush === 'quiet') return 'quiet';
+      if (silent || hush === 'quiet') return 'quiet';
       // A hunt or a film: only what the story needs is said.
       if (hush && occasion.weight !== 'story') return 'busy';
       if (over) {
@@ -125,17 +137,17 @@ export function createTalk({ rate = () => 'often', said = {}, captions = null } 
     },
     /** After each frame: what shows now, or null. `quiet`: Flick's banter is not said; `memories` done. */
     tick(now, { quiet = false, hush = quiet ? 'quiet' : null, memories = 0 } = {}) {
-      quiet = !!hush;
-      // Silent, Flick's banter is not said: what waits goes, and what would open next is passed over.
-      const banter = line => line.who === 'flick' && !line.important;
-      captions.mute = quiet ? banter : null;
-      if (quiet) captions.drop(banter);
+      silence(hush === 'quiet');
+      if (!silent) {
+        captions.mute = hush ? banter : null;
+        if (hush) captions.drop(banter);
+      }
       sync(now);
       return shown(captions.line, memories);
     },
     /** A new place or a reload: nothing waits, nothing shows; with `story`, story lines waiting are kept. */
     clear({ story = true } = {}) {
-      if (!story) captions.reset();
+      if (!story) { silence(false); captions.mute = null; captions.reset(); }
       else captions.drop(line => !line.important);
     },
     /** The story lines not yet heard to their end, in order: what a save keeps so a reload says them. */

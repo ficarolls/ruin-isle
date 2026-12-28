@@ -77,7 +77,20 @@ export function createCaptions({ lines = LINES, speaker = who => SPEAKERS[who]?.
       return this.line;
     },
     /** Lines that are not to be said after all (Flick's banter in his silence): gone from the screen and the queue. */
-    drop(filter) {
+    drop(filter, { replies = false } = {}) {
+      if (replies) {
+        // Copy the links, never edit a definition shared by later conversations.
+        const keep = line => {
+          if (!line) return null;
+          const next = line.next ? keep(lineOf(line.next)) : null;
+          return filter(line) ? next : { ...line, next };
+        };
+        waiting = waiting.map(w => ({ ...w, line: keep(w.line) })).filter(w => w.line);
+        const current = keep(shown);
+        if (shown && filter(shown)) open(current);
+        else shown = current; // same speaker, same deadline, no second voice
+        return;
+      }
       waiting = waiting.filter(w => !filter(w.line));
       if (shown && filter(shown)) open(shown.next ? lineOf(shown.next) : null);
     },

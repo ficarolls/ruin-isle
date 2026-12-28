@@ -89,3 +89,39 @@ test('a line of the eye\'s look comes at once over a talk on screen; the talk is
   c.advance(lasts(lines.a) + .01);
   assert.equal(c.line.name, 'b', 'and its answer after it');
 });
+
+test('a silence trims replies by name and object without replaying the current voice or changing its deadline', () => {
+  const line = (who, next) => ({ who, text: 'One.', important: true, voice: true, next });
+  const lines = { first: line('a', 'middle'), middle: line('b', 'last'), last: line('c', 'tail'), tail: line('b') };
+  const voices = [], c = createCaptions({ lines, speak: name => { voices.push(name); return 0; } });
+  c.say('first');
+  c.say({ name: 'head', ...line('b', { name: 'answer', ...line('d', 'tail') }) });
+  c.advance(1);
+  c.drop(l => l.who === 'b', { replies: true });
+  assert.deepEqual(c.pending(), ['first', 'last', 'answer']);
+  assert.equal(c.advance(.81).name, 'last');
+  assert.equal(c.advance(2).name, 'answer');
+  assert.deepEqual(voices, ['first', 'last', 'answer']);
+  c.reset();
+  c.say('first');
+  assert.deepEqual(c.pending(), ['first', 'middle', 'last', 'tail']);
+  c.drop(l => ['a', 'b'].includes(l.who), { replies: true });
+  assert.equal(c.line.name, 'last');
+  assert.deepEqual(c.pending(), ['last']);
+  c.say('first');
+  c.drop(l => l.who === 'a');
+  assert.deepEqual(c.pending(), ['last']);
+});
+
+test('trimming preserves the age of waiting lines and advances past a removed speaker', () => {
+  const c = createCaptions();
+  c.say({ name: 'long', text: 'A long sentence occupying the screen.', who: 'a', important: true });
+  c.say({ name: 'late', text: 'Late.', who: 'b' });
+  c.advance(2.8);
+  c.drop(l => l.who === 'c', { replies: true });
+  assert.equal(c.advance(.6), null);
+  c.say({ name: 'off', text: 'Off.', who: 'a', important: true });
+  c.say({ name: 'on', text: 'On.', who: 'b', important: true });
+  c.drop(l => l.who === 'a', { replies: true });
+  assert.equal(c.line.name, 'on');
+});
