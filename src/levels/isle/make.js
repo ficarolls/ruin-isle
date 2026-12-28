@@ -257,10 +257,11 @@ export function makeIsle({ name, parts, first, lab = false, kept, extra = {} }) 
       const x0 = p.x, z0 = p.z, y0 = p.y ?? land(p.x, p.z) ?? SEA;
       if (go) { p.x += go[0]; p.z += go[1]; }
       if (!go || go[0] !== sx || go[1] !== sz) hit = true;
+      const x1 = p.x, z1 = p.z;
       settle(p, radius, gates, more);
       // A solid's push (a pot by a plinth) may shove the body into a wall of land, where it would sink and fall to the
-      // sea: then this step is not taken.
-      if (inWall(p, y0)) { p.x = x0; p.z = z0; hit = true; }
+      // sea: then the push is not taken, only the step (so a body pressed between the two still walks away).
+      if (inWall(p, y0)) { const free = !inWall({ x: x1, z: z1 }, y0); p.x = free ? x1 : x0; p.z = free ? z1 : z0; hit = true; }
       hit ||= p.hit;
     }
     p.hit = hit;
@@ -284,12 +285,16 @@ export function makeIsle({ name, parts, first, lab = false, kept, extra = {} }) 
       return place;
     }
     const part = run?.part ?? first;
-    // After a defeat: the fight's entrance or the last anchor passed, which the story keeps (src/story.js).
-    const back = run?.tale?.back?.part === part ? run.tale.back : null;
-    if (back) return { x: back.x, z: back.z, y: back.y, fx: back.fx, fz: back.fz };
+    // After a defeat: the fight's entrance or the last anchor passed, which the story keeps (src/story.js); also one of
+    // another part (he rested by the Hearth's fire and fell into the sea at the meadow's edge: not the crag's top).
+    const back = run?.tale?.back ?? null;
+    if (back && BY[back.part]) {
+      if (run && run.part !== back.part) enter(run, back.part);
+      return { x: back.x, z: back.z, y: back.y, fx: back.fx, fz: back.fz };
+    }
     const anchor = run?.parts?.[part]?.anchor ?? ANCHORS[part];
-    // A kept anchor is a safe place, which faces nowhere: the part's own anchor gives the way.
-    const way = ANCHORS[part];
+    // A kept anchor is a safe place, which faces nowhere: the part's own way there (`faceAt`), else its anchor's.
+    const way = (run && BY[part]?.faceAt?.(run, anchor.x, anchor.z)) ?? ANCHORS[part];
     return { x: anchor.x, z: anchor.z, y: anchor.y, fx: way.fx ?? 0, fz: way.fz ?? -1 };
   }
 
@@ -369,6 +374,8 @@ export function makeIsle({ name, parts, first, lab = false, kept, extra = {} }) 
     // Warm air: the parts' own, and what a part's story adds (the meadow's lit bowl).
     warm: run => { const more = run ? ready.flatMap(p => p.warmOf?.(run) ?? []) : []; return more.length ? [...WARM, ...more] : WARM; },
     closedGap, goTo,
+    /** Where the first flight's caught cloak brings him (a part's `firstLanding`: the Hearth's fire place), or null. */
+    firstLanding: ready.find(p => p.firstLanding)?.firstLanding ?? null,
     // Slopes too steep to stand on (over 45°): the part under (x, z) gives the way down, or null.
     steep: (x, z) => BY[partAt(x, z)]?.steep?.(x, z) ?? null,
     // Deep water above the sea (the cave's lake): its surface at (x, z), or null; the sea's rule reads it (sim.js).
@@ -384,6 +391,8 @@ export function makeIsle({ name, parts, first, lab = false, kept, extra = {} }) 
     aim: (run, shape) => scriptOf(run)?.aim?.(run, shape),
     // A fresh press of the power key by a thing that answers it (a door, a lectern): the part's action, not the Dawn.
     acts: run => !!scriptOf(run)?.acts?.(run),
+    /** The word on the power key for the nearby action (a door: Open), or null. */
+    actWord: run => scriptOf(run)?.actWord?.(run) ?? null,
     secretChests: parts.flatMap(p => p.script?.secretChests ?? []),
     ...(memory ? { memory } : {}), ...(hunt ? { hunt } : {}),
     // The things of each part that break, burn and fall, and the step's toys phase (toys.js).

@@ -14,11 +14,13 @@
 export const SPEAKERS = {
   flick: { name: 'Flick' }, tavi: { name: 'Tavi' }, orrin: { name: 'Orrin' }, keeper: { name: 'The Keeper' },
   halden: { name: 'Halden' }, king: { name: 'The Hollow King' }, crown: { name: 'The Crown' },
-  odd: { name: 'Granny Odd' }, pip: { name: 'Pip' }, dorn: { name: 'Dorn' }, mirel: { name: 'Captain Mirel' }
+  odd: { name: 'Granny Odd' }, warmer: { name: 'The Warmer' }, child: { name: 'The Child' }, heart: { name: 'The Tall One' }, pip: { name: 'Pip' }, dorn: { name: 'Dorn' }, mirel: { name: 'Captain Mirel' }
 };
 /** The short sound under each speaker's words (story.md, rules for words 6). */
 export const VOICES = { flick: 'flick', tavi: 'tavi', orrin: 'orrin', keeper: 'halden', halden: 'halden', king: 'king', crown: 'king',
-  odd: 'odd', pip: 'pip', dorn: 'dorn', mirel: 'mirel' };
+  odd: 'odd', pip: 'pip', dorn: 'dorn', mirel: 'mirel',
+  // The Hearth's warmer speaks with Granny Odd's voice sound until she has her own.
+  warmer: 'odd', child: 'child', heart: 'heart' };
 /** The caption of a speaker now: Halden is "The Keeper" until memory 2 is over. */
 export const nameOf = (who, memories = 0) => who === 'halden' && memories < 2 ? SPEAKERS.keeper.name : SPEAKERS[who]?.name ?? who;
 
@@ -155,6 +157,7 @@ export const LINES = {
   waveLine: story('FLICK', 'That white line. Run. Run now.'),
   floaterHint: story('FLICK', 'That ship wants to swim.'),
   bellsHint: story('FLICK', 'Two bells on that tower. Does the sea listen?'),
+  bellOther: story('FLICK', "That one's done its work. The other?"),
   tideHolds: story('FLICK', 'She\'s holding the sea. For us?'),
   tideMouth: story('FLICK', 'It\'s dark in there. Light it.'),
   tideHealed: story('TAVI', 'Thanks for the lift.'),
@@ -178,6 +181,20 @@ export const LINES = {
   hearthBack: story('FLICK', 'More windows. More people. Was that us?'),
   hearthRoof: story('FLICK', 'Roofs are roads now. I\'ve decided.'),
   hearthBook: story('FLICK', 'Someone wrote down every way you fell. Rude.'),
+  // The Hearth's people (isle-hearth): the power key by the warmer, once awake, three lines in turn; by a stone one,
+  // a knock and Flick, once.
+  warmer1: story('WARMER', 'Cold hands. Warm fire. Sit.'),
+  warmer2: story('WARMER', 'I was stone. It was very quiet.'),
+  warmer3: story('WARMER', 'The tall one waits. She won\'t say for whom.'),
+  // New lines for the author to read (isle-hearth): the child, awake from two fires, and the tall one, from three, to
+  // the power key in turn. The tall one's first comes only once the child's second was heard (levels/isle/hearth).
+  child1: story('CHILD', 'I counted the well\'s stones. Forty. Then I was stone.'),
+  child2: story('CHILD', 'She\'s waiting for Papa. I\'m waiting for lunch.'),
+  child3: story('CHILD', 'You glow. Do it again. Slower.'),
+  heart1: story('HEART', 'He went out with the boats. The boats came back.'),
+  heart2: story('HEART', 'Let her run. She stood still long enough.'),
+  heart3: story('HEART', 'Keep the fire, little lantern. I\'ll keep the road.'),
+  stoneNotYet: story('FLICK', 'Not yet. She needs more fire.'),
   // The first glide let go high: the cloak opens again on a new hold of jump.
   cloakAgain: story('FLICK', 'Jump again! Open the cloak!'),
   // The cave (isle-cave plan §9).
@@ -334,11 +351,11 @@ export const MOOD_OF = {
   spearWakes: 'scared', bowlOut: 'scared', bowlWhile: 'sad', jump: 'shout', jumpCloak: 'laugh', m1Handsome: 'proud',
   m3Hello: 'scared', m3Tavi: 'sad', m3Know: 'sad', m3Quiet: 'sad', mendThrew: 'sad', mendKnife: 'laugh', huntRun: 'scared',
   huntNoIdea: 'scared', notWhileLooking: 'scared', bridgeAlone: 'sad', bridgeMe: 'sad', bridgeAsk: 'sad', lanternOpen: 'sad',
-  lanternBye: 'proud', dawnAgain: 'idle', dawnPrettier: 'laugh', nibGone: 'sad', dawnTaken: 'proud', waveLine: 'scared', floaterHint: 'idle', bellsHint: 'idle', tideHolds: 'scared', tideMouth: 'idle', shellWho: 'sad', closed: 'scared', m3Warm: 'idle',
+  lanternBye: 'proud', dawnAgain: 'idle', dawnPrettier: 'laugh', nibGone: 'sad', dawnTaken: 'proud', waveLine: 'scared', floaterHint: 'idle', bellsHint: 'idle', bellOther: 'idle', tideHolds: 'scared', tideMouth: 'idle', shellWho: 'sad', closed: 'scared', m3Warm: 'idle',
   burn: 'scared', pots: 'laugh', timber: 'laugh', goat: 'laugh', idle: 'idle', high: 'proud', secret: 'proud', edge: 'laugh',
   low: 'scared', death: 'idle', sea: 'sad', counter: 'proud', kindle: 'laugh', glide: 'laugh', clear: 'idle', hearth: 'idle',
   temple: 'idle', guardAngry: 'scared', heapUp: 'proud', firstLook: 'proud', goatHead: 'scared', help: 'proud', spark: 'idle', clueWe: 'sad', clueRoad: 'scared', clueFlame: 'sad', hearthEnd: 'proud',
-  hearthKindle: 'proud', hearthBack: 'laugh', hearthRoof: 'laugh', hearthBook: 'laugh', cloakAgain: 'shout', wayHint: 'idle', lost: 'idle',
+  hearthKindle: 'proud', hearthBack: 'laugh', hearthRoof: 'laugh', hearthBook: 'laugh', cloakAgain: 'shout', wayHint: 'idle', lost: 'idle', stoneNotYet: 'sad',
   ...FOREST_MOODS
 };
 /** Flick's mood for a line or an occasion. */

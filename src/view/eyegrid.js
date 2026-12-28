@@ -57,6 +57,8 @@ export function makeEyeGrid(box, cell = .5) {
     },
     /** Empties the grid (a body laid anew in another pose). */
     clear() { bits.fill(0); },
+    /** Whether the cell (x, y, z) lies in is itself full (the drawing there, not its margin). */
+    at(x, y, z) { return full(Math.floor((x - box.x0) / cell), Math.floor((y - box.y0) / cell), Math.floor((z - box.z0) / cell)); },
     /** Whether a sphere of radius `r` round (x, y, z) touches a full cell. */
     touches(x, y, z, r = .45) {
       if (x < box.x0 - r || x > box.x1 + r || y < box.y0 - r || y > box.y1 + r || z < box.z0 - r || z > box.z1 + r) return false;

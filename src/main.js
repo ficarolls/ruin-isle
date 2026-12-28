@@ -666,7 +666,7 @@ function startRun(effect) {
     if (lessons) teacher.newGame();
     view.stage.shore?.release();
     (captions.reset(), sound.hush());
-    if (view.stage.mood) view.setMood(view.stage.mood, 3);      // the sun climbs as the player sets out
+    if (view.stage.mood) view.dayBack(run, 3);                  // the sun climbs as the player sets out (to his hour)
     sound.event({ type: 'start' });
     syncSoundScene(true);
     return;
@@ -704,7 +704,7 @@ function startRun(effect) {
   // A run that is not the shore's own, taken from the menu after the shore: the day is back, the temple alive.
   if (loadedStage === effect.level && effect.level === HOME && flow.state !== 'shore') {
     view.stage.shore?.release();
-    view.setMood(view.stage.mood);
+    view.dayBack(run);
   }
   if (loadedStage === effect.level) {
     view.reset(run, true);
@@ -722,8 +722,9 @@ function resultScreen() {
 }
 
 // The chapter's card on the Hearth's square, in the player's time (never in a pause): it waits until Flick's line has
-// been said and gone, then comes in over 1.5 s, stays 7.5 s to be read, and goes over 2.5 s.
-const CHAPTER = { after: .8, in: 1.5, hold: 7.5, out: 2.5, lineWait: 9 };
+// been said and gone, then comes in over 1.2 s, stays 4.5 s to be read, and goes over 1.8 s (two blind players found
+// 7.5 s too long over the picture).
+const CHAPTER = { after: .8, in: 1.2, hold: 4.5, out: 1.8, lineWait: 9 };
 const chapter = { state: null, t: 0, heard: false };
 function showChapterCard() { Object.assign(chapter, { state: 'wait', t: 0, heard: false }); }
 // The flight's title, the chapter's card and a caption with Flick's face are drawn once, all but unseen, in the first
@@ -984,7 +985,7 @@ Object.defineProperty(window, '__game', {
     return structuredClone({
       state, step: stepName, status, tick, seed, hero, hearts: hero.hearts, marks, mirrors, beam, gates, chests, cards, offer, stats, solved, wave, crumble, lastHit, focus, canPick: canPick(), device: input.device, scene: scene?.kind ?? null, sceneT: scene?.t ?? null, waiting: still, sound: sound.state, soundGaps: sound.gaps(), locked: input.locked,
       enemies: enemies.map(({ id, type, x, z, hp, state: s, stateTick, stateTicks, move, radius, fx, fz }) => ({ id, type, x, z, hp, state: s, stateTick, stateTicks, move, radius, fx, fz })),
-      taught, learned: teacher.done, camera: { yaw: rig.yaw, pitch: rig.pitch, x: rig.camera.position.x, y: rig.camera.position.y, z: rig.camera.position.z }, frame: view?.frame
+      taught, learned: teacher.done, day: view?.day?.(run) ?? null, camera: { yaw: rig.yaw, pitch: rig.pitch, x: rig.camera.position.x, y: rig.camera.position.y, z: rig.camera.position.z }, frame: view?.frame
     });
   }
 });

@@ -3,7 +3,7 @@
 // with every fire lit (its look, by run.lit); plinths, stairs, roofs and the belfry are walked; three doors open (two to
 // the power key, one to a blow of fire on its window lamp); a lectern holds the Book of Falls; two chests; no foe.
 import { BOX, GROUND, SPOT, WARM, land } from './land.js';
-import { BENCH, FIRE_PLACE, HOUSES, SQUARE } from './village.js';
+import { BENCH, CHILD, CHILD_PERIOD, FIGURES, FIRE_PLACE, HOUSES, SQUARE, WAKES, childOnLoop, folkNow } from './village.js';
 import { BOARDS, CHESTS, DOORS, LAMP, LECTERN, SHELLS, into, out } from './shell.js';
 import { villageColliders } from './solids.js';
 import { SECRET_CHESTS } from '../meadow/land.js';
@@ -43,8 +43,24 @@ function actionAt(run) {
     if (flat(hero, at) < NEAR_DOOR && Math.abs(hero.y - at.y) < .6) return { door: d.name };
   }
   if (flat(hero, LECTERN) < LECTERN.r && Math.abs(hero.y - LECTERN.y) < .6) return { lectern: true };
+  // The people: awake they answer, a stone one only knocks. The nearest of them, where each is now (the child runs).
+  const near = folkNow(run).filter(f => flat(hero, f) < f.r + NEAR_FOLK && Math.abs(hero.y - GROUND) < 1)
+    .sort((a, b) => flat(hero, a) - flat(hero, b))[0];
+  if (near) return near.awake ? { talk: near.name } : { stone: near.name };
   return null;
 }
+const NEAR_FOLK = 1.6;
+// Each says her lines in turn. The tall one says the first ("He went out with the boats...") only once the child's
+// second ("She's waiting for Papa...") has been heard: he laughs at the lunch first and understands after.
+const LINES = { warmer: ['warmer1', 'warmer2', 'warmer3'], child: ['child1', 'child2', 'child3'], heart: ['heart1', 'heart2', 'heart3'] };
+const COUNT = { warmer: 'talks', child: 'childTalks', heart: 'heartTalks' };
+function lineOf(story, name) {
+  const n = story[COUNT[name]] ?? 0, lines = name === 'heart' && (story.childTalks ?? 0) < 2 ? LINES.heart.slice(1) : LINES[name];
+  story[COUNT[name]] = n + 1;
+  return lines[n % lines.length];
+}
+// At three fires the tall one's stone breaks when he first comes up to her, not before: within this of her.
+const HEART_NEAR = 9;
 /** Where one stands to open a door: before it, on its plinth. */
 function doorPlace(d) {
   const h = SHELLS[d.house].door;
@@ -61,11 +77,22 @@ function reaches(run, chest) {
 /** The camp fire takes: from the lantern, once. */
 function kindleFire(run, events) {
   run.story.kindled = true;
-  events.push({ type: 'hearthFire', x: FIRE_PLACE.x, z: FIRE_PLACE.z }, { type: 'say', line: 'hearthKindle', always: true });
+  keepBack(run, FIRE_BACK);
+  events.push({ type: 'hearthFire', x: FIRE_PLACE.x, y: FIRE_PLACE.high, z: FIRE_PLACE.z }, { type: 'say', line: 'hearthKindle', always: true });
 }
-const KINDLE_AFTER = 150;
+const KINDLE_AFTER = 150, QUIET = 60;
+// Where he stands again after a defeat once he has sat by the fire or the bench (story.js reads tale.anchor): never
+// the crag's top again, the whole flight over (the Live Test came back there after resting in the Hearth).
+const FIRE_BACK = { x: FIRE_PLACE.x, z: FIRE_PLACE.z + FIRE_PLACE.r + 1.6, fx: 0, fz: -1 };
+const benchStand = { x: BENCH.x + .8, z: BENCH.z + .4 }, toFireFrom = p => { const d = Math.hypot(FIRE_PLACE.x - p.x, FIRE_PLACE.z - p.z); return { fx: (FIRE_PLACE.x - p.x) / d, fz: (FIRE_PLACE.z - p.z) / d }; };
+const BENCH_BACK = { ...benchStand, ...toFireFrom(benchStand) };
+function keepBack(run, place) {
+  if (!run.tale) return;
+  const y = land(place.x, place.z) ?? GROUND;
+  run.tale.anchor = { part: 'hearth', x: place.x, z: place.z, y, fx: place.fx, fz: place.fz };
+}
 const newStory = () => ({ landed: false, resting: false, smoke: false, flame: false, flameWait: 0, ended: false,
-  kindled: false, seen: 0, roof: false, book: false, found: [] });
+  kindled: false, quiet: 0, seen: 0, roof: false, book: false, found: [] });
 
 const lampTarget = { ...LAMP, low: LAMP.y - .4, high: LAMP.y + .4 };
 const fireTarget = { ...FIRE_PLACE, low: GROUND - .3, high: FIRE_PLACE.high + 1 };
@@ -101,6 +128,7 @@ const script = {
   setup: setupStory,
   enter: setupStory,
   acts: run => actionAt(run) !== null,
+  actWord: run => { const a = actionAt(run); return !a ? null : a.door ? 'Open' : a.lectern ? 'Read' : a.talk ? 'Talk' : 'Knock'; },
   update(run, events) {
     const { hero } = run, story = run.story;
     if (run.status !== 'play') return;
@@ -131,9 +159,26 @@ const script = {
     }
     // A moment later the lantern answers for the fire: it takes from Flick's own flame (the first rest on the bench
     // does the same for one who never came to the ring).
+    // It takes in front of him: within 6 m of the ring and facing it, a second of quiet, then the flame (a blind player
+    // walked on to the people and it took behind his back: the reward of the whole meadow, missed).
     if (warm && !story.kindled && story.flame) {
+      const d = flat(hero, FIRE_PLACE), facing = d > 1e-6 ? (hero.fx * (FIRE_PLACE.x - hero.x) + hero.fz * (FIRE_PLACE.z - hero.z)) / d : 1;
       if (story.flameWait > 0) story.flameWait--;
-      else if (flat(hero, FIRE_PLACE) < FIRE_PLACE.r + 5) kindleFire(run, events);
+      else if (story.quiet > 0) { if (--story.quiet === 0) kindleFire(run, events); }
+      else if (d < 6 && facing > .4 && !hero.air) story.quiet = QUIET;
+    }
+    // The child's run round the well at two and three fires: on while he is not by her; her place by the fire is free
+    // meanwhile (its solid a gate).
+    const running = look >= WAKES.child && look < 4;
+    run.gates['figure-child'] = running ? 'open' : 'shut';
+    if (running && (hero.air || flat(hero, childOnLoop(story.childRun ?? 0)) > CHILD.near)) story.childRun = ((story.childRun ?? 0) + 1) % CHILD_PERIOD;
+    // At three fires the tall one wakes as he comes up to her, in his sight: her stone breaks.
+    if (look === 3 && !story.heartUp && !hero.air) {
+      const heart = FIGURES.find(f => f.name === 'heart');
+      if (flat(hero, heart) < HEART_NEAR) {
+        story.heartUp = true;
+        events.push({ type: 'heartWakes', x: heart.x, y: GROUND + heart.tall * .6, z: heart.z }, { type: 'save', why: 'wake' });
+      }
     }
     // The bench by the fire: sit a moment, and the day is kept; once a visit, again after walking away. The first rest
     // after the meadow's fire lights the camp fire from Flick's lantern.
@@ -143,6 +188,7 @@ const script = {
       heal(run, hero.maxHearts, events);
       if (warm) events.push({ type: 'bench', x: BENCH.x, z: BENCH.z });
       if (warm && !story.kindled) kindleFire(run, events);
+      keepBack(run, BENCH_BACK);
       events.push({ type: 'save', why: 'rest' });
     } else if (story.resting && d > AWAY) story.resting = false;
     // The power key by a door or the lectern (sim.js reads it as the part's action: run.act).
@@ -154,6 +200,13 @@ const script = {
       } else if (act?.lectern) {
         events.push({ type: 'lectern' });
         if (!story.book) { story.book = true; events.push({ type: 'say', line: 'hearthBook' }); }
+      } else if (act?.talk) {
+        // She turns to him and says one short line, the next each time.
+        events.push({ type: 'folkTalk', name: act.talk, x: hero.x, z: hero.z }, { type: 'say', line: lineOf(story, act.talk), always: true });
+      } else if (act?.stone) {
+        const f = folkNow(run).find(g => g.name === act.stone);
+        events.push({ type: 'stoneKnock', name: act.stone, x: f.x, y: GROUND + f.tall * .6, z: f.z });
+        if (!story.knocked) { story.knocked = true; events.push({ type: 'say', line: 'stoneNotYet' }); }
       }
     }
     // Up on a roof for the first time.
@@ -189,6 +242,10 @@ const script = {
       events.push({ type: 'hearthDoor', name: 'lamp' }, { type: 'lamp', x: LAMP.x, z: LAMP.z, y: LAMP.y }, { type: 'save', why: 'door' });
     }
     if (run.story.kindled && reachesRing(shape, fireTarget)) kindle(run, events);
+    // A blow by a living villager: she only startles (no line).
+    for (const f of folkNow(run)) {
+      if (f.awake && flat(hero, f) < f.r + 2.4) { events.push({ type: 'folkStartle', name: f.name }); break; }
+    }
   },
   onChoose(run, id, events, chest) {
     if (CHESTS.some(c => c.name === chest) && !run.story.found.includes(chest)) run.story.found.push(chest);
@@ -200,7 +257,11 @@ export const hearth = {
   name: 'hearth',
   bounds: { x0: -70, x1: 70, z0: -334, z1: -158 },
   reach: BOX,
-  land, warm: WARM, anchor: SPOT,
+  // The camp fire's warm air rises only once it burns: over the cold pit the first flight came down on the square (it
+  // lifted him over the whole village).
+  land, warm: [], warmOf: run => (run.part === 'hearth' ? run.story : run.parts?.hearth?.story)?.kindled ? WARM : [], anchor: SPOT,
+  // The first flight lands him here, by the fire place, facing it (glide.js: the caught cloak bends to it).
+  firstLanding: { x: FIRE_PLACE.x, z: FIRE_PLACE.z + FIRE_PLACE.r + 2.4, y: GROUND },
   edges: villageColliders(),
   boards: BOARDS,
   toys: hearthToys,

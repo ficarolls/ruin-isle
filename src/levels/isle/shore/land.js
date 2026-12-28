@@ -177,6 +177,9 @@ function rigging(x, z) {
  * Dawn's hole, the mast's rigging). The shore's picture builds its floor on GRID, so the drawn floor and this are one;
  * the water over it, at every level, is tide.js.
  */
+// Each fine box is widened out to the 2 m cells it touches: a box edge between two coarse corners (x 29, z -384.5) left
+// a strip that neither drew, and the sea showed through it as a pale band with a ruler's corner (the driver's frame).
+const onCells = F => ({ ...F, x0: Math.floor(F.x0 / 2) * 2, x1: Math.ceil(F.x1 / 2) * 2, z0: Math.floor(F.z0 / 2) * 2, z1: Math.ceil(F.z1 / 2) * 2 });
 export const GRID = { step: 2, fine: [
   { x0: 16, x1: 40, z0: -362, z1: -338, step: .5 },        // the tower's rock
   { x0: 26, x1: 64, z0: -436, z1: -414, step: .5 },        // the ledge, its stair and ramp, the Crown's foot
@@ -190,7 +193,7 @@ export const GRID = { step: 2, fine: [
   ...[[10, 29, -403, -362], [29, 44, -403, -384.5], [-16, 10, -392, -362], [2, 26, -430, -415], [-24, 2, -442, -424]].map(([x0, x1, z0, z1]) => ({ x0, x1, z0, z1, step: .5 })),
   // The gut's lips where they are seen from the tower: sharp, so it reads as a chasm and not a step.
   ...[[-40, 10, -403, -397], [44, 60, -403, -397], [-40, 2, -424, -415]].map(([x0, x1, z0, z1]) => ({ x0, x1, z0, z1, step: .5 }))
-] };
+].map(onCells) };
 const corners = new Map();
 const corner = (x, z) => {
   const k = Math.round((x - BOUNDS.x0) * 2) * 8192 + Math.round((z - BOUNDS.z0) * 2);

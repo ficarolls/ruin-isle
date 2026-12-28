@@ -247,10 +247,10 @@ const FLOOR_LIGHT = /* glsl */`
 function makeShaft(shared) {
   const geometry = new THREE.PlaneGeometry(2, 1, 1, 8).translate(0, .5, 0);
   const material = new THREE.ShaderMaterial({
-    uniforms: { uOn: { value: 1 }, uTime: shared?.uTime ?? { value: 0 } },
+    uniforms: { uOn: { value: 1 }, uOut: { value: 0 }, uTime: shared?.uTime ?? { value: 0 } },
     transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
     vertexShader: /* glsl */`
-varying vec2 vBeam; varying float vNear;
+uniform float uOut; varying vec2 vBeam; varying float vNear;
 void main() {
   vBeam = position.xy;
   vec3 foot = (modelMatrix * vec4(0., 0., 0., 1.)).xyz;
@@ -258,18 +258,21 @@ void main() {
   float away = length(toward);
   vNear = smoothstep(14., 30., away);
   vec2 across = away > .01 ? vec2(toward.y, -toward.x) / away : vec2(1., 0.);
-  float width = mix(3.6, 5.5, position.y);
+  // While the sea lies out it is the goal: a third wider.
+  float width = mix(3.6, 5.5, position.y) * (1. + .35 * uOut);
   vec3 p = foot + vec3(across.x * position.x * width, position.y * 46., across.y * position.x * width);
   gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.);
 }`,
     fragmentShader: /* glsl */`
-uniform float uOn, uTime; varying vec2 vBeam; varying float vNear;
+uniform float uOn, uOut, uTime; varying vec2 vBeam; varying float vNear;
 void main() {
   float x = abs(vBeam.x), y = vBeam.y;
   float core = exp(-x * x * 9.), skirt = (1. - smoothstep(.05, 1., x)) * (1. - x);
   float shimmer = 1. + .12 * sin(y * 17. - uTime * .9);
   float fade = pow(1. - y, 2.2) * smoothstep(0., .12, y) * vNear * uOn;
-  gl_FragColor = vec4((vec3(.62, .42, .17) * core + vec3(.26, .16, .06) * skirt) * shimmer * fade, 1.);
+  // Out of the water the low sun and the white clouds behind it washed it out (the driver): stronger and warmer then.
+  vec3 hot = mix(vec3(.62, .42, .17), vec3(1., .6, .2), uOut), warm = mix(vec3(.26, .16, .06), vec3(.42, .22, .06), uOut);
+  gl_FragColor = vec4((hot * core + warm * skirt) * shimmer * fade * (1. + .9 * uOut), 1.);
 }`
   });
   const mesh = new THREE.Mesh(geometry, material);
@@ -277,7 +280,24 @@ void main() {
   mesh.name = 'shore-shaft';
   mesh.frustumCulled = false;
   mesh.renderOrder = 7;
-  return { mesh, on: material.uniforms.uOn };
+  // Its foot aglow on the hole's floor while the sea lies out: a warm round of light under the shaft (one draw more).
+  const glow = new THREE.Mesh(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), new THREE.ShaderMaterial({
+    uniforms: { uOn: material.uniforms.uOn, uOut: material.uniforms.uOut },
+    transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
+    vertexShader: /* glsl */`varying vec2 vAt; void main() { vAt = position.xz * 2.; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }`,
+    fragmentShader: /* glsl */`
+uniform float uOn, uOut; varying vec2 vAt;
+void main() {
+  float r = length(vAt), a = (1. - smoothstep(.15, 1., r)) * uOn * uOut;
+  gl_FragColor = vec4(vec3(.9, .52, .16) * a * a * .8, 1.);
+}`
+  }));
+  glow.scale.set(HOLE.inner * 2.6, 1, HOLE.inner * 2.6);
+  glow.name = 'shore-shaft-foot';
+  glow.renderOrder = 7;
+  mesh.add(glow);
+  glow.position.set(0, .08, 0);
+  return { mesh, glow, on: material.uniforms.uOn, out: material.uniforms.uOut };
 }
 
 /** A thin beam of one tint from a to b (a rope, a stringer), `w` thick. */
@@ -292,42 +312,112 @@ function beam(a, b, w, colour) {
   return g;
 }
 
+/** A list of triangles (each three [x, y, z]) as one flat-shaded tinted geometry. */
+function facets(tris, colours) {
+  const pos = new Float32Array(tris.length * 9), tint = new Float32Array(tris.length * 9);
+  tris.forEach((t, i) => t.forEach((v, k) => { pos.set(v, i * 9 + k * 3); tint.set(colours[i], i * 9 + k * 3); }));
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  g.setAttribute('_tint', new THREE.BufferAttribute(tint, 3));
+  g.computeVertexNormals();
+  return g;
+}
+
 /**
- * The floater as a bridge, in its own frame (its walk's top at 0, its length along z, its bow north at -z): a dark
- * hull, planks along the way with their seams, a rope on posts along each side sagging between them, and at its bow a
- * tall post with a lantern that shows its far end from the bar.
+ * The floater as a SHIP, in its own frame (its walk's top at 0, its length along z, her bow north at -z): the third
+ * blind player crossed her as "a jetty", and the riddle hangs on her being a ship that swims. From 60 m: a rounded hull
+ * of strakes whose keel sweeps up to bow and stern, a planked bulwark whose sheer rises to both ends (it also says
+ * "not here" from the side), a broken mast leaning out over her side with a rag of sail, the lantern on its post at
+ * the bow, her name on the bow. Her walk is as the rules have it: planks the full beam, end to end.
  */
+const SHIP = { keel: -3.3, ends: -1.1, sheer: .85, rise: { bow: 1.5, stern: 1.05 }, mast: { x: 1.15, z: -3.5 } };
 function bridgeGeometry() {
   const L = FLOATER.long / 2, W = FLOATER.beam / 2, parts = [];
-  parts.push(block(-W + .05, W - .05, -2.6, -.42, -L + .4, L - .4, TINT.hull));
-  parts.push(block(-W + .3, W - .3, -3.4, -2.6, -L + 1.2, L - 1.2, TINT.hull));
-  // Bow and stern: the hull's ends drawn in, so it reads as a boat and not a box.
-  parts.push(block(-W + .5, W - .5, -2.2, -.42, -L, -L + .4, TINT.hull), block(-W + .5, W - .5, -2.2, -.42, L - .4, L, TINT.hull));
+  // The hull: sections along her length, each from the deck's edge round the bilge to the keel; the keel sweeps up to
+  // both ends (more sharply at the bow), and below the deck the sections draw in toward the ends: a ship, not a box.
+  // At the deck's edge she keeps the full beam, where her walk and bulwark stand.
+  const stations = 14, segs = 5, tris = [], colours = [];
+  const depth = z => { const e = Math.abs(z) / L, k = z < 0 ? 1.25 : 1; return SHIP.keel + (SHIP.ends - SHIP.keel) * Math.pow(e, 2.4 * k); };
+  const half = (z, u) => { const e = Math.abs(z) / L; return W * (1 - .5 * Math.pow(e, 3) * Math.min(1, u * 2.5)) * Math.cos(u * Math.PI / 2) ** .7; };
+  const at = (i, j, side) => {
+    const z = -L + 2 * L * i / stations, u = j / segs, d = depth(z);
+    return [side * half(z, u), -.42 + (d + .42) * Math.sin(u * Math.PI / 2), z];
+  };
+  for (const side of [-1, 1]) for (let i = 0; i < stations; i++) for (let j = 0; j < segs; j++) {
+    const a = at(i, j, side), b = at(i + 1, j, side), c = at(i, j + 1, side), d = at(i + 1, j + 1, side);
+    const shade = TINT.hull.map(v => v * (j % 2 ? .82 : 1.08));
+    if (side > 0) tris.push([a, c, b], [b, c, d]); else tris.push([a, b, c], [b, d, c]);
+    colours.push(shade, shade);
+  }
+  // Bow and stern closed: each end a fan from the deck's edges down to the keel.
+  for (const [i, sign] of [[0, -1], [stations, 1]]) for (let j = 0; j < segs; j++) {
+    const a = at(i, j, -1), b = at(i, j + 1, -1), c = at(i, j, 1), d = at(i, j + 1, 1);
+    if (sign < 0) tris.push([a, c, b], [b, c, d]); else tris.push([a, b, c], [b, d, c]);
+    colours.push(TINT.hull, TINT.hull);
+  }
+  parts.push(facets(tris, colours));
+  // Her walk, as before: planks the full beam with their seams, cross battens under the edge.
   const planks = 7, pw = (2 * W) / planks;
   for (let i = 0; i < planks; i++) {
     const x0 = -W + i * pw + .025, shade = .92 + .12 * ((i * 37) % 5) / 4;
     parts.push(block(x0, x0 + pw - .05, -.42, 0, -L + (i % 2) * .3, L - ((i + 1) % 2) * .3, TINT.floater.map(c => c * shade)));
   }
-  // Cross battens under the edge every two metres: the rhythm of a deck seen from the side.
   for (let z = -L + 1; z <= L - 1; z += 2) parts.push(block(-W - .06, W + .06, -.62, -.42, z - .12, z + .12, TINT.deck));
-  // Posts and sagging ropes.
-  const posts = 9, step = (2 * L - 1) / (posts - 1);
+  // The bulwark: her topside, a closed planked wall where the rules' rail stands (a fence of boards read as a jetty), in
+  // the hull's dark with one pale strake, its top rising high to the bow and less to the stern (the sheer), a cap rail
+  // over it; the stanchions only inside, where he walks.
+  const n = 13;
   for (const side of [-1, 1]) {
     const x = side * (W - .12);
-    for (let i = 0; i < posts; i++) {
-      const z = -L + .5 + i * step;
-      parts.push(block(x - .08, x + .08, -.1, 1.05, z - .08, z + .08, TINT.deck));
-      if (i < posts - 1) {
-        const z1 = z + step, mid = (z + z1) / 2;
-        parts.push(beam([x, .98, z], [x, .8, mid], .05, TINT.rope), beam([x, .8, mid], [x, .98, z1], .05, TINT.rope));
-      }
+    for (let i = 0; i < n; i++) {
+      const z0 = -L + 2 * L * i / n, z1 = -L + 2 * L * (i + 1) / n, mid = (z0 + z1) / 2, e = Math.abs(mid) / L;
+      const top = SHIP.sheer + (mid < 0 ? SHIP.rise.bow : SHIP.rise.stern) * Math.pow(e, 3);
+      parts.push(block(x - .07, x + .07, -.42, top - .1, z0, z1 + .01, TINT.hull.map(v => v * 1.2)));
+      parts.push(block(x - .08, x + .08, top * .45, top * .45 + .12, z0, z1 + .01, TINT.deck.map(v => v * 1.15)));
+      parts.push(block(x - .12, x + .12, top - .1, top, z0, z1 + .01, TINT.deck));
+      parts.push(block(x - side * .16 - .06, x - side * .16 + .06, -.1, top - .1, z0 - .06, z0 + .06, TINT.deck));
     }
   }
+  // The mast: broken, its foot against the bulwark, leaning out over her side and aft; a yard hangs from it, a rag of
+  // sail from the yard, torn.
+  const m = SHIP.mast, foot = [m.x, 0, m.z], top = [m.x + 2.6, 6.4, m.z + 1.4];
+  parts.push(beam(foot, top, .32, TINT.deck.map(v => v * .8)));
+  const yardMid = [m.x + 2.1, 5.2, m.z + 1.1];
+  parts.push(beam([yardMid[0] - .4, yardMid[1] + .3, yardMid[2] - 2.4], [yardMid[0] + .4, yardMid[1] - .3, yardMid[2] + 2.4], .14, TINT.deck));
+  const sail = TINT.rope.map(v => v * 1.15), rag = [];
+  const yz = t => [yardMid[0] - .4 + .8 * t, yardMid[1] + .3 - .6 * t, yardMid[2] - 2.4 + 4.8 * t];
+  for (const [t0, t1, drop] of [[0, .3, 2.6], [.3, .55, 1.4], [.6, .95, 2.1]]) {
+    const a = yz(t0), b = yz(t1), lowA = [a[0] + .35, a[1] - drop, a[2] + .1], lowB = [b[0] + .25, b[1] - drop * .7, b[2] - .1];
+    rag.push([a, b, lowA], [b, lowB, lowA], [a, lowA, b], [b, lowA, lowB]);
+  }
+  parts.push(facets(rag, rag.map(() => sail)));
   // The bow's tall post, its arm and the lantern's frame (its flame is its own: LANTERN).
   parts.push(block(.9, 1.12, -.1, 3.1, -L + .3, -L + .52, TINT.deck), block(.05, 1.12, 2.92, 3.08, -L + .33, -L + .49, TINT.deck));
   parts.push(block(.12, .48, 2.22, 2.3, -L + .23, -L + .59, TINT.iron), block(.12, .48, 2.72, 2.82, -L + .23, -L + .59, TINT.iron));
   for (const [dx, dz] of [[.12, .23], [.44, .23], [.12, .55], [.44, .55]]) parts.push(block(dx, dx + .04, 2.3, 2.72, -L + dz, -L + dz + .04, TINT.iron));
   return mergeGeometries(parts);
+}
+/** Her name on both sides of the bow, painted pale on a dark board (one small texture, one draw). */
+function nameBoards() {
+  if (typeof document === 'undefined') return new THREE.Group();
+  const canvas = document.createElement('canvas');
+  canvas.width = 256; canvas.height = 48;
+  const c = canvas.getContext('2d');
+  c.fillStyle = '#2b2622'; c.fillRect(0, 0, 256, 48);
+  c.fillStyle = '#d8cfbd'; c.font = 'bold 30px serif'; c.textAlign = 'center'; c.textBaseline = 'middle';
+  c.fillText('PATIENCE', 128, 26);
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  const L = FLOATER.long / 2, W = FLOATER.beam / 2, boards = [];
+  for (const side of [-1, 1]) {
+    const g = new THREE.PlaneGeometry(1.9, .36);
+    g.rotateY(side * Math.PI / 2);
+    g.translate(side * (W + .02), SHIP.sheer * .3, -L + 2.4);
+    boards.push(g);
+  }
+  const mesh = new THREE.Mesh(mergeGeometries(boards), new THREE.MeshLambertMaterial({ map: texture }));
+  mesh.name = 'shore-ship-name';
+  return mesh;
 }
 /** Where the lantern's flame hangs in the floater's frame. */
 const LANTERN = [.3, 2.5, -FLOATER.long / 2 + .41];
@@ -437,14 +527,30 @@ diffuseColor.rgb = vTint * mix(.86, 1.04, top);
   float alongH = dot(vAt - cameraPosition, dirH), offH = length(vAt - cameraPosition - dirH * alongH);
   if (alongH > 0. && alongH < lenH - .4 && hash1(floor(gl_FragCoord.xy)) < 1. - smoothstep(.7, 1.3, offH)) discard;
 }`;
-const cutMaterial = (tinted, key, extra = {}) => {
-  const m = tinted(key, { head: 'varying vec3 vTint; varying vec3 vN; uniform vec3 uCutHero;\n', uniforms: { uCutHero: cutHero }, albedo: CUT, ...extra });
+// The bells themselves are never cut (the third blind player: the bell he had just struck dissolved before his eyes
+// as the eye turned, and he took it for broken); the frame alone gives way.
+const PLAIN = CUT.slice(0, CUT.indexOf('{\n  vec3 toH'));
+const cutMaterial = (tinted, key, extra = {}, cut = true) => {
+  const m = tinted(key, { head: 'varying vec3 vTint; varying vec3 vN; uniform vec3 uCutHero;\n', uniforms: { uCutHero: cutHero }, albedo: cut ? CUT : PLAIN, ...extra });
   m.alphaTest = .01;
   return m;
 };
 
 /** The beam the bells hang from, and their bronze: it keeps its warmth in the ash (the deck is about them). */
+/** Bared, the eye looks down this much more steeply, over the gallows' beam onto the ship (test/shore-vista.test.js). */
+const VISTA_UP = 7;
 const BEAM_Y = TOWER.deck + 3.6, BRONZE = [.46, .31, .13];
+/** The gallows and its bells as boxes (x, y, z spans), for the tests of what it may hide (test/shore-vista.test.js). */
+export const GALLOWS = (() => {
+  const bz = BELLS.low.z, x0 = BELLS.high.x - .7, x1 = Math.min(TOWER.x + 4.2, BELLS.low.x + 1.1);
+  const out = {
+    post: { x: [x1 - .3, x1 + .3], y: [TOWER.deck, TOWER.deck + 4], z: [bz - .3, bz + .3] },
+    beam: { x: [x0, x1 + .3], y: [BEAM_Y, BEAM_Y + .4], z: [bz - .22, bz + .22] },
+    brace: { x: [x1 - 2.1, x1], y: [TOWER.deck + 2.1, BEAM_Y], z: [bz - .15, bz + .15] }
+  };
+  for (const [name, b] of Object.entries(BELLS)) out[`${name} bell`] = { x: [b.x - b.r, b.x + b.r], y: [b.low, BEAM_Y], z: [b.z - b.r, b.z + b.r] };
+  return out;
+})();
 const BELL_PROFILE = [[0, 1.08], [.18, 1.08], [.24, 1.02], [.3, .96], [.42, .9], [.5, .78], [.52, .55], [.56, .32], [.66, .14],
   [.8, .04], [.86, 0], [.8, .01]];
 function makeBells(tinted) {
@@ -460,7 +566,7 @@ function makeBells(tinted) {
     const straps = [-1, 1].map(side => tint(new THREE.BoxGeometry(.06, drop, .06).translate(side * r * .22, drop / 2 + .05, 0).toNonIndexed(), TINT.iron));
     const yoke = tint(new THREE.BoxGeometry(r * .7, .12, .16).translate(0, drop, 0).toNonIndexed(), TINT.deck);
     const mesh = new THREE.Mesh(mergeGeometries([tint(shell, BRONZE), tint(loop, TINT.iron), tint(clapper, TINT.iron), ...straps, yoke]),
-      cutMaterial(tinted, 'shore-bell', { ash: false }));
+      cutMaterial(tinted, 'shore-bell', { ash: false }, false));
     mesh.castShadow = true;
     mesh.name = `shore-bell-${name}`;
     mesh.position.y = -drop;
@@ -506,6 +612,23 @@ void main() {
 
 /** The floater's mooring on its bar: a post and a slack rope to its side, laid again only when the ship has moved. */
 const MOOR = { x: FLOATER_AT.bar.x + FLOATER.beam / 2 + 3.2, z: FLOATER_AT.bar.z + 9 };
+/**
+ * A pennant on a tall pole beside the foot of her stern ramp where she lies across the gut: the way aboard, seen from
+ * the deck and from beside her hull (the third blind player spent 1.5 minutes against her side looking for it). Pale,
+ * never red (the cloak's) nor gold (the fire's); it stirs in the wind.
+ */
+function makePennant(tinted) {
+  const x = FLOATER_AT.gut.x + FLOATER.beam / 2 + .9, z = FLOATER_AT.gut.z + FLOATER.long / 2 + RAMP_RUN - .6;
+  const y = land(x, z) ?? -.5, group = new THREE.Group();
+  group.position.set(x, y, z);
+  const pole = new THREE.Mesh(mergeGeometries([beam([0, 0, 0], [0, 5.2, 0], .12, TINT.deck), block(-.2, .2, 0, .25, -.2, .2, TINT.hull)]), tinted('shore-floater'));
+  pole.name = 'shore-pennant-pole';
+  const flag = new THREE.Mesh(facets([[[0, 0, 0], [0, -.7, 0], [1.8, -.35, 0]], [[0, 0, 0], [1.8, -.35, 0], [0, -.7, 0]]], [[.78, .76, .7], [.78, .76, .7]]), tinted('shore-floater'));
+  flag.position.y = 5.1;
+  flag.name = 'shore-pennant';
+  group.add(pole, flag);
+  return { group, flag };
+}
 function makeMooring(tinted) {
   const group = new THREE.Group(), material = tinted('shore-floater');
   const foot = land(MOOR.x, MOOR.z) ?? -.5;
@@ -602,8 +725,9 @@ export const shoreView = {
     const lantern = new THREE.Mesh(new THREE.SphereGeometry(.13, 10, 6), new THREE.MeshBasicMaterial({ color: new THREE.Color(1.6, 1.15, .55) }));
     lantern.position.set(...LANTERN);
     lantern.name = 'shore-lantern';
-    floater.add(lantern);
-    const mooring = makeMooring(tinted);
+    floater.add(lantern, nameBoards());
+    const mooring = makeMooring(tinted), pennant = makePennant(tinted);
+    group.add(pennant.group);
     group.add(mooring.group);
     const ramp = new THREE.Mesh(rampGeometry(), tinted('shore-floater'));
     ramp.name = 'shore-ramp';
@@ -663,11 +787,14 @@ export const shoreView = {
         fall.value += (wantFall - fall.value) * .02;
         dawn.visible = s.dawn !== 'taken';
         if (dawn.visible) dawnBody.update(run.tick ?? 0);
+        pennant.flag.rotation.y = Math.sin((run.tick ?? 0) * .045) * .35 + Math.sin((run.tick ?? 0) * .13) * .1;
         // The Dawn's light while it lies there; its shaft full while the hole stands out of the water.
         dawnOn.value.w = dawn.visible ? 1 : 0;
         const over = levels(s.tide).ahead;
         shaft.on.value = dawn.visible ? 1 - .7 * Math.min(1, Math.max(0, (over - HOLE.rim) / 4)) : 0;
         shaft.mesh.visible = shaft.on.value > 0;
+        shaft.out.value += ((['ebb', 'out', 'warn'].includes(now) ? 1 : 0) - shaft.out.value) * .02;
+        shaft.glow.visible = shaft.out.value > .01;
         const pose = s.floater.pose;
         if (pose) {
           floater.position.set(pose.x, pose.y, pose.z);
@@ -710,12 +837,19 @@ export const shoreView = {
    * against one at his back the eye goes aside round him rather than over his head (src/camera.js swingTight; the
    * first blind player saw his own hair there). */
   swingTight: run => run.part === 'shore',
-  /** While the flood carries the floater across, the eye offers it once from the tower's deck, eased; his hand wins. */
+  /** While the flood carries the floater across, and while the ebb runs out from under her lying across the gut (the
+   * great bell's blow: on a tall screen she stood out of the picture behind the bell), the eye offers her once from the
+   * tower's deck, eased; his hand wins. */
   vista(run) {
     const s = notesOf(run), h = run.hero, f = s?.floater;
-    if (run.part !== 'shore' || !f || f.floated || !(f.share > 0) || !f.pose || h.air) return null;
+    if (run.part !== 'shore' || !f || !f.pose || h.air) return null;
+    const carried = !f.floated && f.share > 0, bared = f.floated && stage(s.tide) === 'ebb' && s.dawn !== 'taken';
+    if (!carried && !bared) return null;
     if (Math.abs(h.y - TOWER.deck) > .5 || Math.hypot(h.x - TOWER.x, h.z - TOWER.z) > 7) return null;
-    return { aim: Math.atan2(f.pose.x - h.x, f.pose.z - h.z) };
+    // Bared, she and the gold light beyond her stand in one look (from the deck they lie on nearly one line): the eye
+    // aims between them, "over her, to there".
+    const x = bared ? (f.pose.x + HOLE.x) / 2 : f.pose.x, z = bared ? (f.pose.z + HOLE.z) / 2 : f.pose.z;
+    return { aim: Math.atan2(x - h.x, z - h.z), up: bared ? VISTA_UP : 0 };
   },
   /** The eye keeps out of the decks and the Crown Rock (the eye grid comes with the full picture). */
   eyeBlock(x, y, z) {

@@ -97,20 +97,20 @@ function begin(tide, bell, events) {
 }
 
 /**
- * A bell is struck: `low`, `middle` or `high`. The small bell acts now when the sea lies still out or high (the wall
- * comes, the flood falls) and waits while it is still going there; the other two wait until the sea is at its middle
- * again. Waiting bells keep their order: low before middle before high. Returns whether it acted at once.
+ * A bell is struck: `low` (the great bell, the ebb) or `high` (the small bell, the flood); `middle` is the old calming
+ * bell, kept for the tests. A bell acts at once while the sea stands at its middle; otherwise only the great bell
+ * struck during the flood waits (one thing at most), and every other blow is a dull knock. Returns whether it acted.
  */
-export function ring(tide, bell, events = []) {
+export function ring(tide, bell, events = [], { across = false } = {}) {
   // The bell says how the sea took it: `answer` 'now' (it acts), 'waits' (it acts when the sea is still) or 'none' (a
   // dull short tone: nothing it can do now).
   const ev = { type: 'bell', bell };
   events.push(ev);
-  const queued = tide.queue.length, acted = strike(tide, bell, events);
+  const queued = tide.queue.length, acted = strike(tide, bell, events, across);
   ev.answer = acted ? 'now' : tide.queue.length > queued ? 'waits' : 'none';
   return acted;
 }
-function strike(tide, bell, events) {
+function strike(tide, bell, events, across) {
   tide.rung++;
   const wait = () => { if (!tide.queue.includes(bell)) { tide.queue.push(bell); tide.queue.sort((a, b) => ORDER[a] - ORDER[b]); } return false; };
   if (bell === 'middle') {
@@ -121,11 +121,17 @@ function strike(tide, bell, events) {
     calm(tide, events);
     return true;
   }
-  // The same bell while its sea still lies there does nothing; once the sea is coming back it waits for the next.
-  if (tide.phase === bell && !['warn', 'wave', 'drain'].includes(stage(tide))) return false;
-  if (tide.phase !== 'middle') return wait();
-  begin(tide, bell, events);
-  return true;
+  // A bell answers only for what the sea can do next (the driver, after careless blows by hand queued three floods):
+  // at most one thing ever waits, the great bell struck during the flood, whose ebb begins as the flood falls. The small
+  // bell in a running sea, or with the ship already across the gut (`across`), gives its dull knock; so does the great
+  // bell in a running ebb. A second flood stays possible while the ship is not across (lost, or after a reload).
+  if (tide.phase === 'middle') {
+    if (bell === 'high' && across) return false;
+    begin(tide, bell, events);
+    return true;
+  }
+  if (bell === 'low' && tide.phase === 'high' && !tide.queue.length) return wait();
+  return false;
 }
 const ORDER = { low: 0, middle: 1, high: 2 };
 

@@ -30,8 +30,9 @@ export const FIXED = [
 export const BELLS = {
   // Both bells hang on the deck's east half, along its north side, so the picture from the causeway's top and from
   // either bell is open toward the ship's resting place and the hole (north-west): the driver's line, not a post.
-  // The flood's small bell nearer the causeway, the great bell of the ebb at the corner toward the sea.
-  high: { x: TOWER.x - .5, z: TOWER.z - 4.1, low: TOWER.deck + .9, high: TOWER.deck + 1.8, r: .4 },
+  // The flood's small bell nearer the causeway, the great bell of the ebb at the corner toward the sea; 4.5 m apart, so
+  // a careless turn between them no longer strikes the wrong one (found by hand).
+  high: { x: TOWER.x - 1.5, z: TOWER.z - 4.1, low: TOWER.deck + .9, high: TOWER.deck + 1.8, r: .4 },
   low: { x: TOWER.x + 3, z: TOWER.z - 4.1, low: TOWER.deck + .3, high: TOWER.deck + 1.8, r: .8 }
 };
 /** The bells are bodies one does not walk through (he walked through them), each with room to stand before it. */
@@ -67,7 +68,7 @@ function floaterPose(notes) {
   const { share, floated } = notes.floater, a = FLOATER_AT.bar, b = FLOATER_AT.gut, k = floated ? 1 : share;
   const x = a.x + (b.x - a.x) * k, z = a.z + (b.z - a.z) * k;
   const rest = k > 0 ? b.top : a.top, top = Math.max(rest, surface(notes.tide, x, z) + FLOAT_TOP);
-  return { x, y: top, z, yaw: a.yaw + Math.sin(Math.PI * k) * .25, pitch: 0, roll: 0 };
+  return { x, y: top, z, yaw: a.yaw + Math.sin(Math.PI * k) * .45, pitch: 0, roll: 0 };
 }
 
 function floaterBoards(run) {
@@ -198,7 +199,11 @@ const shore = {
       const d = Math.hypot(r.x - hero.x, r.z - hero.z);
       if (d < gap) { gap = d; best = r; }
     }
-    return best ? { x: best.x, z: best.z, y: best.y } : null;
+    if (!best) return null;
+    // Set back far (from the gut's floor to the tower's deck): the eye comes there at once (camera.js settles on a
+    // warp) instead of sweeping 60 m across the bay through the rock; a short step back keeps its easing.
+    if (Math.hypot(best.x - hero.x, best.z - hero.z) > 12) hero.warp = run.tick;
+    return { x: best.x, z: best.z, y: best.y };
   },
 
   script: {

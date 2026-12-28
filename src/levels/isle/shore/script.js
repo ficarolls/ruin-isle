@@ -288,7 +288,16 @@ export function contact(run, shape, events, bells, deck) {
   const hit = run.story.bellHit ??= {};
   for (const [bell, at] of Object.entries(bells)) if (reaches(shape, at, at.r)) {
     if (run.tick - (hit[bell] ?? -99) > 12) {
-      ring(run.story.tide, bell, events);
+      const from = events.length;
+      ring(run.story.tide, bell, events, { across: !!run.story.floater?.floated });
+      const rang = run.story.rang ??= {}, answer = events.slice(from).find(e => e.type === 'bell')?.answer;
+      if (answer !== 'none') rang[bell] = true;
+      // A dull knock before the other bell was ever rung: Flick points at the other one, once (the third blind player
+      // struck the small bell twice, took it for the great one, and walked off for seven minutes).
+      else if (!rang[bell === 'high' ? 'low' : 'high'] && !run.story.otherTold) {
+        run.story.otherTold = true;
+        events.push({ type: 'say', line: 'bellOther', always: true });
+      }
       // The hand stops a moment on the bronze.
       run.freeze = Math.max(run.freeze ?? 0, 4);
     }

@@ -53,7 +53,8 @@ export const ISLE_PARTS = {
   // Near a fire still cold, and over the title and the shore scene: the films of a fire taking play the theme.
   fire: ['theme'],
   court: ['drone', 'drum', 'pulse'],
-  hearth: ['toyPot*'],
+  // The village's folk (game/isle-hearth-life): the child and the heart of the family speak only there.
+  hearth: ['toyPot*', 'voiceChild*', 'voiceHeart*'],
   forest: ['toyHiss', 'toyLaunch', 'toyCatch', 'toyKnock*', 'toyGrass*', 'toyClang', 'toyLeaves*', ...SHADES, 'slam', 'shadowHurt*'],
   cave: ['toyGlass*', 'toyGlow', 'toyChime', 'toyBoom', 'toyRope*', 'toyClack', ...SHADES],
   shore: ['toyCannon', ...SHADES, 'shoreBell*', 'surge'],

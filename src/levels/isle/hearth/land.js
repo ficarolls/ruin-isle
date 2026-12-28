@@ -2,7 +2,7 @@
 // and the tower with their stairs, the walled garden's walls (shell.js). Roofs and the belfry are boards (shell.js).
 // Plane x/z, y up; north is -z.
 
-import { body, drawnBody } from '../body.js';
+import { BANK, body, drawnBody } from '../body.js';
 import { GROUND, HEARTH, SPOT, WARM } from './base.js';
 import { GARDEN, SHELLS, TOWER_SHELL, gardenLand } from './shell.js';
 import { inBoxFrame } from '../../../geometry.js';
@@ -38,7 +38,9 @@ export const BOX = { x0: -72, x1: 72, z0: -334, z1: -156 };
 export function land(x, z) {
   if (x < BOX.x0 || x > BOX.x1 || z < BOX.z0 || z > BOX.z1) return null;
   // Where the body is land, its floor is the drawn grid's (body.js drawnBody): the feet stand on what is drawn.
-  if (body(x, z) === null) return null;
+  // The bank down to the shore (body.js BANK) is land to the seam, also where the smooth body is sea.
+  const onBank = z < BANK.z + 6 && x >= BANK.x0 - 1 && x <= BANK.x1 + 2;
+  if (!onBank && body(x, z) === null) return null;
   // The square: its paving and the two low steps down to the ring round the fire.
   const r = Math.hypot(x - SQUARE.x, z - SQUARE.z);
   if (r < SQUARE.r) {

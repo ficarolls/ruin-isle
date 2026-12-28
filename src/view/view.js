@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { defaultWorld, shared, stone, toon, viewState } from './light.js';
-import { makeMood } from './mood.js';
+import { makeMood, air } from './mood.js';
 import { STAGES } from './stages/index.js';
 import { makeHero } from './hero.js';
 import { lightGlow } from './shard.js';
@@ -741,7 +741,7 @@ export async function createView(canvas, rig, { quality = null, picture = 'auto'
      * inside a drawn body (a way's first hit, four ways round at `at` m over y, is a back face; `ways` how many) or a
      * drawn surface passes within `near` m of it (ways 4). For the places the rules close: a downward ray from inside a trunk sees nothing, its faces look out.
      */
-    drawnAt(points, { at = 1, near = .3, open = [], fresh = false } = {}) {
+    drawnAt(points, { at = 1, near = .3, open = [], fresh = false, fit = 0 } = {}) {
       // The closed bodies' triangles in world space on a grid of 2 m cells, made once (`fresh` makes it again): a
       // raycaster over the merged forest ran the page out. Open shells (`open`, by name) are left out: a sheet seen
       // from behind is no body, and the land is judged by its own height.
@@ -818,6 +818,23 @@ export async function createView(canvas, rig, { quality = null, picture = 'auto'
       // Inside: a way's first hit is a back face of a closed body (16 m: the widest drawn body round a walked place is
       // the Elder's foot, 14 m). Each answer: [name, ways of four] or null; fewer than three of four ways is told, a
       // closed mesh that may be open after all. A surface within `near` answers at once.
+      // `fit`: WOULD HE FIT there (the player's own question at a closed place)? Not, when a closed body stands within
+      // `fit` m of the point at knee, waist or head height (16 ways round), or the point is inside one: then the name.
+      if (fit) {
+        const ROUND = Array.from({ length: 16 }, (_, k) => [Math.cos(k * Math.PI / 8), Math.sin(k * Math.PI / 8)]);
+        return points.map(([x, z, y]) => {
+          for (const h of [.5, 1, 1.6]) for (const [dx, dz] of ROUND) {
+            const hit = cast(x, y + h, z, dx, dz, fit);
+            if (hit) return [names[hit[2]], 4];
+          }
+          let backs = 0, name = null;
+          for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+            const hit = cast(x, y + at, z, dx, dz, 16);
+            if (hit?.[1]) { backs++; name ??= names[hit[2]]; }
+          }
+          return backs ? [name, backs] : null;
+        });
+      }
       return points.map(([x, z, y]) => {
         let backs = 0, name = null;
         for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
@@ -1055,6 +1072,19 @@ export async function createView(canvas, rig, { quality = null, picture = 'auto'
       };
     },
     setMood(value, seconds = 0) { mood.set(value, seconds); },
+    /** For checks: the sun the air now holds and the one the run's hour wants (null where the stage has no hours). */
+    day(run) {
+      const want = stage?.moodOf?.(run) ?? null;
+      return { sun: air.uSun.value.toArray(), want: want?.sun ?? null };
+    },
+    /** The run's own day back after a scene's light (the shore's, the menu's): the hour the stage wants for it, or its
+     *  base light. Unlike setMood it also says which mood stands, so the hour is asked again in the next frames (laid
+     *  under the stage's base light, the hour never came back: a violet haze over the whole first flight). */
+    dayBack(run, seconds = 0) {
+      const own = stage?.moodOf?.(run) ?? null;
+      moodNow = own;
+      mood.set(own ?? stage.mood, seconds);
+    },
     setHourOverride(value, run) {
       if (!stage?.setHourOverride || run?.level !== stage.name) throw new Error('Hours are available on the isle only (?level=isle&lab).');
       stage.setHourOverride(value);
@@ -1092,6 +1122,12 @@ export async function createView(canvas, rig, { quality = null, picture = 'auto'
         case 'firstLook': rig.glance(new THREE.Vector3(e.x, e.y, e.z)); break;
         // Back in the Hearth after another fire: the eye turns to the camp fire with the lit windows behind it.
         case 'hearthLook': rig.glance(new THREE.Vector3(e.x, e.y, e.z), { long: 3, back: 9, up: 3.4 }); break;
+        // The Hearth's camp fire takes: the eye turns to it (a player walking on to the people missed it behind him).
+        case 'stoneKnock': effects.knock?.(e); break;
+        case 'warmCatch': effects.warmBreath?.(e); break;
+        // The tall one wakes in his sight: her stone breaks in dust, and the eye turns to her.
+        case 'heartWakes': effects.knock?.(e); effects.knock?.({ ...e, y: e.y - .6 }); rig.glance(new THREE.Vector3(e.x, e.y, e.z), { long: 2.4, back: 7, up: 2.2 }); break;
+        case 'hearthFire': rig.glance(new THREE.Vector3(e.x, (e.y ?? run.hero.y) + 1.4, e.z), { long: 2.6, back: 8, up: 3 }); break;
         // Back from a memory: the eye stands behind him as he stands (the meadow turns him to the Hearth's way).
         case 'memory': if (e.over) rig.reset(run.hero); break;
         case 'deedLook': rig.glance(new THREE.Vector3(e.x, e.y, e.z), { long: e.long, lens: 52 }); break;

@@ -669,7 +669,9 @@ const PITCHES = [1, 1.08, .93, 1.15, .97];
 const TAKES = {
   voiceFlick: [5, flick], voiceTavi: [5, k => speaker(330 * k, 'triangle', 0)], voiceHalden: [5, k => speaker(170 * k, 'triangle', .4, .26)],
   voiceOrrin: [4, k => speaker(150 * k, 'sine', .6, .3)], voiceKing: [4, k => speaker(95 * k, 'sine', 1.4, .36)],
-  voiceOdd: [5, k => speaker(420 * k, 'sine', .3, .2)]
+  voiceOdd: [5, k => speaker(420 * k, 'sine', .3, .2)],
+  // The Hearth's child and the tall one (tools/sounds.py voices: the same women's hms, higher and lower).
+  voiceChild: [3, k => speaker(620 * k, 'sine', .2, .14)], voiceHeart: [3, k => speaker(300 * k, 'sine', .4, .24)]
 };
 const VOICES = {
   ...Object.fromEntries(Object.entries(TAKES).flatMap(([name, [count, make]]) =>
@@ -695,7 +697,7 @@ const voiceRandom = randomFrom(0x51c3a7e5);
 const takesOf = name => TAKES[name] ? anyTake(PITCHES.slice(0, TAKES[name][0]).map((_, i) => name + i), voiceRandom) : () => name;
 // Who speaks: the keeper and the crown are Halden and the King by the time a line reaches the sound (words.js VOICES).
 const VOICE_OF = Object.fromEntries(Object.entries({ flick: 'voiceFlick', tavi: 'voiceTavi', orrin: 'voiceOrrin', halden: 'voiceHalden',
-  keeper: 'voiceHalden', king: 'voiceKing', crown: 'voiceKing', odd: 'voiceOdd', pip: 'voicePip', dorn: 'voiceDorn', mirel: 'voiceMirel' })
+  keeper: 'voiceHalden', king: 'voiceKing', crown: 'voiceKing', odd: 'voiceOdd', pip: 'voicePip', dorn: 'voiceDorn', mirel: 'voiceMirel', child: 'voiceChild', heart: 'voiceHeart' })
   .map(([who, name]) => [who, takesOf(name)]));
 
 export const SOUNDS = {
@@ -753,8 +755,13 @@ export const SOUNDS = {
   // window lamp takes fire, the lectern's book opens a page.
   hearthFire: fixed('fireTake', 1), hearthLook: null, // the eye's turn to the fire: Flick's line is its sound
   cloakHint: fixed('cloak', 1), // the cloak flutters as Flick shouts that it opens again
+  warmCatch: fixed('cloak', .7), // the warm air takes a shut cloak's fall near the ground
  
   hearthDoor: fixed('chest', 1), lamp: fixed('fireBreath', 1), lectern: fixed('page', 1),
+  // The Hearth's people: a stone one knocked on answers with a soft knock; the warmer's words and her startle are
+  // her line and her face.
+  // The tall one's stone breaks as she wakes: the stone's knock.
+  stoneKnock: fixed('stepStone0', 1), heartWakes: fixed('stepStone0', 1), folkTalk: null, folkStartle: null,
   chapterEnd: null, // The card at the Hearth: Flick's line and the quiet are its sound.
   firstLook: null, // The eye's glance at the mountain: Flick's line is its sound.
   deedLook: null, // The eye going after the Watcher to the breach: his steps are its sound.
@@ -850,7 +857,7 @@ const takes = names => {
 const woodTakes = takes(['toyWood0', 'toyWood1', 'toyWood2']), potTakes = takes(['toyPot0', 'toyPot1', 'toyPot2', 'toyPot3']);
 const knockTakes = takes(['toyKnock0', 'toyKnock1']), grassTakes = takes(['toyGrass0', 'toyGrass1']);
 const BREAKS = { pot: potTakes, crystal: takes(['toyGlass0', 'toyGlass1', 'toyGlass2']), stone: takes(['toyStone0', 'toyStone1']),
-  bush: takes(['toyLeaves0', 'toyLeaves1']), rope: takes(['toyRope0', 'toyRope1']), smoke: () => 'toyRecede', gourd: () => noSound };
+  bush: takes(['toyLeaves0', 'toyLeaves1']), loaf: takes(['toyLeaves1', 'toyLeaves0']), rope: takes(['toyRope0', 'toyRope1']), smoke: () => 'toyRecede', gourd: () => noSound };
 Object.assign(SOUNDS, {
   break: sound(e => e.how === 'fire' ? 'fireOut' : (BREAKS[e.kind] ?? woodTakes)(), 2),
   wear: sound(e => e.kind === 'column' ? 'toyStone0' : knockTakes(), 2), spark: fixed('toyClang', 2), ring: fixed('toyChime', 2),
