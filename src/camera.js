@@ -237,7 +237,8 @@ export function createCamera() {
       const afoot = !boss || y - (boss.y ?? y) < (boss.tall ?? 0) * .4;
       const gap = boss && afoot && (boss.tall ?? 0) >= GREAT ? boss.gap ?? Math.hypot(boss.x - x, boss.z - z) - (boss.radius ?? 0) : Infinity;
       close = gap < (close ? NEAR + 2 : NEAR) && !aimOnly;
-      near = ease(near, close ? 1 : 0, 1.6, dt);
+      // A place's duel shell takes the duel up faster (her first exchange begins with him already beside her).
+      near = ease(near, close ? 1 : 0, shellCap ? 3 : 1.6, dt);
       under = ease(under, gap < UNDER ? 1 : 0, 8, dt);
       see = ease(see, close ? 1 : 0, 4, dt);
       // A place whose room lets the eye stand back in a duel (the cave's hall: its rock round it is soft) gives how much.

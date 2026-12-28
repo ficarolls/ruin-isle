@@ -224,9 +224,9 @@ export const caveView = {
   duelShell(run, portrait) {
     const h = run.hero;
     if (run.part !== 'cave' || Math.hypot(h.x - HALL.x, h.z - HALL.z) > HALL.r || Math.abs(h.y - HALL.y) > 3) return null;
-    // One fights her by circling her flank: the eye goes round onto the duel line twice as fast, at most 80° a second,
-    // toward where he will be in .6 s.
-    const round = { drift: 2, cap: 80, lead: .6 };
+    // One fights her by circling her flank: the eye goes round onto the duel line 2.4 times as fast, at most 80° a
+    // second, toward where he will be in .8 s.
+    const round = { drift: 2.4, cap: 80, lead: .8 };
     return portrait ? { back: 4, up: 4, ...round } : { back: 3.5, up: 5, ...round };
   },
   soft(x, y, z, run) {
@@ -348,6 +348,8 @@ diffuseColor.rgb = vec3(.25, .25, .29) * (.85 + .3 * vnoise(vAt.xz * 2. + vAt.y 
     const columns = new THREE.Mesh(mergeGeometries(BELLS.map(b => new THREE.CylinderGeometry(b.column.r * .55, b.column.r * .7, HALL.vault - HALL.y, 9, 1)
       .translate(b.column.x, (HALL.vault + HALL.y) / 2, b.column.z))), slate);
     columns.castShadow = columns.receiveShadow = true;
+    // Cut out on the line to him by its shader: the lab's depth test leaves it out as the player sees it (view.js heroSeen).
+    columns.userData.cutOnLine = true;
     const gold = toon({ key: 'cave-rings', ash: false, albedo: 'diffuseColor.rgb = vec3(.42, .33, .16); glow = vec3(.55, .38, .1) * (.5 + .25 * sin(uTime * .6 + vAt.x));' });
     // ... and the spoke where she changes rings (listener.js SPOKE, 296°): her path across the belt of pockets.
     const spoke = 296 * Math.PI / 180, spokeGeo = new THREE.PlaneGeometry(5, .28).rotateX(-Math.PI / 2).rotateY(-spoke)

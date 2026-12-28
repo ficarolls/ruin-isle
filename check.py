@@ -2045,7 +2045,11 @@ LISTENER_WATCH = """(() => {
     w.sampled += step;
     const kind = k.whole < PIXELS ? 'blind' : k.seen >= PIXELS ? 'ok' : k.seen + (k.foe ?? 0) >= PIXELS ? 'foe' : 'through';
     w[kind] += step;
-    for (const n of ['foe', 'through', 'blind']) { w.runs[n] = kind === n ? w.runs[n] + step : 0; w.longest[n] = Math.max(w.longest[n], w.runs[n]); }
+    for (const n of ['foe', 'through', 'blind']) {
+      w.runs[n] = kind === n ? w.runs[n] + step : 0;
+      if (w.runs[n] === step) w.from = w.from ?? {}, w.from[n] = { tick: s.tick, eye: s.eye, hero: s.hero };
+      if (w.runs[n] > w.longest[n]) { w.longest[n] = w.runs[n]; (w.worst ??= {})[n] = { ...w.from[n], to: s.tick, eyeTo: s.eye, heroTo: s.hero }; }
+    }
     if (kind !== 'ok' && w.at.length < 20) w.at.push({ tick: s.tick, kind, eye: s.eye, hero: s.hero });
   };
   requestAnimationFrame(loop);
@@ -2098,7 +2102,7 @@ def check_listener(browser, url, out):
         w = page.evaluate('() => window.__duel')
         n = max(1, w['sampled'])
         facts = {'sampled': w['sampled'], **{k: round(w[k] / n, 3) for k in ('ok', 'foe', 'through', 'blind')},
-                 **{f'{k}_longest_s': round(w['longest'][k] / 60, 2) for k in ('foe', 'through', 'blind')}, 'at': w['at'][:8]}
+                 **{f'{k}_longest_s': round(w['longest'][k] / 60, 2) for k in ('foe', 'through', 'blind')}, 'worst': w.get('worst'), 'at': w['at'][:8]}
         eye, _ = blind_strip(frames_dir)
         norm = {'ok': 'ok', 'FOE': 'THROUGH', 'THROUGH': 'THROUGH', 'BLIND': 'BLIND'}
         differ = disagree(frames_dir, {k: norm[v] for k, v in depth.items()})
