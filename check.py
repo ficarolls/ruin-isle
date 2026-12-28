@@ -2234,6 +2234,13 @@ def check_outside(browser, url, out):
             draws = page.evaluate('() => __lab.draws()')
             text = json.dumps(draws)
             found[name] = [k for k in inner if k in text]
+        # Keep the four player positions above, even when a close camera spoils the view.
+        # A fixed eye sees both the west rock face and the seam where it meets the shore.
+        for name, eye in {'west-rock': [75, 32, -313], 'south-west': [90, 24, -354], 'south-high': [140, 60, -390]}.items():
+            page.evaluate('eye => __lab.eye(eye, [122, 23, -315])', eye)
+            page.screenshot(path=str(frames_dir / f'{name}.png'))
+            text = json.dumps(page.evaluate('() => __lab.draws()'))
+            found[name] = [k for k in inner if k in text]
         assert not page.problems, f'errors: {page.problems[:5]}'
     print(f'cave outside: inner draws seen from outside {found}; pictures in {frames_dir}', flush=True)
     assert not any(found.values()), f'the inside of the cave is drawn from outside: {found}'

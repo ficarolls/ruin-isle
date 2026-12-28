@@ -7,6 +7,7 @@ import * as THREE from 'three';
 import { createCamera } from '../src/camera.js';
 import { eyeFor } from '../src/view/stages/isle/camera.js';
 import { caveView } from '../src/view/stages/isle/cave/index.js';
+import { makeBodyLand } from '../src/view/stages/isle/hearth/land.js';
 import { forestView } from '../src/view/stages/isle/forest/index.js';
 import { step } from '../src/sim.js';
 import { floor } from '../src/levels/ground.js';
@@ -16,6 +17,19 @@ import { BOTS, newMemory } from '../src/lab/bots.js';
 import { HALL, land } from '../src/levels/isle/cave/land.js';
 
 const isle = LEVELS.isle;
+
+test('a foothill rock cannot protrude into the camera space at the hall rim', () => {
+  const rocks = makeBodyLand(() => new THREE.MeshBasicMaterial(), {}).group.getObjectByName('body-rocks');
+  const matrix = new THREE.Matrix4(), centre = new THREE.Vector3();
+  for (let i = 0; i < rocks.count; i++) {
+    rocks.getMatrixAt(i, matrix);
+    centre.setFromMatrixPosition(matrix);
+    const d = Math.hypot(centre.x - HALL.x, centre.z - HALL.z);
+    const k = 1 - matrix.getMaxScaleOnAxis() / d;
+    const x = HALL.x + (centre.x - HALL.x) * k, z = HALL.z + (centre.z - HALL.z) * k;
+    assert.ok(d > HALL.r && !caveView.soft(x, HALL.y + 5, z, { part: 'cave', hero: HALL }), `rock ${i}`);
+  }
+});
 
 function fly(run, eye, bot, ticks, each) {
   const rig = createCamera(), memory = newMemory(run.seed ?? 1);
