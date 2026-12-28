@@ -68,8 +68,21 @@ function target(run, e) {
   const at = e.goal;
   if (at?.half != null) return null;
   // A column between her and it: she goes round first (walk), on her ring towards it.
-  if (at && e.state === 'move' && pathBlocked(run, e, at)) return null;
+  if (at && e.state === 'move') {
+    if (pathBlocked(run, e, at)) {
+      // Crossing the bearing of the sound does not mean she has cleared the post.
+      // Keep the side on this particular sound so a replacement starts afresh.
+      at.around ??= sideTo(e, at);
+      return null;
+    }
+    delete at.around;
+  }
   return at;
+}
+
+function sideTo(e, at) {
+  const a = Math.atan2(e.z - HALL.z, e.x - HALL.x);
+  return Math.sign(Math.sin(Math.atan2(at.z - HALL.z, at.x - HALL.x) - a)) || -1;
 }
 
 /** Whether a column stands in her body's way within 3 m on the straight line to `at`. */
@@ -100,7 +113,7 @@ function walk(run, e) {
   if (e.listenUntil > run.tick) return true;
   const r = e.ring ?? RINGS[0], a = Math.atan2(e.z - HALL.z, e.x - HALL.x);
   // Heard behind a column: round it on her ring the short way towards the sound; else clockwise.
-  const heard = e.goal, toward = heard ? Math.sign(Math.sin(Math.atan2(heard.z - HALL.z, heard.x - HALL.x) - a)) || -1 : -1;
+  const heard = e.goal, toward = heard ? (heard.around ?? sideTo(e, heard)) : -1;
   // A little ahead on her ring: off it, she comes back onto it on a slant. Changing rings, straight along the spoke.
   const to = e.crossing === 'spoke' ? ringPoint(SPOKE, e.ring) : ringPoint(a + toward * 1.2 / r, r), dx = to.x - e.x, dz = to.z - e.z, d = Math.hypot(dx, dz) || 1;
   // Called from behind a column she goes at once and fast (her head and ears already turned): the player must see that
@@ -115,7 +128,12 @@ function walk(run, e) {
     const last = lastColumn(run), posts = last ? [...COLUMNS, last] : COLUMNS;
     const c = posts.reduce((b, k) => distance(k, e) < distance(b, e) ? k : b);
     let ox = e.x - c.x, oz = e.z - c.z;
-    if (Math.hypot(e.x - HALL.x, e.z - HALL.z) > HALL.r - e.radius - .3) { ox += HALL.x - e.x; oz += HALL.z - e.z; }
+    if (heard?.around && e.crossing !== 'spoke') {
+      // A radial shove away from the post can undo the previous step. Take its
+      // tangent with the chosen sense of rotation about the hall instead.
+      const sign = (e.x - HALL.x) * ox + (e.z - HALL.z) * oz < 0 ? -toward : toward;
+      [ox, oz] = [-sign * oz, sign * ox];
+    } else if (round > HALL.r - e.radius - .3) { ox += HALL.x - e.x; oz += HALL.z - e.z; }
     const o = Math.hypot(ox, oz) || 1, off = { x: e.x + ox / o * pace, z: e.z + oz / o * pace };
     if (!blocked(run, off, e.radius) || (distance(off, c) > distance(e, c) &&
         (!last || distance(off, last) >= e.radius + last.r))) Object.assign(e, off);
