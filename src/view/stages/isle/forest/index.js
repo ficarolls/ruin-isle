@@ -65,8 +65,10 @@ export const forestView = {
   drawn: drawnLand,
   // In the wood's small rooms a trunk or the Elder at his back turns the eye aside (src/camera.js swingTight).
   swingTight: run => run.part === 'forest',
-  // Its land is drawn on the rules' own grid: the eye needs no margin off it (isle camera.js exactLand).
-  exactLand: (x, z) => x >= BOUNDS.x0 && x <= BOUNDS.x1 && z >= BOUNDS.z0 && z <= -158,
+  // Its land is drawn on the rules' own grid: the eye needs no margin off it (isle camera.js exactLand). Nor 4 m out
+  // from its east side, by the way in: there the rules' wood rises at the box's edge where the picture's outside folds
+  // down to the moss, and the margin refused every place of the eye beside him (his hood at the mouth, 28 Dec).
+  exactLand: (x, z) => x >= BOUNDS.x0 && x <= BOUNDS.x1 + 4 && z >= BOUNDS.z0 && z <= -158,
   // Its fire on Old Antler's back in his glade: the colour wave runs from there over the whole forest.
   fire: forestFire,
   foeBody,
