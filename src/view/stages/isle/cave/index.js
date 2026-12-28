@@ -255,6 +255,21 @@ function poseListener(run, s, L, dt, tells) {
   L.searchEars(e, run.tick, dt);
 }
 
+// After lighting the bowl the eye can look through her back. Use the closest
+// point of the whole sightline (including his chest, under her overhang) in
+// the resting body's local ellipsoid. All shells, ears and feet fade together.
+export function restingFade(run, eye) {
+  if (!eye || run.part !== 'cave' || run.story.listener?.mode !== 'healed' || !run.lit.includes('cave')) return 0;
+  const h = run.hero;
+  const x = (h.x - SUN.x) / 2.45, z = (h.z - SUN.z) / 4.25, y = (h.y + .9 - HALL.y - 1.5) / 2.25;
+  const dx = (eye.x - h.x) / 2.45, dz = (eye.z - h.z) / 4.25, dy = (eye.y - h.y - .9) / 2.25;
+  const t = THREE.MathUtils.clamp(-(x * dx + y * dy + z * dz) / (dx * dx + dy * dy + dz * dz || 1), 0, 1);
+  const gap = Math.hypot(x + t * dx, y + t * dy, z + t * dz);
+  // At contact leave a trace of the solid in front of him, even under the shell.
+  const near = 1 - THREE.MathUtils.smoothstep(Math.hypot(x, y, z), .65, 1.12);
+  return (1 - THREE.MathUtils.smoothstep(gap, .89, 1.23)) * (1 - near * .2);
+}
+
 // Clearance to the Listener's long body in the camera's view, before the minimum for the low angle.
 function flankGap(h, e) {
   const u = Math.max(-3.5, Math.min(3.5, (h.x - e.x) * e.fx + (h.z - e.z) * e.fz));
@@ -413,12 +428,13 @@ export const caveView = {
     group.add(tells.mesh);
     const listener = files.listener && body(toon, files.listener, 'listener', {
       // A great foe: seen through where she stands between the eye and him (light.js `see`).
-      see: true, uniforms: { uEars: { value: .4 }, uCracked: { value: 0 }, uOpening: { value: new THREE.Vector4(0, 0, 0, 0) } },
-      head: 'varying float vGlass; varying float vSick; uniform float uEars; uniform float uCracked; uniform vec4 uOpening;\n',
+      see: true, uniforms: { uRestFade: { value: 0 }, uEars: { value: .4 }, uCracked: { value: 0 }, uOpening: { value: new THREE.Vector4(0, 0, 0, 0) } },
+      head: 'varying float vGlass; varying float vSick; uniform float uRestFade; uniform float uEars; uniform float uCracked; uniform vec4 uOpening;\n',
       vertexHead: 'attribute float _glass; attribute float _sick;\n', vertex: 'vGlass = _glass; vSick = _sick;\n',
       // Thin the glass ears over a wide area, the rest only near the hero's silhouette.
       // A hoof close to his chest can otherwise cover him even through the shared half fade.
-      albedo: `if (uSee.w > 0.) {
+      albedo: `if (uRestFade > 0. && hash1(floor(gl_FragCoord.xy)) < uRestFade) discard;
+if (uSee.w > 0.) {
   bool ear = vGlass > .5 || vAt.y > ${(HALL.y + 3.2).toFixed(1)};
   vec3 line = uSee.xyz - cameraPosition; float far = length(line); vec3 way = line / far;
   float along = dot(vAt - cameraPosition, way), off = length(vAt - cameraPosition - way * along) * far / max(.5, along);
@@ -593,6 +609,16 @@ diffuseColor.rgb = vec3(.25, .25, .29) * (.85 + .3 * vnoise(vAt.xz * 2. + vAt.y 
         footing.visible = indoor && Math.hypot(run.hero.x - HALL.x, run.hero.z - HALL.z) < HALL.r + 1;
         vault.update(run, indoor);
         if (listener) poseListener(run, s, listener, dt, tells);
+        if (listener && indoor) {
+          const fade = restingFade(run, frame?.camera?.position);
+          // The depth check must see the same holes as the picture. Outside
+          // this fade keep the duel's separate, solid foe count unchanged.
+          if ((listener.uniforms.uRestFade.value > 0) !== (fade > 0)) {
+            listener.group.traverse(o => { if (o.isMesh) o.material.userData.sightCut = fade > 0; });
+          }
+          listener.uniforms.uRestFade.value = fade;
+          if (fade === 1) listener.group.visible = false;
+        }
         if (listener && !indoor) listener.group.visible = tells.mesh.visible = false;
         // The door rises in a second when it shuts, and sinks when the fight is over.
         door.position.y += ((s?.listener?.shut ? HALL.y - 0.05 : HALL.y - 6.5) - door.position.y) * Math.min(1, dt * 5);
