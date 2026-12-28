@@ -5,6 +5,7 @@
 // is heard, dust from the ceiling over it. The full picture (isle-wood's hands, step C) replaces the blocks; the light,
 // the rings, the beam and the seal stay.
 import * as THREE from 'three';
+import { listenerTells } from './tells.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { ANTE, BOUNDS, CEILINGS, CRATER, DORN, LISTENER_AT, NIB, SUN, inRoom, rock, DEEP, FORD_1, FORD_2, HALL, HAMMER, LAKE, LEDGE, ceilingAt, inMountain, land, roomAt } from '../../../../levels/isle/cave/land.js';
 import { BODY_GRID } from '../../../../levels/isle/body.js';
@@ -162,9 +163,11 @@ const shaftColour = run => {
 
 /** The clip of the Listener's state, and the rate that lands a blow's frame on the rules' hit (`blows` of her file). */
 const LISTENER_CLIP = { snap: 'Snap', sweep: 'Sweep', charge: 'Charge' };
-function poseListener(run, s, L, dt) {
+function poseListener(run, s, L, dt, tells) {
   const e = run.part === 'cave' ? run.enemies.find(f => f.guard === 'listener') : null, st = s?.listener;
   L.group.visible = run.part === 'cave';
+  const mark = e?.state === 'tell' ? run.marks.find(m => m.enemyId === e.id && m.cast === e.cast) : null;
+  tells.update(e, mark);
   if (!L.group.visible) return;
   let clip = 'Sleep', rate = 1, once = false, ears = .25;
   if (e) {
@@ -172,18 +175,23 @@ function poseListener(run, s, L, dt) {
     L.group.rotation.y = Math.atan2(e.fx, e.fz);
     if (e.state === 'tell') {
       clip = LISTENER_CLIP[e.move] ?? 'Snap';
-      const blow = L.blows?.[clip], c = L.clips[clip], hit = run.marks.find(m => m.enemyId === e.id)?.total;
+      const blow = L.blows?.[clip], c = L.clips[clip], hit = mark?.total;
       if (blow && c && hit) rate = c.duration * blow.hit / (hit / 60);
       once = clip !== 'Charge';
       ears = 1.2;
-    } else if (e.state === 'open') { clip = 'Tired'; ears = .15; }
-    else if (e.state === 'stun') { clip = 'Knee'; ears = .1; }
-    else if (e.state === 'shift') { clip = 'Hurt'; once = true; ears = 1.4; }
+    } else if (e.state === 'open' || e.state === 'stun') {
+      clip = 'Knee'; once = true; ears = .1;
+      rate = (L.clips.Knee?.duration ?? 2) * 60 / e.stateTicks;
+    } else if (e.state === 'shift') { clip = 'Hurt'; once = true; ears = 1.4; }
     else if (e.state === 'awake') { clip = 'Healed'; once = true; ears = .3; }
     else if (e.calm > run.tick) { clip = 'Wake'; once = true; ears = .9; }
     else if (e.listenUntil > run.tick || e.state === 'recover') { clip = 'Listen'; ears = 1; }
     else { clip = 'WalkSoft'; rate = .9; ears = .5; }
   } else if (st?.won) clip = 'Rest';
+  // The seams in her armour open at sword height. The light goes out with the opening.
+  const open = e && (e.state === 'open' || e.state === 'stun');
+  const light = open ? Math.min(1, (e.stateTick + 1) / 5, (e.stateTicks - e.stateTick) / 12) : 0;
+  L.uniforms.uOpening.value.set(L.group.position.x, L.group.position.y + 1.45, L.group.position.z, light);
   L.uniforms.uEars.value += (ears - L.uniforms.uEars.value) * Math.min(1, dt * 6);
   L.play(clip, rate, once);
   L.update(dt);
@@ -331,18 +339,30 @@ export const caveView = {
     let nibWave = -1, dornLaugh = -1;
     // The Listener (isle-cast-2's model): slate and moss, her glass ears lit pale blue while she listens, violet veins
     // of the sickness pulsing in her cracks. Asleep on her far ring until the hero comes in.
+    const tells = listenerTells();
+    group.add(tells.mesh);
     const listener = files.listener && body(toon, files.listener, 'listener', {
       // A great foe: seen through where she stands between the eye and him (light.js `see`).
-      see: true, uniforms: { uEars: { value: .4 } },
-      head: 'varying float vGlass; varying float vSick; uniform float uEars;\n',
+      see: true, uniforms: { uEars: { value: .4 }, uOpening: { value: new THREE.Vector4(0, 0, 0, 0) } },
+      head: 'varying float vGlass; varying float vSick; uniform float uEars; uniform vec4 uOpening;\n',
       vertexHead: 'attribute float _glass; attribute float _sick;\n', vertex: 'vGlass = _glass; vSick = _sick;\n',
-      // Her ears (their glass and ribs, all of her over 3.2 m) thin out first where they stand on the line to his chest
-      // (the body keeps the half light.js gives).
-      albedo: `if (uSee.w > 0. && (vGlass > .5 || vAt.y > ${(HALL.y + 3.2).toFixed(1)})) {
+      // Thin the glass ears over a wide area, the rest only near the hero's silhouette.
+      // A hoof close to his chest can otherwise cover him even through the shared half fade.
+      albedo: `if (uSee.w > 0.) {
+  bool ear = vGlass > .5 || vAt.y > ${(HALL.y + 3.2).toFixed(1)};
   vec3 line = uSee.xyz - cameraPosition; float far = length(line); vec3 way = line / far;
   float along = dot(vAt - cameraPosition, way), off = length(vAt - cameraPosition - way * along) * far / max(.5, along);
-  float keep = 1. - .8 * uSee.w * (1. - smoothstep(1.2, 1.8, off)) * step(.2, along) * (1. - smoothstep(far - 1.2, far - .4, along));
+  float mask = ear ? 1. - smoothstep(1.2, 1.8, off) : 1. - smoothstep(.75, 1.2, off);
+  float keep = 1. - .8 * uSee.w * mask * step(.2, along) * (1. - smoothstep(far - .85, far - .25, along));
   if (hash1(floor(gl_FragCoord.xy) + 7.) > keep) discard;
+}
+if (uOpening.w > 0.) {
+  vec3 d = vAt - uOpening.xyz;
+  float flank = 1. - smoothstep(1.7, 2.9, length(d.xz));
+  float seam = abs(d.y + .12 * sin(7. * vAt.x + 5. * vAt.z) + .055 * sin(19. * vAt.z));
+  float shine = .85 + .15 * cos(uTime * 9.);
+  glow += vec3(.38, 1., .88) * uOpening.w * flank * shine *
+    (2.4 * (1. - smoothstep(.035, .13, seam)) + .52 * (1. - smoothstep(.08, .68, seam)) + 1.8 * vSick);
 }
 glow += vGlass * vec3(.5, .78, 1.5) * uEars; glow += vSick * vec3(.75, .25, 1.15) * .4 * (.6 + .4 * sin(uTime * 2.1));`
     });
@@ -472,8 +492,8 @@ diffuseColor.rgb = vec3(.25, .25, .29) * (.85 + .3 * vnoise(vAt.xz * 2. + vAt.y 
         // phone saves their draws).
         const indoor = inside(run);
         columns.visible = goldRings.visible = indoor;
-        if (listener) poseListener(run, s, listener, dt);
-        if (listener && !indoor) listener.group.visible = false;
+        if (listener) poseListener(run, s, listener, dt, tells);
+        if (listener && !indoor) listener.group.visible = tells.mesh.visible = false;
         // The door rises in a second when it shuts, and sinks when the fight is over.
         door.position.y += ((s?.listener?.shut ? HALL.y - 0.05 : HALL.y - 6.5) - door.position.y) * Math.min(1, dt * 5);
         door.visible = indoor && door.position.y > HALL.y - 6.4;
