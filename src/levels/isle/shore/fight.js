@@ -2,6 +2,8 @@
 // he comes down into the trench; it is forgotten whole if he leaves the shore or the trench before she wakes (rule 3).
 // The walls are the sea standing either side: the trench's own sides hold him in the rules (the reef 4 m over it to the
 // west, the rock to the east), so running into one pushes him back with a splash and costs nothing; the danger is she.
+import { beginLift, ride } from './lift.js';
+import { mouthStep } from './mouth.js';
 import { standAgain } from '../../../toys.js';
 import { CENTER, CLOSE, HALF, inset, squeeze } from './narrow.js';
 import { addGuardian, woken } from '../../../guardian.js';
@@ -13,7 +15,8 @@ const SPLASH = { near: .45, every: 30 };
 
 export function retryTide(run, events) {
   const f = run.story.fight;
-  if (!f?.reached || f.state === 'won') return;
+  if (f?.state === 'won') { delete f.lift; return; }
+  if (!f?.reached) return;
   tideGuardian();
   const { x, z } = CENTER, y = FIELD.y;
   Object.assign(run.hero, { x, y, z, px: x, py: y, pz: z, fx: 0, fz: -1, vy: 0, air: 0, on: 0, top: y,
@@ -21,7 +24,7 @@ export function retryTide(run, events) {
   const e = addGuardian(run, 'tide', { x: x - HALF - FIELD.deep, y, z }, events);
   Object.assign(e, { hp: e.maxHp * (2 / 3), part: 1, calm: run.tick + 60 });
   tideOf(e).stalked = 0;
-  Object.assign(f, { state: 'on', id: e.id, closed: 1, splashAt: -1e9, tries: f.tries + 1 });
+  Object.assign(f, { state: 'on', id: e.id, pearls: [], closed: 1, splashAt: -1e9, tries: f.tries + 1 });
   standAgain(run, 'tide');
   events.push({ type: 'tideFight', state: 'on', id: e.id, retry: true });
 }
@@ -29,7 +32,7 @@ export function retryTide(run, events) {
 export function forgetTide(run) {
   const f = run.story.fight;
   if (f?.state !== 'on') return;
-  Object.assign(f, { state: 'idle', id: null, reached: false, closed: 0 });
+  Object.assign(f, { state: 'idle', id: null, reached: false, closed: 0, pearls: [] });
   standAgain(run, 'tide');
 }
 
@@ -54,11 +57,12 @@ export function fightStep(run, events) {
     events.push({ type: 'tideFight', state: 'on', id: e.id }, { type: 'save', why: 'tideFight' });
     return;
   }
+  if (f.state === 'won') return ride(run, f, events);
   if (f.state !== 'on') return;
   if (!her) { forgetTide(run); return; }
   if (woken(her)) {
-    f.state = 'won';
-    f.closed = 0;
+    her.fireWeak = false;
+    beginLift(run, f, events);
     standAgain(run, 'tide');
     events.push({ type: 'tideFight', state: 'won', id: her.id }, { type: 'save', why: 'guardian' });
     return;
@@ -81,11 +85,17 @@ export function fightStep(run, events) {
     t.out = false;
     delete her.hitParts;
     her.lesson = false;
-    squeeze(run, f, her.part ? 1 : her.stateTick / CLOSE);
+    if (her.part === 1 && f.closed === 1) {
+      // Let a blade lit at the brazier reach the first burst before its ten seconds run out.
+      her.stateTicks = CLOSE / 2;
+      standAgain(run, 'tide');
+    }
+    squeeze(run, f, her.part === 1 ? Math.max(0, 1 - (her.stateTick + 1) / her.stateTicks) : her.stateTick / CLOSE);
     Object.assign(her, { x: FIELD.west + inset(f) - FIELD.deep, y: FIELD.y, z: CENTER.z, last: null });
     t.side = -1;
     her.calm = run.tick + 60;
-  } else if (her.part) squeeze(run, f, 1);
+  } else if (her.part === 1) squeeze(run, f, 1);
+  else if (her.part === 2) mouthStep(run, her, f, events);
   // On the first try, after a hit on him she gives him a breath before her next move is fixed.
   if (her.lesson && events.some(ev => ev.type === 'hurt' && ev.by === 'guardian')) her.calm = Math.max(her.calm ?? 0, run.tick + LESSON.afterHit);
   tideAfter(run, her);

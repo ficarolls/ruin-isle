@@ -1,0 +1,217 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { createRun, readCheckpoint, step } from '../src/sim.js';
+import { keepIsle, silent } from '../src/story.js';
+import { createTalk, exchangeOf } from '../src/app/talk.js';
+import { hurtGuardian } from '../src/guardian.js';
+import { heroBlows } from '../src/blows.js';
+import { record } from '../src/arsenal.js';
+import { hit, whole } from '../src/toys.js';
+import { LEVELS } from '../src/levels/index.js';
+import { FIGHTS } from '../src/lab/fights.js';
+import { CENTER, GEAR, WRECKS } from '../src/levels/isle/shore/narrow.js';
+import { MOUTH, inGulp, lightMouth } from '../src/levels/isle/shore/mouth.js';
+import { SUMMIT, saddle } from '../src/levels/isle/shore/lift.js';
+
+const mother = r => r.enemies.find(e => e.guard === 'tide');
+const stand = (r, x, z, y = -9, on = 0) => Object.assign(r.hero, { x, z, y, px: x, py: y, pz: z, on, top: y, vx: 0, vz: 0 });
+function until(r, done, input = {}, limit = 800) {
+  const events = [];
+  for (let i = 0; i < limit && !done(); i++) events.push(...step(r, input));
+  assert.ok(done(), JSON.stringify([r.tick, r.status, r.hero.x, r.hero.y, r.hero.z, mother(r)?.state, mother(r)?.move]));
+  return events;
+}
+function retry(r) {
+  r.status = 'down';
+  r.downTick = r.tuning.stage.retry - 1;
+  until(r, () => r.status === 'play');
+}
+function shift(r) {
+  const e = mother(r);
+  e.state = 'open';
+  e.tide.out = true;
+  hurtGuardian(r, e, { way: 'blow', amount: e.maxHp }, []);
+  assert.equal(e.state, 'shift');
+}
+function narrow() {
+  const r = FIGHTS['tide-1'].setup({ seed: 7 });
+  shift(r);
+  until(r, () => r.story.fight.reached);
+  retry(r);
+  return r;
+}
+function gulp(quiet = false) {
+  const r = narrow(), e = mother(r);
+  shift(r);
+  if (quiet) r.tale.quietUntil = 1e8;
+  const events = until(r, () => e.move === 'gulp' && e.state === 'tell');
+  assert.equal(events.filter(a => a.line === 'tideMouth' && !a.always).length, 1);
+  return r;
+}
+
+test('Dark Mouth: both decks take their riders down dry and take every cannonball with them', () => {
+  for (const w of WRECKS) {
+    const r = narrow(), f = r.story.fight;
+    stand(r, w.x, w.z, -7, w.id);
+    shift(r);
+    r.world.toys[GEAR[0].id] = { ball: { x: 48, y: -6, z: -445, vx: 0, vz: 0, ticks: 60 } };
+    until(r, () => f.closed < 1);
+    assert.ok(GEAR.every(t => !whole(r, t) && !r.world.toys[t.id]));
+    const hp = r.hero.hearts;
+    const events = until(r, () => mother(r).part === 2);
+    assert.equal(f.closed, 0);
+    assert.equal(r.hero.y, -9);
+    assert.equal(r.hero.on, 0);
+    assert.equal(r.hero.hearts, hp);
+    assert.ok(!events.some(a => a.type === 'fell' || a.type === 'hurt'));
+  }
+});
+
+test('Dark Mouth: Dawn at both 30 degree edges and 12 m, just outside and after the bite', () => {
+  const r = gulp(), e = mother(r);
+  for (const sign of [-1, 1]) {
+    const at = (angle, reach) => ({ x: MOUTH.x + sign * reach * Math.sin(angle), z: MOUTH.z + reach * Math.cos(angle) });
+    assert.ok(inGulp(at(Math.PI / 6, 12)));
+    for (const p of [at(Math.PI / 6 + .0001, 12), at(0, 12.0001), at(Math.PI, 3)]) {
+      Object.assign(r.hero, p);
+      assert.ok(!inGulp(p));
+      lightMouth(r, [{ type: 'swing', weapon: 'dawn' }]);
+      assert.equal(e.state, 'tell');
+    }
+  }
+  stand(r, MOUTH.x, MOUTH.z + 12);
+  e.stateTick = 120;
+  lightMouth(r, [{ type: 'swing', weapon: 'dawn' }]);
+  assert.equal(e.state, 'tell');
+});
+
+test('Dark Mouth: Flick speaks just once or stays quiet, the real flash stuns for two seconds', () => {
+  for (const quiet of [false, true]) {
+    const r = gulp(quiet), e = mother(r), hp = e.hp, talk = createTalk();
+    assert.equal(talk.say('tideMouth', 0, { quiet: silent(r) }), !quiet);
+    r.tale.mended = true;
+    if (quiet) {
+      talk.tick(5, { quiet: false });
+      assert.ok(!talk.current);
+    }
+    r.charge = 1;
+    const events = until(r, () => e.state === 'stun', { power: true }, 90);
+    assert.equal(e.stateTicks, 120);
+    assert.equal(e.hp, hp - .12 * e.maxHp);
+    assert.equal(events.filter(a => a.type === 'kneel').length, 1);
+    assert.equal(r.marks.filter(a => a.enemyId === e.id).length, 0);
+    retry(r);
+    assert.equal(mother(r).part, 1);
+    assert.equal(mother(r).hp, mother(r).maxHp * (2 / 3));
+    assert.equal(GEAR.filter(t => whole(r, t)).length, 5);
+    shift(r);
+    assert.ok(!until(r, () => mother(r).move === 'gulp').some(a => a.line === 'tideMouth'));
+    LEVELS.isle.goTo(r, 'hearth', []);
+    LEVELS.isle.goTo(r, 'shore', []);
+    assert.equal(r.story.fight.state, 'idle');
+    assert.equal(r.story.fight.reached, false);
+    assert.ok(!mother(r));
+  }
+});
+
+test('Dark Mouth: a miss spends the flash, two reachable half charges within 12 s, ring and rain', () => {
+  const r = gulp(), e = mother(r), f = r.story.fight;
+  stand(r, CENTER.x + 8, CENTER.z);
+  r.charge = 1;
+  until(r, () => !r.charge, { power: true }, 90);
+  const missed = r.tick;
+  assert.equal(e.state, 'tell');
+  until(r, () => e.move === 'burst');
+  until(r, () => f.pearls?.length === 2);
+  for (const p of [...f.pearls].reverse()) {
+    assert.ok(Math.abs(p.x - CENTER.x) <= 12 && Math.abs(p.z - CENTER.z) <= 11);
+    until(r, () => !f.pearls.includes(p), { get x() { return p.x - r.hero.x; }, get z() { return p.z - r.hero.z; } }, 160);
+    assert.equal(r.charge, 1 - .5 * f.pearls.length);
+  }
+  assert.ok(r.tick - missed <= 720);
+  until(r, () => e.move === 'coil');
+  const ring = r.marks.find(m => m.cast === e.cast);
+  assert.deepEqual([ring.kind, ring.r, ring.inner, ring.jump, ring.total], ['ring', 9, 7.5, true, 80]);
+  until(r, () => e.move === 'rain');
+  assert.equal(f.pearls.length, 2);
+  assert.deepEqual(r.marks.filter(m => m.cast === e.cast).map(m => m.total), [50, 62, 74]);
+});
+
+test('Dark Mouth: same-tick victory, reload on rock, saddle for three seconds, light only on request', () => {
+  const r = gulp(), e = mother(r), f = r.story.fight;
+  r.charge = 1;
+  e.hp = 1;
+  const events = until(r, () => f.state === 'won', { power: true }, 90);
+  assert.ok(events.some(a => a.type === 'save' && a.why === 'guardian'));
+  assert.equal(f.lift.since, r.tick);
+  const start = r.tick;
+  until(r, () => r.tick === start + 90, { x: 1, jump: true });
+  const p = saddle(f, r.tick);
+  assert.deepEqual([r.hero.x, r.hero.y, r.hero.z], [p.x, p.y, p.z]);
+  // The fight lab assigns the fire count directly. Saves require the matching meadow record too.
+  r.parts.meadow = { ...r.parts.meadow, done: true };
+  const save = keepIsle(r);
+  assert.ok(readCheckpoint(save));
+  const loaded = createRun({ checkpoint: save });
+  assert.equal(loaded.story.fight.state, 'won');
+  assert.ok(!loaded.story.fight.lift && !mother(loaded));
+  assert.deepEqual([loaded.hero.x, loaded.hero.y, loaded.hero.z], [SUMMIT.x, SUMMIT.y, SUMMIT.z]);
+  const end = until(r, () => !f.lift, { x: 1 });
+  assert.equal(r.tick - start, 180);
+  assert.equal(r.hero.locked, r.tick);
+  assert.deepEqual(LEVELS.isle.backAt(r, { ...CENTER, y: -9 }), SUMMIT);
+  assert.equal(end.filter(a => a.line === 'tideHealed').length, 1);
+  assert.equal(exchangeOf('tideHealed')[0].who, 'tavi');
+  assert.deepEqual(r.lit, ['meadow']);
+  // The controller still owns the third fire: before the hunt, touching the bowl cannot bypass it.
+  const early = structuredClone(loaded);
+  early.lit.push('forest');
+  early.powers.flame = true;
+  stand(early, SUMMIT.x, -428, SUMMIT.y);
+  const denied = step(early, { powerHeld: true });
+  assert.ok(denied.some(a => a.line === 'notWhileLooking'));
+  assert.deepEqual(early.lit, ['meadow', 'forest']);
+  until(r, () => r.hero.z > -429, { z: 1 });
+  step(r, { powerHeld: true });
+  assert.deepEqual(r.lit, ['meadow', 'shore']);
+  assert.equal(r.tale.memory, 2);
+});
+
+test('Tide: only a burning sword doubles damage to the exposed head, never stacks with a counter', () => {
+  const base = narrow(), e = mother(base);
+  until(base, () => e.state === 'open' && e.move === 'cross');
+  const cross = structuredClone(base);
+  const b = GEAR.at(-1);
+  hit(base, { id: 'kindle', by: 'hero', weapon: 'sword', shape: { ...b, kind: 'circle', r: 1 } }, []);
+  shift(base);
+  until(base, () => e.state === 'open' && e.move === 'burst', {}, 1300);
+  assert.ok(e.fireWeak);
+  function swing(run, weapon, source, bonus, counter = false) {
+    const r = structuredClone(run), foe = mother(r), h = r.hero, hp = foe.hp;
+    if (source === 'brazier') assert.ok(h.litUntil > r.tick);
+    else h.litUntil = 0;
+    r.powers.flame = source === 'power';
+    r.powers.hammer = true;
+    r.charge = 1;
+    if (counter) foe.doubleUntil = r.tick + 3;
+    const move = record(r, weapon);
+    stand(r, foe.x, foe.z + 1);
+    Object.assign(h, { from: { x: h.x, y: h.y, z: h.z }, fx: 0, fz: -1, state: 'strike', move, touched: [], strikePhase: 'active' });
+    const frame = { firstActive: true, events: [] };
+    heroBlows(r, frame);
+    const contact = frame.events.find(a => a.type === 'hit' && a.id === foe.id);
+    assert.ok(contact, weapon);
+    assert.equal(!!contact.double, bonus, weapon);
+    assert.equal(hp - foe.hp, move.damage * (bonus ? 2 : 1), weapon);
+    if (counter) assert.equal(foe.doubleUntil, 0);
+  }
+  swing(base, 'cut', 'brazier', true);
+  swing(base, 'cut', 'power', true);
+  swing(base, 'cut', 'power', true, true);
+  swing(base, 'cut', 'cold', false);
+  for (const move of ['whirl', 'smash', 'dawn']) swing(base, move, 'power', false);
+  swing(cross, 'cut', 'power', false);
+  swing(cross, 'cut', 'power', true, true);
+  until(base, () => e.state !== 'open');
+  assert.equal(e.fireWeak, false);
+});

@@ -345,8 +345,9 @@ export function strike(run, actor, move, blow, events, targets = run.enemies) {
     if (!at) continue;
     if (move.name === 'finish' && e.id !== actor.finishId) continue;
     actor.touched.push(e.id);
-    const double = e.doubleUntil > run.tick;
-    if (double) e.doubleUntil = 0;
+    const counterDouble = e.doubleUntil > run.tick;
+    const double = counterDouble || (e.fireWeak && e.state === 'open' && blow.flame && blow.weapon === 'sword');
+    if (counterDouble) e.doubleUntil = 0;
     const amount = (light && burns.includes(e.type) ? e.hp : move.damage) * (double ? 2 : 1);
     const hit = { type: 'hit', id: e.id, enemyType: e.type, ...position(at), index: actor.strikeIndex, move: move.name, ...facing(actor), ...blow.flame && !light ? { fire: true } : {}, ...double ? { double: true } : {} };
     // A guardian struck while he is not open takes only a share (guardian.js `armor`): the picture and the ear say so.

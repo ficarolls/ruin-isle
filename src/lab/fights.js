@@ -397,7 +397,7 @@ function tideFight(fires = 1) {
     step(run, {});
     return run;
   }, win: run => run.story.fight?.state === 'won', limit: 6 * 60 * 60, guardian: true, wide: true,
-  seen: ['guardian:burst', 'guardian:snap', 'guardian:tail', 'guardian:wave', 'guardian:cross'] };
+  seen: ['guardian:burst', 'guardian:snap', 'guardian:tail', 'guardian:wave', 'guardian:cross', 'guardian:gulp', 'guardian:coil', 'guardian:rain'] };
 }
 
 export const FIGHTS = {

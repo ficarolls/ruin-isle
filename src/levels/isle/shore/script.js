@@ -6,6 +6,7 @@ import { distance, position, touches as reaches } from '../../../enemies.js';
 import { heal, offer } from '../../../script.js';
 import { MARKS, MIREL_HULL } from './toys.js';
 import { chains, wave } from './foes.js';
+import { lightMouth } from './mouth.js';
 import { fightStep, forgetTide, retryTide } from './fight.js';
 import { SECOND, TIMES, newTide, ring, stage, step, surface } from './tide.js';
 
@@ -272,6 +273,7 @@ export function update(run, events, pose, refuges = []) {
 /** The bells, struck from the tower's deck. */
 export function contact(run, shape, events, bells, deck) {
   const s = run.story, dawn = run.hero.move?.name === 'dawn';
+  if (dawn) lightMouth(run, events);
   // Nib does not fight: struck, he is gone for good, and Flick says one thing. The Dawn's light only makes him hide.
   if (!dawn && run.friends && run.friends.nib !== 'gone' && reaches(shape, NIB, NIB.r)) {
     run.friends.nib = 'gone';

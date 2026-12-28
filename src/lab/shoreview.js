@@ -80,6 +80,29 @@ export function shoreAt(lab, game, { view = 'road', guns = [], walk } = {}) {
     game.advance(0);
     return e.state;
   }
+  if (view === 'mouth' || view === 'mouth-quiet') {
+    shoreAt(lab, game, { view: 'tide-open' });
+    const r = game.run, e = r.enemies.find(f => f.guard === 'tide');
+    tideGuardian();
+    Object.assign(e, { part: 1, hp: e.maxHp * (2 / 3), move: 'cross' });
+    Object.assign(r.story.fight, { reached: true, closed: 1 });
+    Object.assign(r.hero, { ...CENTER, px: CENTER.x, pz: CENTER.z, vx: 0, vz: 0, fx: 0, fz: -1 });
+    r.charge = 1;
+    r.tale.quietUntil = view === 'mouth-quiet' ? r.tale.clock + 1200 : null;
+    r.tale.mended = false;
+    hurtGuardian(r, e, { way: 'blow', amount: e.hp }, []);
+    game.advance(0);
+    return e.state;
+  }
+  if (view === 'mouth-light') {
+    const r = game.run, e = r.enemies.find(f => f.guard === 'tide');
+    if (e?.move !== 'gulp' || e.state !== 'tell') throw Error('No gulp');
+    e.hp = 1;
+    return import('./bots.js').then(async ({ LAB_BOTS }) => {
+      LAB_BOTS.flash = () => ({ power: true });
+      try { return await lab.bot('flash', null, 1); } finally { delete LAB_BOTS.flash; }
+    });
+  }
   if (view === 'narrow-walk') return import('./bots.js').then(async ({ LAB_BOTS }) => {
     const [x, z, n] = walk;
     LAB_BOTS.narrow = () => ({ x, z });

@@ -5,12 +5,14 @@
 // the blocks; the water, the bells and the floater stay.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { BOUNDS, CROWN, FLOATER, FLOATER_AT, GRID, GUT, HALL, HOLE, LEDGE, MAST, RAMPS, RING, TOWER, TRENCH, fineAt, land, pondAt, rampAt, ringCorner } from '../../../../levels/isle/shore/land.js';
+import { makeFires } from '../../vigil/fire.js';
+import { SPOTS, BOUNDS, CROWN, FLOATER, FLOATER_AT, GRID, GUT, HALL, HOLE, LEDGE, MAST, RAMPS, RING, TOWER, TRENCH, fineAt, land, pondAt, rampAt, ringCorner } from '../../../../levels/isle/shore/land.js';
 import { BELLS, FIXED, RAMP_RUN, notesOf, rampPose } from '../../../../levels/isle/shore/index.js';
 import { TIMES, levels, stage } from '../../../../levels/isle/shore/tide.js';
 const TIMES_WARN = TIMES.warn;
 import { CHAINS, MASTS, RAILS, RIBS, STUMPS } from '../../../../levels/isle/shore/wrecks.js';
 import { makeCrest, makeDepthTexture, seaGrid, tide, tideSea, TIDE } from './water.js';
+import { MOUTH } from '../../../../levels/isle/shore/mouth.js';
 import { CENTER, WRECKS, rise } from '../../../../levels/isle/shore/narrow.js';
 import { TIDE_HITS } from '../../../../levels/isle/shore/tide-guardian.js';
 import { makeMotherTide } from './mother.js';
@@ -172,7 +174,19 @@ function thingsGeometry() {
   parts.push(...wreckParts());
   // The mast on its isle, and the hall's ruined walls are the land's.
   parts.push(block(MAST.x - .3, MAST.x + .3, MAST.nest, MAST.nest + 9, MAST.z - .3, MAST.z + .3, TINT.deck));
-  parts.push(block(CROWN.x0 + 3, CROWN.x0 + 7, CROWN.y, CROWN.y + 1.2, CROWN.z0 + 2, CROWN.z0 + 6, TINT.bell));
+  // A bronze rim on basalt at the very point where the story accepts the light.
+  const { x, y, z } = SPOTS.bowl;
+  const bowl = (colour, profile) => {
+    const g = new THREE.LatheGeometry(profile.map(([r, h]) => new THREE.Vector2(r, h)), 16).toNonIndexed();
+    g.translate(x, y, z);
+    const t = new Float32Array(g.attributes.position.count * 3);
+    for (let i = 0; i < t.length; i += 3) t.set(colour, i);
+    g.deleteAttribute('uv');
+    g.setAttribute('_tint', new THREE.BufferAttribute(t, 3));
+    parts.push(g);
+  };
+  bowl(TINT.crown, [[1.25, 0], [1.24, .18], [.72, .22], [.48, .48], [.89, .73], [1, .96], [.82, .96], [.61, .71], [0, .66]]);
+  bowl(BRONZE, [[.56, .45], [.56, .53], [1, .83], [1.04, 1], [.84, 1], [.8, .9]]);
   return mergeGeometries(parts);
 }
 
@@ -256,6 +270,31 @@ const FLOOR_LIGHT = /* glsl */`
     float foam = smoothstep(.76, 1., sin(2.4 * along - 4. * uTime + .45 * eddy));
     outgoingLight += vec3(.025, .38, .45) * exp(-edge * .95) * flow;
     outgoingLight += vec3(.42, .88, .9) * (1. - smoothstep(.04, .36, edge)) * (.14 + eddy * .6 + foam * 1.2) * flow;
+  }
+  // Water-worn joints on the Crown and the eastern cliff above the trench.
+  // The lowest courses catch reflected light as the saddle crosses the sea.
+  bool crown = pXZ.x >= ${CROWN.x0 - 1.1} && pXZ.x <= ${CROWN.x1 + 1.1} &&
+               pXZ.y >= ${CROWN.z0 - 1.1} && pXZ.y < ${CROWN.z1}.;
+  bool eastCliff = abs(pXZ.x - ${TRENCH.x1}.) < 2. && pXZ.y < ${LEDGE.z1}.;
+  if ((crown || eastCliff) && vN.y < .85) {
+    float side = pXZ.x + pXZ.y;
+    vec2 rock = vec2(side, vAt.y);
+    float chips = vnoise(rock * 3.) * .12 + vnoise(rock * .85) * .24;
+    float bed = vAt.y * .39 + .28 * sin(side * .42) + .6 * n1 + chips;
+    float block = side * .28 + .12 * bed + .28 * sin(floor(bed) * 4.) + .28 * chips;
+    float grain = hash1(floor(vec2(block, bed)));
+    vec2 edge = min(fract(vec2(block, bed)), 1. - fract(vec2(block, bed)));
+    float joint = smoothstep(.003, .045, min(edge.x * 2., edge.y));
+    vec3 stone = mix(vec3(.105,.124,.175), vec3(.41,.35,.32), grain * .54 + chips);
+    stone *= .72 + .28 * joint + .17 * smoothstep(.86, .99, fract(bed));
+    float spray = 1. - smoothstep(.1, 3., vAt.y - level + chips);
+    outgoingLight = mix(stone, vec3(.052, .135, .165), spray * .78);
+    outgoingLight += vec3(.075, .21, .2) * spray * smoothstep(.7,.91,vnoise(rock * vec2(.6, 2.) - uTime * .55));
+  }
+  // A deck turn looks through the near face into the submerged north bank.
+  if (uTrenchLight > 0. && vAt.y < .3 && pXZ.y <= ${TRENCH.z0 + .01} && pXZ.y > ${TRENCH.z0 - 8}. &&
+      pXZ.x > ${TRENCH.x0 - 6}. && pXZ.x < ${TRENCH.x1 + 6}.) {
+    discard;
   }
   // Light thrown back by the two walls, rippling in a thin film on the trench floor.
   if (uTrenchLight > 0. && vAt.y < ${TRENCH.y + .1} && pXZ.y < ${TRENCH.z1}. && pXZ.y > ${TRENCH.z0}. && pXZ.x > ${TRENCH.x0}. && pXZ.x < ${TRENCH.x1}.) {
@@ -756,6 +795,11 @@ export const shoreView = {
   room(run) {
     if (run.part !== 'shore') return null;
     const h = run.hero;
+    if (run.story.fight?.lift) {
+      // Keep the first flash in front of him. Turn with the climb, showing her in profile before the bowl.
+      const t = THREE.MathUtils.smoothstep(run.tick - run.story.fight.lift.since, 0, 166);
+      return { aim: THREE.MathUtils.lerp(Math.PI, .12, t), lens: 18 };
+    }
     if (run.story.fight?.state !== 'on') {
       // When he returns with the Dawn, look round the Crown's blind corner into the channel.
       if (!run.powers.dawn || run.story.fight?.state === 'won' || h.x < LEDGE.x1 - 4 || h.x > TRENCH.x1 ||
@@ -767,6 +811,10 @@ export const shoreView = {
     }
     const e = run.enemies.find(f => f.id === run.story.fight.id);
     if (!e?.tide) return null;
+    if (e.part === 2 || e.part === 1 && e.state === 'shift') {
+      const target = e.move === 'burst' && e.tide.out ? e : MOUTH;
+      return { aim: Math.atan2(target.x - h.x, Math.min(-2, target.z - h.z)), lens: 14 };
+    }
     if (run.story.fight.reached) {
       // From a deck, look back along the barrels. During the squeeze leave both ramps in sight.
       const dx = CENTER.x - h.x, dz = CENTER.z - h.z;
@@ -774,7 +822,7 @@ export const shoreView = {
       // before turning back past the barrels. Look just to one side of the brazier.
       const deck = THREE.MathUtils.smoothstep(-dz, 3, 7);
       const across = THREE.MathUtils.clamp(-dx * .09, -.6, .6) + deck * .95;
-      return { aim: Math.atan2(across, dz < 7.8 ? -7 : 7), lens: 14 };
+      return { aim: Math.atan2(across, dz < 7.8 ? -7 : 7), lens: 14 + 21 * THREE.MathUtils.smoothstep(dz, 4, 7.8) };
     }
     // Turn through the open end of the trench, never through the rock at his back. As soon as the tail
     // lands the low wake is visible under him, and the eye can start back towards her next attack.
@@ -808,6 +856,7 @@ export const shoreView = {
       sea.geometry.dispose();
       sea.geometry = seaGrid(4);
       tideSea(sea, depthOnce());
+      sea.material.userData.sightCut = true;
     }
     // The isle's body lays a sea floor of its own over the bay (hearth's drawing): the shore's land takes its box.
     const root = () => { let r = group; while (r.parent) r = r.parent; return r; };
@@ -848,6 +897,11 @@ export const shoreView = {
     floater.add(lantern, nameBoards());
     const mooring = makeMooring(tinted), pennant = makePennant(tinted);
     group.add(pennant.group);
+    const fire = makeFires([1.55, .84, .73].map((size, i) => ({
+      x: SPOTS.bowl.x + [0, -.48, .43][i], y: CROWN.y + .8, z: SPOTS.bowl.z, size
+    }))).mesh;
+    fire.visible = false;
+    group.add(fire);
     const mother = makeMotherTide(files.tide, toon);
     const wrecks = narrowWrecks(files.ship, toon, tinted);
     group.add(mother.group, wrecks);
@@ -878,10 +932,17 @@ export const shoreView = {
         if (!s?.tide) return;
         const l = levels(s.tide);
         tide.uTide.value.set(l.ahead, l.behind, l.front, l.crest);
-        if (s.fight?.state === 'won') tide.uTideCut.value.set(1, 0, -1, 0);
+        // The sea closes behind the saddle. Bringing the surface back at zero health
+        // hid the rider while the eye crossed the waterline.
+        if (s.fight?.lift) {
+          const k = THREE.MathUtils.smoothstep(run.hero.y - l.ahead, .8, 5);
+          tide.uTideCut.value.set(THREE.MathUtils.lerp(TRENCH.x0, CENTER.x, k), TRENCH.z0,
+            THREE.MathUtils.lerp(TRENCH.x1, CENTER.x, k), TRENCH.z1);
+        } else if (s.fight?.state === 'won') tide.uTideCut.value.set(1, 0, -1, 0);
         else tide.uTideCut.value.set(TRENCH.x0, TRENCH.z0, TRENCH.x1, TRENCH.z1);
         cutHero.value.set(run.hero.x, run.hero.y + 1, run.hero.z);
         trenchLight.value = s.fight?.state === 'on' ? 1 : 0;
+        fire.visible = run.lit?.includes('shore');
         mother.update(run, s.fight, l.ahead);
         const up = rise(s.fight);
         wrecks.visible = run.part === 'shore' && up > 0;

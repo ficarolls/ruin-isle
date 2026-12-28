@@ -3,6 +3,8 @@
 import * as THREE from 'three';
 import { clone } from 'three/addons/utils/SkeletonUtils.js';
 import { FIELD, LEAD, TIDE_HITS } from '../../../../levels/isle/shore/tide-guardian.js';
+import { LIFT, saddle } from '../../../../levels/isle/shore/lift.js';
+import { BITE, COIL, MOUTH, RAIN } from '../../../../levels/isle/shore/mouth.js';
 import { CENTER, HALF, inset } from '../../../../levels/isle/shore/narrow.js';
 import { CAPSULES, SERPENT_CLIP, makeSpray, makeWalls, wallUniforms } from './water.js';
 
@@ -13,27 +15,29 @@ const clamp = v => Math.min(1, Math.max(0, v));
 function serpent(file, toon, uniforms) {
   const model = clone(file.scene), bones = {}, group = new THREE.Group();
   const flash = { value: 0 }, hero = { value: new THREE.Vector3() };
+  const healed = { value: 0 };
   model.traverse(o => {
     if (o.isBone) bones[o.name] = o;
     if (!o.isMesh) return;
     o.material = toon({
       key: 'shore-tide-' + o.name, map: o.material.map, color: o.material.map ? 0xffffff : o.material.color,
-      ash: false, uniforms: { ...uniforms, uTideHit: flash, uSwimmer: hero },
-      head: SERPENT_CLIP.head + 'varying vec3 vMarks; uniform float uTideHit; uniform vec3 uSwimmer;\n',
+      ash: false, uniforms: { ...uniforms, uTideHit: flash, uHealed: healed, uSwimmer: hero },
+      head: SERPENT_CLIP.head + 'varying vec3 vMarks; uniform float uTideHit, uHealed; uniform vec3 uSwimmer;\n',
       vertexHead: 'attribute float _eyes, _sick, _ash;\n',
       vertex: 'vMarks = vec3(_eyes, _sick, _ash);\n',
       albedo: SERPENT_CLIP.albedo + `
         // A small dithered window through scales between the camera and the hero. Nothing behind him is cut.
         vec3 ray = normalize(vAt - cameraPosition), toHero = uSwimmer - cameraPosition;
         float depth = dot(toHero, ray);
-        if (depth > 0. && length(vAt - cameraPosition) < depth - .24) {
+        if (uHealed == 0. && depth > 0. && length(vAt - cameraPosition) < depth - .24) {
           vec3 across = toHero - ray * depth;
           float gap = length(across * vec3(1., .57, 1.));
           float grain = fract(52.982 * fract(dot(gl_FragCoord.xy, vec2(.06711, .00584))));
           if (grain > .045 + .955 * smoothstep(.47, .92, gap)) discard;
         }
-        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.68, .64, .76), vMarks.z * .55);
-        glow += vec3(.65, .18, 1.1) * (vMarks.x * 2. + vMarks.y * .32);
+        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.68, .64, .76), vMarks.z * .55 * (1. - uHealed));
+        glow += mix(vec3(.65, .18, 1.1), vec3(.32, 1., .85), uHealed) * vMarks.x * 2.;
+        glow += vec3(.65, .18, 1.1) * vMarks.y * .32 * (1. - uHealed);
         glow += vec3(.6, .8, .95) * uTideHit;`
     });
     o.material.userData.sightCut = true;
@@ -47,6 +51,10 @@ function serpent(file, toon, uniforms) {
   const p = new THREE.Vector3(), dir = new THREE.Vector3(), aim = new THREE.Vector3();
   const q = new THREE.Quaternion(), parent = new THREE.Quaternion(), rotation = new THREE.Matrix4();
   const rest = spine.map(b => b.quaternion.clone());
+  // The file gives the saddle in the author's z-up rest pose. Follow the head bone,
+  // including the tilt in Lift, and register that point to the board used by the rules.
+  const { at, half } = file.scene.userData.tide.saddle;
+  const seat = bones.Head.worldToLocal(new THREE.Vector3(at[0], at[2] + half[0] * .19, -at[1]));
   let action;
   function pose(name, time) {
     if (action !== clips[name]) {
@@ -55,6 +63,7 @@ function serpent(file, toon, uniforms) {
       action.clampWhenFinished = true;
       action.play();
     }
+    action.enabled = true;
     action.time = time;
     mixer.update(0);
   }
@@ -70,7 +79,8 @@ function serpent(file, toon, uniforms) {
       dir.setFromMatrixPosition(next.matrixWorld).sub(p);
       arc += dir.length();
       const wave = Math.sin(arc * .5 - time * 3);
-      if (!list) aim.set(side, .012 * Math.sin(arc * .55 - time * 3), .04 * wave);
+      if (healed.value) aim.set(.09 * wave, -1, -.23);
+      else if (!list) aim.set(side, .012 * Math.sin(arc * .55 - time * 3), .04 * wave);
       else aim.set(side, (FIELD.y + 1.55 + .65 * wave - p.y) * .48, (z + 1.15 * wave - p.z) * .45);
       aim.normalize();
       // Rotate in parent space. Aiming in world space would roll her fins with her turn.
@@ -84,7 +94,38 @@ function serpent(file, toon, uniforms) {
   }
   return {
     group,
-    hero,
+    hero, healed,
+    carry(fight, now) {
+      const h = saddle(fight, now), age = fight.lift ? now - fight.lift.since : LIFT;
+      group.position.set(0, 0, 0);
+      group.scale.y = 1;
+      group.rotation.y = -Math.PI / 2;
+      model.scale.setScalar(file.scene.userData.tide.tall);
+      model.rotation.z = 0;
+      pose(age < LIFT ? 'Lift' : 'Healed', age < LIFT ? age / 60 : 0);
+      group.updateMatrixWorld(true);
+      p.copy(seat).applyMatrix4(bones.Head.matrixWorld);
+      group.position.set(h.x - p.x, h.y - p.y, h.z - p.z);
+      group.updateMatrixWorld(true);
+      lay(0, h.z, now / 60);
+      flash.value = 0;
+    },
+    gape(e, tick, list) {
+      const shut = e.state === 'stun', bite = !shut && tick > BITE - 15;
+      group.position.set(0, 0, 0);
+      group.scale.y = 1;
+      group.rotation.y = -Math.PI / 2;
+      model.scale.setScalar(file.scene.userData.tide.tall * .84);
+      model.rotation.z = .54;
+      pose(shut ? 'Hurt' : bite ? 'Bite' : 'MouthOpen', shut ? .3 : bite ? clamp(.5 + (tick - BITE) / 54) : .32 + 1.55 * clamp(tick / (BITE - 15)));
+      group.updateMatrixWorld(true);
+      p.setFromMatrixPosition(bones.Jaw.matrixWorld);
+      const y = FIELD.y + (shut ? 1.1 : 2.1 + .14 * Math.sin(tick * .08));
+      group.position.set(e.x - p.x, y - p.y, e.z - p.z);
+      list[0].set(e.x, y, e.z + 1.5, .85);
+      list[1].set(e.x, y, e.z, 1.6);
+      flash.value = clamp(1 - e.flash / 8) * .8;
+    },
     show(e, tick, list, side, back) {
       const biting = e.move === 'snap' && e.state === 'tell';
       // Coil lays her chin down. Bite closes at the impact tick in the file's own timing.
@@ -151,14 +192,19 @@ export function makeMotherTide(file, toon) {
   const spray = makeSpray(u, 900, body.hero.value), breach = spray.material.uniforms.uBreach.value;
   group.add(walls, body.group, spray);
   const list = u.uSerpent.value, [lo, hi] = u.uSerpentBox.value;
-  let wonAt, last, way = -1, splashX, splashZ;
+  const dark = darkSea();
+  group.add(dark.group);
+  let last, way = -1, splashX, splashZ;
   return {
     group,
     update(run, fight, level) {
-      if (fight?.state === 'won') wonAt ??= run.tick;
-      else wonAt = null;
-      u.uFall.value = wonAt == null ? 0 : clamp((run.tick - wonAt) / 180);
-      group.visible = run.part === 'shore' && u.uFall.value < 1;
+      const won = fight?.state === 'won';
+      // Keep the lip above sea level until the saddle clears the surface.
+      const rise = won ? fight.lift ? clamp((run.tick - fight.lift.since) / LIFT) : 1 : 0;
+      u.uFall.value = rise * (.38 + .62 * THREE.MathUtils.smoothstep(rise, .36, .64));
+      walls.visible = u.uFall.value < 1;
+      body.healed.value = won ? 1 : 0;
+      group.visible = run.part === 'shore';
       if (!group.visible) return;
       u.uWallY.value.y = Math.max(level + .4, FIELD.y + 5);
       const e = fight?.state === 'on' && run.enemies.find(f => f.id === fight.id && f.guard === 'tide');
@@ -171,8 +217,16 @@ export function makeMotherTide(file, toon) {
       breach.set(0, -100, 0, 0);
       body.group.visible = false;
       for (const c of list) c.set(0, -100, 0, 0);
-      if (!e) { last = null; return; }
       body.hero.value.set(run.hero.x, run.hero.y + .85, run.hero.z);
+      dark.update(run, fight, e);
+      if (!e) {
+        last = null;
+        if (won) {
+          body.group.visible = true;
+          body.carry(fight, run.tick);
+        }
+        return;
+      }
       const t = e.tide, side = t.side;
       if (last !== e) {
         last = e;
@@ -184,7 +238,8 @@ export function makeMotherTide(file, toon) {
       const back = e.y < FIELD.y ? clamp((e.stateTick + 1) / 15) : 0;
       if (t.out || (back > 0 && back < 1)) {
         body.group.visible = true;
-        body.show(e, tick, list, side, back);
+        if (e.move === 'gulp') body.gape(e, tick, list);
+        else body.show(e, tick, list, side, back);
       } else if (!back) {
         const press = move === 'cross' ? clamp(tick / (TIDE_HITS.cross - LEAD.lunge)) : move === 'burst' && tick < lungeAt ? tick / lungeAt : move === 'snap' ? clamp(tick / 30) : 0;
         stalk(list, e, side, way, run.tick / 60, press, cut);
@@ -221,7 +276,7 @@ export function makeMotherTide(file, toon) {
         foam.mesh.scale.set(side * length, 2.7, 1);
         foam.age.value = clamp((age + 12) / 30);
         foam.press.value = clamp(tick / (TIDE_HITS.tail - 12));
-      } else if (t.out) {
+      } else if (t.out && e.move !== 'gulp') {
         const x = face(side, cut);
         breach.set(x - side * 1.1, FIELD.y + 1, e.z, move ? 1.8 : .7);
       }
@@ -304,4 +359,162 @@ function makeWave() {
       }`
   });
   return new THREE.Mesh(new THREE.PlaneGeometry(HALF * 2, 1, 96, 22), mat);
+}
+
+// Black throat, gold light drawn towards it, low coil, falling water and the pair of pearls.
+function darkSea() {
+  const group = new THREE.Group(), globe = new THREE.SphereGeometry(1, 24, 16);
+  const mesh = (geometry, color) => {
+    const m = new THREE.Mesh(geometry, new THREE.MeshBasicMaterial({ color }));
+    group.add(m);
+    return m;
+  };
+  // Colour the foam, scales and nacre once in local space. The advancing ring and the
+  // three drops share the same violet warning, with a pale edge against the dark floor.
+  function shaded(geometry, paint) {
+    const { position, normal, uv } = geometry.attributes, colors = [];
+    for (let i = 0; i < position.count; i++) {
+      const color = paint(normal.getX(i), normal.getY(i), normal.getZ(i), uv.getX(i));
+      colors.push(color.r, color.g, color.b);
+    }
+    geometry.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+    const m = mesh(geometry, 0xffffff);
+    m.material.vertexColors = true;
+    return m;
+  }
+  const throat = mesh(globe, 0x140d29);
+  const pearls = [-1, 1].map(() => {
+    const p = shaded(globe.clone(), (x, y, z) => {
+      const gleam = -.46 * x + .5 * y + .73 * z;
+      return new THREE.Color(0xc27742).lerp(new THREE.Color(0xffe3a3), .5 + .5 * y)
+        .add(new THREE.Color(1, .93, .78).multiplyScalar(3 * Math.pow(clamp(gleam), 24) + .42 * (1 - Math.abs(z))));
+    });
+    p.scale.setScalar(.29);
+    const rim = mesh(new THREE.TorusGeometry(.5, .035, 6, 32), 0xffcf68);
+    rim.rotation.x = Math.PI / 2;
+    return { p, rim };
+  });
+  const coil = shaded(new THREE.TorusGeometry(8.25, .56, 16, 256), (x, y, z, u) => {
+    const band = .5 + .5 * Math.cos(64 * Math.PI * u + 4 * z);
+    return new THREE.Color(0x312c69).lerp(new THREE.Color(0xb15ffc), clamp(.48 - z * .52 - .3 * band))
+      .lerp(new THREE.Color(0xdefbff), clamp((-z + .22 * band - .91) * 4));
+  });
+  coil.rotation.x = Math.PI / 2;
+  const dropShape = globe.clone(), points = dropShape.attributes.position;
+  for (let i = 0; i < points.count; i++) {
+    const taper = 1 - .7 * points.getY(i);
+    points.setXYZ(i, points.getX(i) * taper, points.getY(i), points.getZ(i) * taper);
+  }
+  dropShape.computeVertexNormals();
+  const drops = RAIN.map(() => shaded(dropShape, (x, y, z) =>
+    new THREE.Color(0x6143b5).lerp(new THREE.Color(0x71ebff), clamp(y + .42))
+      .lerp(new THREE.Color(0xe3d9ff), clamp(1 - Math.abs(z) + 3 * Math.max(0, .9 * z - .44 * x - .85)))));
+  const landing = mesh(new THREE.TorusGeometry(1.4, .055, 6, 48), 0xc687ff);
+  landing.rotation.x = Math.PI / 2;
+  const rays = new THREE.InstancedMesh(globe, new THREE.MeshBasicMaterial({ color: new THREE.Color(2, 1.28, .44) }), 30);
+  rays.frustumCulled = false;
+  group.add(rays);
+  // One batch of spray. On the coil the crests run inward. Rain breaks from
+  // three places on the north wall, with a trail and a splash at each hit.
+  const spray = new THREE.InstancedMesh(new THREE.SphereGeometry(1, 6, 4),
+    new THREE.MeshBasicMaterial({ color: new THREE.Color(.67, 1.19, 1.65) }), 72);
+  spray.frustumCulled = false;
+  group.add(spray);
+  const spark = new THREE.Object3D();
+  const source = new THREE.Vector3(), point = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0);
+  function arc(aim, i, k) {
+    source.set(CENTER.x + (i - 1) * 7, FIELD.y + 4.7, FIELD.z0);
+    point.lerpVectors(source, aim, k);
+    point.y = FIELD.y + (1 - k) * (4.7 + k * 12);
+    return point;
+  }
+  return {
+    group,
+    update(run, fight, e) {
+      group.visible = e?.part === 2;
+      if (!group.visible) return;
+      const h = run.hero, tick = e.stateTick, tell = e.state === 'tell' && e.move;
+      throat.visible = tell === 'gulp' && tick < BITE - 15;
+      rays.visible = throat.visible && run.charge >= 1;
+      if (throat.visible) {
+        throat.position.set(MOUTH.x, FIELD.y + 2.55 + .14 * Math.sin(tick * .08), MOUTH.z + 1.42);
+        throat.scale.set(1, 1.02, .54);
+      }
+      if (rays.visible) {
+        const yaw = Math.atan2(h.x - MOUTH.x, h.z - MOUTH.z);
+        for (let i = 0; i < rays.count; i++) {
+          const k = (i / rays.count + tick / 56) % 1, a = i * 2.4 + tick * .08, r = .27 + Math.sin(k * Math.PI) * .63;
+          spark.position.lerpVectors(h, throat.position, k);
+          spark.position.y += 1 - k + Math.sin(a) * r;
+          spark.position.x += Math.cos(a) * r;
+          spark.scale.set(.033, .033, .13);
+          spark.rotation.y = yaw;
+          spark.updateMatrix();
+          rays.setMatrixAt(i, spark.matrix);
+        }
+        rays.instanceMatrix.needsUpdate = true;
+      }
+      const curl = tell === 'coil', rain = tell === 'rain';
+      coil.visible = curl;
+      spray.visible = curl || rain;
+      if (spray.visible) {
+        let count = 0;
+        for (let j = 0; j < 72; j++) {
+          const a = 2.4 * j, size = .03 + .04 * Math.abs(Math.sin(a * 5));
+          if (curl) {
+            const k = clamp(tick / COIL), leap = (tick / 23 + j * .23) % 1;
+            const r = 8.25 * (1.5 - .5 * k) - 1.25 * leap;
+            spark.position.set(CENTER.x + Math.cos(a) * r, FIELD.y + .14 + (1 - leap) * (.55 + leap + k * k), CENTER.z + Math.sin(a) * r);
+            spark.rotation.set(0, -a, 0);
+            spark.scale.set(.23, size, size);
+          } else {
+            const i = j % 3, age = tick - RAIN[i];
+            if (age < -46 || age > 10) continue;
+            if (age < 0) {
+              const k = clamp(1 + age / 46 - .015 * Math.floor(j / 3));
+              spark.position.copy(arc(e.aim, i, k));
+              spark.position.x += .37 * Math.sin(a);
+              spark.position.y += .34 * Math.cos(a);
+            } else {
+              const r = .45 + .13 * age;
+              spark.position.set(e.aim.x + r * Math.cos(a), FIELD.y + .14 + (10 - age) * (.06 + size), e.aim.z + r * Math.sin(a));
+            }
+            spark.rotation.set(0, 0, 0);
+            spark.scale.set(size, size * 2.2, size);
+          }
+          spark.updateMatrix();
+          spray.setMatrixAt(count++, spark.matrix);
+        }
+        spray.count = count;
+        spray.instanceMatrix.needsUpdate = true;
+      }
+      if (coil.visible) {
+        const scale = 1 + .5 * (1 - clamp(tick / COIL));
+        coil.material.color.setScalar(1 + 1.4 * clamp(1 - (COIL - tick) / 9));
+        coil.position.set(CENTER.x, FIELD.y + .18 - .08 * Math.max(0, tick - COIL), CENTER.z);
+        coil.scale.set(scale, scale, 1);
+      }
+      landing.visible = rain;
+      if (rain) {
+        const left = RAIN.find(at => at >= tick) ?? tick;
+        landing.material.color.setHex(left - tick < 5 ? 0xffefff : 0xc687ff);
+      }
+      if (landing.visible) landing.position.set(e.aim.x, FIELD.y + .07, e.aim.z);
+      drops.forEach((drop, i) => {
+        const k = (tick - RAIN[i]) / 46;
+        drop.visible = rain && k >= -1 && k < 0;
+        if (!drop.visible) return;
+        drop.position.copy(arc(e.aim, i, 1 + k));
+        drop.quaternion.setFromUnitVectors(up, point.set(source.x - e.aim.x, 16.7 + 24 * k, source.z - e.aim.z).normalize());
+        drop.scale.set(.38, 1.1, .38);
+      });
+      pearls.forEach(({ p, rim }, i) => {
+        const spot = fight.pearls?.[i];
+        p.visible = rim.visible = !!spot;
+        if (!spot) return;
+        p.position.set(spot.x, spot.y + .64 + .11 * Math.sin(run.tick / 14 + i), spot.z);
+        rim.position.set(spot.x, spot.y + .08, spot.z);
+      });
+    }
+  };
 }

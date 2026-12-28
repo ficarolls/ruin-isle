@@ -1,6 +1,7 @@
 // The wreck coast as a part of the isle (see make.js for what a part gives): its land, the tower of bells, the decks of
 // the wrecks, the floater, the tide that covers and uncovers its floor, where one comes back to from the water.
 // The guardian, the foes, the cannons, the Dawn and the folk come in their own commits (plan.md, step B).
+import { SUMMIT, saddleBoards } from './lift.js';
 import { wreckBoards, wreckSolids } from './narrow.js';
 import { BOUNDS, CROWN, FLOATER, FLOATER_AT, LEDGE, MAST, SPOTS, TOWER, TRENCH, WRECKS, land } from './land.js';
 import { LEVEL, SECOND, TIMES, WALL, front, readTide, keepTide, stage, surface } from './tide.js';
@@ -141,8 +142,9 @@ const shore = {
   fixed: FIXED,
   // The wrecks' ribs, masts' feet and anchors (wrecks.js): thin walls.
   edges: [...wreckEdges(land), ...bellEdges],
-  boards: run => [...floaterBoards(run), ...wreckBoards(notesOf(run)?.fight)],
+  boards: run => [...floaterBoards(run), ...wreckBoards(notesOf(run)?.fight), ...saddleBoards(notesOf(run)?.fight, run.tick)],
   toys: shoreToys,
+  fire: SPOTS.bowl,
   anchor: SPOTS.beach,
   anchors: [SPOTS.seam, SPOTS.beach, { ...SPOTS.tower, y: TOWER.rock }, { x: WRECKS.kettle.x, z: WRECKS.kettle.z, y: WRECKS.kettle.top },
     { x: SPOTS.ledge.x, z: SPOTS.ledge.z, y: SPOTS.ledge.y }],
@@ -152,7 +154,7 @@ const shore = {
   /** Deep water over the ground he stands on, and how it came: walked in, a wall, or risen round him. */
   drowns(run, hero) {
     const notes = notesOf(run);
-    if (!notes?.tide) return null;
+    if (!notes?.tide || notes.fight?.lift) return null;
     const t = notes.tide, depth = surface(t, hero.x, hero.z) - hero.y;
     if (depth <= WADE || held(run, hero.x, hero.z)) return null;
     const at = front(t);
@@ -180,6 +182,8 @@ const shore = {
   backAt(run, hero) {
     const notes = notesOf(run);
     if (!notes?.tide || run.part !== 'shore') return null;
+    if (notes.fight?.state === 'won' && hero.x >= TRENCH.x0 - 2 && hero.x <= TRENCH.x1 + 2 &&
+        hero.z >= TRENCH.z0 - 2 && hero.z <= LEDGE.z1) return { ...SUMMIT };
     const t = notes.tide, wave = front(t) !== null;
     // While the sea lies out, one wrong step off a lip costs no walk back: the last safe ground he stood on, if the
     // wall stays off it 10 s more (the driver: the tower for one step was a punishment for looking round).
