@@ -36,6 +36,8 @@ export const MATTER = {
   crystal: { sword: 'ring', spear: 'ring', fire: 'warm', hammer: 'break', dawn: 'glow', fall: 'break' },
   smoke: { fire: 'recede', dawn: 'vanish' },
   gourd: { sword: 'fuse', spear: 'fuse', fire: 'fuse', hammer: 'fuse', fall: 'fuse' },
+  // Bread on a stall: any blow or fall crumbles it; fire only darkens the crust (nothing).
+  bread: { sword: 'break', spear: 'break', hammer: 'break', fall: 'break' },
   iron: { sword: 'spark', spear: 'spark', hammer: 'spark', fire: 'fuse' },
   flame: { sword: 'kindle', spear: 'kindle', hammer: 'kindle' },
   fixed: {}
@@ -67,6 +69,7 @@ export const KINDS = {
   crystal: { matter: 'crystal', r: .4, h: 1.2, solid: 'circle' },
   smoke: { matter: 'smoke', r: 2, h: 4, solid: 'box', lasting: true },
   gourd: { matter: 'gourd', r: .45, h: .8, solid: 'circle' },
+  loaf: { matter: 'bread', r: .2, h: .22 },
   cannon: { matter: 'iron', r: 1.2, h: 1.1, solid: 'box', top: 1.1 },
   brazier: { matter: 'flame', r: .35, h: .9, solid: 'circle' },
   post: { matter: 'fixed', r: .2, h: 9, solid: 'circle' },
@@ -624,6 +627,8 @@ export function light(run, index, i, j, ctx, events) {
   return true;
 }
 
+/** Fire under the hero: a second's grace over the toys' warning (ticks), the step it throws him out (m), the rest after. */
+export const FIRE_GRACE = 30, FIRE_STEP = 1.2, FIRE_REST = 90;
 /** One tick of every fire: cells spread and go out, burn whoever stands in them, light the things on them. */
 function burnCells(run, index, events) {
   const t = run.tuning.toys, cells = worldOf(run).cells, { cell } = index, { hero } = run;
@@ -647,8 +652,18 @@ function burnCells(run, index, events) {
     const y = fuelOf(run, index, b.k)?.y ?? rules.groundOf(run).height(x0 + cell / 2, z0 + cell / 2), flame = fireSpan(y);
     const within = body => body.x >= x0 && body.x < x0 + cell && body.z >= z0 && body.z < z0 + cell && overlap(flame, body);
     // Embers that smoulder for good warm, never burn: the cell under them hurts nobody (the second blind player).
-    if (within({ x: hero.x, z: hero.z, y: hero.y, tall: TALL }) && !smoulderCell(index, b.k)) {
-      hurtHero(run, { hearts: 1, way: 'fire', source: 'fire', id: b.k, since: b.seen ?? b.at, by: b.by, x: hero.x, z: hero.z }, events);
+    // Burning grass under him (the driver, 28 Dec: three hearts in five seconds for solving a riddle punished the clever):
+    // a cell newly alight waits a second before it hurts (FIRE_GRACE over the toys' warning), costs ONE heart, throws him
+    // a step out toward the unburnt side, and then leaves him alone FIRE_REST ticks.
+    if (within({ x: hero.x, z: hero.z, y: hero.y, tall: TALL }) && !smoulderCell(index, b.k) && !(hero.fireRest > run.tick)) {
+      const took = hurtHero(run, { hearts: 1, way: 'fire', source: 'fire', id: b.k, since: (b.seen ?? b.at) + FIRE_GRACE, by: b.by, x: hero.x, z: hero.z }, events);
+      if (took) {
+        let ax = 0, az = 0;
+        for (const o of cells.burning) { const dx = hero.x - (o.i + .5) * cell, dz = hero.z - (o.j + .5) * cell, d = Math.hypot(dx, dz); if (d < 4) { ax += dx / (d + .5); az += dz / (d + .5); } }
+        const n = Math.hypot(ax, az);
+        if (n > 1e-6 && !['held', 'fallen', 'down'].includes(hero.state)) rules.groundOf(run).slide(hero, ax / n * FIRE_STEP, az / n * FIRE_STEP, run.tuning.hero.radius, run.gates, run.solids);
+        hero.fireRest = run.tick + FIRE_REST;
+      }
       rules.kindle(run, events);
     }
     for (const e of run.enemies) {

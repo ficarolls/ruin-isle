@@ -12,7 +12,7 @@ import { CELL, KINDS, dirOf, indexOf, placeOf, whole } from '../toys.js';
 // ---------------------------------------------------------------- colours: grey world, warm wood, gold fire
 
 const WOOD = [.36, .22, .12], WOOD_DARK = [.21, .13, .08], WOOD_PALE = [.48, .33, .2];
-const CLAY = [.64, .47, .36], CLAY_DARK = [.48, .33, .25];
+const CLAY = [.64, .47, .36], CLAY_DARK = [.48, .33, .25], CRUST = [.66, .41, .19], CRUMB = [.86, .72, .5];
 const STONE = [.36, .36, .38], STONE_DARK = [.3, .3, .33], PALE_STONE = [.62, .61, .58];
 const IRON = [.17, .17, .19], ROPE = [.62, .54, .38], LEAF = [.36, .45, .31], LEAF_DARK = [.26, .34, .24], BARK = [.33, .25, .2];
 // The forest's own small trees (the felling, the glade): gold crowns as the wood's own (isle-wood's gold leaves); green
@@ -89,6 +89,8 @@ function shapeOf(thing) {
       // Hoops round the body: made upright with it, then both laid down together.
       return [shaped(lying(body), WOOD, CHAR), ...[-.33, 0, .33].map(y => shaped(lying(new THREE.TorusGeometry(y ? .445 : .47, .03, 5, 18).rotateX(Math.PI / 2).translate(0, y, 0)), IRON))];
     }
+    // A round loaf: a low dome of crust, a little long.
+    case 'loaf': return [shaped(lathe([[0, 0], [.17, .005], [.2, .06], [.17, .15], [.09, .2], [0, .215]], 10).scale(1.15, 1, .85), CRUST)];
     case 'pot': return [shaped(lathe([[.0, 0], [.18, .02], [.3, .22], [.27, .48], [.15, .62], [.17, .7], [.13, .7]], 12), CLAY), shaped(cyl(.17, .17, .03, 12, .66), CLAY_DARK)];
     case 'bush': return [0, 1, 2, 3].map(i => shaped(wobble(blob(.45 + (i % 2) * .15, Math.cos(i * 2.1 + s) * .35, .45 + (i % 3) * .18, Math.sin(i * 2.1 + s) * .35), s + i, .18), i % 2 ? LEAF : LEAF_DARK, CHAR));
     case 'tree': {
@@ -679,6 +681,23 @@ void main() {
  * The world's things of a level, for a stage to add: `group` to its scene, `update(run, frame)` each frame,
  * `event(e, run)` for each event, `reset(run)` when a run starts. `kit` is the view's kit; `ground(x, z)` the stage's.
  */
+/**
+ * Which parts' things are drawn, in `shown` (kept from frame to frame): the part the hero is in, and every part whose
+ * box lies within NEAR m of him; one shown stays until he is SLACK m farther (nothing blinks on a border). A part with a
+ * thing in motion within NEAR m of him (a thrown barrel, a rolling log) is shown whatever. No hero: all of them.
+ */
+export const NEAR_PARTS = { near: 60, slack: 10 };
+export function nearParts(hero, here, boxes, shown, moving = []) {
+  for (const [name, box] of boxes) {
+    if (!hero || !box || name === here) { shown.add(name); continue; }
+    const d = Math.hypot(Math.max(box.x0 - hero.x, 0, hero.x - box.x1), Math.max(box.z0 - hero.z, 0, hero.z - box.z1));
+    const busy = moving.some(m => m.part === name && Math.hypot(m.x - hero.x, m.z - hero.z) < NEAR_PARTS.near);
+    if (busy || d <= NEAR_PARTS.near) shown.add(name);
+    else if (d > NEAR_PARTS.near + NEAR_PARTS.slack) shown.delete(name);
+  }
+  return shown;
+}
+
 export function makeToys(kit, level, ground) {
   const index = indexOf(level);
   const group = new THREE.Group();
@@ -696,25 +715,28 @@ export function makeToys(kit, level, ground) {
   const set = (slot, row, a, b, c, d) => state.set([a, b, c, d], (row * SLOTS + slot) * 4);
   set(STATIC, 0, 0, 0, 0, 1); set(STATIC, 2, 0, 1, 0, 0);
 
-  // One geometry for every thing: its pieces carry their slot and the height they turn about.
-  const pieces = [];
-  for (const thing of things) {
+  // One geometry for every thing (one draw), its pieces in the order of the level's parts: its pieces carry their slot
+  // and the height they turn about. Only the parts the hero is in or near are drawn, and cast shadows (the draw's
+  // range covers them; isle-wood measured the forest's toys costing the meadow 17,000 triangles twice over on the
+  // phone). See `nearParts`.
+  const partOf = new Map(), parts = Object.entries(level.toys ?? {});
+  for (const [name, part] of parts) for (const t of part.things) partOf.set(t.id, name);
+  const order = parts.map(([name]) => name), pieces = [], partPieces = new Map(order.map(name => [name, []]));
+  for (const thing of [...things].sort((p, q) => order.indexOf(partOf.get(p.id)) - order.indexOf(partOf.get(q.id)))) {
     const slot = slots.get(thing.id), pivot = thing.kind === 'barrel' ? .46 : thing.kind === 'seesaw' ? .5 : 0;
-    for (const g of shapeOf(thing)) {
-      const n = g.attributes.position.count;
-      g.setAttribute('aSlot', new THREE.Float32BufferAttribute(new Array(n).fill(slot), 1));
-      g.setAttribute('aPivot', new THREE.Float32BufferAttribute(new Array(n).fill(pivot), 1));
-      g.setAttribute('aCentre', new THREE.Float32BufferAttribute(new Array(n).fill(g.userData.centre ?? 0), 1));
-      pieces.push(g);
-    }
-    for (const g of fixedOf(thing, byId)) {
-      const n = g.attributes.position.count;
-      g.setAttribute('aSlot', new THREE.Float32BufferAttribute(new Array(n).fill(STATIC), 1));
-      g.setAttribute('aPivot', new THREE.Float32BufferAttribute(new Array(n).fill(0), 1));
-      g.setAttribute('aCentre', new THREE.Float32BufferAttribute(new Array(n).fill(0), 1));
-      pieces.push(g);
+    const mine = partPieces.get(partOf.get(thing.id)) ?? [];
+    for (const g of [...shapeOf(thing).map(g => [g, slot, pivot, g.userData.centre ?? 0]), ...fixedOf(thing, byId).map(g => [g, STATIC, 0, 0])]) {
+      const [geo, at, turn, centre] = g, n = geo.attributes.position.count;
+      geo.setAttribute('aSlot', new THREE.Float32BufferAttribute(new Array(n).fill(at), 1));
+      geo.setAttribute('aPivot', new THREE.Float32BufferAttribute(new Array(n).fill(turn), 1));
+      geo.setAttribute('aCentre', new THREE.Float32BufferAttribute(new Array(n).fill(centre), 1));
+      pieces.push(geo);
+      mine.push(geo);
     }
   }
+  // Each part's span of the merged draw (in indices if the pieces have them, else in vertices), in the parts' order.
+  const indexed = pieces.length > 0 && !!pieces[0].index, spans = [];
+  { let start = 0; for (const name of order) { const count = partPieces.get(name).reduce((n, g) => n + (indexed ? g.index.count : g.attributes.position.count), 0); spans.push({ name, start, count }); start += count; } }
   // A level without things still gets an empty mesh, so its picture is built the same way.
   const geometry = pieces.length ? mergeGeometries(pieces) : new THREE.BufferGeometry();
   for (const g of pieces) g.dispose();
@@ -730,6 +752,19 @@ export function makeToys(kit, level, ground) {
   // simplifier would weld and drop whole toys. Its shadow stays its own.
   mesh.userData.noShadowTwin = true;
   group.add(mesh);
+  const boxes = new Map(parts.map(([name, part]) => [name, part.bounds ?? null]));
+  const shownParts = new Set(order);
+  /** Draws only the span from the first to the last part shown (one draw; a part between two shown ones comes along). */
+  const showParts = run => {
+    const moving = [];
+    for (const thing of things) { const a = before.get(thing.id), b = after.get(thing.id); if (a && b && (a.x !== b.x || a.z !== b.z || a.y !== b.y)) moving.push({ x: b.x, z: b.z, part: partOf.get(thing.id) }); }
+    nearParts(run?.hero ?? null, run?.part ?? null, boxes, shownParts, moving);
+    const on = spans.filter(sp => shownParts.has(sp.name) && sp.count);
+    if (!on.length) { geometry.setDrawRange(0, 0); mesh.visible = false; return; }
+    mesh.visible = true;
+    const first = on[0].start, last = on.at(-1).start + on.at(-1).count;
+    geometry.setDrawRange(first, last - first);
+  };
 
   const flames = makeFlames(128);
   const fields = Object.values(level.toys).flatMap(part => part.fields ?? []);
@@ -866,6 +901,9 @@ export function makeToys(kit, level, ground) {
         splinters(e.x, y + .2, e.z, 16, 5.5); chips(e.x, y + .2, e.z, 6, WOOD_DARK, 4, .2);
         effects.dust(e.x, y, e.z, 10, 2.2, .7);
         rig.shake(.25 * near(run, e));
+        break;
+      case 'loaf':
+        chips(e.x, y + .15, e.z, 9, CRUST, 2.6, .07, .25); chips(e.x, y + .15, e.z, 7, CRUMB, 2.2, .05, .2);
         break;
       case 'pot':
         chips(e.x, y + .3, e.z, 11, CLAY, 4.2, .11, .3);
@@ -1017,6 +1055,7 @@ export function makeToys(kit, level, ground) {
 
   function update(run, frame) {
     lastRun = run;
+    showParts(run);
     const dt = Math.min(.05, frame.dt || 0), mix = frame.mix ?? 1;
     if (run.tick !== seenTick || run.world !== wasWorld) {
       // A new tick of the rules: what was after is now before.

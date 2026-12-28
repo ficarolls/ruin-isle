@@ -3,7 +3,7 @@
 import { GROUND, land } from './land.js';
 import { HUNT_FIELDS, HUNT_THINGS } from '../hunt-things.js';
 import { villageColliders } from './solids.js';
-import { HOUSES, ROADS, BENCH } from './village.js';
+import { HOUSES, ROADS, BENCH, STALL } from './village.js';
 import { DOORS, GARDEN, LECTERN, SHELLS, TOWER_SHELL, out } from './shell.js';
 import { boxGapOf, fromBoxFrame, inBoxFrame } from '../../../geometry.js';
 
@@ -48,6 +48,8 @@ export const THINGS = FROM_FILE.map(([kind, x0, z0], i) => {
 // garden's land leaves in that wall.
 const gapAt = out(GARDEN, GARDEN.gap.a + GARDEN.wall / 2, GARDEN.gap.f);
 THINGS.push({ id: 1013, kind: 'wallstone', ...gapAt, y: GROUND, hx: .75, hz: .33, turn: GARDEN.yaw - Math.PI / 2 });
+// Three loaves on the market stall before the south gap: they crumble at a blow, and are there again after a rest.
+for (const [i, a] of [-.8, .05, .75].entries()) THINGS.push({ id: 1014 + i, kind: 'loaf', ...out(STALL, a, .05), y: GROUND + STALL.h });
 NAMES.push('garden-stone-1');
 
 /**

@@ -245,7 +245,7 @@ export function createLab(game) {
     shadows(on) { const list = game.view.twins(on); game.advance(0); return list; },
     // three.js comes in only when a cast model is asked for: the game warns of a second copy otherwise.
     cast: async spec => (await import('./cast.js')).showCast(game, spec),
-    holdWay: on => { wayHold = on ? { yaw: game.rig.yaw, turns: game.rig.turns } : null; return !!on; },
+    holdWay: on => { wayHold = on ? { yaw: game.rig.heading ?? game.rig.yaw, turns: game.rig.turns } : null; return !!on; },
     // The bodies alone, for a look at the blows without their sparks and trails: __lab.effects(false).
     effects: on => { game.view.showEffects(on); game.advance(0); return Boolean(on); },
     // The faces (src/view/face.js): a feeling as morph weights, and where the eyes look (-1..1 across and up).
@@ -646,11 +646,12 @@ export function createLab(game) {
     /** Lab: a gate of the current part set (`'open'`, `'shut'`), for pictures of what it hides (the Hearth's doors). */
     gate(name, value = 'open') { game.run.gates[name] = value; game.advance(0); return game.run.gates[name]; },
     /** Lab: the fires lit, in order (the Hearth's looks follow `run.lit`), and the Hearth's camp fire with them. */
-    lit(parts = []) {
+    lit(parts = [], { kindled = parts.length > 0 } = {}) {
       const run = game.run;
       run.lit = [...parts];
       const hearth = run.part === 'hearth' ? run.story : run.parts?.hearth?.story;
-      if (hearth) hearth.kindled = parts.length > 0;
+      // `kindled: false`: the fires lit, the Hearth's camp fire not yet (the village waiting for him).
+      if (hearth) hearth.kindled = kindled;
       game.advance(0);
       return run.lit;
     },
@@ -728,6 +729,8 @@ export function createLab(game) {
       out.push(['up', game.view.firstHit({ x, y, z }, { x, y: y + reach, z })]);
       return out;
     },
+    /** The first drawn mesh on the line a → b ({x, y, z}), both sides, and whether its face is met from behind. */
+    hit: (a, b) => game.view.firstHit(a, b),
     /** The picture's way along the ground (from the camera itself) and the count of the hand's turns: the wander's jump gate. */
     viewWay() { const d = game.rig.camera.getWorldDirection(game.rig.camera.position.clone()); return { way: Math.atan2(d.x, d.z), d: [d.x, d.y, d.z], turns: game.rig.turns, settle: !!game.run?.settle, yaw: game.rig.yaw, shot: game.rig.shot?.on ?? 0, seen: { ...game.rig.seen } }; },
     /** The hero's hearts full again (the wanderer's walk is not a fight). */
@@ -832,7 +835,7 @@ export function createLab(game) {
     order: run => driving?.(run),
     way: () => {
       if (!wayHold) return null;
-      if (game.rig.turns !== wayHold.turns) Object.assign(wayHold, { yaw: game.rig.yaw, turns: game.rig.turns });
+      if (game.rig.turns !== wayHold.turns) Object.assign(wayHold, { yaw: game.rig.heading ?? game.rig.yaw, turns: game.rig.turns });
       return wayHold.yaw;
     },
     // Sync before the sim can drop presses itself.

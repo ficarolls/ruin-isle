@@ -1,7 +1,7 @@
 // The Hearth has always-drawn land, a plain village and a streamed full picture.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { GROUND, HEARTH } from '../../../../levels/isle/hearth/land.js';
+import { BOX, GROUND, HEARTH } from '../../../../levels/isle/hearth/land.js';
 import { BASE } from '../shapes.js';
 import { inCrown, makeBodyLand } from './land.js';
 import { BACK_TREES, FIGURES, FIRE_PLACE, HOUSES, TOWER, TREE, WAKE } from '../../../../levels/isle/hearth/village.js';
@@ -28,6 +28,56 @@ export const emptyHearth = (HEARTH, GROUND) => ({
     return { group };
   }
 });
+
+// Chimneys smoke as the village wakes: the bakery's from the first fire (from the glide the waiting village shows a
+// breath of life), from two fires the two stacks ahead of who comes in by the south gap. Each cap is the highest point
+// of its house in public/hearth.glb (tools/hearth.py places the stacks). One mesh, one draw.
+const CHIMNEYS = [
+  { x: -11.92, y: 9.59, z: -163.91, from: 1 },   // house 5, the bakery
+  { x: 9.42, y: 13.48, z: -197.40, from: 2 },    // house 0, the tall one north-east
+  { x: -13.22, y: 10.56, z: -194.97, from: 2 }   // house 8, the long one north-west
+];
+function chimneySmoke() {
+  const plane = () => new THREE.PlaneGeometry(1.3, 9, 1, 12).translate(0, 4.5, 0);
+  const plume = ({ x, y, z, from }, i) => {
+    const g = mergeGeometries([plane(), plane().rotateY(Math.PI / 2)]), n = g.attributes.position.count;
+    g.translate(x, y, z);
+    g.setAttribute('aBase', new THREE.Float32BufferAttribute(Array.from({ length: n }, () => [x, y, z, from + i * 10]).flat(), 4));
+    return g;
+  };
+  const geometry = mergeGeometries(CHIMNEYS.map(plume));
+  const uTime = { value: 0 }, uLook = { value: 0 };
+  const mesh = new THREE.Mesh(geometry, new THREE.ShaderMaterial({
+    uniforms: { uTime, uLook }, transparent: true, depthWrite: false, side: THREE.DoubleSide,
+    vertexShader: /* glsl */`
+uniform float uTime, uLook; attribute vec4 aBase; varying vec2 vUv; varying float vPhase;
+void main() {
+  vUv = uv;
+  // aBase.w: the look it smokes from, plus ten times its index (each plume its own sway).
+  float from = mod(aBase.w, 10.), seed = floor(aBase.w / 10.);
+  vPhase = seed * 2.1;
+  vec3 p = position - aBase.xyz;
+  float up = p.y / 9.;
+  p.x += sin(up * 4. - uTime * .7 + vPhase) * .7 * up + up * up * 2.2;
+  p.z += cos(up * 3. - uTime * .5 + vPhase) * .5 * up;
+  p.xz *= 1. + up * 1.6;
+  p *= step(from - .5, uLook);
+  gl_Position = projectionMatrix * modelViewMatrix * vec4(p + aBase.xyz, 1.);
+}`,
+    fragmentShader: 'uniform float uTime; varying vec2 vUv; varying float vPhase; void main() { float a = (1. - abs(vUv.x - .5) * 2.) * smoothstep(0., .1, vUv.y) * (1. - smoothstep(.45, 1., vUv.y)) * (.75 + .25 * sin(vUv.y * 9. - uTime * 1.3 + vPhase)); gl_FragColor = vec4(vec3(.80, .78, .75), a * .42); }'
+  }));
+  mesh.name = 'HearthChimneySmoke';
+  mesh.renderOrder = 4;
+  mesh.frustumCulled = false;
+  return {
+    mesh,
+    update(run, dt) {
+      uLook.value = Math.min(4, run.lit?.length ?? 0);
+      mesh.visible = uLook.value > 0 && run.part !== 'terrace';
+      if (dt > 0) uTime.value += dt;
+    }
+  };
+}
 
 const STATIC = staticBlocks();
 const QUARTERS = Object.keys(MAP_QUARTERS);
@@ -111,9 +161,15 @@ function fireTongues(toon) {
 
 // The houses' roofs and the tower's floors (not the planks over the roads, which one walks under).
 const ROOFED = BOARDS.filter(b => !b.plank);
+// Inside the walls everything under the roof; under the eaves' overhang outside them only the roof's thickness (a blind
+// player by a wall saw the eye squeezed into the hero's head, looking up at the sky).
+const insideWalls = (x, z) => HOUSES.some(h => { const { a, f } = into(h, x, z); return Math.abs(a) < h.w / 2 + .1 && Math.abs(f) < h.d / 2 + .1; }) ||
+  Math.hypot(x - TOWER.x, z - TOWER.z) < TOWER.half + .3;
 const underRoof = (x, y, z) => {
   if (Math.abs(x - HEARTH.x) > 40 || Math.abs(z - HEARTH.z) > 40) return false;
-  for (const b of ROOFED) { const top = topOf(b, x, z); if (top !== null && y < top + .3 && y > GROUND - 1) return true; }
+  // Under the eaves' overhang only the roof's own thickness: the eye may stand below it.
+  const inside = insideWalls(x, z);
+  for (const b of ROOFED) { const top = topOf(b, x, z); if (top !== null && y < top + .3 && y > (inside ? GROUND - 1 : top - .6)) return true; }
   return false;
 };
 // The rooms behind the doors: inside one the eye stands between the hero and the door, looking in (the roof and the
@@ -132,17 +188,25 @@ const roomOf = (x, y, z) => ROOMS.find(({ h, floor, top }) => {
   const { a, f } = into(h, x, z);
   return Math.abs(a) < h.w / 2 - .1 && Math.abs(f) < h.d / 2 - .1;
 }) ?? null;
+// The planks between roofs: the eye keeps out of them (a blind player saw a plank's underside fill the picture), so it
+// comes in front of them.
+const PLANKS = BOARDS.filter(b => b.plank);
+const inPlank = (x, y, z) => PLANKS.some(b => { const top = topOf(b, x, z); return top !== null && Math.abs(y - top) < .5; });
 const VILLAGE_TREES = [TREE, ...BACK_TREES];
 const inVillageCrown = (x, y, z) => VILLAGE_TREES.some(({ crown, y: base = GROUND, x: tx, z: tz }) =>
   y > base + crown.y0 && y < base + crown.y1 && Math.hypot(x - tx, z - tz) < crown.r + .3);
 // The Hearth's own living circle round its camp fire: from the first rest by the lit fire, wider with every fire lit
-// (to the houses' doors, behind the houses, to the fields, to the shore). The isle's colour wave draws it (make.js).
-const LIVING = [0, 24, 36, 62, 120];
+// (behind the houses, to the gardens, to the fields, to the shore). The isle's colour wave draws it (make.js).
+const LIVING = [0, 30, 42, 62, 120];
+// After the meadow's fire, before the camp fire takes, the village waits in colour: the square to the house fronts and
+// their roofs, a red-and-gold spot in the silver land seen from the glide; the camp fire then grows it to look 1.
+const WAITING = 21;
 const hearthStory = run => run.part === 'hearth' ? run.story : run.parts?.hearth?.story;
 const lookOf = run => Math.min(4, run.lit?.length ?? 0);
 const flameScale = look => .5 + FIRE_LIGHT[look] / FIRE_LIGHT.at(-1) * 1.1;
 const fireBox = { x0: -72, x1: 72, z0: -334, z1: -150 };
 const fires = LIVING.map(reach => ({ x: FIRE_PLACE.x, z: FIRE_PLACE.z, reach, box: fireBox }));
+const waiting = { x: FIRE_PLACE.x, z: FIRE_PLACE.z, reach: WAITING, box: fireBox };
 const dark = [], lights = FIRE_LIGHT.map((size, look) => [{
   x: FIRE_PLACE.x, y: FIRE_PLACE.high + flameScale(look), z: FIRE_PLACE.z,
   r: Math.min(LIVING[look] || 8, 8 + size * 1.45), strength: 1.15 + size * .17
@@ -150,21 +214,27 @@ const dark = [], lights = FIRE_LIGHT.map((size, look) => [{
 
 export const hearthView = {
   name: 'hearth',
-  fire: run => hearthStory(run)?.kindled ? fires[lookOf(run)] : null,
+  fire: run => hearthStory(run)?.kindled ? fires[lookOf(run)] : lookOf(run) > 0 ? waiting : null,
   lights: run => hearthStory(run)?.kindled ? lights[lookOf(run)] : dark,
   // the trees' crowns are no place for the eye (in one it saw only leaves)
   // nor a house under its roof; inside a room, though, the eye may stand in the room (its walls still stop it)
+  /** Its full picture is asked for from the first leap on, while he glides toward it from the meadow. */
+  ahead: run => run.part === 'meadow' && run.hero && run.hero.cloak > 0 && (run.lit?.length ?? 0) > 0,
+  /** Its plinths, stairs and walls are drawn as the rules have them (check.py ground): no margin round them for the eye. */
+  exactLand: (x, z) => x > BOX.x0 && x < BOX.x1 && z > BOX.z0 && z < BOX.z1,
   /** In a room: the eye's way in (`aim`, the camera's yaw) and a wider lens. */
   room: run => {
     const h = run.hero, room = run.part === 'hearth' && h ? roomOf(h.x, h.y, h.z) : null;
     return room ? { aim: Math.atan2(-(room.door.x - h.x), -(room.door.z - h.z)), lens: 14 } : null;
   },
-  eyeBlock: (x, y, z) => inVillageCrown(x, y, z) || (x < -20 && inCrown(x, y, z)) || underRoof(x, y, z) && !roomOf(x, y, z),
+  eyeBlock: (x, y, z) => inVillageCrown(x, y, z) || (x < -20 && inCrown(x, y, z)) || underRoof(x, y, z) && !roomOf(x, y, z) || inPlank(x, y, z),
   files: ['hearth'],
   shapes: [{ role: 'ground', geometry: STATIC }],
   build({ toon, cue }) {
     const pools = poolUniforms();
     const land = makeBodyLand(toon, pools);
+    const smoke = chimneySmoke();
+    land.group.add(smoke.mesh);
     const greeted = new Set();
     let bellIn = 9, gullsIn = 14, seed = 3;
     const next = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
@@ -173,6 +243,7 @@ export const hearthView = {
       reset(run, fresh) { if (fresh) greeted.clear(); },
       update(run, { dt, camera }) {
         if (camera && run.hero) land.update(camera.position, run.hero);
+        smoke.update(run, dt);
         if (!(dt > 0) || run.status !== 'play') return;
         if (run.part === 'hearth' && (bellIn -= dt) <= 0) { bellIn = 16 + next() * 12; cue?.({ type: 'bell', x: TOWER.x, z: TOWER.z }); }
         if ((run.part === 'hearth' || run.part === 'meadow') && (gullsIn -= dt) <= 0) {
@@ -294,6 +365,9 @@ export const hearthView = {
   reset(full, run) { hearthView.update(full, run); },
   event(full, e, run) {
     if (e.type === 'dash' && run.part === 'hearth' && run.hero.roll) full.people.roll(e, lookOf(run));
+    if (e.type === 'hearthFire') full?.people?.fireTook();
+    if (e.type === 'folkTalk') full?.people?.turnTo(e.name, e.x, e.z);
+    if (e.type === 'folkStartle') full?.people?.startle(e.name);
   },
   update({ doors, doorMesh, uOpen, looks, uLit, flame, column, mist, people }, run, frame) {
     const hearth = run.part === 'hearth' ? run : run.parts?.hearth;

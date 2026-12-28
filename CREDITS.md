@@ -157,5 +157,7 @@ All come from Freesound's high-quality previews, laid together, sped or slowed, 
 | Granny Odd's voice: hm after a tut | `public/sound/voiceOdd4.ogg` | [hmm.wav](https://freesound.org/s/697497/), kanyonwyvern | CC0 1.0 |
 | Granny Odd's voice: tut | `public/sound/voiceOdd1.ogg`, `voiceOdd4.ogg` | [Tsk 2](https://freesound.org/s/691913/), hollandm | CC0 1.0 |
 | Granny Odd's voice: humph | `public/sound/voiceOdd3.ogg` | [humpf tsk tsk.mp3](https://freesound.org/s/196402/), juror2 | CC0 1.0 |
+| The Hearth's child's voice: hm, quick and high | `public/sound/voiceChild0.ogg`, `voiceChild1.ogg`, `voiceChild2.ogg` | [hmm2.wav](https://freesound.org/s/699008/), [3 feminine hmm](https://freesound.org/s/727359/), [hmm.wav](https://freesound.org/s/697497/), kanyonwyvern | CC0 1.0 |
+| The Hearth's tall one's voice: hm, slow and low | `public/sound/voiceHeart0.ogg`, `voiceHeart1.ogg`, `voiceHeart2.ogg` | [3 feminine hmm](https://freesound.org/s/727359/), [hmm2.wav](https://freesound.org/s/699008/), [hmm.wav](https://freesound.org/s/697497/), kanyonwyvern | CC0 1.0 |
 
 All come from Freesound's high-quality previews, laid together, sped or slowed, cut and levelled by `tools/sounds.py voices` (the table `VOICES` there gives each cut). Orrin's takes are Flick's giggles at about half Flick's speed. Pip, Dorn and Mirel speak in code until they come.

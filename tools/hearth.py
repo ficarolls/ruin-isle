@@ -1162,7 +1162,8 @@ def square_lines(props, flags, wash, lights, gold):
                 line_lantern(lights,place(*line(t+.39/count),yaw))
             cloth(gold,place(*line(t-.35/count),yaw),.29,.32,'gold-wool','pennant',.10)
 
-    for i,j in [(2,3),(8,9)]:
+    # A third line seen as one comes in by the south gap (houses 7 and 8, west of the fire, inside its picture), off the way.
+    for i,j in [(2,3),(8,9),(7,8)]:
         a,b = (RULES['HOUSES'][k] for k in (i,j))
         ma,mb = (prop_frame(h,GROUND) for h in (a,b))
         # Lines start under the eaves near the inner corners of the houses.

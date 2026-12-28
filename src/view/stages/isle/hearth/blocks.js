@@ -8,8 +8,9 @@ import { BACK_TREES, BENCH, BRIDGE_FOOT, FIGURES, FIRE_PLACE, HOUSES, LOW_WALL, 
 import { BOARDS, CHESTS, DOOR_W, GARDEN, PLANK_BOARDS, LAMP, LECTERN, SHELLS, TOWER_SHELL, gardenLand } from '../../../../levels/isle/hearth/shell.js';
 
 export const TINT = {
-  paving: [.62, .58, .52], stone: [.6, .57, .52], step: [.7, .66, .6], plaster: [.86, .8, .68], roof: [.52, .31, .27],
-  gable: [.8, .73, .62], wood: [.42, .28, .17], tower: [.66, .62, .56], people: [.56, .55, .54], gold: [.86, .62, .26],
+  // Seen from afar in ash these read as "white boxes, not loaded" (a blind player): a cooler, darker plaster.
+  paving: [.56, .53, .48], stone: [.54, .52, .48], step: [.6, .57, .52], plaster: [.68, .64, .56], roof: [.5, .3, .26],
+  gable: [.64, .59, .51], wood: [.42, .28, .17], tower: [.56, .53, .49], people: [.56, .55, .54], gold: [.86, .62, .26],
   fire: [.42, .39, .36], lamp: [.95, .8, .45]
 };
 
@@ -129,7 +130,7 @@ export function blockMaterial(toon, key, { vertexHead = '', ...options } = {}) {
 }
 
 /** The count of fires that wakes each villager. */
-export const WAKES = { warmer: 1, child: 2, heart: 3 };
+export { WAKES } from '../../../../levels/isle/hearth/village.js';
 /** The map's bearings, shared with the inlaid coastline in tools/hearth.py. */
 export const MAP_QUARTERS = { meadow: Math.PI / 2, forest: Math.PI, cave: 0, shore: -Math.PI / 2 };
 

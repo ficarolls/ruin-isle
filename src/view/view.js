@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { defaultWorld, shared, stone, toon, viewState } from './light.js';
-import { makeMood } from './mood.js';
+import { makeMood, air } from './mood.js';
 import { STAGES } from './stages/index.js';
 import { makeHero } from './hero.js';
 import { lightGlow } from './shard.js';
@@ -742,41 +742,110 @@ export async function createView(canvas, rig, { quality = null, picture = 'auto'
      * inside a drawn body (a way's first hit, four ways round at `at` m over y, is a back face; `ways` how many) or a
      * drawn surface passes within `near` m of it (ways 4). For the places the rules close: a downward ray from inside a trunk sees nothing, its faces look out.
      */
-    drawnAt(points, { at = 1, near = .3, open = [] } = {}) {
-      const NOT = /grass|water|sea|foam|flame|smoke|spark|fog|cloud|sky|life|effect|flower|bush|aura|glow|light|toys/i;
-      const solid = [], sides = [];
-      scene.updateMatrixWorld(true);
-      stage.group.traverseVisible(o => {
-        if (!o.isMesh || o.isSkinnedMesh || o.userData.isShadowTwin || NOT.test(o.name) || NOT.test(o.parent?.name ?? '')) return;
-        const m = Array.isArray(o.material) ? o.material[0] : o.material;
-        if (!m || m.transparent || m.depthWrite === false) return;
-        solid.push(o);
-        if (!sides.some(([mm]) => mm === m)) { sides.push([m, m.side]); m.side = THREE.DoubleSide; }
-      });
-      const ray = new THREE.Raycaster(), start = new THREE.Vector3(), ways = [[1, 0], [-1, 0], [0, 1], [0, -1]].map(([x, z]) => new THREE.Vector3(x, 0, z));
-      // The widest drawn body round a walked place is the Elder's foot, 14 m.
-      ray.far = 16;
-      try {
-        // Inside: a way's first hit is a back face of a closed body. `open`: names of open shells (a sheet seen from
-        // behind is no body), asked only whether they pass within `near`. Each answer: [name, ways of four] or null;
-        // fewer than three of four ways is told, a closed mesh that may be open after all.
+    drawnAt(points, { at = 1, near = .3, open = [], fresh = false, fit = 0 } = {}) {
+      // The closed bodies' triangles in world space on a grid of 2 m cells, made once (`fresh` makes it again): a
+      // raycaster over the merged forest ran the page out. Open shells (`open`, by name) are left out: a sheet seen
+      // from behind is no body, and the land is judged by its own height.
+      const CELL = 2;
+      if (fresh || !seeing.tris) {
+        const NOT = /grass|water|sea|foam|flame|smoke|spark|fog|cloud|sky|life|effect|flower|bush|aura|glow|light|toys/i;
+        const tris = [], names = [], cells = new Map(), v = new THREE.Vector3(), m4 = new THREE.Matrix4(), inst = new THREE.Matrix4();
+        scene.updateMatrixWorld(true);
+        stage.group.traverseVisible(o => {
+          if (!o.isMesh || o.isSkinnedMesh || o.userData.isShadowTwin || NOT.test(o.name) || NOT.test(o.parent?.name ?? '')) return;
+          const what = o.name || o.parent?.name || 'mesh';
+          if (open.includes(what)) return;
+          const mat = Array.isArray(o.material) ? o.material[0] : o.material;
+          if (!mat || mat.transparent || mat.depthWrite === false) return;
+          const pos = o.geometry.attributes.position, index = o.geometry.index;
+          if (!pos) return;
+          const count = index ? index.count : pos.count, copies = o.isInstancedMesh ? o.count : 1;
+          for (let c = 0; c < copies; c++) {
+            m4.copy(o.matrixWorld);
+            if (o.isInstancedMesh) { o.getMatrixAt(c, inst); m4.multiply(inst); }
+            for (let i = 0; i + 2 < count; i += 3) {
+              const t = tris.length / 9;
+              let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity;
+              for (let k = 0; k < 3; k++) {
+                v.fromBufferAttribute(pos, index ? index.getX(i + k) : i + k).applyMatrix4(m4);
+                tris.push(v.x, v.y, v.z);
+                x0 = Math.min(x0, v.x); x1 = Math.max(x1, v.x); z0 = Math.min(z0, v.z); z1 = Math.max(z1, v.z);
+              }
+              names.push(what);
+              for (let cx = Math.floor(x0 / CELL); cx <= Math.floor(x1 / CELL); cx++) for (let cz = Math.floor(z0 / CELL); cz <= Math.floor(z1 / CELL); cz++) {
+                const key = cx * 100003 + cz;
+                let list = cells.get(key);
+                if (!list) cells.set(key, list = []);
+                list.push(t);
+              }
+            }
+          }
+        });
+        seeing.tris = { tris: new Float32Array(tris), names, cells };
+      }
+      const { tris, names, cells } = seeing.tris;
+      // The nearest triangle a horizontal ray from (x, y, z) along (dx, dz) meets within `far`: [distance, back face?, t].
+      const cast = (x, y, z, dx, dz, far) => {
+        let best = null;
+        const seen = new Set();
+        for (let s = 0; s <= far + CELL; s += CELL / 2) {
+          const key = Math.floor((x + dx * s) / CELL) * 100003 + Math.floor((z + dz * s) / CELL);
+          for (const t of cells.get(key) ?? []) {
+            if (seen.has(t)) continue;
+            seen.add(t);
+            const o = t * 9, ax = tris[o], ay = tris[o + 1], az = tris[o + 2];
+            const e1x = tris[o + 3] - ax, e1y = tris[o + 4] - ay, e1z = tris[o + 5] - az;
+            const e2x = tris[o + 6] - ax, e2y = tris[o + 7] - ay, e2z = tris[o + 8] - az;
+            // Moller-Trumbore with the ray (dx, 0, dz): p = d x e2.
+            const px = -dz * e2y, py = dz * e2x - dx * e2z, pz = dx * e2y;
+            const det = e1x * px + e1y * py + e1z * pz;
+            if (Math.abs(det) < 1e-12) continue;
+            const inv = 1 / det, tx = x - ax, ty = y - ay, tz = z - az;
+            const u = (tx * px + ty * py + tz * pz) * inv;
+            if (u < 0 || u > 1) continue;
+            const qx = ty * e1z - tz * e1y, qy = tz * e1x - tx * e1z, qz = tx * e1y - ty * e1x;
+            const w = (dx * qx + dz * qz) * inv;
+            if (w < 0 || u + w > 1) continue;
+            const d = (e2x * qx + e2y * qy + e2z * qz) * inv;
+            if (d <= 0 || d > far || best && d >= best[0]) continue;
+            // The face's normal e1 x e2 along the ray: a back face is met from inside.
+            const nx = e1y * e2z - e1z * e2y, nz = e1x * e2y - e1y * e2x;
+            best = [d, nx * dx + nz * dz > 0, t];
+          }
+          if (best && best[0] < s - CELL) break;
+        }
+        return best;
+      };
+      // Inside: a way's first hit is a back face of a closed body (16 m: the widest drawn body round a walked place is
+      // the Elder's foot, 14 m). Each answer: [name, ways of four] or null; fewer than three of four ways is told, a
+      // closed mesh that may be open after all. A surface within `near` answers at once.
+      // `fit`: WOULD HE FIT there (the player's own question at a closed place)? Not, when a closed body stands within
+      // `fit` m of the point at knee, waist or head height (16 ways round), or the point is inside one: then the name.
+      if (fit) {
+        const ROUND = Array.from({ length: 16 }, (_, k) => [Math.cos(k * Math.PI / 8), Math.sin(k * Math.PI / 8)]);
         return points.map(([x, z, y]) => {
+          for (const h of [.5, 1, 1.6]) for (const [dx, dz] of ROUND) {
+            const hit = cast(x, y + h, z, dx, dz, fit);
+            if (hit) return [names[hit[2]], 4];
+          }
           let backs = 0, name = null;
-          for (const dir of ways) {
-            ray.set(start.set(x, y + at, z), dir);
-            const hit = ray.intersectObjects(solid, false)[0];
-            if (!hit) continue;
-            const what = hit.object.name || hit.object.parent?.name || 'mesh';
-            if (hit.distance <= near) return [what, 4];
-            if (open.includes(what)) continue;
-            const n = hit.face?.normal.clone().transformDirection(hit.object.matrixWorld);
-            if (n && n.dot(dir) > 0) { backs++; name ??= what; }
+          for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+            const hit = cast(x, y + at, z, dx, dz, 16);
+            if (hit?.[1]) { backs++; name ??= names[hit[2]]; }
           }
           return backs ? [name, backs] : null;
         });
-      } finally {
-        for (const [m, side] of sides) m.side = side;
       }
+      return points.map(([x, z, y]) => {
+        let backs = 0, name = null;
+        for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+          const hit = cast(x, y + at, z, dx, dz, 16);
+          if (!hit) continue;
+          if (hit[0] <= near) return [names[hit[2]], 4];
+          if (hit[1]) { backs++; name ??= names[hit[2]]; }
+        }
+        return backs ? [name, backs] : null;
+      });
     },
     /** A film that wants the wide shadow box (`metres`, half its side), or 0 for play's own. */
     filmShadow(metres) {
@@ -832,8 +901,15 @@ export async function createView(canvas, rig, { quality = null, picture = 'auto'
       const from = new THREE.Vector3(a.x, a.y, a.z), way = new THREE.Vector3(b.x, b.y, b.z).sub(from), far = way.length();
       const ray = new THREE.Raycaster(from, way.normalize(), .05, far), meshes = [];
       stage.group.traverseVisible(o => { if (o.isMesh && !o.isSkinnedMesh && !/shaft|glow|spark|column|fog|smoke/i.test(o.name)) meshes.push(o); });
+      // both sides, so a face seen from behind counts (the materials' own side is put back at once)
+      const sides = meshes.map(o => { const m = Array.isArray(o.material) ? o.material[0] : o.material, was = m.side; m.side = THREE.DoubleSide; return [m, was]; });
       const hit = ray.intersectObjects(meshes, false)[0];
-      return hit ? { name: hit.object.name || hit.object.parent?.name || '?', at: Math.round(hit.distance * 100) / 100 } : null;
+      for (const [m, was] of sides) m.side = was;
+      if (!hit) return null;
+      // whether the first face met is a back face (its normal along the ray: the ray starts inside, or the face is flipped)
+      const n = hit.face ? hit.face.normal.clone().transformDirection(hit.object.matrixWorld) : null;
+      if (n && hit.instanceId !== undefined && hit.object.getMatrixAt) { const m = new THREE.Matrix4(); hit.object.getMatrixAt(hit.instanceId, m); n.copy(hit.face.normal).transformDirection(m.premultiply(hit.object.matrixWorld)); }
+      return { name: hit.object.name || hit.object.parent?.name || '?', at: Math.round(hit.distance * 100) / 100, back: !!n && n.dot(ray.ray.direction) > 0, instance: hit.instanceId ?? null, point: hit.point.toArray().map(v => Math.round(v * 10) / 10) };
     },
     find(name) {
       const out = [];
@@ -980,6 +1056,19 @@ export async function createView(canvas, rig, { quality = null, picture = 'auto'
       };
     },
     setMood(value, seconds = 0) { mood.set(value, seconds); },
+    /** For checks: the sun the air now holds and the one the run's hour wants (null where the stage has no hours). */
+    day(run) {
+      const want = stage?.moodOf?.(run) ?? null;
+      return { sun: air.uSun.value.toArray(), want: want?.sun ?? null };
+    },
+    /** The run's own day back after a scene's light (the shore's, the menu's): the hour the stage wants for it, or its
+     *  base light. Unlike setMood it also says which mood stands, so the hour is asked again in the next frames (laid
+     *  under the stage's base light, the hour never came back: a violet haze over the whole first flight). */
+    dayBack(run, seconds = 0) {
+      const own = stage?.moodOf?.(run) ?? null;
+      moodNow = own;
+      mood.set(own ?? stage.mood, seconds);
+    },
     setHourOverride(value, run) {
       if (!stage?.setHourOverride || run?.level !== stage.name) throw new Error('Hours are available on the isle only (?level=isle&lab).');
       stage.setHourOverride(value);
@@ -1017,6 +1106,12 @@ export async function createView(canvas, rig, { quality = null, picture = 'auto'
         case 'firstLook': rig.glance(new THREE.Vector3(e.x, e.y, e.z)); break;
         // Back in the Hearth after another fire: the eye turns to the camp fire with the lit windows behind it.
         case 'hearthLook': rig.glance(new THREE.Vector3(e.x, e.y, e.z), { long: 3, back: 9, up: 3.4 }); break;
+        // The Hearth's camp fire takes: the eye turns to it (a player walking on to the people missed it behind him).
+        case 'stoneKnock': effects.knock?.(e); break;
+        case 'warmCatch': effects.warmBreath?.(e); break;
+        // The tall one wakes in his sight: her stone breaks in dust, and the eye turns to her.
+        case 'heartWakes': effects.knock?.(e); effects.knock?.({ ...e, y: e.y - .6 }); rig.glance(new THREE.Vector3(e.x, e.y, e.z), { long: 2.4, back: 7, up: 2.2 }); break;
+        case 'hearthFire': rig.glance(new THREE.Vector3(e.x, (e.y ?? run.hero.y) + 1.4, e.z), { long: 2.6, back: 8, up: 3 }); break;
         // Back from a memory: the eye stands behind him as he stands (the meadow turns him to the Hearth's way).
         case 'memory': if (e.over) rig.reset(run.hero); break;
         case 'deedLook': rig.glance(new THREE.Vector3(e.x, e.y, e.z), { long: e.long, lens: 52 }); break;

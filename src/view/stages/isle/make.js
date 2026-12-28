@@ -525,10 +525,15 @@ void main() {
       // Hearth) the last one stays, hidden, for he may stand again in it by a jump (back from a memory, a retry at the
       // fire, the sea's return); let go, it had to be built anew and its place stood bare for seconds.
       const here = isle.partAt(run.hero.x, run.hero.z), streams = !!byName[here]?.load;
-      const part = streams || !stream.full ? here : stream.full;
+      // A part the hero flies straight at may ask for its full picture ahead (the Hearth, from the first leap): it
+      // stood grey and plain until 25 m out after a glide of twenty seconds toward it.
+      const ahead = parts.find(view => view.ahead?.(run))?.name ?? null;
+      const part = ahead ?? (streams || !stream.full ? here : stream.full);
       stream.want(part, time * 1000);
       stream.update(time * 1000);
-      const hidden = !!stream.full && stream.full !== here;
+      // A part asked for ahead is shown as soon as it comes, before he is in it (it loaded at the leap and stood hidden
+      // until 24 m out, where he crossed into it).
+      const hidden = !!stream.full && stream.full !== here && stream.full !== ahead;
       if (shown?.own && shown.hidden !== hidden) {
         shown.hidden = hidden;
         byName[shown.part].show?.(shown.own, !hidden);
