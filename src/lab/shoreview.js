@@ -4,7 +4,7 @@
 // beach at each level), floater (the bridge across the gut), ledge (the Crown ledge before the trench), hole (the
 // Dawn's hole from its rim at low water), dawn (at its stone), rim-low and deck-low (the floor at low water to the hole).
 import { notesOf } from '../levels/isle/shore/index.js';
-import { HOLE, LEDGE, TOWER } from '../levels/isle/shore/land.js';
+import { FLOATER_AT, HOLE, LEDGE, TOWER } from '../levels/isle/shore/land.js';
 import { BELLS } from '../levels/isle/shore/index.js';
 import { LEVEL, TIMES } from '../levels/isle/shore/tide.js';
 
@@ -39,8 +39,8 @@ const VIEWS = {
   // as the ship lifts and swims; before the great bell, the sea gone, the ship across and the gold behind her. And on
   // the ship at the middle level, the sea in round it: the refuge halfway.
   'small-struck': { at: { x: BELLS.high.x, z: BELLS.high.z + 1.3 }, face: { fx: 0, fz: -1 }, level: 'middle', tide: { phase: 'high', t: 7 * 60 }, share: .45 },
-  'great-struck': { at: { x: BELLS.low.x, z: BELLS.low.z + 1.3 }, face: { fx: 0, fz: -1 }, level: 'low', floated: true },
-  'ship-refuge': { at: { x: -12, z: -404 }, face: { fx: .3, fz: 1 }, level: 'middle', floated: true },
+  'great-struck': { at: { x: BELLS.low.x, z: BELLS.low.z + 1.3 }, face: { fx: 0, fz: -1 }, level: 'low', tide: { phase: 'low', t: 60 }, floated: true },
+  'ship-refuge': { at: { x: -12, z: -404 }, face: { fx: .3, fz: 1 }, level: 'middle', floated: true, aboard: true },
   // On the gut's lip where the straight line from the tower meets it, by the old bridge's stumps, at low water.
   lip: { at: { x: -10, z: -396.5 }, face: { fx: .55, fz: -1 }, level: 'low', floated: true },
   // From the bells at high water, the floater still lying afloat on its bar.
@@ -70,6 +70,9 @@ export function shoreAt(lab, game, { view = 'road' } = {}) {
   if (v.floated) Object.assign(s.floater, { floated: true, share: 1, pose: null, prev: null });
   if (v.floated === false) Object.assign(s.floater, { floated: false, share: 0, pose: null, prev: null });
   if (view === 'ledge' || view === 'ledge-west') Object.assign(run.hero, { y: LEDGE.y });
+  // On the ship as she floats: stood first on the floor under her, he is set down from over her walk instead.
+  // (her walk floats 1.5 m over the still sea, as the level's floaterPose has it; the pose itself waits for a tick)
+  if (v.aboard) { const y = Math.max(FLOATER_AT.gut.top, LEVEL[v.level] + 1.5) + 2.5; Object.assign(run.hero, { x: v.at.x, z: v.at.z, y, px: v.at.x, pz: v.at.z, py: y, vy: 0, air: 1 }); }
   lab.advance(90);
   return { view, level: v.level, levelY: LEVEL[v.level], hero: { x: run.hero.x, y: run.hero.y, z: run.hero.z }, part: run.part };
 }

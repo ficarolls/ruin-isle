@@ -198,7 +198,11 @@ const shore = {
       const d = Math.hypot(r.x - hero.x, r.z - hero.z);
       if (d < gap) { gap = d; best = r; }
     }
-    return best ? { x: best.x, z: best.z, y: best.y } : null;
+    if (!best) return null;
+    // Set back far (from the gut's floor to the tower's deck): the eye comes there at once (camera.js settles on a
+    // warp) instead of sweeping 60 m across the bay through the rock; a short step back keeps its easing.
+    if (Math.hypot(best.x - hero.x, best.z - hero.z) > 12) hero.warp = run.tick;
+    return { x: best.x, z: best.z, y: best.y };
   },
 
   script: {

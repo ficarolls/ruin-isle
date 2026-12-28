@@ -710,12 +710,19 @@ export const shoreView = {
    * against one at his back the eye goes aside round him rather than over his head (src/camera.js swingTight; the
    * first blind player saw his own hair there). */
   swingTight: run => run.part === 'shore',
-  /** While the flood carries the floater across, the eye offers it once from the tower's deck, eased; his hand wins. */
+  /** While the flood carries the floater across, and while the ebb runs out from under her lying across the gut (the
+   * great bell's blow: on a tall screen she stood out of the picture behind the bell), the eye offers her once from the
+   * tower's deck, eased; his hand wins. */
   vista(run) {
     const s = notesOf(run), h = run.hero, f = s?.floater;
-    if (run.part !== 'shore' || !f || f.floated || !(f.share > 0) || !f.pose || h.air) return null;
+    if (run.part !== 'shore' || !f || !f.pose || h.air) return null;
+    const carried = !f.floated && f.share > 0, bared = f.floated && stage(s.tide) === 'ebb' && s.dawn !== 'taken';
+    if (!carried && !bared) return null;
     if (Math.abs(h.y - TOWER.deck) > .5 || Math.hypot(h.x - TOWER.x, h.z - TOWER.z) > 7) return null;
-    return { aim: Math.atan2(f.pose.x - h.x, f.pose.z - h.z) };
+    // Bared, she and the gold light beyond her stand in one look (from the deck they lie on nearly one line): the eye
+    // aims between them, "over her, to there".
+    const x = bared ? (f.pose.x + HOLE.x) / 2 : f.pose.x, z = bared ? (f.pose.z + HOLE.z) / 2 : f.pose.z;
+    return { aim: Math.atan2(x - h.x, z - h.z) };
   },
   /** The eye keeps out of the decks and the Crown Rock (the eye grid comes with the full picture). */
   eyeBlock(x, y, z) {
