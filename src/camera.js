@@ -244,7 +244,10 @@ export function createCamera() {
       // A place's duel shell takes the duel up faster (her first exchange begins with him already beside her).
       near = ease(near, close ? 1 : 0, shellCap ? 3 : 1.6, dt);
       under = ease(under, gap < UNDER ? 1 : 0, 8, dt);
-      see = ease(see, close ? 1 : 0, 4, dt);
+      // See-through: full from the very tick a great foe is near him (as he stirs, on his back too, where the duel itself
+      // does not count), eased out only when he is gone from it (the driver's word after Old Antler's first picture).
+      const seeing = !!boss && (boss.tall ?? 0) >= GREAT && !aimOnly && (boss.gap ?? Math.hypot(boss.x - x, boss.z - z) - (boss.radius ?? 0)) < NEAR;
+      see = seeing ? 1 : ease(see, 0, 4, dt);
       // A place whose room lets the eye stand back in a duel (the cave's hall: its rock round it is soft) gives how much.
       const shell = close ? place.duelShell?.(run, portrait) : null;
       shellBack = ease(shellBack, shell?.back ?? 0, 1.6, dt);

@@ -100,7 +100,7 @@ export const RECIPES = {
   heartDrop: effect(.25, function* (_, s) { yield* s.ring(760, 0, .085, .23); }, 16000),
   heartTake: effect(.20, function* (_, s) { s.tone('sine', 530, 990, 0, .11, .18, .012); }, 16000),
   // A bell listening under his nose (the cave): his heart, twice.
-  heartbeat: effect(.8, function* (_, s) { s.tone('sine', 72, 44, 0, .5, .2, .008); s.tone('sine', 68, 42, .3, .38, .19, .008); }, 16000),
+  heartbeat: effect(.65, function* (_, s) { s.tone('sine', 72, 44, 0, .5, .2, .008); s.tone('sine', 68, 42, .3, .38, .19, .008); }, 4000),
   tellWarden: low(.72, function* (_, s) {
     s.tone('sine', 62, 88, 0, .30, .7, .2);
     yield* s.grind(0, .5, .10);
