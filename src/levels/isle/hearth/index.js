@@ -3,7 +3,7 @@
 // with every fire lit (its look, by run.lit); plinths, stairs, roofs and the belfry are walked; three doors open (two to
 // the power key, one to a blow of fire on its window lamp); a lectern holds the Book of Falls; two chests; no foe.
 import { BOX, GROUND, SPOT, WARM, land } from './land.js';
-import { BENCH, CHILD, CHILD_PERIOD, FIGURES, FIRE_PLACE, HOUSES, SQUARE, WAKES, childOnLoop, folkNow } from './village.js';
+import { BENCH, BRIDGE_FOOT, CHILD, CHILD_PERIOD, FIGURES, FIRE_PLACE, HOUSES, SQUARE, WAKES, childOnLoop, folkNow } from './village.js';
 import { BOARDS, CHESTS, DOORS, LAMP, LECTERN, SHELLS, into, out } from './shell.js';
 import { villageColliders } from './solids.js';
 import { SECRET_CHESTS } from '../meadow/land.js';
@@ -96,6 +96,14 @@ const newStory = () => ({ landed: false, resting: false, smoke: false, flame: fa
 
 const lampTarget = { ...LAMP, low: LAMP.y - .4, high: LAMP.y + .4 };
 const fireTarget = { ...FIRE_PLACE, low: GROUND - .3, high: FIRE_PLACE.high + 1 };
+// The foot of the bridge of light: shut until the fourth fire. Its four stones answer whoever comes near or strikes it.
+const footTarget = { x: BRIDGE_FOOT.x, z: BRIDGE_FOOT.z, low: GROUND - 1, high: GROUND + BRIDGE_FOOT.h };
+const FOOT_NEAR = 6, FOOT_SHUT_GAP = 30;
+const footShut = (run, events) => {
+  if (run.tick - (run.story.footShutAt ?? -FOOT_SHUT_GAP) < FOOT_SHUT_GAP) return;
+  run.story.footShutAt = run.tick;
+  events.push({ type: 'footShut', x: BRIDGE_FOOT.x, y: GROUND + BRIDGE_FOOT.h * .55, z: BRIDGE_FOOT.z });
+};
 
 function reachesRing(shape, ring) {
   // The mark must reach the disk and extend as far as its rim somewhere.
@@ -177,9 +185,17 @@ const script = {
       const heart = FIGURES.find(f => f.name === 'heart');
       if (flat(hero, heart) < HEART_NEAR) {
         story.heartUp = true;
-        events.push({ type: 'heartWakes', x: heart.x, y: GROUND + heart.tall * .6, z: heart.z }, { type: 'save', why: 'wake' });
+        events.push({ type: 'heartWakes', x: heart.x, y: GROUND + heart.tall * .6, z: heart.z, ground: GROUND }, { type: 'save', why: 'wake' });
       }
     }
+    // The bridge's foot: within FOOT_NEAR of its stone Flick says how many of its four stones burn, once for each count
+    // (its signs show the same: view/stages/isle/hearth/foot.js). A leap against it: the dull answer of something shut.
+    const count = Math.min(4, run.lit?.length ?? 0), footGap = flat(hero, BRIDGE_FOOT) - BRIDGE_FOOT.r;
+    if (warm && !hero.air && footGap < FOOT_NEAR && count < 4 && (story.footSaid ?? 0) < count) {
+      story.footSaid = count;
+      events.push({ type: 'say', line: `bridgeFoot${count}` });
+    }
+    if (hero.air && footGap < .7 && count < 4) footShut(run, events);
     // The bench by the fire: sit a moment, and the day is kept; once a visit, again after walking away. The first rest
     // after the meadow's fire lights the camp fire from Flick's lantern.
     const d = flat(hero, BENCH);
@@ -242,6 +258,7 @@ const script = {
       events.push({ type: 'hearthDoor', name: 'lamp' }, { type: 'lamp', x: LAMP.x, z: LAMP.z, y: LAMP.y }, { type: 'save', why: 'door' });
     }
     if (run.story.kindled && reachesRing(shape, fireTarget)) kindle(run, events);
+    if ((run.lit?.length ?? 0) < 4 && touches(shape, footTarget, BRIDGE_FOOT.r)) footShut(run, events);
     // A blow by a living villager: she only startles (no line).
     for (const f of folkNow(run)) {
       if (f.awake && flat(hero, f) < f.r + 2.4) { events.push({ type: 'folkStartle', name: f.name }); break; }

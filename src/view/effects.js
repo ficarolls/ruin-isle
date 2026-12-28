@@ -801,6 +801,8 @@ export function makeEffects() {
     group, bits, sparks, dust, dustRing, motes, slash, makeShaft,
     /** A stone villager knocked on: a little dust off the stone. */
     knock(e) { dust(e.x, e.y, e.z, 8, .35, .3); },
+    /** A villager's stone breaks as she wakes: a low ring of stone dust at her feet, a puff off her shoulders. */
+    wake(e) { dustRing(e.x, e.ground ?? e.y - 1, e.z, 16, .5, 1.1); dust(e.x, e.y, e.z, 18, .9, .45); },
     /** The warm air takes a falling cloak (glide.js warmCatch): a breath of its dust rises from the ground under him. */
     warmBreath(e) {
       burst(10, a => {

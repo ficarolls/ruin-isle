@@ -25,6 +25,9 @@ export const CROWNS = [];
 export const inCrown = (x, y, z) => CROWNS.some(([cx, cz, lo, hi, r]) => y > lo && y < hi && (x - cx) ** 2 + (z - cz) ** 2 < r * r);
 const rand = seed => () => (seed = (seed * 1664525 + 1013904223) >>> 0) / 4294967296;
 const heightAt = (x, z) => drawnBody(x, z);
+// At night the camp fire's warmth reaches out over the grass round the square, fading by 30 m: it draws one in.
+const NIGHT_WARMTH = `float hearthNear = 1. - smoothstep(13., 30., length(vAt.xz - vec2(${HEARTH.x.toFixed(1)}, ${HEARTH.z.toFixed(1)})));
+glow += diffuseColor.rgb * vec3(.9, .5, .18) * hearthNear * hearthNear * (uNightGlow - 1.) * .55;`;
 // Tufts keep this far off the square's paving (and, through built(), off the plinths and stairs).
 const GRASS_MARGIN = .6;
 
@@ -81,6 +84,7 @@ vec3 pave = vec3(.55, .51, .46) * (.82 + .2 * k) * (1. - .28 * joint);
 float paved = smoothstep(${SQUARE.r.toFixed(1)} + 1.2, ${SQUARE.r.toFixed(1)} - .6, r + (g2 - .5) * 2.4 + (k - .5) * 1.4);
 c = mix(c, pave, paved);
 diffuseColor.rgb = c;
+${NIGHT_WARMTH}
 ao = mix(1., .82, (1. - paved) * (1. - steep) * smoothstep(.6, .2, g2));`;
 
 /** A tuft: seven narrow blades fanned out of one root, about .5 m. */
@@ -164,7 +168,7 @@ export function makeBodyLand(toon, pools) {
   // Tufts thin out over the plateau. Keep the square, plinths and stairs clear.
   const TUFTS = 9000, tufts = new THREE.InstancedMesh(tuft(), toon({
     key: 'isle-tufts', side: THREE.DoubleSide, head: MEADOW, vertexHead: 'attribute float up; varying float vUp;\n', vertex: 'vUp = up;\n',
-    albedo: 'diffuseColor.rgb = meadow(vAt.xz) * mix(.7, 1.25, vUp); n = normalize(n * .3 + vec3(0., 1., 0.));\n'
+    albedo: 'diffuseColor.rgb = meadow(vAt.xz) * mix(.7, 1.25, vUp); n = normalize(n * .3 + vec3(0., 1., 0.));\n' + NIGHT_WARMTH
   }), TUFTS);
   tufts.material.onBeforeCompile = (compile => shader => { compile(shader); shader.fragmentShader = 'varying float vUp;\n' + shader.fragmentShader; })(tufts.material.onBeforeCompile);
   let n = 0, kept = 0;

@@ -9,6 +9,7 @@ import { BOARDS, DOORS, FIRE_LIGHT, SHELLS, into, out } from '../../../../levels
 import { topOf } from '../../../../board.js';
 import { MAP_QUARTERS, blockMaterial, doorBlocks, staticBlocks } from './blocks.js';
 import { makePeople } from './people.js';
+import { footShut, makeFootSigns } from './foot.js';
 import { makeHearthMist } from './mist.js';
 import { makePoolMap, poolUniforms, POOL_HEAD, POOL_LIGHT } from './pools.js';
 
@@ -233,8 +234,8 @@ export const hearthView = {
   build({ toon, cue }) {
     const pools = poolUniforms();
     const land = makeBodyLand(toon, pools);
-    const smoke = chimneySmoke();
-    land.group.add(smoke.mesh);
+    const smoke = chimneySmoke(), signs = makeFootSigns();
+    land.group.add(smoke.mesh, signs.mesh);
     const greeted = new Set();
     let bellIn = 9, gullsIn = 14, seed = 3;
     const next = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
@@ -244,6 +245,7 @@ export const hearthView = {
       update(run, { dt, camera }) {
         if (camera && run.hero) land.update(camera.position, run.hero);
         smoke.update(run, dt);
+        signs.update(run, dt);
         if (!(dt > 0) || run.status !== 'play') return;
         if (run.part === 'hearth' && (bellIn -= dt) <= 0) { bellIn = 16 + next() * 12; cue?.({ type: 'bell', x: TOWER.x, z: TOWER.z }); }
         if ((run.part === 'hearth' || run.part === 'meadow') && (gullsIn -= dt) <= 0) {
@@ -368,6 +370,8 @@ export const hearthView = {
     if (e.type === 'hearthFire') full?.people?.fireTook();
     if (e.type === 'folkTalk') full?.people?.turnTo(e.name, e.x, e.z);
     if (e.type === 'folkStartle') full?.people?.startle(e.name);
+    if (e.type === 'footShut') footShut();
+    if (e.type === 'heartWakes') full?.people?.heartWoke();
   },
   update({ doors, doorMesh, uOpen, looks, uLit, flame, column, mist, people }, run, frame) {
     const hearth = run.part === 'hearth' ? run : run.parts?.hearth;

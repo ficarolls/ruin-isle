@@ -940,7 +940,7 @@ export async function createView(canvas, rig, { quality = null, picture = 'auto'
         case 'stoneKnock': effects.knock?.(e); break;
         case 'warmCatch': effects.warmBreath?.(e); break;
         // The tall one wakes in his sight: her stone breaks in dust, and the eye turns to her.
-        case 'heartWakes': effects.knock?.(e); effects.knock?.({ ...e, y: e.y - .6 }); rig.glance(new THREE.Vector3(e.x, e.y, e.z), { long: 2.4, back: 7, up: 2.2 }); break;
+        case 'heartWakes': effects.wake?.(e); rig.glance(new THREE.Vector3(e.x, e.y, e.z), { long: 2.4, back: 7, up: 2.2 }); break;
         case 'hearthFire': rig.glance(new THREE.Vector3(e.x, (e.y ?? run.hero.y) + 1.4, e.z), { long: 2.6, back: 8, up: 3 }); break;
         // Back from a memory: the eye stands behind him as he stands (the meadow turns him to the Hearth's way).
         case 'memory': if (e.over) rig.reset(run.hero); break;
