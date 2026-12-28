@@ -64,3 +64,13 @@ test('a part he leaves stays near for a while; a warp starts with no speed', () 
   Object.assign(run, { tick: 60 + 21 * 60 });
   assert.ok(!where(run, isle).has('court'), 'and is gone 20 s later');
 });
+
+test('the Hearth can sound a fall, a broken loaf and the shut bridge without the forest', () => {
+  const hearth = new Set(['hearth']);
+  for (const event of [{ type: 'warmCatch' }, { type: 'cloakHint' }, { type: 'break', kind: 'loaf' }]) {
+    const name = SOUNDS[event.type].choose(event);
+    assert.ok(belongs(name, 'isle', hearth), `${event.type}: ${name}`);
+  }
+  // Both loaf takes and the knock must be ready even when no forest sounds linger.
+  for (const name of ['toyLeaves0', 'toyLeaves1', 'toyKnock0']) assert.ok(belongs(name, 'isle', hearth), name);
+});

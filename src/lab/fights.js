@@ -466,7 +466,7 @@ function threatOf(run) {
 
 export const LOADOUTS = { 0: [], 2: ['heart', 'ward'], 5: ['heart', 'ward', 'fleet', 'luck', 'quick'] };
 
-export function playFight(name, bot, seed, { tuning, loadout } = {}) {
+export function playFight(name, bot, seed, { tuning, loadout, onTick } = {}) {
   const fight = Object.hasOwn(FIGHTS, name) && FIGHTS[name];
   if (!fight) throw new Error(`Unknown fight ${name}`);
   if (!Object.hasOwn(BOTS, bot)) throw new Error(`Unknown bot ${bot}`);
@@ -476,6 +476,7 @@ export function playFight(name, bot, seed, { tuning, loadout } = {}) {
   const blows = new Map();                                 // each blow of the Shadow: did it land
   const told = new Map();                                  // each blow the guardian tells, in order: its move, did it land
   for (let i = 0; i < (fight.limit ?? FIGHT_LIMIT) && run.status !== 'down'; i++) {
+    if (i && i % 600 === 0) onTick?.(run.tick);
     const input = player(run, memory);
     let events;
     if (run.status === 'choosing') events = choose(run, input.choose);
@@ -514,13 +515,14 @@ export function playFight(name, bot, seed, { tuning, loadout } = {}) {
     faults: inspector.faults, seen: inspector.seen, shadowBlows: blows.size, shadowMisses: [...blows.values()].filter(hit => !hit).length, beaten: run.story?.end === 'won', finished: Boolean(run.story?.end), tick: run.tick };
 }
 
-export function playLevel(level, bot, seed) {
+export function playLevel(level, bot, seed, onTick) {
   const run = createRun({ level, seed }), inspector = createInspector(run);
   const player = travel(bot), memory = newMemory(seed);
   const beats = Object.fromEntries(LEVELS[level].steps.map(name => [name, 0]));
   const limit = LEVELS[level].prologue ? PROLOGUE_LIMIT : LEVEL_LIMIT;
   let seconds = 0;
   for (let i = 0; i < limit && !win(run); i++) {
+    if (i && i % 600 === 0) onTick?.(run.tick);
     const input = player(run, memory);
     if (run.status === 'choosing') {
       inspector.look(choose(run, input.choose));

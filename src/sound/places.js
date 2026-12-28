@@ -18,7 +18,7 @@ export const PLACES = {
     'glint*', 'crumble', 'dark'],
   // Tavi's fight on the isle: the weapons he wins back, the glints, the counter, the finish, the guardians.
   isle: ['sword*', 'spear*', 'hammer*', 'plunge*', 'dawn*', 'glintWhite', 'glintViolet', 'counterClang', 'finishBlow', 'aftershock',
-    'guardianShift', 'guardianWake', 'grow', 'toy*',
+    'guardianShift', 'guardianWake', 'grow', 'toy*', 'cloak',
     // Who speaks on the isle, the card of a fall and a new page of the book: they load with the isle only.
     'voice*', 'slap', 'page',
     // The meadow as the isle's first part (isle-meadow): its bushes, hearts, chest and secrets, birds and water, its
@@ -54,7 +54,8 @@ export const ISLE_PARTS = {
   fire: ['theme'],
   court: ['drone', 'drum', 'pulse'],
   // The village's folk (game/isle-hearth-life): the child and the heart of the family speak only there.
-  hearth: ['toyPot*', 'voiceChild*', 'voiceHeart*'],
+  // A loaf breaks like leaves and the shut bridge knocks even when no forest sounds linger.
+  hearth: ['toyPot*', 'toyLeaves*', 'toyKnock0', 'voiceChild*', 'voiceHeart*'],
   forest: ['toyHiss', 'toyLaunch', 'toyCatch', 'toyKnock*', 'toyGrass*', 'toyClang', 'toyLeaves*', ...SHADES, 'slam', 'shadowHurt*'],
   cave: ['toyGlass*', 'toyGlow', 'toyChime', 'toyBoom', 'toyRope*', 'toyClack', ...SHADES],
   shore: ['toyCannon', ...SHADES, 'shoreBell*', 'surge'],

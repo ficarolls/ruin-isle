@@ -254,6 +254,7 @@ test('on the isle a part\'s sounds load near it, and one still ringing leaves on
   context.currentTime += 30;                                      // long past its end
   sound.where(new Set(['cave']));
   assert.equal(ringing - sound.memory(), sizes.seeker, 'it leaves once it has ended');
+  assert.ok(plays(sound, 'cloak', 'cloakHint'), 'the shut cloak can flutter away from the meadow');
   assert.ok(!plays(sound, 'seeker'), 'and is not heard in the cave');
   assert.equal(sound.gaps().missing, 1, 'which counts as a missing cue');
 });
