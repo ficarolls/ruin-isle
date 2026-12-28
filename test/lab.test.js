@@ -17,6 +17,14 @@ import { TUNING } from '../src/tuning.js';
 
 const json = value => JSON.parse(JSON.stringify(value));
 
+test('ending the Hearth welcome leaves free exploration without a new direction', () => {
+  const run = createRun({ level: 'isle', seed: 7 });
+  run.lit = ['meadow'];
+  LEVELS.isle.goTo(run, 'hearth', []);
+  run.story.ended = true;
+  assert.equal(describe(run).split('\n').find(line => line.startsWith('Next:')), 'Next: no active goal.');
+});
+
 test('the inspector catches seven planted faults', () => {
   const cases = {
     warning(run, events) {

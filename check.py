@@ -1526,6 +1526,10 @@ def check_ground(browser, url, out):
                 found[area] = (len(points), [], [], phantom)
                 continue
             air = [(x, z, y, d) for (x, z, y), d in zip(points, under) if d is None or d < y - .15]
+            if area == 'forest' and air:
+                # The sleeping board breathes. Check its actual moss after the static surfaces have settled.
+                tops = page.evaluate('p => __lab.boardSurfaces(p)', [p[:3] for p in air])
+                air = [p for p, top in zip(air, tops, strict=True) if top is None or top < p[2] - .15]
             stone = [(x, z, y, d) for (x, z, y), d in zip(points, body) if d is not None and d > y + .6]
             # Inside a drawn trunk a ray from above sees nothing: a walked point inside a drawn solid is stone too.
             inside = drawn_at(page, points, near=0, open=list(OPEN)) if area.startswith('forest') else [None] * len(points)
@@ -1901,22 +1905,31 @@ def check_antler(browser, url, out):
 SEEN_EVERY = 6
 SEEN_PIXELS = 6
 WANDER_WATCH = """(() => {
-  const w = window.__wander = { frames: 0, ticks: 0, hidden: 0, near: 0, turnMax: 0, turnsOver: 0, shotCuts: 0, frameSaves: 0, turnAt: [],
-    close: 0, closeRun: 0, closeLongest: 0, closeAt: [],
+  const start = { still: __lab.viewWay().seen.frame, live: null };
+  const tally = () => ({ ticks: 0, close: 0, run: 0, longest: 0, at: null });
+  const w = window.__wander = { frames: 0, ticks: 0, hidden: 0, near: 0, turnMax: 0, turnsOver: 0, handTurns: 0, shotCuts: 0, frameSaves: 0, turnAt: [],
+    start, savesAt: [], raw: tally(), play: tally(), flame: tally(), closeAt: [], turns: [], badIntervals: 0,
     sampled: 0, blind: 0, through: 0, blindRun: 0, throughRun: 0, blindLongest: 0, throughLongest: 0, blindAt: [], throughAt: [], probes: [] };
   let wayWas = null, last = null, seenAt = 0, sampleAt = -1e9;
   // The page's own reasons where a CLOSE or THROUGH run begins and where a CLOSE run passes its bar (.7 s): the refusing
   // test of the eye's place and line (eyeWhy), the free length round his chest (around), what the eye-to-chest line
   // passes through, and the eye's numbers. Node's grid lacks the page's small things (isle-wood, 28 Dec).
   const probe = (kind, s) => {
-    if (w.probes.length >= 24) return;
+    if (w.probes.length >= 96) return;
     const h = s.hero, chest = { x: h[0], y: h[1] + 1.1, z: h[2] }, e = { x: s.eye[0], y: s.eye[1], z: s.eye[2] };
-    w.probes.push({ kind, tick: s.tick, why: __lab.eyeWhy(), around: __lab.around(chest.x, chest.y, chest.z), hit: __lab.hit(e, chest), seen: { ...__lab.viewWay().seen } });
+    w.probes.push({ kind, flameShot: s.flameShot, tick: s.tick, why: __lab.eyeWhy(), around: __lab.around(chest.x, chest.y, chest.z), hit: __lab.hit(e, chest), seen: { ...__lab.viewWay().seen } });
   };
   const loop = () => {
     requestAnimationFrame(loop);
     const s = __lab.sight();
-    if (!s) return;
+    if (!s) { wayWas = last = null; w.raw.run = w.play.run = w.flame.run = 0; return; }
+    const v = __lab.viewWay();
+    if (!start.live) {
+      const { frame, dt } = v.seen;
+      if (Number.isInteger(frame) && frame === start.still) return;
+      start.live = { frame, dt, tick: s.tick };
+      if (!Number.isInteger(start.still) || frame !== start.still + 1) w.badIntervals++;
+    }
     w.frames++;
     // The turn is judged per time, as a person feels it and the eye limits it (3.8° × dt × 60): a picture that took two
     // ticks' time may turn twice as far (the driver, 28 Dec).
@@ -1924,27 +1937,64 @@ WANDER_WATCH = """(() => {
     w.lastMs = nowMs;
     const dt = last === null ? 0 : Math.max(0, s.tick - last);
     last = s.tick;
-    if (s.state !== 'playing' || s.status !== 'play' || s.film || s.part !== 'forest') { w.blindRun = w.throughRun = 0; wayWas = null; return; }
+    if (s.state !== 'playing' || s.status !== 'play' || s.film || s.part !== 'forest') { w.blindRun = w.throughRun = w.raw.run = w.play.run = w.flame.run = 0; wayWas = null; return; }
     // The picture's turn in one tick, outside the hand's own turns and a settle (isle-wood's jump gate: never over 4°).
-    const v = __lab.viewWay();
-    if (wayWas && dt === 1 && v.turns === wayWas.turns && !v.settle) {
-      const dot = v.d[0] * wayWas.d[0] + v.d[1] * wayWas.d[1] + v.d[2] * wayWas.d[2], t = Math.acos(Math.min(1, Math.max(-1, dot))) * 180 / Math.PI / Math.min(3, Math.max(.5, frame * 60));
-      // A scene's own shot may cut (the scene of the power): told apart, not gated here.
-      if (v.shot > 0 || wayWas.shot > 0) { if (t > 4) w.shotCuts++; }
-      else w.turnMax = Math.max(w.turnMax, t);
-      if (t > 4 && !(v.shot > 0 || wayWas.shot > 0)) { w.turnsOver++; if (w.turnAt.length < 40) w.turnAt.push({ tick: s.tick, deg: Math.round(t * 10) / 10, eye: s.eye, hero: s.hero, yaw: Math.round(v.yaw * 100) / 100, was: Math.round(wayWas.yaw * 100) / 100, shot: v.shot, aside: Math.round((v.seen.aside ?? 0) * 100) / 100, limit: Math.round((v.seen.limit ?? 0) * 100) / 100, lift: Math.round((v.seen.lift ?? 0) * 100) / 100 }); }
+    // Only a new rig update has a new picture. A missing or skipped interval cannot prove the turn limit.
+    if (wayWas) {
+      const hand = v.turns !== wayWas.turns;
+      const dot = v.d[0] * wayWas.d[0] + v.d[1] * wayWas.d[1] + v.d[2] * wayWas.d[2];
+      const angle = Math.acos(Math.min(1, Math.max(-1, dot))) * 180 / Math.PI;
+      const prev = wayWas.seen.frame, next = v.seen.frame, seconds = v.seen.dt;
+      const shot = v.shot > 0 || wayWas.shot > 0;
+      const held = Number.isInteger(prev) && next === prev && angle < .00001 && dt === 0;
+      const valid = Number.isInteger(prev) && next === prev + 1 && Number.isFinite(seconds) && seconds > 0;
+      // A settle can cut the angle, but still needs a consecutive, timed picture.
+      if (!held && (!v.settle || !valid)) {
+        const deg = valid ? angle / (seconds * 60) : null;
+        const oldDeg = angle / Math.min(3, Math.max(.5, frame * 60));
+        const pair = { tick: s.tick, prev, next, angle, seconds, deg, callback: frame, oldDeg, shot, hand };
+        w.turns.push(pair);
+        if (!valid) w.badIntervals++;
+        else if (hand) w.handTurns++;
+        else if (shot) { if (deg > 4) w.shotCuts++; }
+        else {
+          w.turnMax = Math.max(w.turnMax, deg);
+          if (deg > 4) w.turnsOver++;
+        }
+        if ((!valid || (!hand && !shot && deg > 4)) && w.turnAt.length < 40)
+          w.turnAt.push({ ...pair, eye: s.eye, hero: s.hero, yaw: v.yaw, was: wayWas.yaw, seen: v.seen });
+      }
     }
-    w.frameSaves = Math.max(w.frameSaves, v.seen.saves ?? 0);
-    wayWas = v;
+    if (v.seen.saves > w.frameSaves) {
+      w.frameSaves = v.seen.saves;
+      w.savesAt.push({ tick: s.tick, frame: v.seen.frame, saves: w.frameSaves });
+    }
+    // While a screenshot holds this picture, turnView can queue a turn for
+    // the next one. Keep the input count that belonged to the rendered frame.
+    if (!wayWas || v.seen.frame !== wayWas.seen.frame) wayWas = v;
     w.ticks += dt;
     if (s.hidden) w.hidden += dt;
     if (__lab.eyeNear(1.2)) w.near += dt;
     // CLOSE: the eye nearer than 2 m to his chest (the driver, 28 Dec: the eye in his hood, three times in one walk by
     // hand, while heroSeen said seen; he fills the picture).
     const chest = Math.hypot(s.eye[0] - s.hero[0], s.eye[1] - s.hero[1] - 1.2, s.eye[2] - s.hero[2]);
-    if (chest < 2) { w.close += dt; w.closeRun += dt; if (w.closeRun > w.closeLongest) w.closeLongest = w.closeRun; if (w.closeAt.length < 12 && w.closeRun === dt) w.closeAt.push({ tick: s.tick, eye: s.eye, hero: s.hero, chest: Math.round(chest * 100) / 100 });
-      if (w.closeRun === dt) probe('close', s); else if (w.closeRun - dt < 42 && w.closeRun >= 42) probe('close-long', s); }
-    else w.closeRun = 0;
+    // Keep the uncut trace. Only the locked flame scene with its own lens belongs to the second tally.
+    const active = s.flameShot ? w.flame : w.play;
+    (s.flameShot ? w.play : w.flame).run = 0;
+    for (const count of [w.raw, active]) {
+      count.ticks += dt;
+      if (chest >= 2) { count.run = 0; continue; }
+      count.close += dt;
+      count.run += dt;
+      if (count.run > count.longest) {
+        count.longest = count.run;
+        count.at = { tick: s.tick, hero: s.hero };
+      }
+    }
+    if (dt && active.run === dt) {
+      if (w.closeAt.length < 24) w.closeAt.push({ tick: s.tick, eye: s.eye, hero: s.hero, chest, flameShot: s.flameShot });
+      probe('close', s);
+    } else if (active.run - dt <= 42 && active.run > 42) probe('close-long', s);
     if (s.tick - sampleAt >= EVERY) {
       const step = Math.min(s.tick - sampleAt, EVERY);
       sampleAt = s.tick;
@@ -1958,6 +2008,7 @@ WANDER_WATCH = """(() => {
     }
     if (s.tick - seenAt > 60) { seenAt = s.tick; __lab.fillHearts(); }
   };
+  __lab.live(true);
   requestAnimationFrame(loop);
 })()""".replace('EVERY', str(SEEN_EVERY)).replace('PIXELS', str(SEEN_PIXELS))
 
@@ -1969,11 +2020,14 @@ def seen_bar(w):
     facts = {'sampled': w['sampled'], 'blind': round(w['blind'] / n, 3), 'blind_longest_s': round(w['blindLongest'] / 60, 2),
              'through': round(w['through'] / n, 3), 'through_longest_s': round(w['throughLongest'] / 60, 2)}
     fine = w['sampled'] > 0 and w['blind'] <= .05 * n and w['blindLongest'] <= 60 and w['through'] <= .08 * n and w['throughLongest'] <= 120
-    if 'close' in w:
-        # CLOSE: the eye within 2 m of his chest at most 3 % of the time, never over .7 s at once.
-        t = max(1, w['ticks'])
-        facts.update(close=round(w['close'] / t, 3), close_longest_s=round(w['closeLongest'] / 60, 2))
-        fine = fine and w['close'] <= .03 * t and w['closeLongest'] <= 42
+    if 'raw' in w:
+        raw, play, flame = w['raw'], w['play'], w['flame']
+        assert raw['ticks'] == w['ticks'] == play['ticks'] + flame['ticks']
+        assert raw['close'] == play['close'] + flame['close']
+        for name, count in [('raw', raw), ('play', play), ('flame', flame)]:
+            facts[name] = dict(ticks=count['ticks'], close=count['close'], share=round(count['close'] / max(1, count['ticks']), 4),
+                               longest_s=round(count['longest'] / 60, 2), at=count['at'])
+        fine = fine and play['ticks'] > 0 and play['close'] <= .03 * play['ticks'] and play['longest'] <= 42
     return facts, fine
 
 
@@ -1988,6 +2042,18 @@ def disagree(folder, depth):
     eye = {line.split()[0]: line.split()[-1] for line in got.stdout.splitlines() if line.strip().endswith(('ok', 'THROUGH', 'HIDDEN', 'INSIDE'))}
     norm = lambda v: 'ok' if v == 'ok' else 'THROUGH' if v == 'THROUGH' else 'BLIND'
     return {name: (eye.get(name), d) for name, d in depth.items() if name in eye and norm(eye[name]) != d}
+
+
+def start_wander(page):
+    # Load the bot while held. Take the baseline on the first animation frame after the
+    # pace restart, so the zero-time redraw at startup is never compared with a lab still.
+    page.evaluate("() => __lab.drive('wanderer')")
+    page.evaluate(WANDER_WATCH)
+    # A screenshot hold before the first live redraw would use the lab still as the baseline.
+    page.wait_for_function('() => !!window.__wander.start.live', timeout=15000)
+    start = page.evaluate('() => window.__wander.start')
+    print(f'forest wander start: {start}', flush=True)
+    assert isinstance(start.get('still'), int) and start['live'].get('frame') == start['still'] + 1, f'missing first rig update: {start}'
 
 
 def check_wander(browser, url, out):
@@ -2018,10 +2084,8 @@ def check_wander(browser, url, out):
             page.evaluate('() => __lab.advance(5)')
         page.evaluate("() => __lab.forest('hall')")
         page.evaluate('() => __lab.advance(30)')
-        page.evaluate(WANDER_WATCH)
-        page.evaluate('() => __lab.live(true)')
-        page.evaluate("() => __lab.drive('wanderer')")
-        began, shot_at, turn_at, k, depth = time.monotonic(), -1, 0.0, 0, {}
+        start_wander(page)
+        began, shot_at, turn_at, k, depth, samples = time.monotonic(), -1, 0.0, 0, {}, {}
         while time.monotonic() - began < 360:
             tick = page.evaluate("() => __lab.state('tick')")
             assert not page.problems, f'errors at tick {tick}: {page.problems[:5]}'
@@ -2031,12 +2095,28 @@ def check_wander(browser, url, out):
                 page.evaluate(f'() => __lab.turnView({[.9, -1.3, .5, -.6, 1.6, -.4][k % 6]}, {[.05, -.08, .1, 0, -.05, .06][k % 6]})')
             if tick // 120 > shot_at:
                 shot_at = tick // 120
-                name = f'wander-{tick:06d}.png'
-                page.screenshot(path=str(frames_dir / name))
-                depth[name] = seen_verdict(page.evaluate('() => __lab.heroSeen()'))
+                # Hold one rendered frame. The screenshot can take several live ticks, especially
+                # near a turn. Its name, silhouette and depth must all belong to that same frame.
+                page.evaluate('() => __lab.holdFrame(true)')
+                try:
+                    tick, frame, pixels = page.evaluate('() => [__lab.state("tick"), __lab.viewWay().seen.frame, __lab.heroSeen()]')
+                    name = f'wander-{tick:06d}.png'
+                    page.screenshot(path=str(frames_dir / name))
+                    assert page.evaluate('() => __lab.viewWay().seen.frame') == frame, f'frame changed during {name}'
+                    samples[name] = dict(tick=tick, frame=frame, pixels=pixels)
+                    depth[name] = seen_verdict(pixels)
+                finally:
+                    page.evaluate('() => __lab.holdFrame(false)')
             page.wait_for_timeout(250)
         page.evaluate("() => __lab.drive(null)")
         w = page.evaluate('() => window.__wander')
+        (frames_dir / 'turns.json').write_text(json.dumps(w['turns']), encoding='utf-8')
+        (frames_dir / 'watch.json').write_text(json.dumps({k: v for k, v in w.items() if k not in ('turns', 'probes')}), encoding='utf-8')
+        pairs = [p for p in w['turns'] if not p['shot'] and not p['hand'] and p['deg'] is not None]
+        if pairs:
+            print(f"forest wander seed {seed}: {len(pairs)} measured turns, {w['handTurns']} by hand, {w['badIntervals']} unverified; "
+                  f"first {pairs[0]}, largest callback estimate {max(pairs, key=lambda p: p['oldDeg'])}, "
+                  f"largest measured {max(pairs, key=lambda p: p['deg'])}", flush=True)
         (frames_dir / 'probes.json').write_text(json.dumps(w.get('probes', []), indent=1), encoding='utf-8')
         print(f'forest wander seed {seed}: {len(w.get("probes", []))} probes of the eye where CLOSE or THROUGH began, in {frames_dir / "probes.json"}', flush=True)
         seen, fine = seen_bar(w)
@@ -2045,11 +2125,13 @@ def check_wander(browser, url, out):
         eye, _ = blind_strip(frames_dir)
         differ = disagree(frames_dir, depth)
         facts['blindeye'], facts['disagree'] = eye, differ
+        (frames_dir / 'depth-samples.json').write_text(json.dumps(samples), encoding='utf-8')
         (frames_dir / 'depth.json').write_text(json.dumps(depth), encoding='utf-8')
         print(f'forest wander seed {seed}: {w["ticks"]} ticks; depth test {seen}; picture turned at most {w["turnMax"]:.1f}° in a tick by itself, {w["turnsOver"]} ticks over 4° (and {w["shotCuts"]} in the shots of a scene, not gated); the frame rule turned past the limit {w["frameSaves"]} times: {json.dumps(w["turnAt"])}', flush=True)
         print(f'forest wander seed {seed}: blindeye (second opinion) {eye}; strip by depth {sum(v != "ok" for v in depth.values())} of {len(depth)} not ok; they disagree on {len(differ)}: {differ}', flush=True)
         print(f'forest wander seed {seed}: blind first at {w["blindAt"][:4]}; THROUGH first at {w["throughAt"][:4]}; CLOSE first at {w["closeAt"][:6]}', flush=True)
         assert w['ticks'] > 60 * 200, f'too little wandered: {facts}'
+        assert pairs and not w['badIntervals'], f"unverified rig intervals: {w['badIntervals']}, see {frames_dir / 'turns.json'}"
         assert w['turnsOver'] == 0, f'the picture jumped (more than 4° in a tick by itself): {w["turnAt"]}'
         assert fine, f'the depth test found the hero unseen, or the eye in his hood, too often: {seen}'
         done(page, 'wander', **facts)

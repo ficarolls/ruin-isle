@@ -247,6 +247,24 @@ export function createLab(game) {
     /** Counts of what the renderer holds: programs, geometries, textures. */
     held: () => game.view.held(),
     surfaces: (points, how) => game.view.surfaces(points, how),
+    // The sleeper's back is moving ground. Only his visible turf can support a rider.
+    boardSurfaces(points) {
+      const run = game.run, story = run.story;
+      if (story?.antler?.mode !== 'sleep') return points.map(() => null);
+      const id = story.board.id, group = game.view.stage.group, meshes = [];
+      group.updateMatrixWorld(true);
+      group.traverseVisible(o => {
+        if (!o.isSkinnedMesh || o.userData.boardSurface !== id || !o.material.visible || o.userData.isShadowTwin) return;
+        o.computeBoundingSphere(); // Cached bounds may belong to an earlier pose.
+        meshes.push(o);
+      });
+      const ray = new THREE.Raycaster(new THREE.Vector3(), new THREE.Vector3(0, -1, 0), 0, 1.2);
+      return points.map(([x, z, y]) => {
+        if (floor(run, x, z, y)?.id !== id) return null;
+        ray.ray.origin.set(x, y + .6, z);
+        return ray.intersectObjects(meshes, false)[0]?.point.y ?? null;
+      });
+    },
     find: name => game.view.find(name),
     /** How much of the hero the eye truly sees (the depth test): { seen, whole } pixels of a 160x90 picture. */
     heroSeen: () => game.view.heroSeen(),
@@ -831,6 +849,7 @@ export function createLab(game) {
         }
       }
       return { tick: run.tick, part: run.part, status: run.status, state: game.state, film: !!(run.film || game.scene),
+        flameShot: run.part === 'forest' && run.story?.flame === 'scene' && game.rig.shot?.forest === 'flame',
         eye: [r(c.x), r(c.y), r(c.z)], hero: [r(h.x), r(h.y), r(h.z)], inside: !!forest?.eyeBlock(c.x, c.y, c.z), hidden,
         framed: framed(chest), feetSeen: framed(feet) && !blocked(feet), near: r(game.rig.near ?? 0), through: r(through), between,
         foe: foe ? { gap: r(Math.hypot(foe.x - h.x, foe.z - h.z) - foe.radius), state: foe.state, part: foe.part } : null };
@@ -933,6 +952,9 @@ export function createLab(game) {
       if (game.state === 'playing' || game.state === 'prologue') return;
       for (let i = 0; i < 60 && game.now() - game.opened <= MENU_GUARD; i++) advance(1);
     },
+    // A live screenshot holds just this frame. Restarting the clock would add a
+    // zero-duration step between two measured camera turns.
+    holdFrame(on) { held = on; },
     live(on) {
       held = !on;
       game.pace.restart();

@@ -534,3 +534,52 @@ test('the three loaves on the market stall crumble at a blow of the sword', asyn
   }
   for (const loaf of loaves) assert.ok(broken.has(loaf.id), `loaf ${loaf.id} still whole`);
 });
+
+test('the bridge\'s foot answers: Flick counts its stones once for each number of fires; a blow or a leap at it knocks, shut', async () => {
+  const { BRIDGE_FOOT } = await import('../src/levels/isle/hearth/village.js');
+  const at = { x: BRIDGE_FOOT.x + BRIDGE_FOOT.r + 1.2, z: BRIDGE_FOOT.z }, run = hearth(at);
+  keepMeadowFire(run);
+  Object.assign(run.hero, { fx: -1, fz: 0 });
+  const said = [], knocks = [];
+  const tick = input => { for (const e of step(run, input)) { if (e.type === 'say') said.push(e.line); if (e.type === 'footShut') knocks.push(run.tick); } };
+  for (let t = 0; t < 30; t++) tick({});
+  assert.deepEqual(said.filter(l => l.startsWith('bridgeFoot')), ['bridgeFoot1']);
+  for (let t = 0; t < 30; t++) tick({});
+  assert.equal(said.filter(l => l.startsWith('bridgeFoot')).length, 1, 'once');
+  tick({ strike: true });
+  for (let t = 0; t < 30; t++) tick({});
+  assert.equal(knocks.length, 1, 'a blow knocks once');
+  tick({ jump: true, jumpHeld: true, x: -1, z: 0 });
+  for (let t = 0; t < 90 && (t < 2 || run.hero.air); t++) tick({ x: -1, z: 0 });
+  assert.equal(knocks.length, 2, 'a leap at it knocks once');
+  // High over it: no contact, no knock.
+  Object.assign(run.hero, { x: BRIDGE_FOOT.x, z: BRIDGE_FOOT.z + BRIDGE_FOOT.r - .2, y: 40, py: 40, top: 40, air: 1, vy: 0 });
+  for (let t = 0; t < 10; t++) tick({});
+  assert.equal(knocks.length, 2, 'passing over it high');
+  Object.assign(run.hero, { ...at, y: level.land(at.x, at.z), py: level.land(at.x, at.z), air: 0, vy: 0, top: level.land(at.x, at.z) });
+  for (let t = 0; t < 40; t++) tick({});
+  // A cooldown saved at a later tick (before a reload) does not mute it.
+  run.story.footShutAt = run.tick + 5000;
+  tick({ strike: true });
+  for (let t = 0; t < 30; t++) tick({});
+  assert.equal(knocks.length, 3, 'a stale cooldown is no reason to keep quiet');
+  run.lit = ['meadow', 'forest'];
+  for (let t = 0; t < 30; t++) tick({});
+  assert.deepEqual(said.filter(l => l.startsWith('bridgeFoot')), ['bridgeFoot1', 'bridgeFoot2'], 'again at a new count');
+  run.lit = ['meadow', 'forest', 'cave', 'shore'];
+  const before = knocks.length;
+  tick({ strike: true });
+  for (let t = 0; t < 40; t++) tick({});
+  assert.equal(knocks.length, before, 'open at four fires');
+});
+
+test('a broken save does not pin the child, skip the tall one\'s waking or mute the bridge\'s foot', () => {
+  const run = hearth({ x: -10, z: -165 });
+  Object.assign(run.story, { childRun: 'bogus', heartUp: 'false', footSaid: 99, footShutAt: 9999, childTalks: -3 });
+  level.setup(run, 'play');
+  assert.equal(run.story.childRun, 0);
+  assert.equal(run.story.heartUp, false);
+  assert.equal(run.story.footSaid, 0);
+  assert.equal(run.story.childTalks, 0);
+  assert.equal(run.story.footShutAt, undefined);
+});

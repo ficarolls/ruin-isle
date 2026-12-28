@@ -9,12 +9,42 @@ import { SOUNDS } from '../src/sound/effects.js';
 import { createRun, step } from '../src/sim.js';
 import { apply, indexOf, light, worldOf } from '../src/toys.js';
 
-function picture() {
+function picture(level = LEVELS.yard) {
   const effects = makeEffects(), rig = { shake() {}, kick() {} };
   effects.place({ ground: () => 2 });
-  const toys = makeToys({ toon, shared, effects, rig, phone: false }, LEVELS.yard, () => 2);
+  const toys = makeToys({ toon, shared, effects, rig, phone: false }, level, () => 2);
   return { toys, effects };
 }
+
+test('the bridge thorn opening covers stems and spikes, never other charred wood', () => {
+  const { toys } = picture(LEVELS.isle);
+  const mesh = toys.group.getObjectByName('toys-things');
+  const { aSlot, aPart } = mesh.geometry.attributes;
+  const things = indexOf(LEVELS.isle).things;
+  const bridge = new Set();
+  for (let i = 0; i < aPart.count; i++) {
+    const thing = things[aSlot.getX(i)], part = aPart.getX(i);
+    const thorn = thing?.kind === 'thorn';
+    if (thorn) bridge.add(thing.id);
+    if (thorn !== (part > 1.125 && part < 1.5)) assert.fail(`wrong burn mark on ${thing?.kind} ${thing?.id}: ${part}`);
+  }
+  assert.ok(bridge.has(2030) && bridge.has(2031));
+  assert.equal(mesh.material.userData.uniforms.uThorn, shared.uSee);
+
+  const run = createRun({ level: 'isle', seed: 7 });
+  worldOf(run);
+  run.world.toys[2030] = { burn: run.tick + 60 };
+  toys.reset(run);
+  toys.update(run, { dt: 1 / 60, mix: 1, time: 0 });
+  const flames = toys.group.getObjectByName('toys-flames');
+  assert.equal(flames.material.uniforms.uThorn, shared.uSee);
+  const at = flames.geometry.attributes.aAt;
+  const marked = [];
+  for (let i = 0; i < flames.geometry.instanceCount; i++) {
+    if (at.getW(i) < 0) marked.push([at.getX(i), at.getZ(i)]);
+  }
+  assert.deepEqual(marked, [[-126.5, -210]]);
+});
 
 test('the things of the yard keep to their share of the phone\'s draws: ten at most, and every thing has a slot', () => {
   const { toys } = picture();

@@ -1,6 +1,7 @@
 // The parts not built yet, seen from afar: each one good low shape (models.js) behind its black wall. The temple's
 // peak also carries what the sky of the whole hour turns round: the storm, the bitten moon, a thread of smoke.
 import { BRIDGE_FOOT } from '../../../../levels/isle/hearth/village.js';
+import { BRIDGE_LIGHT } from '../bridge-light.js';
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { cave, shore, summit } from '../../../../levels/isle/far/index.js';
@@ -150,13 +151,13 @@ function makeBridge(toon, shared) {
   const along = bridgeAlong;
   // Stone lit from within: pale old stone, gold burning out of every joint and most where it is broken.
   const material = toon({
-    key: 'bridge-stone', ash: false, air: .55,
-    vertex: 'vBox = position;\n', head: 'varying vec3 vBox;\n',
+    key: 'bridge-stone', ash: false, air: .55, uniforms: BRIDGE_LIGHT,
+    vertex: 'vBox = position;\n', head: 'varying vec3 vBox;\nuniform float uBridgeLit, uBridgeDim;\n',
     albedo: /* glsl */`
 vec3 q = abs(vBox) * 2.;
 float edge = max(max(smoothstep(.72, .98, q.x) * smoothstep(.72, .98, q.y), smoothstep(.72, .98, q.y) * smoothstep(.72, .98, q.z)), smoothstep(.72, .98, q.x) * smoothstep(.72, .98, q.z));
 diffuseColor.rgb = mix(vec3(.50, .45, .40), vec3(.72, .63, .50), vnoise(vAt.xz * .4 + vAt.y * .3));
-glow = vec3(2.3, 1.3, .34) * (.07 + 1.25 * edge) * (.85 + .15 * sin(uTime * 1.3 + vAt.x * .05));`
+glow = vec3(2.3, 1.3, .34) * (.07 + 1.25 * edge) * (.85 + .15 * sin(uTime * 1.3 + vAt.x * .05)) * uBridgeLit * uBridgeDim;`
   });
   const cube = new THREE.BoxGeometry(1, 1, 1);
   const m = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), sc = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0);
@@ -258,6 +259,8 @@ void main() {
       update(run, { camera, dt: frameDt, calm }) {
         // A memory is the past: no storm, no bitten moon, no bridge over it.
         group.visible = run.part !== 'terrace';
+        BRIDGE_LIGHT.uBridgeLit.value = .55 + .15 * Math.min(4, run.lit?.length ?? 0);
+        BRIDGE_LIGHT.uBridgeDim.value += (1 - BRIDGE_LIGHT.uBridgeDim.value) * Math.min(1, (frameDt ?? 0) * 1.1);
         // The bitten moon and smoke face the eye. The storm fades out with the final dawn.
         storm.moon.lookAt(camera.position);
         smoke.rotation.y = Math.atan2(camera.position.x - smoke.position.x, camera.position.z - smoke.position.z);

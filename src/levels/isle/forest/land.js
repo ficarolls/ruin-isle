@@ -8,6 +8,7 @@ import { BAKED } from './giants.js';
 import { sheetEdge, sheetTop } from './sheet.js';
 import { RIM_TRUNKS, ROAD_LINES, WINGS, depth, inWay, outside, wallAt } from './rooms.js';
 import { clamp, fbm, mix, smoothstep } from '../../../geometry.js';
+import { STEP_UP } from '../../../space.js';
 import { body } from '../body.js';
 import { wall } from '../make.js';
 
@@ -283,7 +284,13 @@ function wallLand(x, z, withRamp = true) {
   let shore = basin !== null && z < -203 && x > POOL.x1 - 6 ? Math.max(basin, mix(basin, FLOOR, smoothstep(POOL.x1 - 6, POOL.x1 + 1, x))) : basin;
   // Its far (west) side too walks out up to the burning tree's ground: one walks straight toward what one sees (the
   // driver's rule); the ring of thorns, not the water, is what keeps one from the tree until the fire has crossed.
-  if (shore !== null && x < POOL.x0 + 7 && z <= POOL.z1 && z >= POOL.z0) shore = Math.max(shore, mix(shore, FLOOR, (POOL.x0 + 7 - x) / 8));
+  // Continue the beach into the taper. Cutting it off in a single grid cell left a step
+  // beside the walk-up root that trapped a wader against the bark.
+  if (shore !== null && x < POOL.x0 + 7) {
+    const end = Math.max(0, POOL.z0 - z, z - POOL.z1);
+    const rise = Math.min(1, (POOL.x0 + 7 - x) / 8) * (1 - smoothstep(0, 4, end));
+    shore = Math.max(shore, mix(shore, FLOOR, rise));
+  }
   if (basin !== null) return onRamp !== null ? Math.max(shore, onRamp) : shore;
   // The spit stands at the floor up to the pool.
   // The brook: a bed 4 m down, banks of 5 m one walks up and down.
@@ -298,8 +305,11 @@ function wallLand(x, z, withRamp = true) {
   const dw = Math.hypot(x - WELL.x, z - WELL.z);
   if (dw < WELL.r) return WELL.floor;
   // Old Antler's bed: his board lies over it while he sleeps, level with the mound round it; a ramp at its tail.
-  if (inBed(x, z)) {
-    return x <= BED.ramp ? BED.floor : mix(BED.floor, BED.rim, (x - BED.ramp) / (BED.x1 - BED.ramp));
+  // Keep the whole interpolated drop under the board. Its outline sits .2 m inside the bed,
+  // and a triangle can reach another .71 m out from a lowered half-metre grid corner.
+  const lip = 1;
+  if (inBed(x, z, lip)) {
+    return x <= BED.ramp ? BED.floor : mix(BED.floor, BED.rim, (x - BED.ramp) / (BED.x1 - lip - BED.ramp));
   }
   // The great tree's root one walks up to the first deck.
   const ramp = withRamp ? rampAt(x, z) : null;
@@ -347,9 +357,9 @@ export function rampAt(x, z) {
 }
 
 /** Whether (x, z) lies in Old Antler's bed: his board's outline asleep, its corners rounded as the board's. */
-export function inBed(x, z) {
-  if (x < BED.x0 || x > BED.x1 || z < BED.z0 || z > BED.z1) return false;
-  const hx = (BED.x1 - BED.x0) / 2, hz = (BED.z1 - BED.z0) / 2, r = BED.corner;
+export function inBed(x, z, inset = 0) {
+  if (x < BED.x0 + inset || x > BED.x1 - inset || z < BED.z0 + inset || z > BED.z1 - inset) return false;
+  const hx = (BED.x1 - BED.x0) / 2 - inset, hz = (BED.z1 - BED.z0) / 2 - inset, r = BED.corner - inset;
   const dx = Math.abs(x - (BED.x0 + BED.x1) / 2) - (hx - r), dz = Math.abs(z - (BED.z0 + BED.z1) / 2) - (hz - r);
   return dx <= 0 || dz <= 0 || Math.hypot(dx, dz) <= r;
 }
@@ -369,7 +379,8 @@ function basinAt(x, z) {
   if (d > span.half + 1.8) return null;
   if (d > span.half) return mix(water + .15, FLOOR, smoothstep(span.half, span.half + 1.8, d));
   const fromEdge = span.half - d;
-  return water - mix(.8, 1.6, smoothstep(2.4, 3.6, fromEdge));
+  // Keep his chest (1.2 m) clear of the surface even at the centre of the pool.
+  return water - mix(.8, 1, smoothstep(2.4, 3.6, fromEdge));
 }
 
 /** Water of the brook, for the fire (it stops at water) and the blade (it goes out): boxes along its bed, and the pool. */
@@ -507,7 +518,14 @@ function rootGround() { return (land(ROOT_MASS.x, ROOT_MASS.z) ?? FLOOR) - .4; }
 function offRamp(root) {
   const parts = [], n = 24, on = t => {
     const x = root.x0 + (root.x1 - root.x0) * t, z = root.z0 + (root.z1 - root.z0) * t, r = Math.hypot(x - GREAT_TREE.x, z - GREAT_TREE.z);
-    return r >= RAMP.r0 - root.w / 2 && r <= RAMP.r1 + root.w / 2 && rampAt(x, z) !== null;
+    if (r < RAMP.r0 - root.w / 2 || r > RAMP.r1 + root.w / 2) return false;
+    // Over the pool the root arches above the wader. Keep the same clearance
+    // beyond the spiral, or its wall pushes him into the raised lip of the ramp.
+    // Bury the end of a low wall under the high lip. A body on the bank
+    // then slides along its side instead of being pushed into the spiral.
+    const ramp = rampAt(x, z);
+    if (ramp !== null && ramp > root.top + STEP_UP && r >= RAMP.r1 - .5) return false;
+    return ramp !== null || land(x, z) < POOL.water;
   };
   let from = null;
   for (let i = 0; i <= n; i++) {
@@ -515,13 +533,31 @@ function offRamp(root) {
     if (free && from === null) from = t;
     if ((!free || i === n) && from !== null) {
       const to = free ? t : (i - 1) / n;
-      if (to - from > .05) parts.push({ ...root, x0: root.x0 + (root.x1 - root.x0) * from, z0: root.z0 + (root.z1 - root.z0) * from,
-        x1: root.x0 + (root.x1 - root.x0) * to, z1: root.z0 + (root.z1 - root.z0) * to });
+      if (to - from > .05) {
+        const part = { ...root, x0: root.x0 + (root.x1 - root.x0) * from, z0: root.z0 + (root.z1 - root.z0) * from,
+          x1: root.x0 + (root.x1 - root.x0) * to, z1: root.z0 + (root.z1 - root.z0) * to };
+        // The west root arches over the pool. Only the last knuckle reaches a
+        // wader at knee to head height. Its footprint is measured on GreatTree.
+        if (to === 1 && root === ROOT_MASS_ROOTS[0]) {
+          const dx = root.x1 - root.x0, dz = root.z1 - root.z0, len = Math.hypot(dx, dz);
+          const ux = dx / len, uz = dz / len;
+          part.x0 = root.x1 - ux * .29 - uz * .08;
+          part.z0 = root.z1 - uz * .29 + ux * .08;
+          part.x1 = root.x1 - ux * .12 - uz * .08;
+          part.z1 = root.z1 - uz * .12 + ux * .08;
+          part.w = 1.14;
+        }
+        parts.push(part);
+      }
       from = null;
     }
   }
   return parts;
 }
+
+// The east buttress flares at ground level under the upper spiral.
+const buttresses = ROOT_MASS_ROOTS.map(root => offRamp(root).map(rootWall));
+export const BANK_ROOT = buttresses[1].at(-1);
 
 export const EDGES = [
   // Only the trunks that stand in a room or by a way are walls: in the closed wood the land itself is the wall, and a
@@ -529,7 +565,7 @@ export const EDGES = [
   ...GIANTS.filter(([x, z, r]) => outside(x, z) < trunkWall(r) + 1).map(g => trunk(g)),
   ...ROOTS.walls.filter(w => outside(w.x, w.z) < 1),
   { x: ROOT_MASS.x, z: ROOT_MASS.z, r: ROOT_MASS.r, name: 'trunk' },
-  ...ROOT_MASS_ROOTS.flatMap(offRamp).map(rootWall).filter(w => outside(w.x, w.z) < 1),
+  ...buttresses.flat().filter(w => outside(w.x, w.z) < 1),
   ...GLADE_RIM.map(r => ({ ...rootWall(r), low: FLOOR - 3, name: 'rim' })),
   { x: ELDER.x, z: ELDER.z, r: ELDER.r, high: ELDER.top ?? 55.5, name: 'elder' },
   // Pip's stump stands as a low wall.

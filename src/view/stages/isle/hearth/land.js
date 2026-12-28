@@ -1,3 +1,4 @@
+import { FOOTPATH, worn } from '../trail.js';
 // The isle's body north of the meadow, asleep: the meadow's own ground (its greens, its rock, its sand) on the land of
 // body.js, which the ash makes pale until a fire wakes it; soft tufts of grass on the plateau, dark clumps of trees
 // on the forest side, foothill rock on the other. Always drawn, a few draws: it is in every picture of the north.
@@ -23,7 +24,7 @@ const FOREST_DEEP = { x: -100 };
 /** The trees' crowns as [x, z, from y, to y, radius], filled when the land is built: no place for the eye. */
 export const CROWNS = [];
 // The forest road out of the village and on to the wood's edge (the hunt's way home): no crown hangs over it, nor
-// within 5 m of its middle, so the follow eye behind a runner is never shut into the leaves (it stood 0.5-2 m from him).
+// within 5 m of its middle, so the follow eye behind a runner is never shut into the leaves (isle-hunt, 40adcc50).
 const ROAD = [...ROADS.find(r => r.to === 'forest').points, [-80, -212]];
 function fromRoad(x, z) {
   let near = Infinity;
@@ -38,6 +39,9 @@ function fromRoad(x, z) {
 export const inCrown = (x, y, z) => CROWNS.some(([cx, cz, lo, hi, r]) => y > lo && y < hi && (x - cx) ** 2 + (z - cz) ** 2 < r * r);
 const rand = seed => () => (seed = (seed * 1664525 + 1013904223) >>> 0) / 4294967296;
 const heightAt = (x, z) => drawnBody(x, z);
+// At night the camp fire's warmth reaches out over the grass round the square, fading by 30 m: it draws one in.
+const NIGHT_WARMTH = `float hearthNear = 1. - smoothstep(13., 30., length(vAt.xz - vec2(${HEARTH.x.toFixed(1)}, ${HEARTH.z.toFixed(1)})));
+glow += diffuseColor.rgb * vec3(.9, .5, .18) * hearthNear * hearthNear * (uNightGlow - 1.) * .82;`;
 // Tufts keep this far off the square's paving (and, through built(), off the plinths and stairs).
 const GRASS_MARGIN = .6;
 /** The forest's own box, north of the meadow's west arm: its picture draws its land there. */
@@ -98,6 +102,8 @@ vec3 pave = vec3(.55, .51, .46) * (.82 + .2 * k) * (1. - .28 * joint);
 float paved = smoothstep(${SQUARE.r.toFixed(1)} + 1.2, ${SQUARE.r.toFixed(1)} - .6, r + (g2 - .5) * 2.4 + (k - .5) * 1.4);
 c = mix(c, pave, paved);
 diffuseColor.rgb = c;
+${FOOTPATH}
+${NIGHT_WARMTH}
 ao = mix(1., .82, (1. - paved) * (1. - steep) * smoothstep(.6, .2, g2));`;
 
 /** A tuft: seven narrow blades fanned out of one root, about .5 m. */
@@ -181,7 +187,7 @@ export function makeBodyLand(toon, pools) {
   // Tufts thin out over the plateau. Keep the square, plinths and stairs clear.
   const TUFTS = 9000, tufts = new THREE.InstancedMesh(tuft(), toon({
     key: 'isle-tufts', side: THREE.DoubleSide, head: MEADOW, vertexHead: 'attribute float up; varying float vUp;\n', vertex: 'vUp = up;\n',
-    albedo: 'diffuseColor.rgb = meadow(vAt.xz) * mix(.7, 1.25, vUp); n = normalize(n * .3 + vec3(0., 1., 0.));\n'
+    albedo: 'diffuseColor.rgb = meadow(vAt.xz) * mix(.7, 1.25, vUp); n = normalize(n * .3 + vec3(0., 1., 0.));\n' + NIGHT_WARMTH
   }), TUFTS);
   tufts.material.onBeforeCompile = (compile => shader => { compile(shader); shader.fragmentShader = 'varying float vUp;\n' + shader.fragmentShader; })(tufts.material.onBeforeCompile);
   let n = 0, kept = 0;
@@ -193,7 +199,7 @@ export function makeBodyLand(toon, pools) {
     const yaw = next() * 6.28, height = k * (.8 + next() * .5);
     n++;
     // Keep the rest of the seeded scatter, including the trees and rocks that use this generator.
-    if (built(x, z, true, .6) !== null) continue;
+    if (built(x, z, true, .6) !== null || worn(x, z)) continue;
     tufts.setMatrixAt(kept++, m.compose(p.set(x, y - .02, z), q.setFromAxisAngle(Y, yaw), s.set(k, height, k)));
   }
   tufts.count = kept;
@@ -215,9 +221,10 @@ export function makeBodyLand(toon, pools) {
       if (y === null || y < 2.2 || slope(x, z) > .6 || Math.hypot(x - HEARTH.x, z - HEARTH.z) < 40) continue;
       if (x > -34 + (next() - .5) * 20) continue;
       if (inForest(x, z)) continue;
-      const k = .8 + next() * .7, tall = k * (.85 + next() * .4);
+      // Its turn is drawn before the road may skip it, so every other tree keeps its place and turn.
+      const k = .8 + next() * .7, tall = k * (.85 + next() * .4), turn = next() * 6.28;
       if (fromRoad(x, z) < 5 + 2.7 * k) continue;
-      trees.setMatrixAt(n++, m.compose(p.set(x, y - .3, z), q.setFromAxisAngle(Y, next() * 6.28), s.set(k, tall, k)));
+      trees.setMatrixAt(n++, m.compose(p.set(x, y - .3, z), q.setFromAxisAngle(Y, turn), s.set(k, tall, k)));
       // where its crowns are, for the eye (hearthView.eyeBlock): round the trunk out to 2.6 m, 2.2 to 6.8 m up
       CROWNS.push([x, z, y - .3 + 2.2 * tall, y - .3 + 6.8 * tall, 2.7 * k]);
     }
@@ -241,7 +248,8 @@ export function makeBodyLand(toon, pools) {
   n = 0;
   for (let guard = 0; n < ROCKS && guard < ROCKS * 30; guard++) {
     const x = 36 + next() * 200, z = -120 - next() * 240, y = onBody(x, z);
-    if (y === null || y < 2.4 || Math.hypot(x - HEARTH.x, z - HEARTH.z) < 36) continue;
+    // Not in the wreck coast's box (z under -334): its own land is drawn there, and the sea goes out (isle-shore).
+    if (y === null || y < 2.4 || Math.hypot(x - HEARTH.x, z - HEARTH.z) < 36 || z < -334) continue;
     const k = 1.2 + Math.pow(next(), 2) * 4.5;
     q.setFromEuler(new THREE.Euler(next() * 3, next() * 6.28, next() * 3));
     rocks.setMatrixAt(n++, m.compose(p.set(x, y - k * .35, z), q, s.set(k * (.8 + next() * .6), k * (.5 + next() * .4), k * (.8 + next() * .6))));

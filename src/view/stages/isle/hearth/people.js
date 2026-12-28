@@ -8,12 +8,23 @@ const IDLE = { warmer: 'warm', heart: 'wait', child: 'look' };
 const gap = (p, x, z) => Math.hypot(p.x - x, p.z - z);
 // When the whole family is awake the child looks up at the heart now and then: a glance of a second and a half.
 const GLANCE = { every: 9, hold: 1.6, head: 1.05, body: .45, up: .26 };
+// The warmer's look across the fire to the tall one: longer, level (they are of a height).
+const WARMER_GLANCE = { every: 9, hold: 2.6, head: .9, body: .35, up: 0 };
 const ALL_AWAKE = Math.max(...Object.values(WAKES));
 const LIFT = { long: 2.2, up: .35 }, TURN = { hold: 4, rate: 3.5 };
 const UP = new Vector3(0, 1, 0), axis = new Vector3(), turnQ = new Quaternion(), parentQ = new Quaternion();
 const ease = t => t * t * (3 - 2 * t);
 
 // The stone look of a villager not yet awake: ash grey as the unlit land, never above .36 (the sun lifts it), so the eye finds the living first.
+// The tall one is the third fire's gift: her slate coat (the texture's dark, cool, unsaturated cloth) turns a deep
+// blue-green, away from the child's blue and from the red that is only the hero's; skin, hair and shawl keep theirs.
+const HEART_COAT = /* glsl */`{
+  vec3 c = diffuseColor.rgb;
+  float lum = dot(c, vec3(.3, .59, .11)), spread = max(c.r, max(c.g, c.b)) - min(c.r, min(c.g, c.b));
+  float coat = smoothstep(.004, .02, c.b - max(c.r, c.g)) * (1. - smoothstep(.2, .3, lum)) * (1. - smoothstep(.06, .12, spread));
+  diffuseColor.rgb = mix(c, vec3(.02, .19, .17) * (.55 + lum * 4.), coat);
+}
+`;
 const STILL = /* glsl */`diffuseColor.rgb = mix(diffuseColor.rgb, vec3(dot(diffuseColor.rgb, vec3(.3, .59, .11)) * .16 + .2), uStill);`;
 // The fire on a person: the shared warm term (light.js) wraps round and lights the whole body; here it is a third less and
 // lights only the side that faces it, so the side away keeps the night's blue, and no colour climbs past what still reads
@@ -63,7 +74,7 @@ export function makePeople(group, villagers, optionalModel, disposeModel, greete
         if (!child.isMesh) return;
         child.castShadow = child.receiveShadow = true;
         if (toon) child.material = toon({ key: `hearth-villager-${figure.name}`, map: child.material.map, color: child.material.map ? 0xffffff : child.material.color,
-          ash: false, uniforms, head: 'uniform float uStill;\n', albedo: STILL, after: WARM_SIDE });
+          ash: false, uniforms, head: 'uniform float uStill;\n', albedo: (figure.name === 'heart' ? HEART_COAT : '') + STILL, after: WARM_SIDE });
         if (child.isSkinnedMesh) {
           if (!child.geometry.boundingSphere) child.geometry.computeBoundingSphere();
           child.boundingSphere = child.geometry.boundingSphere.clone();
@@ -109,27 +120,35 @@ export function makePeople(group, villagers, optionalModel, disposeModel, greete
     head.quaternion.premultiply(turnQ.setFromAxisAngle(across.applyQuaternion(parentQ), -LIFT.up * w));
   }
 
-  // The child's glance up at the heart: the body turns a little, the head the rest, and tips up to her face.
-  function glance(rig, may, dt) {
-    const heart = rigs.find(r => r.figure.name === 'heart'), head = rig.head;
-    rig.glanceClock = (rig.glanceClock ?? GLANCE.every * .6) + dt;
-    const t = rig.glanceClock % GLANCE.every, on = may && heart && head ? Math.sin(Math.PI * Math.min(1, t / GLANCE.hold)) : 0;
-    const w = ease(Math.max(0, on)), home = rig.figure.yaw;
-    if (!heart || !head) { rig.model.rotation.y = home; return; }
-    // The heart's side of the child's facing: its yaw toward her, at most what a body and neck can turn.
-    const want = Math.atan2(-(heart.model.position.x - rig.model.position.x), -(heart.model.position.z - rig.model.position.z));
+  // A glance at another of the family: now and then (`every` s, held `hold` s) the body turns a little, the head the
+  // rest, and tips `up` to a taller face. The child up at the tall one; at three fires the warmer across the fire to
+  // the tall one, who has turned to her.
+  function glance(rig, at, may, dt, g = GLANCE) {
+    const other = rigs.find(r => r.figure.name === at), head = rig.head;
+    rig.glanceClock = (rig.glanceClock ?? g.every * .6) + dt;
+    const t = rig.glanceClock % g.every, on = may && other && head ? Math.sin(Math.PI * Math.min(1, t / g.hold)) : 0;
+    const w = ease(Math.max(0, on)), home = rig.home ?? rig.figure.yaw;
+    if (!other || !head) { rig.model.rotation.y = home; return; }
+    const want = Math.atan2(other.model.position.x - rig.model.position.x, other.model.position.z - rig.model.position.z);
     let delta = Math.atan2(Math.sin(want - home), Math.cos(want - home));
-    delta = Math.sign(delta) * Math.min(Math.abs(delta), GLANCE.head + GLANCE.body);
-    const body = Math.sign(delta) * Math.min(Math.abs(delta) * .35, GLANCE.body) * w;
+    delta = Math.sign(delta) * Math.min(Math.abs(delta), g.head + g.body);
+    const body = Math.sign(delta) * Math.min(Math.abs(delta) * .35, g.body) * w;
     rig.model.rotation.y = home + body;
     if (w <= 0) return;
     rig.model.updateMatrixWorld(true);
     rig.headSaved = head.quaternion.clone();
     head.parent.getWorldQuaternion(parentQ).invert();
     head.quaternion.premultiply(turnQ.setFromAxisAngle(axis.copy(UP).applyQuaternion(parentQ), (delta * w) - body));
-    // Up to her face: about the axis across the look.
     const across = new Vector3(Math.cos(want), 0, -Math.sin(want)).applyQuaternion(parentQ);
-    head.quaternion.premultiply(turnQ.setFromAxisAngle(across, -GLANCE.up * w));
+    head.quaternion.premultiply(turnQ.setFromAxisAngle(across, -g.up * w));
+  }
+
+  // Halfway from facing the fire to facing another of the family.
+  function towardHalf(rig, at) {
+    const other = rigs.find(r => r.figure.name === at), home = rig.figure.yaw;
+    if (!other) return home;
+    const want = Math.atan2(other.model.position.x - rig.model.position.x, other.model.position.z - rig.model.position.z);
+    return home + Math.atan2(Math.sin(want - home), Math.cos(want - home)) * .5;
   }
 
   // At two and three fires the child runs her loop round the well (village.js CHILD: the rules move her); within
@@ -177,7 +196,12 @@ export function makePeople(group, villagers, optionalModel, disposeModel, greete
         if (rig.headSaved) { rig.head.quaternion.copy(rig.headSaved); rig.headSaved = null; }
         rig.mixer.update(dt);
         // Home by the fire (not on her loop) the child glances up at the tall one now and then.
-        if (figure.name === 'child' && rig.running === undefined) glance(rig, look >= ALL_AWAKE && !rig.gesture, dt);
+        if (figure.name === 'child' && rig.running === undefined) glance(rig, 'heart', look >= ALL_AWAKE && !rig.gesture, dt);
+        // From three fires the family together: the tall one stands turned half to the warmer, and the warmer, warming
+        // her hands, looks across the fire to her every nine seconds.
+        if (figure.name === 'heart') rig.home = awake && look >= 3 ? towardHalf(rig, 'warmer') : figure.yaw;
+        if (figure.name === 'heart' && !rig.facing && !rig.gesture) { const d = Math.atan2(Math.sin(rig.home - model.rotation.y), Math.cos(rig.home - model.rotation.y)); model.rotation.y += d * Math.min(1, dt * 1.2); }
+        if (figure.name === 'warmer' && !rig.facing && !rig.lift) glance(rig, 'heart', awakeOf(run, 'heart') && look >= 3 && !rig.gesture, dt, WARMER_GLANCE);
         if (rig.lift > 0) lift(rig, dt);
         // Turned to him while spoken to, then back to the fire.
         if (rig.facing) {
@@ -196,6 +220,11 @@ export function makePeople(group, villagers, optionalModel, disposeModel, greete
       const rig = rigs.find(r => r.figure.name === name);
       if (!rig) return;
       rig.facing = { yaw: Math.atan2(x - rig.model.position.x, z - rig.model.position.z), left: TURN.hold };
+    },
+    /** The tall one wakes: the warmer looks across the fire to her at once (then every nine seconds). */
+    heartWoke() {
+      const warmer = rigs.find(r => r.figure.name === 'warmer');
+      if (warmer) warmer.glanceClock = 0;
     },
     /** A blow near her: a quick start of the head (no line). */
     startle(name) {

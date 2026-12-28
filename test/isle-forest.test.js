@@ -5,7 +5,7 @@ import { keepIsle } from '../src/story.js';
 import { floor } from '../src/levels/ground.js';
 import { LEVELS } from '../src/levels/index.js';
 import { worldOf, whole } from '../src/toys.js';
-import { BOUNDS, EMBER, FLOOR, GLADE, SPOTS, inBed, land } from '../src/levels/isle/forest/land.js';
+import { BOUNDS, ELDER, EMBER, FLOOR, GLADE, POOL, SPOTS, inBed, land } from '../src/levels/isle/forest/land.js';
 import { MUSHROOMS, RIDDLE } from '../src/levels/isle/forest/toys.js';
 import { ROOTS, SLEEP_ROOT, STATIONS, TORCHES, onBoard, points } from '../src/levels/isle/forest/antler.js';
 import { FOREST_LINES } from '../src/levels/isle/forest/words.js';
@@ -258,6 +258,18 @@ test('his bed is the board\'s rounded outline, level with the mound while he sle
   assert.ok(inBed(b.pose.x, b.pose.z));
   assert.ok(Math.abs(land(b.pose.x + 9.5, b.pose.z) - b.pose.y) < .3, 'the mound meets the board');
   assert.ok(Math.abs(b.pose.y - (FLOOR + 2.5)) < .05);
+  // Cross every side and the rounded corners, including the slopes between the half-metre grid samples.
+  for (let i = -72; i <= 72; i++) for (let j = -44; j <= 44; j++) {
+    const x = b.pose.x + i / 8, z = b.pose.z + j / 8;
+    const y = floor(run, x, z, b.pose.y + .3)?.y;
+    assert.ok(Math.abs(y - b.pose.y) < .3, `gap beside sleeping Antler at ${x},${z}: ${y}`);
+  }
+  // The seed 7 wanderer cut diagonally across the lip and walked under the sleeper.
+  put(run, -196.67, -226.84);
+  for (let i = 0; i < 90; i++) {
+    step(run, { x: -0.985, z: -0.175 });
+    assert.ok(run.hero.y > FLOOR + 2, `fell inside the bed at tick ${run.tick}`);
+  }
 });
 
 test('the forest\'s lines: a speaker each, 12 words at most', () => {
@@ -300,6 +312,25 @@ test('the great tree\'s root is walked up from the bank\'s lip round its trunk t
   }
   assert.equal(run.hero.on, 2902, `reached the bridge: on ${run.hero.on}, highest ${top.toFixed(1)}`);
   assert.equal(run.hero.hearts, run.hero.maxHearts, 'no fall on the way');
+});
+
+test('both edges of the west bridge carry a runner in both directions after the thorns burn', () => {
+  for (const dir of [-1, 1]) for (const z of [-210.9, -210, -209.1]) {
+    const run = forestRun(7), h = run.hero;
+    run.enemies = [];
+    run.world.broken.push(2030, 2031);
+    run.world.rev++;
+    run.solids = isle.solids(run);
+    // Start on either landing, clear of the brazier on the east deck.
+    put(run, dir > 0 ? -140.3 : -123.7, z, 30, dir, 0);
+    const supports = new Set();
+    for (let i = 0; i < 135; i++) {
+      step(run, { x: dir, z: 0, run: true });
+      supports.add(h.on);
+      assert.equal(h.y, 30, `fell at ${h.x},${h.z}`);
+    }
+    assert.deepEqual([...supports], dir > 0 ? [2903, 2902, 2901] : [2901, 2902, 2903]);
+  }
 });
 
 /** Walks the hero along `line` (world points) with plain direction input; gives the index of the last point reached. */
@@ -481,6 +512,61 @@ test('every hand-placed point of the forest stands in a room or a way (or on a d
   assert.deepEqual(off, []);
 });
 
+test('a fall from the upper spiral leaves a way round the dry root to the bank', async () => {
+  const { createInspector } = await import('../src/lab/inspect.js');
+  for (const degrees of [0, -6, 6]) {
+    const run = forestRun(7), h = run.hero;
+    // Nine ticks into the fall. Turn towards the bank while still airborne.
+    put(run, -126.13761, -217.10145, 26.65978, .86446, .5027);
+    Object.assign(h, { vx: 4.75453, vy: -3, vz: 2.76485, air: 9, on: null, ramp: run.tuning.hero.ramp });
+    const inspect = createInspector(run), a = Math.atan2(-.33924922, .94069653) + degrees * Math.PI / 180;
+    const runOut = { x: Math.sin(a), z: Math.cos(a), run: true };
+    for (let i = 0; i < 193; i++) {
+      const { x, z } = h;
+      const input = i < 14 ? { x: .84395824, z: .53640888 } : i < 97 ? runOut : i < 108 ? {} : { z: 1, run: true };
+      inspect.look(step(run, input));
+      if (i === 56) assert.equal(h.y, FLOOR, 'landed beside the root');
+      assert.ok(Math.hypot(h.x - x, h.z - z) < .2, 'no sideways shove through the root');
+    }
+    assert.deepEqual(inspect.faults, []);
+    assert.ok(h.z > -203, 'back on the bank');
+  }
+});
+
+test('a wader can run past the end of the bank root without entering it or being shoved', async () => {
+  const { createInspector } = await import('../src/lab/inspect.js');
+  const run = forestRun(7);
+  // From rest in the water below the blue lamps, along the lip of the spiral.
+  put(run, -134.95837923701572, -208.3547383651974, 11.380087186155938);
+  const inspect = createInspector(run), h = run.hero;
+  let longest = 0;
+  for (let i = 0; i < 44; i++) {
+    const { x, z } = h;
+    inspect.look(step(run, { x: -.8085495460786982, z: -.5884281022656304, run: true }));
+    longest = Math.max(longest, Math.hypot(h.x - x, h.z - z));
+  }
+  assert.deepEqual(inspect.faults, []);
+  assert.ok(longest <= run.tuning.hero.sprint / 60 + 1e-6, `shoved ${longest} m`);
+  assert.ok(h.x < -138 && h.z < -211, 'past the root');
+});
+
+test('a wader keeps his chest clear and can leave the pocket beside the walk-up root', () => {
+  for (let x = POOL.x0; x <= POOL.x1; x += .25) for (let z = POOL.z0; z <= POOL.z1; z += .25) {
+    assert.ok(land(x, z) + 1.2 > POOL.water, `submerged at ${x},${z}`);
+  }
+  for (const order of [{ x: -1 }, { z: 1 }]) {
+    const run = forestRun(7);
+    put(run, -138.26, -212.85);
+    const h = run.hero;
+    for (let i = 0; i < 100; i++) {
+      step(run, order);
+      assert.ok(h.y + 1.2 > POOL.water);
+      assert.ok(Math.hypot(h.x - h.px, h.z - h.pz) < .2, 'no reset to a safe spot');
+    }
+    assert.ok(order.x ? h.x < -143.26 : h.z > -207.85, `stuck by the root at ${h.x},${h.z}`);
+  }
+});
+
 test('the great tree: its ramp keeps 2 m of walking width from the bark out, and a drop off the bridge beside it lands where one can walk away', async () => {
   const { RAMP, rampAt, GREAT_TREE } = await import('../src/levels/isle/forest/land.js');
   const hero = forestRun().tuning.hero.radius;
@@ -556,6 +642,26 @@ test('the rims hold foes in: one thrown out into the wings walks back in, and a 
     }
   }
 });
+
+for (const running of [false, true]) {
+  test(`the Elder's 225° root shoulder lets him return ${running ? 'at a run' : 'without input'}`, async () => {
+    const { outside } = await import('../src/levels/isle/forest/rooms.js');
+    const run = forestRun(7), h = run.hero;
+    run.enemies = [];
+    // On the return from the north rim, just before the root widens from 12.2 to 12.8 m.
+    put(run, -178.81, -280.72, FLOOR);
+    assert.ok(outside(h.x, h.z) > 0);
+    for (let i = 0; i < 360 && outside(h.x, h.z) > 0; i++) {
+      const { x, z } = h, dx = x - ELDER.x, dz = z - ELDER.z, d = Math.hypot(dx, dz);
+      step(run, running ? { x: -dz / d, z: dx / d, run: true } : {});
+      assert.ok(Math.hypot(h.x - ELDER.x, h.z - ELDER.z) >= ELDER.r + run.tuning.hero.radius - .0001);
+      // At most the slide (5 m/s) plus the run (8 m/s) in a tick.
+      assert.ok(Math.hypot(h.x - x, h.z - z) <= (running ? 13 : 5) / 60 + .0001);
+    }
+    assert.equal(outside(h.x, h.z), 0, `still outside at ${h.x}, ${h.z}`);
+    assert.equal(run.part, 'forest');
+  });
+}
 
 test("walked over the Elder's ground mushroom toward him, the hop never sets him down inside his roots (no shove out of them)", () => {
   for (const [x, z, fx, fz] of [[-152, -268.4, -1, 0], [-150, -262, -.7, -.7]]) {

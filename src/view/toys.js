@@ -21,6 +21,8 @@ const MOSS_LEAF = [.66, .48, .18], MOSS_LEAF_DARK = [.5, .34, .12];
 const CRYSTAL = [.52, .72, .92], GOURD = [.3, .33, .2], GOURD_DARK = [.2, .22, .14], GRASS = [.26, .34, .19];
 // Parts a vertex may be: what the shader does with it.
 const PLAIN = 0, CHAR = 1, SHINE = 2, SEAM = 3, CRACK = 4, FIRE_BOWL = 5, LEAVES = 6, TRUNK = 7, LAMP = 8;
+// A separate mark within the CHAR band keeps the same burn and glow as wood.
+const THORN = 1.25;
 const ROWS = 3, SLOTS = 256, STATIC = SLOTS - 1;
 
 // ---------------------------------------------------------------- shapes, built once
@@ -166,12 +168,12 @@ function shapeOf(thing) {
     // A bramble: a dark knot of stems bristling with pale spikes (what looks like thorns must be thorns; round soft blobs
     // read as grey balloons in the forest's shade).
     case 'thorn': {
-      const knot = [0, 1].map(i => shaped(wobble(blob(.5 + i * .12, Math.cos(i * 2.1 + s) * .2, .6 + i * .5, Math.sin(i * 2.1 + s) * .2, 1), s + i, .3), [.2, .13, .08], CHAR));
+      const knot = [0, 1].map(i => shaped(wobble(blob(.5 + i * .12, Math.cos(i * 2.1 + s) * .2, .6 + i * .5, Math.sin(i * 2.1 + s) * .2, 1), s + i, .3), [.2, .13, .08], THORN));
       const spikes = Array.from({ length: 14 }, (_, i) => {
         const a = i * 2.399 + s, up = .25 + (i % 5) * .32, out = new THREE.Vector3(Math.cos(a), .35 + (i % 3) * .25, Math.sin(a)).normalize();
         const g = cyl(.07, 0, .55 + (i % 4) * .12, 4).applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), out))
           .translate(Math.cos(a) * .45, up + .2, Math.sin(a) * .45);
-        return shaped(g, [.72, .6, .4], CHAR);
+        return shaped(g, [.72, .6, .4], THORN);
       });
       return [...knot, ...spikes];
     }
@@ -245,6 +247,17 @@ const THINGS_ALBEDO = /* glsl */`
 // The long hunt camera passes under the hanging logs. Fade the pieces against the lens.
 if (uSee.w > 0. && hash1(floor(gl_FragCoord.xy)) > smoothstep(2., 6., length(vAt - cameraPosition))) discard;
 vec3 c = vTint * (.92 + .16 * vnoise(vAt.xz * 3.1 + vAt.y * 2.3));
+// Keep a narrow sight line through thorns between the eye and Tavi, even before ignition.
+if (vPart > 1.125 && vPart < 1.5) {
+  vec3 line = uThorn.xyz - cameraPosition;
+  vec3 ray = vAt - cameraPosition;
+  float t = dot(ray, line) / max(dot(line, line), .0001);
+  if (t > 0. && t < 1.) {
+    vec3 offset = (ray - line * t) / t;
+    float rim = length(offset * vec3(1., .54, 1.));
+    if (rim < .43 || (rim < .63 && hash1(floor(gl_FragCoord.xy)) > smoothstep(.43, .63, rim))) discard;
+  }
+}
 // Burning wood chars from the bottom up and its cracks glow gold.
 if (vPart > .5 && vPart < 1.5 && vHeat > 0.) {
   float n = vnoise(vAt.xz * 11. + vAt.y * 9. + uTime * .9), m = vnoise(vAt.xz * 2.3 - vAt.y * 1.7);
@@ -301,18 +314,25 @@ function makeFlames(count) {
   geometry.setAttribute('aAt', at);
   const material = new THREE.ShaderMaterial({
     ...glowing,
-    uniforms: { uTime: { value: 0 }, uNightGlow: shared.uNightGlow },
+    uniforms: { uTime: { value: 0 }, uNightGlow: shared.uNightGlow, uThorn: shared.uSee },
     vertexShader: /* glsl */`
 attribute vec4 aAt; varying vec2 vP; varying float vSeed;
+uniform vec4 uThorn; varying vec2 vGap;
 void main() {
-  vP = position.xy; vSeed = fract(aAt.w * 13.7);
-  float size = floor(aAt.w) / 100.;
+  vP = position.xy; vSeed = fract(abs(aAt.w) * 13.7);
+  float size = floor(abs(aAt.w)) / 100.;
   vec4 c = viewMatrix * vec4(aAt.xyz, 1.);
   c.xy += vec2(position.x, position.y) * size;
+  // A thorn's flame is a separate billboard. Keep the same gap through its bright core.
+  vGap = vec2(2.);
+  if (aAt.w < 0.) {
+    vec3 hero = (viewMatrix * vec4(uThorn.xyz, 1.)).xyz;
+    if (hero.z < c.z && c.z < 0.) vGap = (c.xy * (hero.z / c.z) - hero.xy) * vec2(1., .54);
+  }
   gl_Position = projectionMatrix * c;
 }`,
     fragmentShader: /* glsl */`
-varying vec2 vP; varying float vSeed; uniform float uTime, uNightGlow;
+varying vec2 vP, vGap; varying float vSeed; uniform float uTime, uNightGlow;
 float h(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
 float n(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f); return mix(mix(h(i), h(i + vec2(1, 0)), f.x), mix(h(i + vec2(0, 1)), h(i + vec2(1, 1)), f.x), f.y); }
 void main() {
@@ -326,7 +346,7 @@ void main() {
   vec3 c = mix(vec3(.95, .55, .16), vec3(1.25, .9, .42), smoothstep(.3, .9, k * (1. - y * .6)));
   c = mix(c, vec3(1.5, 1.3, .9), smoothstep(.8, 1., k) * (1. - y));
   // Bright enough to read against pale ground in daylight: it covers what is behind it, then adds its light.
-  gl_FragColor = vec4(c * k * (1.15 * uNightGlow), k * .8);
+  gl_FragColor = vec4(c * k * (1.15 * uNightGlow), k * .8) * smoothstep(.43, .63, length(vGap));
 }`
   });
   const mesh = new THREE.Mesh(geometry, material);
@@ -743,7 +763,8 @@ export function makeToys(kit, level, ground) {
   const geometry = pieces.length ? mergeGeometries(pieces) : new THREE.BufferGeometry();
   for (const g of pieces) g.dispose();
   const uniforms = { uToys: { value: texture }, uSee: { value: new THREE.Vector4() } };
-  const material = toon({ key: 'toys', head: 'varying vec3 vTint; varying float vPart; varying float vHeat; varying float vGlow; varying vec3 vLocal;\n',
+  uniforms.uThorn = shared.uSee;
+  const material = toon({ key: 'toys', head: 'uniform vec4 uThorn; varying vec3 vTint; varying float vPart; varying float vHeat; varying float vGlow; varying vec3 vLocal;\n',
     vertexHead: THINGS_HEAD, normal: THINGS_NORMAL, vertex: THINGS_VERTEX, albedo: THINGS_ALBEDO, uniforms, see: true });
   const mesh = new THREE.Mesh(geometry, material);
   mesh.customDepthMaterial = depth({ key: 'toys', vertexHead: 'vec3 vTint; float vPart; float vHeat; float vGlow; vec3 vLocal;\n' + THINGS_HEAD, vertex: THINGS_SHADOW, uniforms });
@@ -1113,9 +1134,11 @@ export function makeToys(kit, level, ground) {
     // Flames: every burning cell, every burning thing, the braziers, a hissing fuse.
     const at = flames.at.array;
     let n = 0;
-    const flame = (x, y, z, size, seed) => {
+    const flame = (x, y, z, size, seed, thorn = false) => {
       if (n >= 128) return;
-      at[n * 4] = x; at[n * 4 + 1] = y; at[n * 4 + 2] = z; at[n * 4 + 3] = Math.floor(size * 100) + (seed % 97) / 97;
+      at[n * 4] = x; at[n * 4 + 1] = y; at[n * 4 + 2] = z;
+      // Sign marks a thorn without spending another instance attribute.
+      at[n * 4 + 3] = (thorn ? -1 : 1) * (Math.floor(size * 100) + (seed % 97) / 97);
       n++;
     };
     let hot = 0, hx = 0, hy = 0, hz = 0;
@@ -1126,7 +1149,7 @@ export function makeToys(kit, level, ground) {
       if (!st) continue;
       if ((st.burn ?? 0) > run.tick && !st.broken) {
         const p = after.get(thing.id), h = Math.min(KINDS[thing.kind].h, 2.2);
-        flame(p.x, p.y + h * .35, p.z, 1 + h * .45, thing.id);
+        flame(p.x, p.y + h * .35, p.z, 1 + h * .45, thing.id, thing.kind === 'thorn');
         if (thing.kind === 'tree') {
           // The fire climbs the tree: flames ride its front, and the leaves it reaches fly off as embers.
           const front = -1 + 10.8 * p.heat;
