@@ -22,7 +22,7 @@ import subprocess
 import sys
 import time
 
-from playwright.sync_api import sync_playwright
+from playwright.sync_api import sync_playwright, TimeoutError as PlaywrightTimeout
 
 HERE = pathlib.Path(__file__).resolve().parent
 # A browser that lets no sound play before a press, as a fresh Chrome or Safari usually does (Playwright's headless Chrome
@@ -388,6 +388,10 @@ def open_page(browser, url, size=(1440, 900), touch=False, pad=False, second=Fal
     page.on('pageerror', lambda e: page.problems.append(str(e)))
     if os.environ.get('RUIN_FORCE_PAGE_ERROR'):
         page.add_init_script(FORCED_ERROR)
+    # RUIN_FORCE_LOAD_ERROR=1 throws as the page opens, before the game's own script: proves a load error ends the check
+    # at once with its message.
+    if os.environ.get('RUIN_FORCE_LOAD_ERROR'):
+        page.add_init_script("window.addEventListener('DOMContentLoaded', () => { throw new Error('forced load error (RUIN_FORCE_LOAD_ERROR)'); });")
     if pad:
         page.add_init_script(PAD)
     if init:
@@ -400,8 +404,40 @@ def open_page(browser, url, size=(1440, 900), touch=False, pad=False, second=Fal
         page.add_init_script(f"sessionStorage.setItem('ruin-isle.resume', {json.dumps(resume)})")
     if trace:
         page.add_init_script(STATE_TRACE)
+    # What a page that never opens was doing (the driver, 27 Dec: three forest runs died on a 40 s load): every console
+    # line with its time, the files still loading, and when loading last moved.
+    page.log, page.pending, page.moved, page.thrown = [], {}, [time.monotonic()], []
+    began = time.monotonic()
+    page.on('pageerror', lambda e: page.thrown.append(f'{time.monotonic() - began:.1f}s {e}'))
+    page.on('console', lambda m: page.log.append(f'{time.monotonic() - began:6.1f}s {m.type}: {m.text[:200]}'))
+    page.on('request', lambda r: (page.pending.__setitem__(r.url, time.monotonic() - began), page.moved.__setitem__(0, time.monotonic())))
+    def finished(r):
+        page.pending.pop(r.url, None)
+        page.moved[0] = time.monotonic()
+    page.on('requestfinished', finished)
+    page.on('requestfailed', lambda r: (page.log.append(f'{time.monotonic() - began:6.1f}s failed: {r.url} {r.failure}'), finished(r)))
     page.goto(url)
-    wait_state(page, *states)
+    try:
+        # A page error while it loads ends the check at once, with its message (the build of a place threw: the game
+        # shows "The island could not be loaded" and would wait out the 40 s for nothing).
+        while True:
+            errors = page.thrown + [line for line in page.log if ' error: ' in line]
+            if errors:
+                raise AssertionError(f'page error while loading, {time.monotonic() - began:.1f} s in: {errors[:3]}')
+            try:
+                wait_state(page, *states, timeout=500)
+                break
+            except PlaywrightTimeout:
+                if time.monotonic() - began > 40:
+                    raise
+    except Exception:
+        state = page.evaluate('() => ({ state: window.__game?.state ?? null, ready: document.readyState, step: window.__game?.loading ?? null })')
+        print(f'LOAD TIMEOUT after {time.monotonic() - began:.1f} s: {state}; last file movement {time.monotonic() - page.moved[0]:.1f} s ago; '
+              f'still loading {[(u.split("/")[-1], round(t, 1)) for u, t in page.pending.items()][:12]}; problems {page.problems[:8]}', flush=True)
+        print('LOAD console:\n  ' + '\n  '.join(page.log[-25:]), flush=True)
+        raise
+    page.load_seconds = round(time.monotonic() - began, 1)
+    print(f'page open in {page.load_seconds} s ({url.split("/")[-1][:60]})', flush=True)
     page.wait_for_timeout(1000)
     return page
 
@@ -1485,9 +1521,10 @@ def check_ground(browser, url, out):
             if area == 'forest-blocked':
                 # The other way round: where the rules close a room (a trunk, a root), something must be drawn at body
                 # height (the third blind player met open-looking ground that was rock).
-                # Inside a trunk a ray from above sees nothing (its faces look out): there the point must stand inside
-                # a drawn solid, or one must pass within .3 m (__lab.drawnAt).
-                inside = drawn_at(page, points, open=list(OPEN))
+                # WOULD HE FIT (the driver's question, the player's own): a closed place is a fault only where a body of
+                # his radius (.35 m, knee to head) could stand in the drawing without touching a closed body; between
+                # roots narrower than he is he sees why he cannot go in (__lab.drawnAt fit; inside a body counts too).
+                inside = drawn_at(page, points, open=list(OPEN), fit=.35)
                 phantom = [(x, z, y, 0) for (x, z, y), d, held in zip(points, body, inside) if (d is None or d <= y + .6) and not held]
                 found[area] = (len(points), [], [], phantom)
                 continue

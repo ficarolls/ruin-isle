@@ -56,10 +56,10 @@ export const forestView = {
   // The eye keeps out of what the wood draws (its grid) and of the things that stand, fall and break (thingBlock).
   // The hero's own space (1 m round him, up to his waist) is never solid to the grid: what he stands among (a root's
   // hump, a fern) must not pull the eye into him. At the eye's height the grid always holds (the Elder's bark).
-  eyeBlock(x, y, z, run) {
-    const h = run?.hero, own = !!h && (x - h.x) ** 2 + (z - h.z) ** 2 < 1 && y > h.y - .5 && y < h.y + 1.3;
-    // The run's solids are the current part's: in the cave they are the Listener's columns, not the forest's things.
-    return !own && (eyeInTrunk(x, y, z) || !!sleeper.on && sleeper.grid.touches(x, y, z, .45)) || !!(run?.part === 'forest' && forestView.thingBlock?.(run, x, y, z));
+  // `core`: only the drawing itself, not the grid's margin (isle camera.js: a line that begins in the margin may leave it).
+  eyeBlock(x, y, z, run, core = false) {
+    const h = run?.hero, own = !!h && (x - h.x) ** 2 + (z - h.z) ** 2 < 1 && y > h.y - .5 && y < h.y + 1.3, r = core ? .05 : .45;
+    return !own && (eyeInTrunk(x, y, z, r) || !!sleeper.on && (core ? sleeper.grid.at(x, y, z) : sleeper.grid.touches(x, y, z, r))) || !!(run?.part === 'forest' && forestView.thingBlock?.(run, x, y, z));
   },
   // The land as drawn, for the lab's sight (src/lab/control.js): the lab page must not import the view's files twice.
   drawn: drawnLand,

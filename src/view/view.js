@@ -741,7 +741,7 @@ export async function createView(canvas, rig, { quality = null, picture = 'auto'
      * inside a drawn body (a way's first hit, four ways round at `at` m over y, is a back face; `ways` how many) or a
      * drawn surface passes within `near` m of it (ways 4). For the places the rules close: a downward ray from inside a trunk sees nothing, its faces look out.
      */
-    drawnAt(points, { at = 1, near = .3, open = [], fresh = false } = {}) {
+    drawnAt(points, { at = 1, near = .3, open = [], fresh = false, fit = 0 } = {}) {
       // The closed bodies' triangles in world space on a grid of 2 m cells, made once (`fresh` makes it again): a
       // raycaster over the merged forest ran the page out. Open shells (`open`, by name) are left out: a sheet seen
       // from behind is no body, and the land is judged by its own height.
@@ -818,6 +818,23 @@ export async function createView(canvas, rig, { quality = null, picture = 'auto'
       // Inside: a way's first hit is a back face of a closed body (16 m: the widest drawn body round a walked place is
       // the Elder's foot, 14 m). Each answer: [name, ways of four] or null; fewer than three of four ways is told, a
       // closed mesh that may be open after all. A surface within `near` answers at once.
+      // `fit`: WOULD HE FIT there (the player's own question at a closed place)? Not, when a closed body stands within
+      // `fit` m of the point at knee, waist or head height (16 ways round), or the point is inside one: then the name.
+      if (fit) {
+        const ROUND = Array.from({ length: 16 }, (_, k) => [Math.cos(k * Math.PI / 8), Math.sin(k * Math.PI / 8)]);
+        return points.map(([x, z, y]) => {
+          for (const h of [.5, 1, 1.6]) for (const [dx, dz] of ROUND) {
+            const hit = cast(x, y + h, z, dx, dz, fit);
+            if (hit) return [names[hit[2]], 4];
+          }
+          let backs = 0, name = null;
+          for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+            const hit = cast(x, y + at, z, dx, dz, 16);
+            if (hit?.[1]) { backs++; name ??= names[hit[2]]; }
+          }
+          return backs ? [name, backs] : null;
+        });
+      }
       return points.map(([x, z, y]) => {
         let backs = 0, name = null;
         for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {

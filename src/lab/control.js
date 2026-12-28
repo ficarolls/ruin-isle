@@ -106,6 +106,9 @@ function condition(text) {
 export function createLab(game) {
   THREE = game.three;
   let held = true, driving = null, eventId = 0;
+  // tools/play.py `do`: the way the keys mean, taken from the picture when the command begins and held to its end
+  // (a turn the command orders takes it afresh); null: the game's own rule (main.js heldYaw).
+  let wayHold = null;
   let recorder, recordingRun;
   const log = [];
   /** Puts Tavi at a spot of a level of parts with powers and waiting foes; the recording starts again from here. */
@@ -241,6 +244,7 @@ export function createLab(game) {
     shadows(on) { const list = game.view.twins(on); game.advance(0); return list; },
     // three.js comes in only when a cast model is asked for: the game warns of a second copy otherwise.
     cast: async spec => (await import('./cast.js')).showCast(game, spec),
+    holdWay: on => { wayHold = on ? { yaw: game.rig.heading ?? game.rig.yaw, turns: game.rig.turns } : null; return !!on; },
     // The bodies alone, for a look at the blows without their sparks and trails: __lab.effects(false).
     effects: on => { game.view.showEffects(on); game.advance(0); return Boolean(on); },
     // The faces (src/view/face.js): a feeling as morph weights, and where the eyes look (-1..1 across and up).
@@ -753,6 +757,11 @@ export function createLab(game) {
   return {
     get held() { return held; },
     order: run => driving?.(run),
+    way: () => {
+      if (!wayHold) return null;
+      if (game.rig.turns !== wayHold.turns) Object.assign(wayHold, { yaw: game.rig.heading ?? game.rig.yaw, turns: game.rig.turns });
+      return wayHold.yaw;
+    },
     // Sync before the sim can drop presses itself.
     stepping: run => recordingFor(run),
     stepped: (run, order, events) => record(run, events, r => r.order(run, order, events)),

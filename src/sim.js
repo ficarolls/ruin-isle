@@ -1328,7 +1328,9 @@ function isleBack(run, events) {
     hero.safe = { x, z, y, support: floor(run, x, z, y)?.id ?? 0 };
   }
   Object.assign(hero, { x, z, y, px: x, pz: z, py: y, vx: 0, vz: 0, vy: 0, air: 0, leap: false, airDash: false, top: y, cloak: 0,
-    immune: Math.max(hero.immune, run.tuning.fall.immune), state: 'move', stateTick: 0, ramp: 0, haste: 0, roll: false });
+    immune: Math.max(hero.immune, run.tuning.fall.immune), state: 'move', stateTick: 0, ramp: 0, haste: 0, roll: false,
+    // Put back elsewhere at once: the eye takes its place there too (camera.js h.warp), it does not swing after him.
+    warp: run.tick });
   dropPresses(run);
   events.push({ type: 'back', x, z });
   // The sea costs a heart, through harm: a hero thrown in by a blow is down by that blow.
