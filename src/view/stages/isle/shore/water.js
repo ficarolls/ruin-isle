@@ -221,7 +221,7 @@ export const CAPSULES = 13;
 export function wallUniforms() {
   return {
     uCorridor: { value: new THREE.Vector4(34, -458, 62, -430) },
-    uInTrench: { value: 0 },
+    uWallHero: { value: new THREE.Vector4(0, 0, 0, 0) },
     uWallY: { value: new THREE.Vector3(-9, 1.2, 30) },          // floor, top, depth of the water behind the face
     uFall: { value: 0 },
     uSerpent: { value: Array.from({ length: CAPSULES }, () => new THREE.Vector4(0, -100, 0, 0)) },
@@ -340,7 +340,7 @@ export function makeWalls(uniforms, { rows = 14, along = .7, back = 6 } = {}) {
     uniforms: { ...shared, ...uniforms },
     side: THREE.DoubleSide,
     vertexShader: /* glsl */`${NOISE}${WALL_VOLUME}
-uniform float uTime;
+uniform float uTime; uniform vec4 uWallHero;
 attribute vec3 kind;
 varying vec3 vAt; varying float vFace; varying vec2 vOut;
 void main() {
@@ -360,6 +360,12 @@ void main() {
     bulge = max(bulge, (1. - smoothstep(0., 3.5, d)) * min(s.w * .45, 1.6));
   }
   p.xz -= out_ * bulge * (kind.x < .5 ? 1. : .4);
+  // Where he leans against the wall the water yields round his shoulders, even during her swell.
+  if (uWallHero.w > 0.) {
+    vec3 gap = p - uWallHero.xyz;
+    float push = max(0., .78 - dot(gap.xz, out_));
+    p.xz += out_ * push * (1. - smoothstep(1.2, 2.6, length(gap)));
+  }
   // Falling: the face leans into the corridor as the top drops.
   p.xz -= out_ * uFall * (p.y - ground) * .6;
   vFace = kind.x;
@@ -368,7 +374,7 @@ void main() {
   gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.);
 }`,
     fragmentShader: /* glsl */`${NOISE}${AIR}${WALL_VOLUME}
-uniform float uTime, uInTrench; uniform vec2 uWallDetail;
+uniform float uTime; uniform vec2 uWallDetail; uniform vec4 uWallHero;
 uniform vec3 uSeaDeep, uSeaShoal, uSeaClear, uSeaFoam, uSeaGlint;
 varying vec3 vAt; varying float vFace; varying vec2 vOut;
 // The walls' own glass: her sea's turquoise, a little of the hour's water in it.
@@ -388,7 +394,7 @@ float shoal(vec3 q) {
 void main() {
   // The face looks into the corridor, the lip up: smooth normals, no facets of the grid.
   // At the outer edge he may put the camera behind the water. Look through the near wall into the fight.
-  if (uInTrench > 0. && dot(cameraPosition.xz - vAt.xz, vOut) > 0. && distance(cameraPosition, vAt) < 7.) discard;
+  if (uWallHero.w > 0. && dot(cameraPosition.xz - vAt.xz, vOut) > 0. && distance(cameraPosition, vAt) < 7.) discard;
   vec3 n = normalize(mix(vec3(-vOut.x, 0., -vOut.y), vec3(-vOut.x * .3, 1., -vOut.y * .3), step(.5, vFace)));
   vec3 v = normalize(vAt - cameraPosition);
   vec3 seaDeep = mix(WALL_DEEP, uSeaDeep, .3), seaClear = mix(WALL_CLEAR, uSeaClear, .25), seaShoal = mix(WALL_CLEAR * .75, uSeaShoal, .3);

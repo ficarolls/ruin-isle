@@ -159,7 +159,7 @@ export function makeMotherTide(file, toon) {
       if (!group.visible) return;
       u.uWallY.value.y = Math.max(level + .4, FIELD.y + 5);
       const e = fight?.state === 'on' && run.enemies.find(f => f.id === fight.id && f.guard === 'tide');
-      u.uInTrench.value = e ? 1 : 0;
+      u.uWallHero.value.set(run.hero.x, run.hero.y + .85, run.hero.z, e ? 1 : 0);
       foam.mesh.visible = false;
       spray.visible = !!e;
       breach.set(0, -100, 0, 0);
