@@ -1,14 +1,15 @@
 // The cave's own story (four-fires, world.md "3. Пещера", isle-cave plan): the dark, the rule of noise, the crystals
 // and their notes, the hammer in its crater, the beam through the hall of the lake and the seal it opens, the blind
 // foes by the count of fires, the three chests. Steps of the part: dark, hammer, seal, listener, free.
-// The Listener herself comes after the forest's hooks (plan §15): until then the hall stands empty behind the seal.
+// The hall keeps her first part won across retries and her return to the light across visits.
 import { distance, position } from '../../../enemies.js';
 import { indexOf, standAgain, whole, worldOf } from '../../../toys.js';
 import { changeStep, heal, offer } from '../../../script.js';
 import { doors } from '../make.js';
 import { groundOf } from '../../ground.js';
-import { ANTE, BOWL, CRATER, HALL, HAMMER, ISLE_C, LAKE, LISTENER_AT, SONG, SPOTS, land, roomAt } from './land.js';
+import { ANTE, BOWL, CRATER, HALL, HAMMER, ISLE_C, LAKE, LISTENER_AT, SONG, SPOTS, SUN, land, roomAt } from './land.js';
 import { COLUMNS, RINGS, SPEC, fightOf } from './listener.js';
+import { lastColumn, newVault, strikeColumn, vaultStep } from './vault.js';
 import { BEAM } from './toys.js';
 import { gather } from './noise.js';
 import { groundRinger, throwDigger } from './foes.js';
@@ -131,6 +132,12 @@ function beamStep(run, events) {
 /** The seal shut is a door of crystal across the antechamber's mouth, at every height a body has there. */
 function solids(run) {
   const list = COLUMNS.map(c => ({ ...c }));
+  const prop = lastColumn(run);
+  if (prop) list.push(prop);
+  // After Continue the guardian is a sleeping picture, without the fight's body.
+  if (run.story?.listener?.mode === 'healed' && !fightOf(run)) {
+    list.push({ ...position(SUN), r: SPEC.radius, low: HALL.y, high: HALL.y + SPEC.tall, name: 'restingListener' });
+  }
   if (run.story?.listener?.shut) list.push(HALL_DOOR);
   if (run.gates?.seal) return list;
   return [...list, { box: true, x: (ANTE.x0 + ANTE.x1) / 2, z: ANTE.z1, hx: (ANTE.x1 - ANTE.x0) / 2 + 1.2, hz: .5, low: LAKE.y - 1, high: LAKE.y + 6, name: 'seal' }];
@@ -158,8 +165,13 @@ function shoulder(run, e) {
   if (d >= room) return;
   const nx = d > 1e-6 ? (hero.x - cx) / d : -e.fz, nz = d > 1e-6 ? (hero.z - cz) / d : e.fx;
   // Gently: at most 15 cm a tick (a body she walks into is moved aside, never thrown).
-  const push = Math.min(room - d, .15);
+  const push = Math.min(room - d, .15), before = position(hero);
   groundOf(run).slide(hero, nx * push, nz * push, run.tuning.hero.radius, run.gates, run.solids);
+  // A wall can strip one component from this slide and turn an outward nudge
+  // into a step back inside the disc the engine has just separated.
+  if (distance(hero, e) < Math.min(distance(before, e), e.radius + run.tuning.hero.radius) - 1e-6) {
+    Object.assign(hero, before);
+  }
 }
 
 /** No foe stands where the door would shut. */
@@ -170,6 +182,7 @@ function wakeListener(run, events, part = 0) {
   const L = run.story.listener;
   // Her bells stand again whenever her fight starts (build.md 15).
   standAgain(run, 'listener');
+  run.story.vault = newVault();
   const e = doors.addGuardian(run, 'listener', LISTENER_AT, events);
   const fx = HALL.x - e.x, fz = HALL.z - e.z, d = Math.hypot(fx, fz) || 1;
   Object.assign(e, { home: { x: HALL.x, z: HALL.z }, calm: run.tick + 120, ring: RINGS[0], fx: -fz / d, fz: fx / d });
@@ -180,7 +193,15 @@ function wakeListener(run, events, part = 0) {
 
 function listenerStep(run, events) {
   const L = run.story.listener;
-  if (L.won || !run.gates?.seal) return;
+  if (!run.gates?.seal) return;
+  if (L.won && L.mode === 'healed') {
+    const press = run.buttons?.powerHeld && !L.held;
+    L.held = !!run.buttons?.powerHeld;
+    if (press && !run.lit.includes('cave') && !run.hero.air && Math.abs(run.hero.y - HALL.y) < 1 && distance(run.hero, BOWL) < 2.5) {
+      events.push({ type: 'light', part: 'cave' });
+    }
+    return;
+  }
   if (L.mode === 'sleep') {
     if (!inHall(run)) return;
     wakeListener(run, events);
@@ -193,9 +214,24 @@ function listenerStep(run, events) {
   if (!L.shut && inHall(run) && doorClear(run)) L.shut = true;
   const e = fightOf(run);
   if (!e) return;
-  shoulder(run, e);
-  L.reached = Math.max(L.reached, e.part);
-  if (e.state === 'awake') Object.assign(L, { won: true, mode: 'healed', shut: false });
+  if (e.state !== 'finale' && e.state !== 'awake') {
+    vaultStep(run, e, events);
+    shoulder(run, e);
+    L.reached = Math.max(L.reached, e.part);
+  }
+  // A fall in vaultStep can itself end the fight. Save on that very tick.
+  if (e.state === 'finale') {
+    if (!L.won) {
+      Object.assign(L, { won: true, mode: 'sun' });
+      events.push({ type: 'save', why: 'guardian' });
+    }
+    return;
+  }
+  if (e.state === 'awake') {
+    Object.assign(L, { won: true, mode: 'healed', shut: false });
+    changeStep(run, 'free', events);
+    events.push({ type: 'bowl', state: 'ready', part: 'cave', ...position(BOWL) }, { type: 'save', why: 'guardian' });
+  }
 }
 
 // ---------------------------------------------------------------- the hammer
@@ -340,7 +376,10 @@ function leave(run) {
   for (const g of Object.values(s.groups)) if (g.state === 'awake') Object.assign(g, { state: 'idle', ids: [] });
   s.ears = { noise: [], pulse: 0 };
   // Her fight not finished is forgotten (build.md 3): she sleeps again, the door open.
-  if (s.listener && !s.listener.won) Object.assign(s.listener, { mode: 'sleep', shut: false, reached: 0 });
+  if (s.listener && !s.listener.won) {
+    Object.assign(s.listener, { mode: 'sleep', shut: false, reached: 0 });
+    s.vault = null;
+  }
   run.enemies = run.enemies.filter(e => e.guard !== 'listener' || s.listener?.won);
   if (s.hammer === 'scene') s.hammer = run.powers?.hammer ? 'taken' : 'lying';
 }
@@ -355,6 +394,11 @@ function setup(run, events = []) {
   // door, which stands open until he is in. Her first part once won is not played again (SPEC.keeps).
   const L = s.listener ??= { mode: 'sleep', shut: false, reached: 0, won: false };
   run.enemies = run.enemies.filter(e => e.guard !== 'listener');
+  if (L.won) {
+    Object.assign(L, { mode: 'healed', shut: false });
+    s.vault = { ...newVault(), down: true };
+    run.stepName = 'free';
+  }
   if (L.mode === 'fight' && !L.won) {
     L.shut = false;
     wakeListener(run, events, L.reached >= SPEC.keeps ? SPEC.keeps : 0);
@@ -362,7 +406,9 @@ function setup(run, events = []) {
 }
 
 export { BOWL };
-/** A blow of the hero on Nib is his alone: Nib does not fight. */
-function contact(run, shape, events) { strikeNib(run, shape, events); }
+function contact(run, shape, events) {
+  strikeNib(run, shape, events);
+  strikeColumn(run, shape, events);
+}
 
 export const script = { level: null, steps, story, setup, enter, update, solids, contact, onChoose, leave, secretChests: CHESTS.map(c => c.name) };

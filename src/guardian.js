@@ -12,6 +12,7 @@
 // instead of the hero, or null for none (then no move fits and it goes its own way). A move takes its aim when it
 // begins (`e.aim`), and all of it goes by that. `opening(run, e, move, cast, events)` may give ticks it stands open
 // after a move (a miss, a smashed bell); `e.landed` is the cast of the last of its blows that met the hero.
+// A place may give finale(run, e, events) to keep playing the awakening at zero. It returns true when done.
 // It picks a move that fits the distance, never the same twice running when another fits; every `tire` moves it stands
 // open. Hurt stops at the border of each part; the next part begins with its `enter` (the place's scene). At zero
 // it does not die: it wakes. A falling thing is one heavy hit that brings it to its knee. Rules only, plain data in
@@ -133,6 +134,10 @@ export function moveGuardians(run, events) {
     e.flash++;
     const spec = guardianSpec(e);
     if (e.state === 'sleep' || e.state === 'awake') continue;
+    if (e.state === 'finale') {
+      if (spec.finale(run, e, events)) wake(e, events);
+      continue;
+    }
     if (e.state === 'shift' && e.stateTick >= e.stateTicks) {
       e.part++;
       events.push({ type: 'guardianPart', name: e.guard, id: e.id, part: e.part, begun: true });
@@ -245,8 +250,13 @@ export function guardianImpacts(run, meet, events) {
 /** Ticks between his brace (the warning) and the earliest shove. */
 export const BRACE = 20;
 
+function wake(e, events) {
+  set(e, 'awake');
+  events.push({ type: 'awake', name: e.guard, id: e.id, ...position(e) });
+}
+
 export function hurtGuardian(run, e, hit, events) {
-  if (['shift', 'awake', 'sleep'].includes(e.state)) return false;
+  if (['shift', 'awake', 'sleep', 'finale'].includes(e.state)) return false;
   const spec = guardianSpec(e);
   if (spec.immune?.(run, e, hit)) return false;
   let amount = hit.amount;
@@ -305,9 +315,11 @@ export function hurtGuardian(run, e, hit, events) {
       arsenal.greatMoment(run, 8);
       events.push({ type: 'guardianPart', name: e.guard, id: e.id, part: e.part + 1, enter: spec.parts[e.part + 1].enter ?? null });
     } else {
-      set(e, 'awake');
       e.hp = 0;
-      events.push({ type: 'awake', name: e.guard, id: e.id, ...position(e) });
+      if (spec.finale) {
+        set(e, 'finale');
+        events.push({ type: 'guardianFinale', name: e.guard, id: e.id, ...position(e) });
+      } else wake(e, events);
     }
   }
   return amount > 0;

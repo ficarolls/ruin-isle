@@ -4,8 +4,9 @@
 // hammer once won. Foes that hunt it are fought by the careful bot's own way; the blind that only roost, lurk or search
 // it walks past.
 import { whole } from '../toys.js';
-import { HALL, HAMMER, TRAIL } from '../levels/isle/cave/land.js';
+import { BOWL, HALL, HAMMER, TRAIL } from '../levels/isle/cave/land.js';
 import { BEAM, BELLS, HAMMER_TRY } from '../levels/isle/cave/toys.js';
+import { LAST, ICE } from '../levels/isle/cave/vault.js';
 import { facingOf } from '../levels/isle/cave/script.js';
 import { BOTS } from './bots.js';
 
@@ -67,6 +68,10 @@ export function caveOrder(run, memory) {
 
 /** The cave's walker: the cave's own order, and where it is hunted the careful bot's fight. */
 export function caveWalker(run, memory) {
+  if (run.part === 'cave' && run.story.listener?.mode === 'healed') {
+    return gap(run.hero, BOWL) > 2 ? toward(run.hero, [BOWL.x, BOWL.z]) : { power: true, powerHeld: true };
+  }
+  if (run.part === 'cave' && run.story.listener?.shut) return BOTS.careful(run, memory);
   const own = caveOrder(run, memory);
   if (own) {
     const { x = 0, z = 0, strike = false } = own;
@@ -111,24 +116,42 @@ export function listenerOrder(run, memory, style) {
   const { hero } = run;
   if (run.marks.some(m => m.enemyId === e.id && !m.done)) return null;
   const L = memory.listener ??= { lured: -1e9, bell: null };
+  // Once she has reared, stay within striking distance. Slip to a flank instead of
+  // walking into her tail, where her long body keeps a sword out of reach.
+  const practiced = e.part > 0 && style === 'careful';
+  if (practiced && run.story.vault?.standing && gap(hero, LAST) < 5 && gap(e, LAST) > 4) {
+    const face = toward(hero, [LAST.x, LAST.z]);
+    if (gap(hero, LAST) > 2.1) return face;
+    const free = hero.state === 'move' && run.tick - (memory.struck ?? -99) > 30;
+    if (free) memory.struck = run.tick;
+    return { x: face.x * .05, z: face.z * .05, strike: free };
+  }
   // Open (her back turned at a smashed bell, after a miss, tired, on her knee): at her, from behind, and strike.
   if (['open', 'stun'].includes(e.state)) {
     const reach = e.radius + 1.6;
+    if (practiced && gap(hero, e) > reach) {
+      const side = Math.sign((hero.x - e.x) * e.fz - (hero.z - e.z) * e.fx) || 1;
+      return toward(hero, [e.x + side * e.fz * 2, e.z - side * e.fx * 2]);
+    }
     if (gap(hero, e) > reach) return toward(hero, [e.x - e.fx * (e.radius + .9), e.z - e.fz * (e.radius + .9)]);
-    const face = toward(hero, [e.x, e.z]), free = hero.state === 'move' && run.tick - (memory.struck ?? -99) > 24;
+    const face = toward(hero, [e.x, e.z]);
+    const free = hero.state === 'move' && run.tick - (memory.struck ?? -99) > (practiced ? 12 : 24);
     if (free) memory.struck = run.tick;
     L.lured = -1e9;
     return { x: face.x * .05, z: face.z * .05, strike: free };
   }
   // A lure made: quietly into the pocket farthest from where it rang, and wait there.
   const pocketFrom = from => POCKETS.reduce((b, p) => gap({ x: p[0], z: p[1] }, from) > gap({ x: b[0], z: b[1] }, from) && gap({ x: p[0], z: p[1] }, e) > 5 ? p : b, POCKETS[0]);
-  if (run.tick - L.lured < 300) {
+  if (run.tick - L.lured < (practiced ? 150 : 300)) {
     const p = L.pocket ??= pocketFrom(L.at ?? hero);
     // There: quiet until she has struck where it rang (and stands open) or has given it up.
     return at(hero, p, .5) ? {} : toward(hero, p);
   }
   // A new lure: the nearest whole bell far from her, else a swing at nothing where he stands.
-  const bells = BELLS.filter(b => whole(run, b) && gap(b, e) > 7);
+  let bells = BELLS.filter(b => whole(run, b) && gap(b, e) > 7);
+  if (practiced && bells.some(b => ICE.includes(b))) {
+    bells = bells.filter(b => ICE.includes(b));
+  }
   const bell = bells.sort((a, b) => gap(a, hero) - gap(b, hero))[0];
   if (bell) {
     const stand = L.stand ??= bellStand(bell, hero);

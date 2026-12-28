@@ -4,13 +4,14 @@
 // columns; heard, she goes for the point: a snap of her head near, a low sweep, a charge from afar along her body's
 // path. Struck in the side, a bell crystal on a column calls her there: she smashes it and stands with her back
 // turned, open. A move that finds no one where she heard him leaves her listening, and open a moment if he went away.
-// Part 1 only so far (the driver's word, 27.12): parts 2 and 3 hold her first part's moves until they are built.
+// When she rises, three sound fronts fan out from the noise's bearing. The vault answers her charge.
 // Rules only: her table here, her place's sense in the hooks; numbers in LISTENER.
 import { distance, facingToward, position } from '../../../enemies.js';
 import { breakThing, whole } from '../../../toys.js';
 import { HALL } from './land.js';
 import { listen } from './noise.js';
 import { BELLS } from './toys.js';
+import { finale, lastColumn } from './vault.js';
 
 /** The hall's rings and columns: two gold rings she walks, six columns between them with a bell crystal each. */
 export const RINGS = [12, 7];
@@ -31,13 +32,17 @@ export const LISTENER = {
   charge: { run: 32, far: 18 },
   parts: [
     { below: 1, moves: ['snap', 'sweep', 'charge'] },
-    // Parts 2 and 3 are still to be built (anger, the icicles, the vault): her first part's moves hold them.
-    { below: 2 / 3, moves: ['snap', 'sweep', 'charge'], enter: 'anger' },
-    { below: 1 / 3, moves: ['snap', 'sweep', 'charge'], enter: 'vault' }
+    { below: 2 / 3, moves: ['snap', 'sweep', 'charge', 'beam'], enter: 'anger' },
+    { below: 1 / 3, moves: ['snap', 'sweep', 'charge', 'beam', 'shards'], enter: 'vault' }
   ],
   moves: {
     snap: { near: 0, far: 4.5, glint: 'white', amount: 1, hits: [at(34, { kind: 'sector', r: 4, arc: 90, ahead: .8 })] },
     sweep: { near: 0, far: 6, glint: 'violet', amount: 1, hits: [at(40, { kind: 'sector', r: 6, arc: 200, low: true })] },
+    // Width in touches() is half the width of the whole front.
+    beam: { near: 0, far: 20, glint: 'violet', amount: 1, hits: [-40, 0, 40].map((angle, i) =>
+      at(44 + i * 14, { kind: 'line', on: 'beam', angle, length: 18, width: .6 })) },
+    shards: { near: 0, far: 12, glint: 'violet', amount: 1, hits: [[0, 0], [-2.5, 0], [2.5, 0], [0, -2.5]].map(([side, along], i) =>
+      at(50 + i * 12, { kind: 'circle', on: 'shards', side, along, r: 1.3 })) },
     // A line as wide as her body, as long as her run to the point heard (`mark` cuts it at the first column or wall).
     // Heard from farther than her line: she runs at it all the same, her line as long as it goes.
     charge: { near: 5, far: 30, glint: 'violet', amount: 2, paced: false, hits: [at(60, { kind: 'line', length: 18, width: 3, on: 'charge' })] }
@@ -86,11 +91,13 @@ function walk(run, e) {
   else if (!blocked(run, aside, e.radius)) Object.assign(e, aside, { fx: (aside.x - e.x) / pace, fz: (aside.z - e.z) / pace });
   else {
     // Pressed between a column and her way: a step off the nearest column, to the middle when the wall is near.
-    const c = COLUMNS.reduce((b, k) => Math.hypot(k.x - e.x, k.z - e.z) < Math.hypot(b.x - e.x, b.z - e.z) ? k : b);
+    const last = lastColumn(run), posts = last ? [...COLUMNS, last] : COLUMNS;
+    const c = posts.reduce((b, k) => distance(k, e) < distance(b, e) ? k : b);
     let ox = e.x - c.x, oz = e.z - c.z;
     if (Math.hypot(e.x - HALL.x, e.z - HALL.z) > HALL.r - e.radius - .3) { ox += HALL.x - e.x; oz += HALL.z - e.z; }
     const o = Math.hypot(ox, oz) || 1, off = { x: e.x + ox / o * pace, z: e.z + oz / o * pace };
-    if (!blocked(run, off, e.radius) || Math.hypot(off.x - c.x, off.z - c.z) > Math.hypot(e.x - c.x, e.z - c.z)) Object.assign(e, off);
+    if (!blocked(run, off, e.radius) || (distance(off, c) > distance(e, c) &&
+        (!last || distance(off, last) >= e.radius + last.r))) Object.assign(e, off);
   }
   // One lap on a ring, then the other: the angle she has walked round, unwrapped.
   const now = Math.atan2(e.z - HALL.z, e.x - HALL.x), turned = Math.atan2(Math.sin(a - now), Math.cos(a - now));
@@ -106,6 +113,8 @@ function walk(run, e) {
 /** Whether a body of radius `r` at `p` would stand in a column or out of her hall. */
 function blocked(run, p, r) {
   if (Math.hypot(p.x - HALL.x, p.z - HALL.z) > HALL.r - r) return true;
+  const last = lastColumn(run);
+  if (last && distance(p, last) < r + last.r) return true;
   // The bell grown round a column stands out of it by a tenth: a fifth of a metre clear of both.
   return COLUMNS.some(c => Math.hypot(p.x - c.x, p.z - c.z) < c.r + .2 + r);
 }
@@ -129,6 +138,14 @@ function drive(run, e, move) {
 
 /** Where a hit lands: the charge's line from where she stands, cut where her body would meet a column or the wall. */
 function mark(run, e, shape) {
+  if (shape.on === 'shards') {
+    const { side, along } = shape, { aim, fx, fz, y } = e;
+    return { x: aim.x + fx * along + fz * side, z: aim.z + fz * along - fx * side, fx, fz, y };
+  }
+  if (shape.on === 'beam') {
+    const yaw = Math.atan2(e.fx, e.fz) + shape.angle * Math.PI / 180;
+    return { ...position(e), y: e.y, fx: Math.sin(yaw), fz: Math.cos(yaw) };
+  }
   if (shape.on !== 'charge') return null;
   const aim = e.aim ?? position(e), length = chargeLength(run, e, aim);
   e.run = { x: e.x, z: e.z, length };
@@ -158,4 +175,4 @@ function opening(run, e, move, cast, events) {
 }
 
 /** The Listener as the engine knows her: her table and her place's sense. The part gives her (make.js `guardians`). */
-export const SPEC = { ...LISTENER, target, walk, drive, mark, opening };
+export const SPEC = { ...LISTENER, target, walk, drive, mark, opening, finale };

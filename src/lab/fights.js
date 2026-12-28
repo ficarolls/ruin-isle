@@ -238,7 +238,7 @@ function listenerFight(upTo) {
     step(run, {});
     return run;
   }, win: run => run.enemies.some(e => e.guard === 'listener' && (upTo === 1 ? e.part >= 1 : woken(e))),
-  limit: (upTo === 1 ? 4 : 10) * 60 * 60, guardian: true, seen: LISTENER_MOVES, ...upTo === 1 ? {} : { wide: true } };
+  limit: (upTo === 1 ? 4 : 10) * 60 * 60, guardian: true, seen: upTo === 1 ? LISTENER_MOVES : [...LISTENER_MOVES, 'guardian:beam', 'guardian:shards'], ...upTo === 1 ? {} : { wide: true } };
 }
 function caveGroup(group, fires) {
   return { setup(options) {

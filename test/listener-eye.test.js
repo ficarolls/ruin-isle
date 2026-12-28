@@ -80,14 +80,54 @@ function seen(rig, run) {
   return true;
 }
 
+test('the hall caps the summed automatic turn from reset, across pi and out of close, while the hand turns freely', () => {
+  const run = FIGHTS['listener-1'].setup({ seed: 7 }), h = run.hero;
+  const e = run.enemies.find(f => f.guard === 'listener');
+  const rig = createCamera();
+  rig.resize(1280, 720);
+  rig.place(eyeFor(isle, [caveView]), () => HALL.y);
+  Object.assign(h, { x: HALL.x, z: HALL.z + 8, fx: 0, fz: 1 });
+  function tick() {
+    const before = rig.yaw;
+    rig.update(run, h.x, h.y, h.z, 1 / 60, false);
+    const delta = rig.yaw - before;
+    const rate = Math.atan2(Math.sin(delta), Math.cos(delta)) * 60 * 180 / Math.PI;
+    assert.ok(Math.abs(rate) <= 80.001, `turn ${rate}°/s`);
+    return rate;
+  }
+  for (let trial = 0; trial < 2; trial++) {
+    rig.reset(h);
+    Object.assign(e, { x: HALL.x - 11, z: HALL.z - 6, fx: 1, fz: 0 });
+    assert.ok(tick() < 0 && rig.near < .01);
+    rig.yaw = Math.PI - .001;
+    assert.ok(tick() > 0 && rig.yaw < 0);
+    Object.assign(e, { x: HALL.x + 2, z: HALL.z });
+    for (let i = 0; i < 100; i++) tick();
+    assert.ok(rig.near > .9);
+    Object.assign(e, { x: HALL.x - 11, z: HALL.z - 6 });
+    for (let i = 0; i < 180; i++) tick();
+    assert.ok(rig.near < .1);
+    const before = rig.yaw;
+    rig.turn(1, 0);
+    tick();
+    assert.ok(Math.abs(Math.sin(rig.yaw - before) + Math.sin(1)) < 1e-6);
+  }
+});
+
 test('a practised player\'s minute with the Listener: his chest seen in 90 % of the frames, never hidden 1 s', () => {
   const run = FIGHTS['listener-1'].setup({ seed: 7 });
-  let frames = 0, shown = 0, gap = 0, worst = 0;
+  let frames = 0, shown = 0, gap = 0, worst = 0, previous, peak = 0;
   fly(run, eyeFor(isle, [caveView]), 'skilled', 60 * 60, (rig, r) => {
+    if (previous != null) {
+      const delta = rig.yaw - previous;
+      peak = Math.max(peak, Math.abs(Math.atan2(Math.sin(delta), Math.cos(delta))) * 60 * 180 / Math.PI);
+    }
+    previous = rig.yaw;
     frames++;
     if (seen(rig, r)) { shown++; gap = 0; } else worst = Math.max(worst, ++gap);
   });
-  console.log(`listener eye: seen ${(100 * shown / frames).toFixed(1)} % of ${frames}, longest hidden ${worst} ticks`);
+  console.log(`listener eye: seen ${(100 * shown / frames).toFixed(1)} % of ${frames}, longest hidden ${worst} ticks, peak turn ${peak.toFixed(2)}°/s`);
+  assert.ok(peak <= 80.001, `auto turn ${peak}°/s`);
   assert.ok(shown / frames >= .9, `seen in ${(100 * shown / frames).toFixed(1)} % of ${frames}`);
   assert.ok(worst < 60, `hidden at most ${worst} ticks in a row`);
 });

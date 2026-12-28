@@ -172,6 +172,12 @@ export function record(run, name, index = 0, route = 'A') {
 function hammerWanted(run) {
   const { hero } = run, reach = run.tuning.tavi.smash.reach;
   if (hammerTarget(run, hero.x, hero.z, hero.fx, hero.fz, reach)) return true;
+  // A temporary prop (the last column) only exists while its place lists it as a solid.
+  for (const p of run.solids ?? []) {
+    if (!p.hammer) continue;
+    const d = distance(hero, p);
+    if (d <= reach + p.r && (d <= .3 || (p.x - hero.x) * hero.fx + (p.z - hero.z) * hero.fz >= .3 * d)) return true;
+  }
   return run.enemies.some(e => (e.lift ?? 0) < -1 && e.hp > 0 && distance(hero, e) <= reach + (e.radius ?? .7));
 }
 

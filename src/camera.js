@@ -175,7 +175,7 @@ export function createCamera() {
       clock += dt;
       hand = Math.max(0, hand - dt);
       // (the update right after the hand turned the eye: the forest's eye settles at once there, never after)
-      const handNow = handTick;
+      const handNow = handTick, startYaw = yaw;
       handTick = false;
       // place.still: the eye never turns by itself. What the hand set (yaw and pitch) stays while he fights or stands;
       // only plain running wears it off, and then the eye swings slowly behind his run.
@@ -249,7 +249,8 @@ export function createCamera() {
       const seeing = !!boss && (boss.tall ?? 0) >= GREAT && !aimOnly && (boss.gap ?? Math.hypot(boss.x - x, boss.z - z) - (boss.radius ?? 0)) < NEAR;
       see = seeing ? 1 : ease(see, 0, 4, dt);
       // A place whose room lets the eye stand back in a duel (the cave's hall: its rock round it is soft) gives how much.
-      const shell = close ? place.duelShell?.(run, portrait) : null;
+      const duelShell = boss ? place.duelShell?.(run, portrait) : null;
+      const shell = close ? duelShell : null;
       shellBack = ease(shellBack, shell?.back ?? 0, 1.6, dt);
       shellUp = ease(shellUp, shell?.up ?? 0, 1.6, dt);
       // ... and how much faster the eye goes round onto the duel line (a foe one circles at arm's length).
@@ -324,6 +325,13 @@ export function createCamera() {
         const right = place.room(pivot.x, pivot.z, -Math.sin(yaw - .5), -Math.cos(yaw - .5), length + .4, run);
         if (tight && !tightSide) tightSide = Math.abs(left - right) > .3 ? Math.sign(left - right) : 1;
         yaw = wrap(yaw + (tight ? tightSide : Math.sign(left - right)) * (1 - back / (length * .75)) * 2.2 * dt);
+      }
+      // The far follow, the close orbit and a wall can all turn the eye in one tick.
+      // Count their sum from after the hand and any warp, even as the orbit eases out.
+      if (duelShell?.cap) {
+        const limit = duelShell.cap * RAD * dt;
+        const turn = wrap(yaw - startYaw);
+        if (Math.abs(turn) > limit) yaw = wrap(startYaw + Math.sign(turn) * limit);
       }
       squeeze = ease(squeeze, Math.max(0, climb - pitch), 5, dt);
       // A flier is never seen from under: the eye keeps above him, and climbs higher when a wall stands behind.

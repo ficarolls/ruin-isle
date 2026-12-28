@@ -29,6 +29,7 @@ import { LEVELS } from '../levels/index.js';
 import { HEARTH } from '../levels/isle/hearth/land.js';
 import { script as caveScript } from '../levels/isle/cave/script.js';
 import { BEAM } from '../levels/isle/cave/toys.js';
+import { newVault } from '../levels/isle/cave/vault.js';
 import { script as forestScript } from '../levels/isle/forest/script.js';
 import { EMBER } from '../levels/isle/forest/land.js';
 import { BOUNDS as FOREST_BOX, ELDER, GIANTS, ROOT_MASS, rampAt } from '../levels/isle/forest/land.js';
@@ -687,8 +688,12 @@ export function createLab(game) {
         w.rev++;
       }
       if (['door', 'hall', 'sun', 'pocket', 'bell', 'bellNear'].includes(kind)) { run.story.seal.open = true; run.gates.seal = true; }
-      // 'sun': the hall after the vault fell, for pictures of the hour's light in it (until her fight brings it).
-      if (kind === 'sun') run.story.vault = { down: true };
+      // 'sun': the same quiet hall as on loading a win.
+      if (kind === 'sun') {
+        run.story.vault = { ...newVault(), down: true };
+        Object.assign(run.story.listener, { mode: 'healed', won: true });
+        run.stepName = 'free';
+      }
       const [[x, z], [fx, fz]] = spots[kind], d = Math.hypot(fx, fz);
       // The eye comes at once to the new place (camera.js settles on a warp), not across the isle.
       run.hero.warp = run.tick;
