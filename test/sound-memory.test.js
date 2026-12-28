@@ -35,11 +35,12 @@ function buffer(channels, length, sampleRate) {
   return { numberOfChannels: channels, length, sampleRate, duration: length / sampleRate,
     getChannelData: ch => (data[ch] ??= new Float32Array(length)) };
 }
-const sources = [];
+const sources = [], devices = [];
 const decoder = { hold: null, calls: {} };
 class Device {
   constructor(channels = 2, length = 1, sampleRate = 48000) {
     Object.assign(this, { length, sampleRate, state: 'running', currentTime: 0, destination: anything() });
+    devices.push(this);
     return new Proxy(this, { get: (target, key) => key in target ? target[key] : anything() });
   }
   createBuffer(channels, length, rate) { return buffer(channels, length, rate); }
@@ -76,6 +77,7 @@ const { RECIPES } = await import('../src/sound/effects.js');
 const { AMBIENCE_NOISE, NOISE_RATE, NOISE_SECONDS, PCM_LIMIT } = await import('../src/sound/engine.js');
 const { FILES } = await import('../src/sound/files.js');
 const { PLACES, belongs, placesOf } = await import('../src/sound/places.js');
+const { partsOf } = await import('../src/sound/places.js');
 const { PARTS } = await import('../src/sound/score.js');
 
 // What the queue keeps of each sound: a file where there is one, else its recipe.
@@ -231,4 +233,27 @@ test('voices: a line whose decode ends after its place was left does not come ba
   await wait();
   for (const name of lines) assert.equal(sound.voiced(name), false, name);
   assert.equal(sound.voiceBytes(), 0);
+});
+
+test('on the isle a part\'s sounds load near it, and one still ringing leaves only once it has ended', async () => {
+  const sound = open(), context = devices.at(-1);
+  sound.scene('isleDawn', { level: 'isle' });
+  sound.where(new Set(['meadow']));
+  await sound.settled();
+  const meadow = sound.memory();
+  assert.equal(meadow, Object.entries(sizes).reduce((sum, [name, size]) => sum + (belongs(name, 'isle', new Set(['meadow'])) ? size : 0), 0));
+  assert.deepEqual(partsOf('seeker'), ['meadow']);
+  const first = sources.length;
+  assert.ok(plays(sound, 'seeker'), 'the meadow\'s own sound plays in the meadow');
+  // He goes to the cave: the seeker still rings, so it stays until it has ended; the cave's own load.
+  sound.where(new Set(['cave']));
+  const mine = sources.slice(first);
+  assert.ok(mine.length && mine.every(source => source.stoppedAt === undefined), 'not cut');
+  await sound.settled();
+  const ringing = sound.memory();
+  context.currentTime += 30;                                      // long past its end
+  sound.where(new Set(['cave']));
+  assert.equal(ringing - sound.memory(), sizes.seeker, 'it leaves once it has ended');
+  assert.ok(!plays(sound, 'seeker'), 'and is not heard in the cave');
+  assert.equal(sound.gaps().missing, 1, 'which counts as a missing cue');
 });

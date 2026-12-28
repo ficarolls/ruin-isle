@@ -135,8 +135,9 @@ export function createQueue(engine, onReady, { every = false } = {}) {
     engine.keep(name, buffer);
     onReady?.(name);
   }
-  // What may live has changed: the new sounds are asked for, the others leave memory (once they have stopped ringing).
-  function refresh() {
+  // What may live has changed: the new sounds are asked for, the others leave memory. Between parts of one place a
+  // sound still ringing leaves once it has ended (`gently`); a new place cuts the last one's at once (its water is quiet).
+  function refresh(gently = false) {
     for (const name of all.keys()) {
       if (allowed(name)) {
         leaving.delete(name);
@@ -144,7 +145,7 @@ export function createQueue(engine, onReady, { every = false } = {}) {
       } else {
         jobs.delete(name);
         if (FILES[name]) fetched.delete(FILES[name]);
-        if (engine.ringing?.(name)) leaving.add(name);
+        if (gently && engine.ringing?.(name)) leaving.add(name);
         else engine.forget(name);
       }
     }
@@ -154,6 +155,7 @@ export function createQueue(engine, onReady, { every = false } = {}) {
   function enter(level) {
     if (every || level === place) return;
     place = level;
+    leaving.clear();
     refresh();
   }
   /** The parts the hero is in or near now (where.js), or null: their sounds load, the others' leave. */
@@ -162,7 +164,7 @@ export function createQueue(engine, onReady, { every = false } = {}) {
     const same = next === parts || next && parts && next.size === parts.size && [...next].every(part => parts.has(part));
     if (!same) {
       parts = next ? new Set(next) : null;
-      refresh();
+      refresh(true);
       return;
     }
     for (const name of leaving) {
