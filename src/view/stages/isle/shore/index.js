@@ -457,8 +457,11 @@ diffuseColor.rgb = vTint * mix(.86, 1.04, top);
   float alongH = dot(vAt - cameraPosition, dirH), offH = length(vAt - cameraPosition - dirH * alongH);
   if (alongH > 0. && alongH < lenH - .4 && hash1(floor(gl_FragCoord.xy)) < 1. - smoothstep(.7, 1.3, offH)) discard;
 }`;
-const cutMaterial = (tinted, key, extra = {}) => {
-  const m = tinted(key, { head: 'varying vec3 vTint; varying vec3 vN; uniform vec3 uCutHero;\n', uniforms: { uCutHero: cutHero }, albedo: CUT, ...extra });
+// The bells themselves are never cut (the third blind player: the bell he had just struck dissolved before his eyes
+// as the eye turned, and he took it for broken); the frame alone gives way.
+const PLAIN = CUT.slice(0, CUT.indexOf('{\n  vec3 toH'));
+const cutMaterial = (tinted, key, extra = {}, cut = true) => {
+  const m = tinted(key, { head: 'varying vec3 vTint; varying vec3 vN; uniform vec3 uCutHero;\n', uniforms: { uCutHero: cutHero }, albedo: cut ? CUT : PLAIN, ...extra });
   m.alphaTest = .01;
   return m;
 };
@@ -493,7 +496,7 @@ function makeBells(tinted) {
     const straps = [-1, 1].map(side => tint(new THREE.BoxGeometry(.06, drop, .06).translate(side * r * .22, drop / 2 + .05, 0).toNonIndexed(), TINT.iron));
     const yoke = tint(new THREE.BoxGeometry(r * .7, .12, .16).translate(0, drop, 0).toNonIndexed(), TINT.deck);
     const mesh = new THREE.Mesh(mergeGeometries([tint(shell, BRONZE), tint(loop, TINT.iron), tint(clapper, TINT.iron), ...straps, yoke]),
-      cutMaterial(tinted, 'shore-bell', { ash: false }));
+      cutMaterial(tinted, 'shore-bell', { ash: false }, false));
     mesh.castShadow = true;
     mesh.name = `shore-bell-${name}`;
     mesh.position.y = -drop;

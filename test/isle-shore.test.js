@@ -64,6 +64,20 @@ test('a bell struck from the tower deck rings; struck from below it does not', (
   assert.ok(!below.some(e => e.type === 'bell'));
 });
 
+test('a dull knock before the other bell was rung: Flick points at the other one, once', () => {
+  const run = onShore(TOWER.x - 2, TOWER.z - 3, 7);
+  put(run, BELLS.high.x, BELLS.high.z + 1.4, TOWER.deck, [0, -1]);
+  play(run, {}, 1);
+  const first = play(run, { strike: true }, 1).concat(play(run, {}, 40));
+  assert.ok(first.some(e => e.type === 'bell' && e.bell === 'high' && e.answer === 'now'), 'the flood came');
+  assert.ok(!first.some(e => e.line === 'bellOther'));
+  const again = play(run, { strike: true }, 1).concat(play(run, {}, 40));
+  assert.ok(again.some(e => e.type === 'bell' && e.answer === 'none'), 'the dull knock');
+  assert.equal(again.filter(e => e.line === 'bellOther').length, 1, 'the line, once');
+  const third = play(run, { strike: true }, 1).concat(play(run, {}, 40));
+  assert.ok(!third.some(e => e.line === 'bellOther'), 'never twice');
+});
+
 test('deep and wading: under .9 m he wades; deeper he goes under and comes back near, without a heart; water rising round him costs none', () => {
   // Wading: the shallows at the middle level are half a metre deep.
   const run = onShore(0, -366);
