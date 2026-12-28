@@ -1,6 +1,7 @@
 import { writeFileSync } from 'node:fs';
 import { availableParallelism } from 'node:os';
-import { isMainThread, parentPort, Worker, workerData } from 'node:worker_threads';
+import { isMainThread, parentPort, workerData } from 'node:worker_threads';
+import { runWorker, stopAll } from './workers.mjs';
 import { BOTS, BOT_NAMES } from '../src/lab/bots.js';
 import { FIGHTS, GUARDIAN_MOVES, LOADOUTS, guardianBlows, limitsOf, playFight, playLevel } from '../src/lab/fights.js';
 import { LEVELS } from '../src/levels/index.js';
@@ -163,36 +164,9 @@ function summarize(report) {
   return report;
 }
 
-// A worker that dies, ends without its report, or stays on one job longer than this ends the run with its job named:
-// a run that stands still without a word is no check. The longest single job (a level played whole) takes a few minutes.
-const STUCK_MINUTES = Number(process.env.FIGHTS_STUCK_MINUTES) || 15, workers = new Set();
-
-function runWorker(opts, numbers) {
-  return new Promise((resolve, reject) => {
-    const worker = new Worker(new URL(import.meta.url), { workerData: { opts, numbers } });
-    workers.add(worker);
-    let job = 'its start', since = Date.now(), done = false;
-    const fail = why => {
-      if (done) return;
-      done = true;
-      clearInterval(watch);
-      worker.terminate();
-      reject(new Error(`Fight worker for seeds ${numbers.join(',')} ${why} (on ${job})`));
-    };
-    const watch = setInterval(() => {
-      const minutes = (Date.now() - since) / 60000;
-      if (minutes > STUCK_MINUTES) fail(`made no progress for ${minutes.toFixed(1)} minutes`);
-    }, 30000);
-    worker.on('message', message => {
-      if (message?.begin) { job = message.begin; since = Date.now(); return; }
-      done = true;
-      clearInterval(watch);
-      resolve(message);
-    });
-    worker.once('error', error => fail(`failed: ${error.message}`));
-    worker.once('exit', code => fail(code ? `exited with code ${code}` : 'ended without its report'));
-  });
-}
+// A worker that dies, ends without its report, or stays on one job longer than this ends the run with its job named
+// (tools/workers.mjs): a run that stands still without a word is no check. The longest single job takes a few minutes.
+const STUCK_MINUTES = Number(process.env.FIGHTS_STUCK_MINUTES) || 15;
 
 async function runMatrix(opts) {
   const numbers = seeds(opts.seedCount), work = opts.seedCount * (opts.order ? 1 : opts.fights.length * opts.bots.length +
@@ -203,8 +177,9 @@ async function runMatrix(opts) {
   const groups = Array.from({ length: lanes }, (_, i) => numbers.slice(
     Math.floor(i * numbers.length / lanes), Math.floor((i + 1) * numbers.length / lanes)));
   // The first worker that fails ends the run: the others are stopped, or they would keep it standing.
-  const [report, ...rest] = await Promise.all(groups.map(group => runWorker(opts, group))).catch(error => {
-    for (const worker of workers) worker.terminate();
+  const [report, ...rest] = await Promise.all(groups.map(group => runWorker(new URL(import.meta.url), { opts, numbers: group },
+    { label: `Fight worker for seeds ${group.join(',')}`, stuckMinutes: STUCK_MINUTES }))).catch(error => {
+    stopAll();
     throw error;
   });
   for (const other of rest) {
