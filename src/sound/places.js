@@ -57,8 +57,8 @@ export const ISLE_PARTS = {
   // A loaf breaks like leaves and the shut bridge knocks even when no forest sounds linger.
   hearth: ['toyPot*', 'toyLeaves*', 'toyKnock0', 'voiceChild*', 'voiceHeart*'],
   forest: ['toyHiss', 'toyLaunch', 'toyCatch', 'toyKnock*', 'toyGrass*', 'toyClang', 'toyLeaves*', ...SHADES, 'slam', 'shadowHurt*'],
-  cave: ['toyGlass*', 'toyGlow', 'toyChime', 'toyBoom', 'toyRope*', 'toyClack', ...SHADES],
-  shore: ['toyCannon', ...SHADES, 'shoreBell*', 'surge'],
+  cave: ['toyGlass*', 'toyGlow', 'toyChime', 'toyBoom', 'toyRope*', 'toyClack', 'toyClang', ...SHADES, 'slam', 'shadowHurt1'],
+  shore: ['toyCannon', 'toyClang', 'toyHiss', 'toyBoom', ...SHADES, 'slam', 'shadowHurt1', 'shoreBell*', 'surge'],
   none: ['shadow']
 };
 /** The levels whose sounds are kept by part: the parts' names are those of `ISLE_PARTS`. */

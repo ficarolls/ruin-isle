@@ -74,3 +74,21 @@ test('the Hearth can sound a fall, a broken loaf and the shut bridge without the
   // Both loaf takes and the knock must be ready even when no forest sounds linger.
   for (const name of ['toyLeaves0', 'toyLeaves1', 'toyKnock0']) assert.ok(belongs(name, 'isle', hearth), name);
 });
+
+// A cannon and a falling column can both bring a guardian to its knees. Neither
+// place can count on the forest or any other part still being in earshot.
+for (const [part, events] of Object.entries({
+  cave: [{ type: 'spark', kind: 'column' }, { type: 'echoFlat' }, { type: 'kneel' }],
+  shore: [{ type: 'spark', kind: 'cannon' }, { type: 'hiss', kind: 'cannon' }, { type: 'shot' },
+    { type: 'blast', source: 'cannon' }, { type: 'kneel' }]
+})) {
+  test(`the ${part} alone loads every sound of its guardian's heavy hit`, () => {
+    const here = new Set([part]), missing = [];
+    for (const event of events) {
+      for (const name of [SOUNDS[event.type].choose(event)].flat()) {
+        if (!belongs(name, 'isle', here)) missing.push(`${event.type}: ${name}`);
+      }
+    }
+    assert.deepEqual(missing, []);
+  });
+}
