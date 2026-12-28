@@ -241,6 +241,6 @@ export const TUNING = {
   // catches a hero whose middle is within `catch` m of the palm's. What he broke behind him holds it (`snag`, at most
   // `snagMost` an attempt); the Ward and the Dawn make it recoil.
   hunt: { dark: 180, descend: 30, take: 180, takeHold: 60, stalk: 36, reach: 40, lock: 16, lead: .4, catch: 1.8, high: 2.5, stuck: 50, lift: 24,
-    behind: 11, off: Math.PI * 2 / 3, over: 6, near: 6, speed: 10 / 60, turn: Math.PI / 2 / 60, reachFrom: 16, beatAfter: 50, beat: 24, led: 30,
+    behind: 30, off: Math.PI * 2 / 3, over: 6, near: 6, speed: 10 / 60, turn: Math.PI / 2 / 60, reachFrom: 34, back: 2, backEase: 6, backTurn: Math.PI / 4, beatAfter: 50, beat: 24, led: 30,
     turned: Math.PI * 40 / 180, freeze: 60, fleeSpeed: 6 / 60, sweep: 4, snagReach: 6, snag: { heavy: 80, wood: 30, fire: 60 }, snagMost: 240, recoil: 120, burn: 240, again: 36, rise: 18, fireLasts: 600 }
 };

@@ -147,7 +147,7 @@ function stalk(run, hand, t) {
   const bx = -way.x, bz = -way.z, ox = bx * Math.cos(a) - bz * Math.sin(a), oz = bx * Math.sin(a) + bz * Math.cos(a);
   const want = { x: hero.x + ox * t.behind, z: hero.z + oz * t.behind };
   const dx = want.x - hand.x, dz = want.z - hand.z, d = Math.hypot(dx, dz);
-  const speed = Math.min(t.speed, d / 20);
+  const speed = Math.min(t.speed, d / (t.ease ?? 20));
   // Its heading turns at most `turn` a tick toward where it wants to be.
   const head = Math.atan2(hand.vz, hand.vx), wantHead = Math.atan2(dz, dx);
   let turn = wantHead - head;
@@ -276,7 +276,7 @@ export function huntStep(run, events) {
       if (h.t >= t.descend) {
         // Out of the eye of the storm, down to him: it moves as it stalks, from high and far.
         hand.h += (t.over - hand.h) * .03;
-        stalk(run, hand, { ...t, behind: 14 });
+        stalk(run, hand, t);
         // Low enough to touch the ground, what lies broken behind him holds it already.
         if (hand.h < t.over + 6 && snagged(run, events)) break;
       }
@@ -296,8 +296,9 @@ export function huntStep(run, events) {
       if (h.t >= t.again) setPhase(h, 'stalk');
       break;
     case 'lift':
+      // Drawn back to its far place in one move: that is the breath he gets.
       hand.h += (t.over - hand.h) * .12;
-      stalk(run, hand, t);
+      stalk(run, hand, { ...t, speed: t.back, turn: t.backTurn, ease: t.backEase });
       if (!snagged(run, events) && h.t >= t.lift) setPhase(h, 'stalk');
       break;
     case 'stalk':
@@ -317,7 +318,8 @@ export function huntStep(run, events) {
     case 'reach':
       // Until the lock it follows; then its palm comes down to the locked spot, there exactly at the touch.
       if (h.t <= t.lock) {
-        stalk(run, hand, { ...t, behind: 8 });
+        // Far still: it rises and spreads where it stalks; after the lock it comes the whole way in one move.
+        stalk(run, hand, t);
         hand.h += (t.over + 2 - hand.h) * .15;
         // It aims where he is going, half way: who keeps his line is caught, who turns or rolls on it is not.
         if (h.t === t.lock) {

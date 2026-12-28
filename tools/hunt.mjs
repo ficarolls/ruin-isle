@@ -41,17 +41,20 @@ for (const [name, way] of Object.entries(WAYS)) {
       // Who stands must stand past the line, or nothing begins.
       const line = HUNT_FROM[way.part]?.line, start = bot === 'idle' && line && !way.from ? { ...way, at: { x: line.x + line.fx * 2, z: line.z + line.fz * 2 } } : way;
       const run = pending(seed, start), play = huntBot(bot);
-      let held = false, nearAt = '', caught = 0, least = Infinity, again = [], lastCatch = null, ticks = 0;
+      let held = false, nearAt = '', caught = 0, least = Infinity, again = [], lastCatch = null, ticks = 0, reaches = 0;
+      const far = [];
       const limit = bot === 'idle' ? 40 * 60 : 180 * 60;
       for (; ticks < limit && run.tale.hunt !== 'done'; ticks++) {
         for (const e of step(run, play(run))) {
           if (e.type === 'hunt' && e.state === 'caught') { caught++; lastCatch = run.tick; }
           if (e.type === 'snag') held = true;
+          if (e.type === 'hunt' && e.state === 'reach') reaches++;
           if (e.type === 'hunt' && e.state === 'again' && lastCatch !== null) again.push(run.tick - lastCatch);
         }
         const h = run.hunt;
         if (h && run.status === 'play' && ['stalk', 'rise'].includes(h.phase)) {
           const d = Math.hypot(h.hand.x - run.hero.x, h.hand.z - run.hero.z);
+          if (h.phase === 'stalk') far.push(d);
           if (d < least) { least = d; nearAt = `${h.phase} at tick ${run.tick}`; }
         }
       }
@@ -63,19 +66,21 @@ for (const [name, way] of Object.entries(WAYS)) {
       if (bot === 'cutter' && !held) fault('the cut rope held nothing');
       if (again.some(t => t > 180)) fault(`running again took ${Math.max(...again)} ticks`);
       if (least < T.near - 1e-6) fault(`the hand came ${least.toFixed(2)} m near outside its reach, ${nearAt}`);
-      rows.push({ way: name, bot, seed, done: run.tale.hunt === 'done', seconds: +(ticks / 60).toFixed(1), caught });
+      rows.push({ way: name, bot, seed, done: run.tale.hunt === 'done', seconds: +(ticks / 60).toFixed(1), caught, reaches,
+        far: far.sort((a, b) => a - b)[Math.floor(far.length / 2)] });
     }
   }
 }
 const table = {};
 for (const r of rows) {
   const k = `${r.way}/${r.bot}`;
-  const t = table[k] ??= { runs: 0, done: 0, seconds: [], catches: 0 };
-  t.runs++; t.done += r.done ? 1 : 0; t.catches += r.caught; if (r.done) t.seconds.push(r.seconds);
+  const t = table[k] ??= { runs: 0, done: 0, seconds: [], catches: 0, reaches: 0, far: [] };
+  t.runs++; t.done += r.done ? 1 : 0; t.catches += r.caught; t.reaches += r.reaches; if (r.far) t.far.push(r.far); if (r.done) t.seconds.push(r.seconds);
 }
 for (const [k, t] of Object.entries(table)) {
   const med = t.seconds.sort((a, b) => a - b)[Math.floor(t.seconds.length / 2)];
-  console.log(`${k.padEnd(18)} done ${t.done}/${t.runs}  median ${med ?? '-'} s  catches ${t.catches}`);
+  const far = t.far.sort((a, b) => a - b)[Math.floor(t.far.length / 2)];
+  console.log(`${k.padEnd(18)} done ${t.done}/${t.runs}  median ${med ?? '-'} s  catches ${t.catches}  reaches ${t.reaches}  stalks at ${far?.toFixed(1) ?? '-'} m`);
 }
 if (faults.length) { console.log(`\n${faults.length} faults:`); for (const f of faults) console.log('  ' + f); process.exit(1); }
 console.log('\nNo fault.');
