@@ -116,7 +116,7 @@ export function makeShafts() {
   geometry.setAttribute('aFoot', new THREE.InstancedBufferAttribute(foot, 4));
   geometry.instanceCount = SHAFTS.length;
   const material = new THREE.ShaderMaterial({
-    uniforms: { uTime: shared.uTime, uAsh: shared.uAsh, uSlant: { value: SLANT } },
+    uniforms: { uTime: shared.uTime, uAsh: shared.uAsh, uNight: shared.uNight, uSlant: { value: SLANT } },
     transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide,
     vertexShader: /* glsl */`
 attribute vec4 aFoot;
@@ -134,7 +134,7 @@ void main() {
 }`,
     fragmentShader: /* glsl */`
 uniform float uTime;
-uniform vec4 uAsh;
+uniform vec4 uAsh, uNight;
 varying vec2 vCard;
 varying float vNear, vSeed;
 float h1(float n) { return fract(sin(n) * 43758.5453); }
@@ -143,7 +143,8 @@ void main() {
   float x = abs(vCard.x), y = vCard.y;
   float body = (1. - smoothstep(.1, 1., x)) * smoothstep(0., .22, y) * (1. - smoothstep(.55, 1., y));
   float streak = .55 + .45 * n1(vCard.x * 4. + vSeed + uTime * .04);
-  float a = body * streak * smoothstep(9., 26., vNear) * .13;
+  // No sun at night (the hunt's dark): the shafts go out.
+  float a = body * streak * smoothstep(9., 26., vNear) * .13 * (1. - clamp(uNight.x, 0., 1.));
   vec3 c = mix(vec3(1.0, .74, .36), vec3(.78, .80, .74), clamp(uAsh.x, 0., 1.));
   gl_FragColor = vec4(c * a, 1.);
 }`

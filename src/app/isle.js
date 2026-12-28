@@ -2,7 +2,7 @@
 // the map drawn in as Tavi goes, the lessons taught once, and the save of version 2, written at every lasting change,
 // at most once a second, and when the page hides. The rules know none of this (src/story.js is their side).
 import { atColdBowl } from './screens.js';
-import { keepIsle, silent, memoriesDone } from '../story.js';
+import { keepIsle, silent, hushOf, memoriesDone } from '../story.js';
 import { LOOSE, PAGES, createFallWatch, pageById, record } from './book.js';
 import { keepMap, see } from './map.js';
 import { createTalk } from './talk.js';
@@ -51,9 +51,12 @@ export function createIsle({ ui, storage, settings, cue = () => {}, report = () 
   /** A fight is near: a foe awake within 15 m. Banter keeps quiet then. */
   const fighting = run => run.enemies.some(e => e.hp > 0 && e.state !== 'awake' && Math.hypot(e.x - run.hero.x, e.z - run.hero.z) < 15);
   const context = run => ({
-    fight: fighting(run), quiet: silent(run), memories: memoriesDone(run), mended: !!run.tale?.mended, over: !!run.tale?.over
+    fight: fighting(run), hush: hushOf(run), memories: memoriesDone(run), mended: !!run.tale?.mended, over: !!run.tale?.over
   });
+  // Banter that came in the calm after a memory waits for its end (the last two, in order), then is said.
+  let waiting = [], held = [];
   function notice(name, run) {
+    if (hushOf(run) === 'calm') { waiting = [...waiting.filter(n => n !== name), name].slice(-2); return 'busy'; }
     const said = talk.notice(name, now(), context(run));
     // Silent, Flick's lantern trembles instead (fires-story: silence).
     if (said === 'quiet') ui.game?.style.setProperty('--tremble', String(now()));
@@ -68,8 +71,9 @@ export function createIsle({ ui, storage, settings, cue = () => {}, report = () 
     ui['fall-art'].src = `./falls/${page.id}.webp`;
     ui['fall-name'].textContent = page.name;
     // In the silence after M3 the card has no line: the picture and the name only. The player shall miss him.
-    ui['fall-line'].textContent = silent(run) ? '' : page.line;
-    ui['fall-line'].hidden = silent(run);
+    const mute = ['quiet', 'film'].includes(hushOf(run));
+    ui['fall-line'].textContent = mute ? '' : page.line;
+    ui['fall-line'].hidden = mute;
     ui['fall-card'].dataset.tilt = String((card.at * 7 % 1) * 2 - 1);
     ui['fall-card'].classList.remove('in');
     announce(page.name);
@@ -124,7 +128,11 @@ export function createIsle({ ui, storage, settings, cue = () => {}, report = () 
         watch.event(e, run);
         switch (e.type) {
           case 'save': case 'card': case 'hunt': mark(); break;
-          case 'say': talk.say(e.line, now(), { quiet: !e.always && silent(run), replace: !!e.replace, interrupt: !!e.interrupt }); mark(); break;
+          case 'say':
+            // In the calm after a memory a place's line waits (the last two) and is said after it; the memory's own lines
+            // (always) are said.
+            if (!e.always && hushOf(run) === 'calm') { held = [...held.filter(x => x.line !== e.line), e].slice(-2); break; }
+            talk.say(e.line, now(), { quiet: !e.always && ['quiet', 'film'].includes(hushOf(run)), replace: !!e.replace, interrupt: !!e.interrupt }); mark(); break;
           case 'down': {
             const id = watch.name(e, run, save.book);
             if (record(save.book, id, run)) cue({ type: 'page' });
@@ -156,7 +164,8 @@ export function createIsle({ ui, storage, settings, cue = () => {}, report = () 
           case 'cloak': cloakAt = e.open ? now() : null; glided = false; if (e.open && !e.auto) learn('glide'); break;
           case 'art': teach(e.name); mark(); break;
           // The memory taught the counter on its terrace: its hint goes with the memory (the glide's comes in its place).
-          case 'memory': if (e.over) learn('counter'); break;
+          // Memory 2 taught the fall from the air: played, its hint is done; skipped, it waits for the first leap.
+          case 'memory': if (e.over && e.n === 2) { if (!e.skipped) learn('plunge'); } else if (e.over) learn('counter'); break;
           case 'hive': if (e.state === 'home' || e.state === 'dropped') learn('hive'); break;
           case 'power':
             if (e.won) { teach(e.name); mark(); }
@@ -193,7 +202,11 @@ export function createIsle({ ui, storage, settings, cue = () => {}, report = () 
       if (awakeIds.size > 1 && up.length === 0 && beaten && run.status === 'play') notice('clear', run);
       awakeIds = new Set(up.map(e => e.id));
       quiet = silent(run);
-      const line = talk.tick(t, { quiet, memories: memoriesDone(run) });
+      const hush = hushOf(run);
+      if (!hush && waiting.length) { const names = waiting; waiting = []; for (const name of names) notice(name, run); }
+      if (!hush && held.length) { const lines = held; held = []; for (const e of lines) talk.say(e.line, now(), {}); }
+      // The calm keeps what waits (it is said after); the other reasons drop banter.
+      const line = talk.tick(t, { hush: hush === 'calm' ? null : hush, memories: memoriesDone(run) });
       // The captions show the line (and Flick's face); here only its voice is heard, once per new line.
       const heard = line ? `${line.who}|${line.text}` : '';
       if (heard !== lastHeard) {
@@ -218,7 +231,7 @@ export function createIsle({ ui, storage, settings, cue = () => {}, report = () 
     want(run) {
       if (run?.tale?.offer) return 'help';
       // In the lesson of memory 1 its move stands on the screen until it is learned there.
-      if (run?.part === 'terrace' && run.story?.phase === 'lesson') return 'counter';
+      if (run?.part === 'terrace' && run.story?.phase === 'lesson') return run.story.teach === 'plunge' ? 'plunge' : 'counter';
       // Outside its lesson a memory can be passed over: held, the power button skips it.
       if (run?.part === 'terrace') return 'skip';
       // The cloak's lesson only where it is meant: at the crag's edge once Flick has said "Jump.". It is the line he

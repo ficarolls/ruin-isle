@@ -169,3 +169,25 @@ test('the warm air\'s catch is one event, and the shut cloak shows held while it
   assert.ok(held > 5 && run.hero.warmHeld === undefined, `held ${held} ticks, then landed`);
   assert.ok(!events.some(e => e.type === 'hurt'));
 });
+
+test('the warm air\'s care ends when the cloak opens again: a later let-go far from it is a fall', async () => {
+  const { FIRE_PLACE } = await import('../src/levels/isle/hearth/village.js');
+  const level = LEVELS.isle, run = createRun({ level: 'isle' });
+  level.goTo(run, 'hearth', []);
+  level.setup(run, 'play');
+  run.tale.phase = 'isle';
+  run.lit = ['meadow'];
+  Object.assign(run.story, { kindled: true, flame: true });
+  const at = { x: FIRE_PLACE.x, z: FIRE_PLACE.z - 7 }, y = level.land(at.x, at.z) + 26;
+  // Let go just out of the column, within its second: in its care.
+  Object.assign(run.hero, { ...at, y, px: at.x, pz: at.z, py: y, air: 1, vy: -1, top: y, cloak: 20, warmAt: run.tick, fz: -1, fx: 0 });
+  step(run, {});
+  assert.equal(run.hero.warmFall, true);
+  // Open again and glide away three seconds, then let go high: a fall.
+  for (let t = 0; t < 180; t++) step(run, { jumpHeld: true, x: 0, z: -1 });
+  assert.equal(run.hero.warmFall, undefined, 'the care is not kept');
+  const hearts = run.hero.hearts;
+  Object.assign(run.hero, { y: run.hero.y + 20, py: run.hero.y + 20, top: run.hero.y + 20 });
+  for (let t = 0; t < 600 && run.hero.air; t++) step(run, {});
+  assert.ok(run.hero.hearts < hearts, 'hurt as by any fall');
+});

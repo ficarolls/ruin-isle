@@ -330,6 +330,7 @@ void main() {
     lights.length = 0;
     for (const { view, light } of lightSources) {
       if (view.lights) {
+        // A part's own sources; none (null) away from it (the forest gives none outside itself).
         for (const own of view.lights(run) ?? []) lights.push(own);
       } else if (run.lit?.includes(view.name)) lights.push(light);
     }
@@ -419,7 +420,8 @@ void main() {
       const b = fire.box;
       if (b) liveBox[i].set(b.x0, b.z0, b.x1, b.z1); else liveBox[i].set(-1e5, -1e5, 1e5, 1e5);
       live[i++].set(fire.x, fire.z, reach + .01, u < 1 ? 1 - u * u : 0);
-      if (u > 0 && u < 1) edgeAt(fire.x, fire.z, reach, Math.min(1, u * 8, (1 - u) * 6), fire.box);
+      // Not in a memory: the wave's band would stand across the terrace's floor in the sky (it follows any floor).
+      if (u > 0 && u < 1 && !past) edgeAt(fire.x, fire.z, reach, Math.min(1, u * 8, (1 - u) * 6), fire.box);
     }
     for (; i < LIVE; i++) live[i].set(0, 0, 0, 0);
   }
@@ -437,7 +439,8 @@ void main() {
       parts.reduce((own, view) => own ?? view.hour?.(run) ?? null, null) ?? hours[Math.min(hours.length - 2, Math.max(0, count))];
   }
   const hourOf = parts.some(view => view.bend) ? run => {
-    const hour = usualHour(run), patch = byName[run.part]?.bend?.(run, hour);
+    // An hour marked `unbent` (the hunt's dark) keeps itself: no part's patch lights it as its own (the forest's roof).
+    const hour = usualHour(run), patch = hour?.unbent ? null : byName[run.part]?.bend?.(run, hour);
     if (!patch) return hour;
     if (hour !== baseHour || !samePatch(patch, lastPatch)) {
       baseHour = hour;

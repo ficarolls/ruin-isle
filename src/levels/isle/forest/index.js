@@ -1,6 +1,6 @@
 // The forest as a part of the isle (see make.js for what a part gives): its land, trunks, decks, anchors, things,
 // story and guardian. Old Antler's back is a board (src/board.js) the part keeps in its story.
-import { BOUNDS, EDGES, ELDER, ELDER_RISE, FIXED, SPOTS, elderFoot, elderRise, land } from './land.js';
+import { BOUNDS, EDGES, ELDER, ELDER_RISE, FIXED, SPOTS, elderFoot, elderRise, land, sheetFold } from './land.js';
 import { forestToys } from './toys.js';
 import { downhill, WALL } from './rooms.js';
 import { SPEC, script, boards, warmOf } from './script.js';
@@ -14,6 +14,10 @@ function roundElder(x, z, { gx, gz }) {
   let tx = gx + into * ux, tz = gz + into * uz;
   if (Math.hypot(tx, tz) < .2) { tx = -uz; tz = ux; }
   const n = Math.hypot(tx, tz);
+  // A wider root in the next sector can stop even a tangential slide.
+  // Look one body radius along it and slide out until the shoulder clears.
+  const ahead = Math.atan2(dz + .35 * tz / n, dx + .35 * tx / n);
+  if (d < elderFoot(ahead)) return { gx: ux, gz: uz };
   return { gx: tx / n, gz: tz / n };
 }
 
@@ -24,6 +28,13 @@ export const forest = {
   land, edges: EDGES, fixed: FIXED,
   // The closed wood between the rooms (rooms.js): whoever stands on it slides down into the nearest room.
   steep: (x, z) => { if (elderRise(x, z) !== null) { const dx = x - ELDER.x, dz = z - ELDER.z, d = Math.hypot(dx, dz) || 1; return { gx: dx / d, gz: dz / d, slope: ELDER_RISE }; }
+    // Off its own land (past the box's edge, which the isle may still count as this part's, or over the sea): no slope
+    // of its own (one who came down the fold onto the Hearth's ground was pushed back into the wood's foot for ever).
+    if (land(x, z) === null) return null;
+    // On the sheet's fold toward the border, the sky, the way in or the coast: down it, outward, faster than he runs
+    // (no walking up it from outside).
+    const fold = sheetFold(x, z);
+    if (fold) return { ...fold, slope: Math.max(fold.slope, WALL.slope), out: true };
     const s = x > -140 && z > -158 ? null : downhill(x, z); return s ? { ...roundElder(x, z, s), slope: s.d < 1 ? WALL.first : WALL.slope } : null; },
   boards,
   warm: [], warmOf,

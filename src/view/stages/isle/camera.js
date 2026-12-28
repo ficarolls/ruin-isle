@@ -45,12 +45,17 @@ export function eyeFor(level, views = [], options = {}) {
       if (r.gate && run?.gates?.[r.gate] === 'open') continue;
       if (r.turn) {
         const [lx, lz] = inBoxFrame(r, x, z);
-        if (Math.abs(lx) < r.hx + .2 && Math.abs(lz) < r.hz + .2 && y < r.high + .3) return 'rock-box';
+        if (Math.abs(lx) < r.hx + .2 && Math.abs(lz) < r.hz + .2 && y < r.high + .3) {
+          // The sculpt opens around the line of sight by the brook. Its movement boxes
+          // would otherwise close the same line again.
+          if (r.name === 'root' && r.low == null && run?.hero && views.some(v => v.softRoot?.(run.hero))) continue;
+          return 'rock-box';
+        }
       } else if (x > r.x - r.hx && x < r.x + r.hx + .4 && z > r.z - r.hz && z < r.z + r.hz && y < r.high + .3) return 'rock-box';
     }
     for (const d of discs) if (y < d.high + .3 && (x - d.x) ** 2 + (z - d.z) ** 2 < (d.r + .3) ** 2) return 'disc';
     // What a part's picture puts where the rules have nothing solid (the meadow's fire bowl).
-    if (views.some(view => view.eyeBlock?.(x, y, z, run, core))) return 'eyeBlock';
+    for (const view of views) { const why = view.eyeBlock?.(x, y, z, run, core); if (why) return typeof why === 'string' ? `eyeBlock:${why}` : 'eyeBlock'; }
     return level.platforms(t).some(p => over(p, x, z) && y > p.low - .3 && y < p.top + .3) ? 'platform' : '';
   }
 
@@ -61,6 +66,7 @@ export function eyeFor(level, views = [], options = {}) {
   }
 
   const frame = { wide: 0, foe: null, vista: 0, aim: null, steady: false, aimRate: undefined, room: null };
+  const orbit = views.find(view => view.orbit)?.orbit;
   let wider = 0;
   return {
     pitch: 18 * Math.PI / 180, length: 7.6, lens: 48, portrait: { length: 10.5, lens: 58 },
@@ -92,11 +98,13 @@ export function eyeFor(level, views = [], options = {}) {
       frame.foe = body ? { ...foe, x: body.x, z: body.z, gap: body.gap } : foe;
       return frame;
     },
-    room,
+    room, orbit,
     /** A duel room a part's picture gives (the cave's hall): `{ back, up }` metres and degrees more on the duel line. */
     duelShell: (run, portrait) => { for (const view of views) { const s = view.duelShell?.(run, portrait); if (s) return s; } return null; },
     /** Whether a wall at his back turns the eye aside even under the hand (a part's picture asks: the forest's rooms). */
     swingTight: run => views.some(view => view.swingTight?.(run)),
+    /** The hunt's eye: turned toward the King's hand and a little higher (a part's picture asks: the hunt's view). */
+    chase: (run, yaw) => { for (const view of views) { const c = view.chase?.(run, yaw); if (c) return c; } return null; },
     /** Whether the eye at a point would stand inside something (src/camera.js's last test each tick). */
     // (near him, within 1.3 m of his pivot, a part that asks tests only the drawing itself, as clip's grace does)
     blocked: (x, y, z, run) => inside(x, y, z, run.tick, run, !!run?.hero && views.some(view => view.swingTight?.(run)) && Math.hypot(x - run.hero.x, y - run.hero.y - 1.35, z - run.hero.z) < 1.3),

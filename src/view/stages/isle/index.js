@@ -9,8 +9,9 @@ import { shoreView, summitView } from './far/index.js';
 import { caveView } from './cave/index.js';
 import { forestView } from './forest/index.js';
 import { terraceView } from './terrace/index.js';
+import { huntView } from './hunt.js';
 
 // Eight blobs: the worst case of the yard's toys has eight foes awake in the fire (lab route `yard`).
 // Every place of the isle carries Tavi's lantern with Flick in it (view/flick.js).
-export const isle = makeIsleStage(LEVELS.isle, [meadowView, hearthView, forestView, caveView, shoreView, summitView, terraceView], { files: ['lantern', 'flick'], foes: { blob: 8 }, hours: HOURS });
+export const isle = makeIsleStage(LEVELS.isle, [meadowView, hearthView, forestView, caveView, shoreView, summitView, terraceView, huntView], { files: ['lantern', 'flick'], foes: { blob: 8 }, hours: HOURS });
 export const yard = makeIsleStage(LEVELS.yard, [yardView, yardHearthView], { files: ['lantern', 'flick'], foes: { blob: 8 } });

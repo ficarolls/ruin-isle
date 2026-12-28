@@ -8,6 +8,7 @@ import { shore, summit } from './far/index.js';
 import { cave } from './cave/index.js';
 import { forest } from './forest/index.js';
 import { terrace } from './terrace/index.js';
+import { huntRules } from '../../hunt.js';
 
 export { newPart };
 
@@ -22,4 +23,5 @@ export const IDS = {
 
 export const partOfId = id => PARTS.find(part => id >= IDS[part][0] && id <= IDS[part][1]) ?? null;
 
-export const isle = makeIsle({ name: 'isle', parts: [meadow, hearth, forest, cave, shore, summit, terrace], first: 'meadow' });
+// The hunt of the King's hand (src/hunt.js) ends in the Hearth's circle of light, not at the first step in the Hearth.
+export const isle = makeIsle({ name: 'isle', parts: [meadow, hearth, forest, cave, shore, summit, terrace], first: 'meadow', extra: { hunt: huntRules } });

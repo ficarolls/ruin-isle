@@ -167,6 +167,13 @@ body.held[data-device="touch"]:not([data-state="shore"]) #caption { top: auto; b
   body:not(.held):not(.film)[data-device="touch"]:has(#weapons:not([hidden])) #caption { bottom: calc(var(--bottom) + 356px); }
   [data-device="touch"]:has(#caption.on) #weapons .loadout { visibility: hidden; }
 }
+/* The runner and the palm's shadow share the lower third during the hunt. */
+@media (orientation: portrait) {
+  body[data-device="touch"] #caption:is([data-cue="huntRun"], [data-cue="huntWho"]) {
+    top: calc(var(--top) + var(--hearts-h, 30px) + 46px);
+    bottom: auto;
+  }
+}
 [data-device="touch"] #caption-said { font-size: 22px; }
 [data-device="touch"] #caption[data-who="king"] #caption-said { font-size: 23px; }
 [data-device="touch"] #caption-who { font-size: 15px; }

@@ -55,12 +55,14 @@ test('the eye looking back into the healed hall stays in front of the entrance w
   }
 });
 
-test('a foothill rock cannot protrude into the camera space at the hall rim', () => {
+test('foothill rocks leave the wreck coast and the hall camera clear', () => {
   const rocks = makeBodyLand(() => new THREE.MeshBasicMaterial(), {}).group.getObjectByName('body-rocks');
   const matrix = new THREE.Matrix4(), centre = new THREE.Vector3();
+  assert.equal(rocks.count, 128);
   for (let i = 0; i < rocks.count; i++) {
     rocks.getMatrixAt(i, matrix);
     centre.setFromMatrixPosition(matrix);
+    assert.ok(centre.z >= -334, `rock ${i} on the wreck coast`);
     const d = Math.hypot(centre.x - HALL.x, centre.z - HALL.z);
     const k = 1 - matrix.getMaxScaleOnAxis() / d;
     const x = HALL.x + (centre.x - HALL.x) * k, z = HALL.z + (centre.z - HALL.z) * k;

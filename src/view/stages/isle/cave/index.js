@@ -461,7 +461,7 @@ diffuseColor.rgb = vec3(.25, .25, .29) * (.85 + .3 * vnoise(vAt.xz * 2. + vAt.y 
     })), slate);
     columns.castShadow = columns.receiveShadow = true;
     // Faded on the line to him by its shader: the lab's depth test leaves it out as the player sees it (view.js heroSeen).
-    columns.userData.cutOnLine = true;
+    slate.userData.sightCut = true;
     const gold = toon({ key: 'cave-rings', ash: false, albedo: 'diffuseColor.rgb = vec3(.42, .33, .16); glow = vec3(.55, .38, .1) * (.5 + .25 * sin(uTime * .6 + vAt.x));' });
     // ... and the spoke where she changes rings (listener.js SPOKE, 296°): her path across the belt of pockets.
     const spoke = 296 * Math.PI / 180, spokeGeo = new THREE.PlaneGeometry(5, .28).rotateX(-Math.PI / 2).rotateY(-spoke)

@@ -28,7 +28,7 @@ export const PAGES = [
   { id: 'lantern', name: 'Nice Lantern', line: 'Not as nice as mine.', by: ['drowned'] },
   { id: 'cart', name: 'Mine Cart', line: 'No brakes. Never any brakes.', by: ['cart'] },
   { id: 'roll', name: 'Roll With It', line: 'You were supposed to roll. Not it.', by: ['barrel', 'boulder'] },
-  { id: 'hand', name: 'The Hand', line: 'He knows where I am.', by: ['hand'] },
+  { id: 'hand', name: 'The Hand', line: 'I stood in its shadow.', by: ['hand'] },
   { id: 'teacher', name: 'Teacher\'s Pet', line: 'He taught you that. He remembers.', by: ['halden'] },
   { id: 'king', name: 'Long Live the King', line: 'Not yet. Not like this.', by: ['king'] },
   { id: 'again', name: 'Again, But Prettier', line: 'Again. But prettier.' }

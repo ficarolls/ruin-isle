@@ -738,6 +738,9 @@ class Session:
             except ValueError as error:
                 raise PlayError(f'yard takes JSON: {error}') from error
             reply['message'] = 'Placed: ' + json.dumps(self.lab('yard', setup))
+        elif command == 'lab':
+            # Any method of the page's lab (src/lab/control.js), with JSON arguments: what it gives, as JSON.
+            reply['message'] = json.dumps(self.lab(args['method'], *[json.loads(x) for x in args['args']]))
         elif command == 'forest':
             self.lab('forest', args['kind'])
         elif command == 'court':
@@ -1084,10 +1087,13 @@ def parser():
     commands.add_parser('menu').add_argument('key', choices=MENU)
     commands.add_parser('tap').add_argument('target')
     commands.add_parser('state').add_argument('path', nargs='?')
+    p = commands.add_parser('lab', help='call a method of the page lab, e.g. draws; arguments as JSON')
+    p.add_argument('method')
+    p.add_argument('args', nargs='*')
     commands.add_parser('yard', help='''place Tavi in the yard's playground: '{"at": {"x": -18.3, "z": 22.5}, "face": {"fx": -1, "fz": 0}, "powers": ["hammer"], "foes": [["blob", 17, -14, "sleep"]]}' ''').add_argument('setup')
     commands.add_parser('cave', help='begin in the cave (with --at isle): mouth, gallery, ring, crater, tunnel, lake, beam, door, hall, pocket, bell, mine').add_argument('kind', choices=['road', 'mouth', 'gallery', 'ring', 'crater', 'tunnel', 'lake', 'beam', 'door', 'hall', 'pocket', 'bell', 'bellNear', 'sun', 'mine'])
     commands.add_parser('forest', help='begin in the forest (with --at isle): entry, hall, riddle, ember, glade, rise, fight').add_argument('kind', choices=['entry', 'hall', 'riddle', 'ember', 'glade', 'rise', 'fight', 'lit', 'river', 'healed', 'bank'])
-    commands.add_parser('court', help='begin at a scene of the isle (with --at isle): watcher, wave-1, wave-2, bowl, memory, flight, hearth (landed after the first flight)').add_argument('kind', choices=['watcher', 'wave-1', 'wave-2', 'bowl', 'memory', 'flight', 'hearth'])
+    commands.add_parser('court', help='begin at a scene of the isle (with --at isle): watcher, wave-1, wave-2, bowl, memory, winters (memory 2), hunt (owed, in the forest\'s hall), flight, hearth (landed after the first flight)').add_argument('kind', choices=['watcher', 'wave-1', 'wave-2', 'bowl', 'memory', 'winters', 'hunt', 'flight', 'hearth'])
     commands.add_parser('events').add_argument('n', type=int, nargs='?', default=50)
     p = commands.add_parser('save-recording')
     p.add_argument('name')

@@ -5,8 +5,10 @@
 // The picture is made from these very numbers: nothing drawn decides a rule.
 
 import { BAKED } from './giants.js';
+import { sheetEdge, sheetTop } from './sheet.js';
 import { RIM_TRUNKS, ROAD_LINES, WINGS, depth, inWay, outside, wallAt } from './rooms.js';
 import { clamp, fbm, mix, smoothstep } from '../../../geometry.js';
+import { STEP_UP } from '../../../space.js';
 import { body } from '../body.js';
 import { wall } from '../make.js';
 
@@ -207,8 +209,57 @@ export function land(x, z) {
 }
 
 /** The land's own height at a point (the grid's corners): what `land` is drawn and walked from; `withRamp` false leaves
- *  the great tree's root out (it is drawn and walked on its own). */
+ *  the great tree's root out (it is drawn and walked on its own). The closed wood is its wall (wallLand) but where the
+ *  sheet the view draws over it from outside (sheet.js) lies lower: toward the box's border, the glade's sky, the way in
+ *  and the coast that sheet folds down to the moss, and the rules fold with it (a cliff the picture did not show stood
+ *  at the box's edge by the way in: the eye was refused there and sat in his hood). Never under the wood's own floor. */
 export function rawLand(x, z, withRamp = true) {
+  const y = wallLand(x, z, withRamp);
+  const fold = y === null ? null : sheetFloor(x, z, y);
+  return fold === null ? y : Math.min(y, fold);
+}
+/** The sheet's height at (x, z) held up to the wood's own floor under it and, near the Hearth, to the Hearth's ground
+ *  past the box's edge (where that stands higher than the wood's floor, a slide down the fold ended in a ditch against
+ *  its bank); or null where the wall stands (no closed wood, or the wall still under the sheet's start). */
+function sheetFloor(x, z, y = wallLand(x, z)) {
+  if (y === null || !closedAt(x, z)) return null;
+  const rise = wallAt(outside(x, z));
+  if (rise <= 0) return null;
+  const top = sheetTop(x, z, SHEET_RULES);
+  return top === null ? null : Math.max(top, y - rise, BOUNDS.x1 - x < 20 ? body(BOUNDS.x1 + .5, z) ?? -Infinity : -Infinity);
+}
+// The closed wood: not the great tree's root, not the meadow's arm north of the hall (as wallLand's wall).
+const closedAt = (x, z) => !(x > -140 && z > -158) && rampAt(x, z) === null;
+/** What the sheet over the closed wood stands on, for the rules and the view (one height for both). */
+const offs = new Map(), OFF = 1.5;
+export const SHEET = { land: (x, z) => wallLand(x, z), BOUNDS, GLADE, FLOOR, off: (x, z) => {
+  // Whether there is no land at (x, z), read on a lattice of OFF m and kept (the coast's looks repeat across the grid;
+  // the view reads the same, so the picture's fold is the rules' one).
+  const i = Math.round(x / OFF), j = Math.round(z / OFF), k = i * 8192 + j;
+  let v = offs.get(k);
+  if (v === undefined) { v = wallLand(i * OFF, j * OFF) === null; offs.set(k, v); }
+  return v;
+} };
+// The rules' sheet: the picture's, but folding only where a slide down it ends on land or in a room: toward the Hearth
+// (the box's east side), the glade's sky and the way in. Not toward its other sides (the shore's black wall, more closed
+// wood, the sea) nor the coast: down those folds a slide ended against a wall or in a pit of the sheet's own swell, for
+// ever; there the wall stays, and the rooms are the way down.
+const SHEET_RULES = { ...SHEET, BOUNDS: { ...BOUNDS, x0: -1e9, z0: -1e9 }, z1: 1e9, off: () => false };
+/** On the sheet's fold (it, not the wall, is the land there, and it leans): the way down it, outward, `{ gx, gz, slope }`;
+ *  else null. */
+export function sheetFold(x, z) {
+  const y = wallLand(x, z), here = sheetFloor(x, z, y);
+  if (here === null || here >= y || sheetEdge(x, z, SHEET_RULES) >= 1) return null;
+  // The way down is out of the fold (the sheet's own height swells and dips with its crowns: down that, a slide stopped
+  // in a dip), also where the land is held up flat under it.
+  const e = .25, at = (a, b) => sheetEdge(a, b, SHEET_RULES);
+  const gx = (at(x + e, z) - at(x - e, z)) / (2 * e), gz = (at(x, z + e) - at(x, z - e)) / (2 * e), n = Math.hypot(gx, gz);
+  if (n < 1e-6) return null;
+  const h = (a, b) => sheetFloor(a, b) ?? here, down = Math.abs(h(x - gx / n * e, z - gz / n * e) - h(x + gx / n * e, z + gz / n * e)) / (2 * e);
+  return { gx: -gx / n, gz: -gz / n, slope: down };
+}
+/** The land with the closed wood as its wall alone (no sheet): what the sheet stands on. */
+function wallLand(x, z, withRamp = true) {
   if (!inBox(x, z)) return null;
   let y = floorAt(x, z);
   if (y === null) return null;
@@ -233,7 +284,13 @@ export function rawLand(x, z, withRamp = true) {
   let shore = basin !== null && z < -203 && x > POOL.x1 - 6 ? Math.max(basin, mix(basin, FLOOR, smoothstep(POOL.x1 - 6, POOL.x1 + 1, x))) : basin;
   // Its far (west) side too walks out up to the burning tree's ground: one walks straight toward what one sees (the
   // driver's rule); the ring of thorns, not the water, is what keeps one from the tree until the fire has crossed.
-  if (shore !== null && x < POOL.x0 + 7 && z <= POOL.z1 && z >= POOL.z0) shore = Math.max(shore, mix(shore, FLOOR, (POOL.x0 + 7 - x) / 8));
+  // Continue the beach into the taper. Cutting it off in a single grid cell left a step
+  // beside the walk-up root that trapped a wader against the bark.
+  if (shore !== null && x < POOL.x0 + 7) {
+    const end = Math.max(0, POOL.z0 - z, z - POOL.z1);
+    const rise = Math.min(1, (POOL.x0 + 7 - x) / 8) * (1 - smoothstep(0, 4, end));
+    shore = Math.max(shore, mix(shore, FLOOR, rise));
+  }
   if (basin !== null) return onRamp !== null ? Math.max(shore, onRamp) : shore;
   // The spit stands at the floor up to the pool.
   // The brook: a bed 4 m down, banks of 5 m one walks up and down.
@@ -248,8 +305,11 @@ export function rawLand(x, z, withRamp = true) {
   const dw = Math.hypot(x - WELL.x, z - WELL.z);
   if (dw < WELL.r) return WELL.floor;
   // Old Antler's bed: his board lies over it while he sleeps, level with the mound round it; a ramp at its tail.
-  if (inBed(x, z)) {
-    return x <= BED.ramp ? BED.floor : mix(BED.floor, BED.rim, (x - BED.ramp) / (BED.x1 - BED.ramp));
+  // Keep the whole interpolated drop under the board. Its outline sits .2 m inside the bed,
+  // and a triangle can reach another .71 m out from a lowered half-metre grid corner.
+  const lip = 1;
+  if (inBed(x, z, lip)) {
+    return x <= BED.ramp ? BED.floor : mix(BED.floor, BED.rim, (x - BED.ramp) / (BED.x1 - lip - BED.ramp));
   }
   // The great tree's root one walks up to the first deck.
   const ramp = withRamp ? rampAt(x, z) : null;
@@ -297,9 +357,9 @@ export function rampAt(x, z) {
 }
 
 /** Whether (x, z) lies in Old Antler's bed: his board's outline asleep, its corners rounded as the board's. */
-export function inBed(x, z) {
-  if (x < BED.x0 || x > BED.x1 || z < BED.z0 || z > BED.z1) return false;
-  const hx = (BED.x1 - BED.x0) / 2, hz = (BED.z1 - BED.z0) / 2, r = BED.corner;
+export function inBed(x, z, inset = 0) {
+  if (x < BED.x0 + inset || x > BED.x1 - inset || z < BED.z0 + inset || z > BED.z1 - inset) return false;
+  const hx = (BED.x1 - BED.x0) / 2 - inset, hz = (BED.z1 - BED.z0) / 2 - inset, r = BED.corner - inset;
   const dx = Math.abs(x - (BED.x0 + BED.x1) / 2) - (hx - r), dz = Math.abs(z - (BED.z0 + BED.z1) / 2) - (hz - r);
   return dx <= 0 || dz <= 0 || Math.hypot(dx, dz) <= r;
 }
@@ -319,7 +379,8 @@ function basinAt(x, z) {
   if (d > span.half + 1.8) return null;
   if (d > span.half) return mix(water + .15, FLOOR, smoothstep(span.half, span.half + 1.8, d));
   const fromEdge = span.half - d;
-  return water - mix(.8, 1.6, smoothstep(2.4, 3.6, fromEdge));
+  // Keep his chest (1.2 m) clear of the surface even at the centre of the pool.
+  return water - mix(.8, 1, smoothstep(2.4, 3.6, fromEdge));
 }
 
 /** Water of the brook, for the fire (it stops at water) and the blade (it goes out): boxes along its bed, and the pool. */
@@ -394,7 +455,8 @@ export const trunkWall = r => r * trunkRadius(TRUNK_BODY / 1.15);
 export const placeGiants = () => rows().filter(([x, z, r]) => !inWay(x, z, trunkWall(r)) &&
   (depth(x, z) >= trunkWall(r) + .5 || outside(x, z) - trunkWall(r) >= WINGS));
 // Placed once and written down (giants.js, by tools/forest-giants.mjs): reckoned at every page's load they cost a phone
-// a second on the title screen. test/isle-forest.test.js holds that the written list is the reckoned one to the bit.
+// a second on the title screen. Since 28 Dec the written list is the truth, not the placing (the ground's fold by the
+// Hearth would have moved trees whose rooms and looks were won): test/isle-forest.test.js holds what each must keep.
 export const GIANTS = BAKED.giants;
 /** How a giant is drawn, shared by the rules and the picture (isle-wood): its turn about its middle and its height
  *  (the model's 40 m times this). The picture's feet are pressed onto the rules' circle (trunkWall), so the turn changes
@@ -456,7 +518,14 @@ function rootGround() { return (land(ROOT_MASS.x, ROOT_MASS.z) ?? FLOOR) - .4; }
 function offRamp(root) {
   const parts = [], n = 24, on = t => {
     const x = root.x0 + (root.x1 - root.x0) * t, z = root.z0 + (root.z1 - root.z0) * t, r = Math.hypot(x - GREAT_TREE.x, z - GREAT_TREE.z);
-    return r >= RAMP.r0 - root.w / 2 && r <= RAMP.r1 + root.w / 2 && rampAt(x, z) !== null;
+    if (r < RAMP.r0 - root.w / 2 || r > RAMP.r1 + root.w / 2) return false;
+    // Over the pool the root arches above the wader. Keep the same clearance
+    // beyond the spiral, or its wall pushes him into the raised lip of the ramp.
+    // Bury the end of a low wall under the high lip. A body on the bank
+    // then slides along its side instead of being pushed into the spiral.
+    const ramp = rampAt(x, z);
+    if (ramp !== null && ramp > root.top + STEP_UP && r >= RAMP.r1 - .5) return false;
+    return ramp !== null || land(x, z) < POOL.water;
   };
   let from = null;
   for (let i = 0; i <= n; i++) {
@@ -464,13 +533,31 @@ function offRamp(root) {
     if (free && from === null) from = t;
     if ((!free || i === n) && from !== null) {
       const to = free ? t : (i - 1) / n;
-      if (to - from > .05) parts.push({ ...root, x0: root.x0 + (root.x1 - root.x0) * from, z0: root.z0 + (root.z1 - root.z0) * from,
-        x1: root.x0 + (root.x1 - root.x0) * to, z1: root.z0 + (root.z1 - root.z0) * to });
+      if (to - from > .05) {
+        const part = { ...root, x0: root.x0 + (root.x1 - root.x0) * from, z0: root.z0 + (root.z1 - root.z0) * from,
+          x1: root.x0 + (root.x1 - root.x0) * to, z1: root.z0 + (root.z1 - root.z0) * to };
+        // The west root arches over the pool. Only the last knuckle reaches a
+        // wader at knee to head height. Its footprint is measured on GreatTree.
+        if (to === 1 && root === ROOT_MASS_ROOTS[0]) {
+          const dx = root.x1 - root.x0, dz = root.z1 - root.z0, len = Math.hypot(dx, dz);
+          const ux = dx / len, uz = dz / len;
+          part.x0 = root.x1 - ux * .29 - uz * .08;
+          part.z0 = root.z1 - uz * .29 + ux * .08;
+          part.x1 = root.x1 - ux * .12 - uz * .08;
+          part.z1 = root.z1 - uz * .12 + ux * .08;
+          part.w = 1.14;
+        }
+        parts.push(part);
+      }
       from = null;
     }
   }
   return parts;
 }
+
+// The east buttress flares at ground level under the upper spiral.
+const buttresses = ROOT_MASS_ROOTS.map(root => offRamp(root).map(rootWall));
+export const BANK_ROOT = buttresses[1].at(-1);
 
 export const EDGES = [
   // Only the trunks that stand in a room or by a way are walls: in the closed wood the land itself is the wall, and a
@@ -478,7 +565,7 @@ export const EDGES = [
   ...GIANTS.filter(([x, z, r]) => outside(x, z) < trunkWall(r) + 1).map(g => trunk(g)),
   ...ROOTS.walls.filter(w => outside(w.x, w.z) < 1),
   { x: ROOT_MASS.x, z: ROOT_MASS.z, r: ROOT_MASS.r, name: 'trunk' },
-  ...ROOT_MASS_ROOTS.flatMap(offRamp).map(rootWall).filter(w => outside(w.x, w.z) < 1),
+  ...buttresses.flat().filter(w => outside(w.x, w.z) < 1),
   ...GLADE_RIM.map(r => ({ ...rootWall(r), low: FLOOR - 3, name: 'rim' })),
   { x: ELDER.x, z: ELDER.z, r: ELDER.r, high: ELDER.top ?? 55.5, name: 'elder' },
   // Pip's stump stands as a low wall.
