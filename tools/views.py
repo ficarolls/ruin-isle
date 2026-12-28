@@ -136,6 +136,9 @@ def main():
     args = parser.parse_args()
     if not (args.root / 'index.html').is_file():
         parser.error(f'{args.root}/index.html is missing. Run node build.mjs --lab first.')
+    from build_stamp import describe, require
+    # The lab build of HEAD, unless another build is measured on purpose (--root): then its own commit is named.
+    print(f'build: {require(args.root) if args.root.resolve() == (ROOT / "dist-lab").resolve() else describe(args.root) + " (measured on purpose)"}', flush=True)
     url, results, over = server(args.root), [], []
     views = [v for v in VIEWS if not args.only or args.only in v[0]]
     with sync_playwright() as playwright:
