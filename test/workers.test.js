@@ -3,7 +3,7 @@ import test from 'node:test';
 import { runWorker, stopAll } from '../tools/workers.mjs';
 
 // tools/workers.mjs runs fights' workers so that none can stand still without a word (tools/fights.mjs).
-const file = name => new URL(`./workers/${name}.mjs`, import.meta.url);
+const file = name => new URL(`../tools/fixtures/workers/${name}.mjs`, import.meta.url);
 
 test('a worker\'s report comes back', async () => {
   assert.deepEqual(await runWorker(file('reports'), {}), { done: true });
