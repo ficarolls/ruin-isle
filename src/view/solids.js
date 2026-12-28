@@ -77,9 +77,9 @@ export function drawnAt(group, seeing, points, { at = 1, near = .3, open = [], f
     seeing.tris = { tris: new Float32Array(tris), names, bodies: new Uint32Array(bodies), cells };
   }
   const { tris, names, bodies, cells } = seeing.tris;
-  // The nearest triangle a horizontal ray from (x, y, z) along (dx, dz) meets within `far`: [distance, back face?, t].
+  // For each body the nearest triangle a horizontal ray from (x, y, z) along (dx, dz) meets within `far`: [distance, back face?, t].
   const cast = (x, y, z, dx, dz, far) => {
-    let best = null;
+    const hits = new Map();
     const seen = new Set();
     for (let s = 0; s <= far + CELL; s += CELL / 2) {
       const key = Math.floor((x + dx * s) / CELL) * 100003 + Math.floor((z + dz * s) / CELL);
@@ -100,14 +100,14 @@ export function drawnAt(group, seeing, points, { at = 1, near = .3, open = [], f
         const w = (dx * qx + dz * qz) * inv;
         if (w < 0 || u + w > 1) continue;
         const d = (e2x * qx + e2y * qy + e2z * qz) * inv;
+        const best = hits.get(bodies[t]);
         if (d <= 0 || d > far || best && d >= best[0]) continue;
         // The face's normal e1 x e2 along the ray: a back face is met from inside.
         const nx = e1y * e2z - e1z * e2y, nz = e1x * e2y - e1y * e2x;
-        best = [d, nx * dx + nz * dz > 0, t];
+        hits.set(bodies[t], [d, nx * dx + nz * dz > 0, t]);
       }
-      if (best && best[0] < s - CELL) break;
     }
-    return best;
+    return hits;
   };
   return points.map(([x, z, y]) => {
     if (fit) {
@@ -124,11 +124,17 @@ export function drawnAt(group, seeing, points, { at = 1, near = .3, open = [], f
     let name = null, exits = 0;
     for (const [dx, dz] of [[1, 0], [0, 1]]) {
       const a = cast(x, y + at, z, dx, dz, 16), b = cast(x, y + at, z, -dx, -dz, 16);
-      if (!fit && a && a[0] <= near) return [names[a[2]], 4];
-      if (!fit && b && b[0] <= near) return [names[b[2]], 4];
-      if (a?.[1] && b?.[1] && bodies[a[2]] === bodies[b[2]]) {
-        name ??= names[a[2]];
-        exits += 2;
+      if (!fit && near) for (const hits of [a, b]) {
+        for (const [distance, , t] of hits.values()) if (distance <= near) return [names[t], 4];
+      }
+      // A separate root between the point and the trunk's far side must not
+      // hide the exit from the enclosing trunk.
+      for (const [body, [, back, t]] of a) {
+        if (back && b.get(body)?.[1]) {
+          name ??= names[t];
+          exits += 2;
+          break;
+        }
       }
     }
     return exits ? [name, exits] : null;

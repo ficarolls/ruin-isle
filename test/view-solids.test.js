@@ -35,3 +35,14 @@ test('a narrow tip between heights and spokes touches the cylinder only within i
   tip.position.set(.2, 1.61, .07);
   assert.equal(here(tip, .35), null);
 });
+test('an inner obstacle cannot hide the far sides of an enclosing body', () => {
+  const group = new THREE.Group();
+  const trunk = new THREE.Mesh(new THREE.BoxGeometry(12, 6, 12));
+  trunk.name = 'trunk';
+  const root = new THREE.Mesh(new THREE.BoxGeometry(1, 4, 1));
+  root.position.x = 2;
+  const second = root.clone();
+  second.position.set(0, 0, 2);
+  group.add(trunk, root, second);
+  assert.deepEqual(here(group, .35), ['trunk', 4]);
+});
