@@ -517,7 +517,10 @@ function rootGround() { return (land(ROOT_MASS.x, ROOT_MASS.z) ?? FLOOR) - .4; }
 function offRamp(root) {
   const parts = [], n = 24, on = t => {
     const x = root.x0 + (root.x1 - root.x0) * t, z = root.z0 + (root.z1 - root.z0) * t, r = Math.hypot(x - GREAT_TREE.x, z - GREAT_TREE.z);
-    return r >= RAMP.r0 - root.w / 2 && r <= RAMP.r1 + root.w / 2 && rampAt(x, z) !== null;
+    if (r < RAMP.r0 - root.w / 2 || r > RAMP.r1 + root.w / 2) return false;
+    // Over the pool the root arches above the wader. Keep the same clearance
+    // beyond the spiral, or its wall pushes him into the raised lip of the ramp.
+    return rampAt(x, z) !== null || land(x, z) < POOL.water;
   };
   let from = null;
   for (let i = 0; i <= n; i++) {

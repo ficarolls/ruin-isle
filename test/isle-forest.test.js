@@ -489,6 +489,23 @@ test('every hand-placed point of the forest stands in a room or a way (or on a d
   assert.deepEqual(off, []);
 });
 
+test('a wader can run past the end of the bank root without entering it or being shoved', async () => {
+  const { createInspector } = await import('../src/lab/inspect.js');
+  const run = forestRun(7);
+  // From rest in the water below the blue lamps, along the lip of the spiral.
+  put(run, -134.95837923701572, -208.3547383651974, 11.380087186155938);
+  const inspect = createInspector(run), h = run.hero;
+  let longest = 0;
+  for (let i = 0; i < 44; i++) {
+    const { x, z } = h;
+    inspect.look(step(run, { x: -.8085495460786982, z: -.5884281022656304, run: true }));
+    longest = Math.max(longest, Math.hypot(h.x - x, h.z - z));
+  }
+  assert.deepEqual(inspect.faults, []);
+  assert.ok(longest <= run.tuning.hero.sprint / 60 + 1e-6, `shoved ${longest} m`);
+  assert.ok(h.x < -138 && h.z < -211, 'past the root');
+});
+
 test('a wader keeps his chest clear and can leave the pocket beside the walk-up root', () => {
   for (let x = POOL.x0; x <= POOL.x1; x += .25) for (let z = POOL.z0; z <= POOL.z1; z += .25) {
     assert.ok(land(x, z) + 1.2 > POOL.water, `submerged at ${x},${z}`);
