@@ -5,7 +5,7 @@ import * as THREE from 'three';
 import { BODY_GRID, body, bodyCorner, drawnBody } from '../../../../levels/isle/body.js';
 import { MEADOW } from '../meadow/full/land.js';
 import { HEARTH, built } from '../../../../levels/isle/hearth/land.js';
-import { PAVING, SQUARE } from '../../../../levels/isle/hearth/village.js';
+import { PAVING, ROADS, SQUARE } from '../../../../levels/isle/hearth/village.js';
 import { POOL_HEAD, POOL_LIGHT } from './pools.js';
 
 // The grid the rules read the Hearth's floor from (levels/isle/body.js): the same corners and triangles; what grows on
@@ -21,6 +21,18 @@ const TUFT_NEAR = 75, TREE_NEAR = 100, SHADOW_NEAR = 60, MOVE = 6;
 const FOREST_DEEP = { x: -100 };
 /** The trees' crowns as [x, z, from y, to y, radius], filled when the land is built: no place for the eye. */
 export const CROWNS = [];
+// The forest road out of the village and on to the wood's edge (the hunt's way home): no crown hangs over it, nor
+// within 5 m of its middle, so the follow eye behind a runner is never shut into the leaves (isle-hunt, 40adcc50).
+const ROAD = [...ROADS.find(r => r.to === 'forest').points, [-80, -212]];
+function fromRoad(x, z) {
+  let near = Infinity;
+  for (let i = 1; i < ROAD.length; i++) {
+    const [ax, az] = ROAD[i - 1], [bx, bz] = ROAD[i], dx = bx - ax, dz = bz - az;
+    const u = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz)));
+    near = Math.min(near, Math.hypot(x - ax - dx * u, z - az - dz * u));
+  }
+  return near;
+}
 /** Whether a point is inside a tree's crown on the Hearth's body. */
 export const inCrown = (x, y, z) => CROWNS.some(([cx, cz, lo, hi, r]) => y > lo && y < hi && (x - cx) ** 2 + (z - cz) ** 2 < r * r);
 const rand = seed => () => (seed = (seed * 1664525 + 1013904223) >>> 0) / 4294967296;
@@ -201,8 +213,10 @@ export function makeBodyLand(toon, pools) {
       const x = cx + (next() - .5) * 18, z = cz + (next() - .5) * 18, y = onBody(x, z);
       if (y === null || y < 2.2 || slope(x, z) > .6 || Math.hypot(x - HEARTH.x, z - HEARTH.z) < 40) continue;
       if (x > -34 + (next() - .5) * 20) continue;
-      const k = .8 + next() * .7, tall = k * (.85 + next() * .4);
-      trees.setMatrixAt(n++, m.compose(p.set(x, y - .3, z), q.setFromAxisAngle(Y, next() * 6.28), s.set(k, tall, k)));
+      // Its turn is drawn before the road may skip it, so every other tree keeps its place and turn.
+      const k = .8 + next() * .7, tall = k * (.85 + next() * .4), turn = next() * 6.28;
+      if (fromRoad(x, z) < 5 + 2.7 * k) continue;
+      trees.setMatrixAt(n++, m.compose(p.set(x, y - .3, z), q.setFromAxisAngle(Y, turn), s.set(k, tall, k)));
       // where its crowns are, for the eye (hearthView.eyeBlock): round the trunk out to 2.6 m, 2.2 to 6.8 m up
       CROWNS.push([x, z, y - .3 + 2.2 * tall, y - .3 + 6.8 * tall, 2.7 * k]);
     }
