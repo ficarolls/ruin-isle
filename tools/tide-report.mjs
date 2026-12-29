@@ -19,8 +19,15 @@ export function tideJobs(full) {
   return list;
 }
 
+function stats(batch) {
+  const times = batch.filter(r => r.won).map(r => r.seconds).sort((a, b) => a - b);
+  const wins = times.length, count = batch.length;
+  const median = wins ? (times[Math.floor((wins - 1) / 2)] + times[Math.floor(wins / 2)]) / 2 : null;
+  return { count, wins, winRate: count ? wins / count : null, median };
+}
+
 export function summarizeTide(runs, full, moves) {
-  const failures = [], rows = [], medians = [];
+  const failures = [], rows = [], orders = [], byOrder = new Map();
   for (const r of runs) {
     const key = `${r.entry} ${r.bot} seed ${r.seed}`;
     if (r.faults.length) failures.push(`${key}: inspector faults`);
@@ -30,25 +37,36 @@ export function summarizeTide(runs, full, moves) {
     }
     if (r.bot === 'masher' && r.counters) failures.push(`${key}: counter`);
   }
-  for (const { name } of TIDE_ENTRIES) {
+  for (const { name, lit } of TIDE_ENTRIES) {
     const group = runs.filter(r => r.entry === name);
     if (!full && !group.length) continue;
+    const order = lit.join('-');
+    if (!byOrder.has(order)) byOrder.set(order, []);
+    byOrder.get(order).push(...group);
     const unseen = moves.filter(move => !group.some(r => r.seen[move]));
     if (full && unseen.length) failures.push(`${name}: unseen ${unseen.join(', ')}`);
     for (const bot of bots) {
       const batch = group.filter(r => r.bot === bot);
       if (!full && !batch.length) continue;
-      const times = batch.filter(r => r.won).map(r => r.seconds).sort((a, b) => a - b);
-      const wins = times.length;
-      const median = wins ? (times[Math.floor((wins - 1) / 2)] + times[Math.floor(wins / 2)]) / 2 : null;
-      rows.push({ entry: name, bot, count: batch.length, wins, median, unseen });
+      const result = stats(batch);
+      rows.push({ order, entry: name, bot, ...result, unseen });
       if (!full) continue;
       if (batch.length !== 100 || new Set(batch.map(r => r.seed)).size !== 100 ||
           batch.some(r => !Number.isInteger(r.seed) || r.seed < 1 || r.seed > 100)) failures.push(`${name} ${bot}: expected seeds 1–100`);
-      if (bot === 'careful' && median !== null) medians.push(median);
-      if (bot === 'skilled' && (wins < 25 || wins > 50) || bot === 'masher' && wins > 5) failures.push(`${name} ${bot}: ${wins} wins`);
+      const { wins } = result;
+      if (bot === 'skilled' && (wins < 25 || wins > 50) || bot === 'masher' && wins > 5) {
+        failures.push(`${name} ${bot}: ${wins} wins outside the percentage band`);
+      }
     }
   }
-  if (full && Math.max(...medians) > Math.min(...medians) * 1.25) failures.push('Careful medians differ by more than 25%');
-  return { rows, failures };
+  // Pool the actual fights in each order, never the medians of its power combinations.
+  for (const [order, group] of byOrder) for (const bot of bots) {
+    const batch = group.filter(r => r.bot === bot);
+    if (full || batch.length) orders.push({ order, bot, combinations: new Set(batch.map(r => r.entry)).size, ...stats(batch) });
+  }
+  if (full) for (const [kind, table] of [['order', orders], ['combination', rows]]) {
+    const medians = table.filter(r => r.bot === 'careful' && r.median !== null).map(r => r.median);
+    if (Math.max(...medians) > Math.min(...medians) * 1.25) failures.push(`Careful ${kind} medians differ by more than 25%`);
+  }
+  return { orders, rows, failures };
 }

@@ -80,7 +80,23 @@ test('Tide report checks whole seed sets and per-entry bands, never rates a samp
   assert.equal(rows.length, 6000);
   assert.equal(tideJobs(false).length, 10);
   const check = () => summarizeTide(rows, true, tide.seen).failures;
-  assert.deepEqual(check(), []);
+  const report = summarizeTide(rows, true, tide.seen);
+  assert.deepEqual(report.failures, []);
+  assert.equal(report.rows.length, 20 * 3);
+  assert.equal(report.orders.length, 5 * 3);
+  const careful = report.orders.filter(r => r.bot === 'careful');
+  assert.deepEqual(careful.map(r => r.count), [800, 400, 400, 200, 200]);
+  assert.deepEqual(careful.map(r => r.combinations), [8, 4, 4, 2, 2]);
+  assert.equal(report.orders.find(r => r.order === 'meadow' && r.bot === 'skilled').wins, 375);
+  assert.equal(report.rows.find(r => r.entry === 'meadow:spear' && r.bot === 'skilled').winRate, .25);
+  // One long win in a second combination does not shift the median of the first three fights.
+  const sample = summarizeTide([rows[0], rows[1], rows[300]], false, tide.seen);
+  assert.deepEqual(sample.rows.map(r => r.median), [120, 150]);
+  assert.equal(sample.orders[0].median, 120);
+  const stretched = rows.map(r => r.entry.startsWith('meadow:') ? { ...r, seconds: 151 } : { ...r, seconds: 120 });
+  assert.deepEqual(summarizeTide(stretched, true, tide.seen).failures, [
+    'Careful order medians differ by more than 25%', 'Careful combination medians differ by more than 25%'
+  ]);
   assert.deepEqual(summarizeTide(rows.slice(0, 1), false, tide.seen).failures, []);
   rows[0].seconds = 119;
   rows[1].seconds = 241;
@@ -95,5 +111,6 @@ test('Tide report checks whole seed sets and per-entry bands, never rates a samp
   for (const row of rows.slice(300, 600)) { row.seconds = 151; row.seen = {}; }
   const errors = check().join('\n');
   for (const message of ['seed 1: win', 'seed 2: win', 'seed 3: win', '24 wins', '51 wins', '6 wins',
-    'seed 7: counter', 'seed 8: inspector', 'seed 9: common', 'expected seeds', 'unseen', 'medians']) assert.ok(errors.includes(message), message);
+    'seed 7: counter', 'seed 8: inspector', 'seed 9: common', 'expected seeds', 'unseen', 'combination medians']) assert.ok(errors.includes(message), message);
+  assert.ok(!errors.includes('order medians'));
 });
