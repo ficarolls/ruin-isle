@@ -450,12 +450,23 @@ void main() {
     group.add(tells.mesh);
     const listener = files.listener && body(toon, files.listener, 'listener', {
       // A great foe: seen through where she stands between the eye and him (light.js `see`).
-      see: true, uniforms: { uRestFade: { value: 0 }, uEars: { value: .4 }, uCracked: { value: 0 }, uOpening: { value: new THREE.Vector4(0, 0, 0, 0) } },
-      head: 'varying float vGlass; varying float vSick; uniform float uRestFade; uniform float uEars; uniform float uCracked; uniform vec4 uOpening;\n',
+      see: true, uniforms: { uRest: { value: new THREE.Vector4() }, uEars: { value: .4 }, uCracked: { value: 0 }, uOpening: { value: new THREE.Vector4(0, 0, 0, 0) } },
+      head: 'varying float vGlass; varying float vSick; uniform vec4 uRest; uniform float uEars; uniform float uCracked; uniform vec4 uOpening;\n',
       vertexHead: 'attribute float _glass; attribute float _sick;\n', vertex: 'vGlass = _glass; vSick = _sick;\n',
       // Thin the glass ears over a wide area, the rest only near the hero's silhouette.
       // A hoof close to his chest can otherwise cover him even through the shared half fade.
-      albedo: `if (uRestFade > 0. && hash1(floor(gl_FragCoord.xy)) < uRestFade) discard;
+      albedo: `if (uRest.w > 0.) {
+  // Under the overhang, looking at her rather than through her: keep the
+  // back and the feet solid. Only the nearer shell can cover his silhouette.
+  vec3 hero = (viewMatrix * vec4(uRest.xyz, 1.)).xyz;
+  vec3 shell = (viewMatrix * vec4(vAt, 1.)).xyz;
+  float beyond = dot(uOpening.xz - uRest.xz, uRest.xz - cameraPosition.xz) / max(.01, length(uRest.xz - cameraPosition.xz));
+  vec2 off = shell.xy * (hero.z / shell.z) - hero.xy;
+  float mask = 1. - smoothstep(.86, 1.24, length(off / vec2(.69, 1.16)));
+  float nearShell = mask * smoothstep(-.24, .16, shell.z - hero.z);
+  float fade = mix(1., nearShell, smoothstep(-1.8, 0., beyond));
+  if (hash1(floor(gl_FragCoord.xy)) < uRest.w * fade) discard;
+}
 if (uSee.w > 0.) {
   bool ear = vGlass > .5 || vAt.y > ${(HALL.y + 3.2).toFixed(1)};
   vec3 line = uSee.xyz - cameraPosition; float far = length(line); vec3 way = line / far;
@@ -635,10 +646,11 @@ diffuseColor.rgb = vec3(.25, .25, .29) * (.85 + .3 * vnoise(vAt.xz * 2. + vAt.y 
           const fade = restingFade(run, frame?.camera?.position);
           // The depth check must see the same holes as the picture. Outside
           // this fade keep the duel's separate, solid foe count unchanged.
-          if ((listener.uniforms.uRestFade.value > 0) !== (fade > 0)) {
+          const rest = listener.uniforms.uRest.value;
+          if ((rest.w > 0) !== (fade > 0)) {
             listener.group.traverse(o => { if (o.isMesh) o.material.userData.sightCut = fade > 0; });
           }
-          listener.uniforms.uRestFade.value = fade;
+          rest.set(run.hero.x, run.hero.y + .9, run.hero.z, fade);
           if (fade === 1) listener.group.visible = false;
         }
         if (listener && !indoor) listener.group.visible = tells.mesh.visible = false;
