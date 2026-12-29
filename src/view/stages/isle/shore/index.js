@@ -1176,6 +1176,33 @@ const WRECK_NAMES = new Set(['kettle', 'gull', 'barrow']);
 let built = null;
 const once = () => built ??= { land: landGeometry(), things: thingsGeometry(), distant: landGeometry(true) };
 
+// The coast is much wider than it is deep. Its bounding sphere reaches into
+// the forest even when the whole sheet misses both the eye and the sun.
+export function cullShoreLand(mesh) {
+  const box = new THREE.Box3().setFromBufferAttribute(mesh.geometry.attributes.position).expandByScalar(.5);
+  const clip = new THREE.Matrix4(), frustum = new THREE.Frustum();
+  function begin(body, camera) {
+    clip.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse).multiply(body.matrixWorld);
+    frustum.setFromProjectionMatrix(clip);
+    const range = body.geometry.drawRange, count = range.count;
+    if (!frustum.intersectsBox(box)) range.count = 0;
+    return count;
+  }
+
+  // Keep the hooks on each visit's meshes, never on the cached geometry.
+  // The sun can see a caster behind the camera, even before its twin arrives.
+  let count;
+  mesh.onBeforeRender = (_renderer, _scene, camera) => { count = begin(mesh, camera); };
+  mesh.onAfterRender = () => { mesh.geometry.drawRange.count = count; };
+  function caster(body) {
+    let shadowCount;
+    body.onBeforeShadow = (_renderer, _object, _camera, sun) => { shadowCount = begin(body, sun); };
+    body.onAfterShadow = () => { body.geometry.drawRange.count = shadowCount; };
+  }
+  caster(mesh);
+  mesh.addEventListener('childadded', ({ child }) => { if (child.userData.isShadowTwin) caster(child); });
+}
+
 /** The shore's floor as its depth texture for the sea's colours (water.js), from the rules' land. */
 const depthOnce = (() => { let t = null; return () => t ??= makeDepthTexture((x, z) => land(x, z) ?? -14); })();
 
@@ -1292,6 +1319,7 @@ export const shoreView = {
       vertexHead: 'attribute vec3 _tint;\nattribute float _pond;\n', vertex: 'vTint = _tint; vN = normalize(mat3(modelMatrix) * objectNormal); vPond = _pond;',
       uniforms: { ...tide, uTrenchInset: trenchInset, uWetMax: wetMax, uDawn: dawnOn, uFall: fall, uCutHero: cutHero }, albedo: FLOOR, after: FLOOR_LIGHT }));
     ground.name = 'shore-land';
+    cullShoreLand(ground);
     // The submerged banks cut windows for the camera. Preserve those cuts in the lab depth pass.
     ground.material.userData.sightCut = true;
     ground.castShadow = ground.receiveShadow = true;

@@ -9,7 +9,8 @@ import { floor } from '../src/levels/ground.js';
 import { LEVELS } from '../src/levels/index.js';
 import { createCamera } from '../src/camera.js';
 import { eyeFor } from '../src/view/stages/isle/camera.js';
-import { shoreView, GALLOWS } from '../src/view/stages/isle/shore/index.js';
+import { shoreView, GALLOWS, cullShoreLand } from '../src/view/stages/isle/shore/index.js';
+import { makeTwin } from '../src/view/shadows.js';
 import { BELLS, keepShore, notesOf, rampPose, readShore, shore } from '../src/levels/isle/shore/index.js';
 import { FLOATER, HOLE } from '../src/levels/isle/shore/land.js';
 import { FIELD, TIDE_HITS } from '../src/levels/isle/shore/tide-guardian.js';
@@ -17,6 +18,52 @@ import { BOTS, newMemory } from '../src/lab/bots.js';
 import { FIGHTS } from '../src/lab/fights.js';
 
 const isle = LEVELS.isle, eye = eyeFor(isle, [shoreView]);
+
+test('the coast tests sight and sunlight separately, before and after its shadow twin and on re-entry', () => {
+  const land = new THREE.BoxGeometry(4, 3, 5).toNonIndexed();
+  const lit = new THREE.OrthographicCamera(-5, 5, 5, -5, .1, 40);
+  lit.position.z = 10;
+  lit.updateMatrixWorld();
+  const away = lit.clone();
+  away.rotation.y = Math.PI;
+  away.updateMatrixWorld();
+  const dispose = land.dispose;
+  const draw = (body, camera, sun) => {
+    const g = body.geometry, range = g.drawRange, original = { ...range };
+    if (sun) body.onBeforeShadow(null, body, camera, sun, g);
+    else body.onBeforeRender(null, null, camera, g);
+    const count = range.count;
+    if (sun) body.onAfterShadow(null, body, camera, sun, g);
+    else body.onAfterRender(null, null, camera, g);
+    assert.equal(g.drawRange, range);
+    assert.deepEqual(range, original);
+    return count;
+  };
+  for (let i = 0; i < 2; i++) {
+    const mesh = new THREE.Mesh(land);
+    land.setDrawRange(3, 18);
+    cullShoreLand(mesh);
+    assert.equal(draw(mesh, away), 0);
+    assert.equal(draw(mesh, away, lit), 18);
+    assert.equal(draw(mesh, lit), 18);
+    assert.equal(draw(mesh, lit, away), 0);
+    // The worker hands back its own indexed mesh after the first shadow pass.
+    const twin = makeTwin(mesh, Uint32Array.from([0, 1, 2, 3, 4, 5]));
+    mesh.add(twin);
+    twin.geometry.setDrawRange(3, 3);
+    assert.equal(draw(twin, lit, away), 0);
+    assert.equal(draw(twin, away, lit), 3);
+    twin.visible = false;
+    mesh.castShadow = true;
+    assert.equal(draw(mesh, away, lit), 18);
+    assert.equal(draw(mesh, lit, away), 0);
+    land.setDrawRange(0, Infinity);
+    assert.equal(draw(mesh, away), 0);
+    assert.equal(draw(mesh, lit), Infinity);
+    assert.equal(land.dispose, dispose);
+    land.dispose();
+  }
+});
 
 test('before the first visit and after loading, the bow light follows the deck even without a cached pose', () => {
   const run = createRun({ level: 'isle', seed: 7 });
