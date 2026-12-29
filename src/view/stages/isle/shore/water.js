@@ -6,6 +6,7 @@
 import * as THREE from 'three';
 import { AIR, NOISE, shared } from '../../../light.js';
 import { CROWN, HALL, LEDGE, TRENCH } from '../../../../levels/isle/shore/land.js';
+import { LEVEL, WALL } from '../../../../levels/isle/shore/tide.js';
 
 /** The bay's band of the sea: full tide inside, none at its rim (where it meets the open sea's grid at y 0). */
 export const BAND = { x0: -264, x1: 264, z0: -540, z1: -290 };
@@ -113,6 +114,7 @@ export function seaGrid(cell = 4, size = 2400, coarse = 48, centre = { x: 0, z: 
       index.push(mid, at(q[0], q[1]), at(p[0], p[1]));
     }
   }
+  const prefix = index.length;
   // The 4 m rows miss some 50 m corners. Use those same corner vertices on
   // both sides of the rim, splitting only the triangles that touch them.
   const cuts = (fine, coarse) => fine.slice(1).map((end, i) => coarse.find(v => v > fine[i] && v < end));
@@ -131,8 +133,31 @@ export function seaGrid(cell = 4, size = 2400, coarse = 48, centre = { x: 0, z: 
   const geometry = new THREE.BufferGeometry();
   geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
   geometry.setIndex(index);
+  geometry.userData.bay = {
+    prefix,
+    box: new THREE.Box3(
+      new THREE.Vector3(fx[0] - centre.x, LEVEL.low, fz[0] - centre.z),
+      new THREE.Vector3(fx.at(-1) - centre.x, LEVEL.high + WALL.crest, fz.at(-1) - centre.z)
+    ).expandByScalar(.5)
+  };
   geometry.computeBoundingSphere();
   return geometry;
+}
+
+// All open water, including the fans along the bay, precedes the fine cells.
+// Intersect the requested range with that prefix only while the bay is out of sight.
+export function cullSeaBand(sea) {
+  const clip = new THREE.Matrix4(), eye = new THREE.Frustum();
+  let count;
+  sea.onBeforeRender = (_renderer, _scene, camera, geometry) => {
+    const { prefix, box } = geometry.userData.bay, range = geometry.drawRange;
+    count = range.count;
+    clip.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse).multiply(sea.matrixWorld);
+    if (!eye.setFromProjectionMatrix(clip).intersectsBox(box)) {
+      range.count = Math.max(0, Math.min(count, prefix - range.start));
+    }
+  };
+  sea.onAfterRender = (_renderer, _scene, _camera, geometry) => { geometry.drawRange.count = count; };
 }
 
 /**
@@ -140,6 +165,7 @@ export function seaGrid(cell = 4, size = 2400, coarse = 48, centre = { x: 0, z: 
  * the shore's box comes from the shore's floor. Returns nothing; the material keeps its name and its colours.
  */
 export function tideSea(sea, depthTexture) {
+  cullSeaBand(sea);
   const m = sea.material;
   tide.uShoreDepth.value = depthTexture;
   Object.assign(m.uniforms, tide);
