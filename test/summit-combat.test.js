@@ -5,7 +5,7 @@ import { SOUNDS } from '../src/sound/effects.js';
 import { createInspector } from '../src/lab/inspect.js';
 import { shape } from '../src/arsenal.js';
 import { targetable } from '../src/blows.js';
-import { guardianSpec } from '../src/guardian.js';
+import { guardianSpec, movesFor } from '../src/guardian.js';
 import { harm } from '../src/harm.js';
 import { answerHelp, keepIsle, talePhase } from '../src/story.js';
 import { nameFall } from '../src/app/book.js';
@@ -303,7 +303,7 @@ test('Only rolling through Dawn earns M3 in its normal opening', () => {
     if (answer === 'ward') assert.ok(events.some(e => e.type === 'ward'));
     if (answer === 'nib') assert.ok(r.story.nib);
     if (answer === 'hit') assert.equal(h.hearts, 7);
-    assert.equal(g.stateTicks, answer === 'rest' ? 54 : 32);
+    assert.equal(g.stateTicks, answer === 'rest' ? 36 : 32);
     if (answer !== 'roll') {
       assert.equal(g.state, 'open', answer);
       continue;
@@ -396,7 +396,7 @@ test('One audible strike per swing, including a miss, a late contact and a broke
     assert.equal(inspector.seen['guardian:rush'], 1);
     assert.equal(strikes(events).length, miss ? 18 : 5);
     assert.equal(events.filter(e => e.type === 'contactEnd').length, miss ? 0 : 1);
-    assert.equal(r.hero.hearts, miss ? 9 : 8);
+    assert.equal(r.hero.hearts, miss ? 9 : 7);
     assert.equal(audible(events).length, 1);
     assert.equal(SOUNDS.strike.choose(audible(events)[0]), 'strikeWarden');
     assert.ok(!('follow' in strikes(events)[0]));
@@ -418,4 +418,77 @@ test('One audible strike per swing, including a miss, a late contact and a broke
   const pillars = strikes(until(king, 124));
   assert.equal(audible(pillars).length, 4);
   assert.ok(pillars.every(e => !('follow' in e)));
+});
+
+test('Halden shows the actual opening weapon and leaves the native close choices intact', () => {
+  const r = duel(), [g] = r.enemies, spec = guardianSpec(g);
+  assert.equal(spec.rest, 36);
+  assert.equal(spec.tire, 3);
+  assert.equal(spec.vulnerable, 1.5);
+  for (const part of [0, 1, 2]) {
+    g.part = part;
+    assert.deepEqual(movesFor(r, g, .71), spec.parts[part].moves);
+    assert.ok(movesFor(r, g, 7).includes('rush'));
+    assert.ok(!movesFor(r, g, 7.01).includes('rush'));
+    g.last = 'rush';
+    assert.ok(!movesFor(r, g, .71).includes('rush'));
+    g.last = null;
+  }
+  for (const [move, weapon] of [['pair', 'sword'], ['exchange', 'sword'], ['rush', 'spear'], ['plunge', 'hammer']]) {
+    const a = tell(move, .71), [e] = a.enemies;
+    for (const mark of a.marks.filter(m => m.move === 'lunge')) {
+      assert.equal(mark.amount, 2);
+      assert.equal(mark.glintColor, 'white');
+      const pose = e.path[mark.total];
+      assert.ok(Math.abs(mark.length - Math.hypot(pose.x - mark.x, pose.z - mark.z) - pose.tip) < 1e-6);
+    }
+    for (let i = 0; i < STANCE; i++) {
+      assert.equal(e.weapon, weapon);
+      step(a);
+    }
+  }
+});
+
+test('Only two completed counters in the second part prompt one hammer, with a fresh count after retry', () => {
+  const r = duel(), [e] = r.enemies;
+  const wait = n => { for (let i = 0; i < n; i++) step(r); };
+  const answer = () => {
+    step(r, { strike: true });
+    wait(32);
+    step(r, { jump: true, jumpHeld: true });
+    wait(4);
+    step(r, { strike: true });
+    wait(45);
+  };
+  until(r, 60, { z: -1 });
+  for (let i = 0; i < 5; i++) {
+    assert.equal(e.move, i % 2 ? 'rush' : 'pair');
+    wait(i ? 17 : 29);
+    answer();
+    assert.equal(e.parries, undefined);
+  }
+  wait(83);
+  assert.equal(e.part, 1);
+  answer();
+  assert.equal(e.parries, 1);
+  const retry = structuredClone(r);
+  retry.hero.hearts = 0;
+  step(retry);
+  until(retry, retry.tick + retry.tuning.stage.retry);
+  assert.equal(retry.enemies[0].part, 0);
+  assert.equal(retry.enemies[0].parries, undefined);
+  assert.ok(!retry.enemies[0].answered);
+  wait(17);
+  assert.equal(e.parries, 1);
+  answer();
+  assert.equal(e.parries, 2);
+  assert.equal(e.move, 'plunge');
+  assert.equal(e.weapon, 'hammer');
+  assert.equal(e.moveTick, 791);
+  assert.equal(guardianSpec(e).pick(r, e), null);
+  assert.equal(r.hero.hearts, 9);
+  harm(r, e, { amount: 1e6, by: 'hero', way: 'blow', move: 'dawn' }, []);
+  until(r, r.tick + 1);
+  assert.equal(e.state, 'shift');
+  assert.ok(!e.answered && !e.parries);
 });

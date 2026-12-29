@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { STANCE } from '../../../levels/summit/teacher.js';
 
 // Block poses belong to the stage, as do the other island guardians.
 // The smoke in flight has no solid centre. The stationary smoke holds a sun.
@@ -23,7 +24,8 @@ export function duel(temple, block) {
   const sun = block(0, 1.5, .48, .9, .9, .9, light, true, veil);
   const shaft = block(.47, .9, .4, .08, .08, 1.25, light, true, body);
   const hammer = block(.47, .7, .98, .5, .5, .4, gold, true, body);
-  const bar = block(0, 2.44, 0, 1.45, .08, .12, 0xff5668, true, body);
+  const tip = block(0, 0, 0, .21, .21, .42, 0x8cecff, true, body);
+  tip.rotation.z = Math.PI / 4;
   const open = block(0, 2.24, 0, .66, .09, .14, 0x77ffe6, true, body);
   return run => {
     const g = run.enemies.find(e => e.guardian);
@@ -44,16 +46,29 @@ export function duel(temple, block) {
     const scale = king ? 2 : 1;
     const low = wait || ['open', 'stun', 'shift'].includes(g?.state);
     body.scale.set(scale, scale * (low ? .66 : 1), scale);
-    bar.visible = !!g && !wait;
-    bar.scale.x = g ? 1.45 * g.hp / g.maxHp : 0;
     open.visible = !wait && ['open', 'stun'].includes(g?.state);
     cloak.visible = !king && (run.stepName === 'dawn' || run.story.n === 4);
     coat.visible = !cloak.visible;
     lamp.visible = king && run.stepName !== 'crown';
     shaft.visible = !king && !wait;
-    const weapon = g?.state === 'tell' && (g.weapon ?? g.path?.find(Boolean)?.weapon);
-    shaft.scale.z = weapon === 'spear' ? 2.35 : 1.25;
-    shaft.position.z = shaft.scale.z / 2;
+    const telling = g?.state === 'tell', weapon = telling && g.weapon;
+    const braced = telling && g.stateTick < STANCE;
+    const spear = weapon === 'spear', raised = weapon === 'hammer' && braced;
+    const aim = spear && !braced;
+    // Keep the shaft above Tavi's shoulder. On the way out the point stops
+    // at the actual end of this tick's reach, even against the rim.
+    const length = spear ? 2.35 : 1.25;
+    const pitch = raised ? Math.PI / 2 : spear && braced ? 1.15 : 0;
+    const height = aim ? 1.56 : 1;
+    const reach = g?.path?.[g.stateTick]?.tip ?? 1.2;
+    const end = aim ? reach : .18 + length * Math.cos(pitch);
+    shaft.rotation.set(-pitch, braced && weapon === 'sword' ? .87 : 0, 0);
+    shaft.scale.z = length;
+    shaft.position.set(.61, height + length * Math.sin(pitch) / 2, end - length * Math.cos(pitch) / 2);
     hammer.visible = shaft.visible && weapon === 'hammer';
+    hammer.position.set(.61, height + length * Math.sin(pitch), end);
+    tip.visible = shaft.visible && spear;
+    tip.position.set(.61, height + length * Math.sin(pitch), end);
+    tip.rotation.x = -pitch;
   };
 }

@@ -36,13 +36,16 @@ export function frames(run, e, cast) {
       path[t] = { crosses, x: actor.x, z: actor.z, lift: plunge && t < first ? 2 * (first - t) / wind : 0, weapon: move.weapon };
       if (t < first || t >= first + active || plunge && t !== first) continue;
       const color = plunge || light || move.name === 'crack' ? 'violet' : 'white';
-      marks.push({ ...shape(keeper, move, actor, from), ...blowSpan(actor.y), id: run.nextId++, enemyId: e.id,
+      const area = shape(keeper, move, actor, from);
+      if (move.motion === 'lunge') path[t].tip = Math.max(0, area.length - Math.hypot(actor.x - from.x, actor.z - from.z));
+      marks.push({ ...area, ...blowSpan(actor.y), id: run.nextId++, enemyId: e.id,
         cast, swing, move: move.name, t: 0, total: t, due: run.tick + t, glintColor: color, follow: t !== first,
-        amount: color === 'white' ? 1 : 2, body: !light, ...(light ? { release: run.tick + first } : {}) });
+        amount: color === 'violet' || move.name === 'lunge' ? 2 : 1, body: !light, ...(light ? { release: run.tick + first } : {}) });
     }
     start = first + active + rest;
   }
   e.path = path;
+  e.weapon = path[STANCE].weapon;
   return { marks, total: start };
 }
 
@@ -67,15 +70,21 @@ export function partBodies(run, e) {
   }
 }
 
-// M3 belongs to the player who rolled through this Dawn. A ward, Nib,
-// a previous wound or simply being outside the light never earns it.
-export function dawnAnswer(run, e, events) {
+export function teacherAnswer(run, e, events) {
+  // Only completed counters in the second part earn a single change of rhythm.
+  if (e.part !== 1 || e.state === 'shift' || e.state === 'awake') {
+    delete e.parries;
+    delete e.answered;
+  } else if (!e.answered && events.some(a => a.type === 'counter' && a.id === e.id)) {
+    e.parries = (e.parries ?? 0) + 1;
+  }
   const h = run.hero;
   // His opening still expires on time. Only the start of another stance
   // waits until the player can answer it, including the first free tick.
   if (h.state === 'strike' && h.move?.name === 'finish' && h.finishId === e.id) {
     e.calm = Math.max(e.calm ?? 0, run.tick + 2);
   }
+  // Only rolling through Dawn earns M3, never a ward, Nib or an earlier wound.
   if (e.move !== 'dawn') return;
   if (e.state === 'tell' && h.state === 'dash' && h.roll && h.stateTick < run.tuning.dash.guard &&
       !h.immune && events.some(a => a.type === 'contactEnd' && a.cast === e.cast)) e.rolledAt = e.moveTick;
@@ -90,18 +99,25 @@ export const teacher = {
   name: 'halden', hp: 930, radius: .35, tall: 2, speed: 3.6, shift: 90, armor: .1,
   // A light series ends in a short guard. Every third completed series leaves
   // him open, as do both heavy moves. A counter still wins the full opening.
-  link: 0, recover: 12, rest: 54,
+  link: 0, recover: 12, rest: 36,
   parts: [
     { moves: ['pair', 'rush'] },
     { below: 2 / 3, moves: ['pair', 'exchange', 'rush'] },
     { below: 1 / 3, moves: ['exchange', 'plunge', 'dawn', 'rush'] }
   ],
-  moves: { pair: attack(3, 0), exchange: attack(3.5, 0), rush: attack(7.5, 0, 3), plunge: attack(3.6, 32), dawn: attack(9, 32) },
+  moves: { pair: attack(3, 0), exchange: attack(3.5, 0), rush: attack(7, 0), plunge: attack(3.6, 32), dawn: attack(9, 32) },
   frames,
+  pick(run, e) {
+    if (e.part === 1 && !e.answered && e.parries >= 2 && Math.hypot(run.hero.x - e.x, run.hero.z - e.z) <= teacher.moves.plunge.far) {
+      e.answered = true;
+      return 'plunge';
+    }
+    return null;
+  },
   drive(run, e) {
     const p = e.path[e.stateTick];
     if (p) {
-      const { crosses, ...pose } = p;
+      const { crosses, tip, ...pose } = p;
       Object.assign(e, pose);
       if (crosses) e.passHero = true;
     }
