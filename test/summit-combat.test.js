@@ -1,6 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createRun, step } from '../src/sim.js';
+import { SOUNDS } from '../src/sound/effects.js';
+import { createInspector } from '../src/lab/inspect.js';
 import { shape } from '../src/arsenal.js';
 import { targetable } from '../src/blows.js';
 import { guardianSpec } from '../src/guardian.js';
@@ -372,4 +374,43 @@ test('Halden waits only for his own finish and never carries it into retry or le
       assert.ok(step(r).some(e => e.type === 'tell'));
     }
   }
+});
+
+test('One audible strike per swing, including a miss, a late contact and a broken series', () => {
+  const strikes = events => events.filter(e => e.type === 'strike');
+  const audible = events => strikes(events).filter(e => SOUNDS.strike.choose(e).length);
+  for (const miss of [true, false]) {
+    const r = duel(), [g] = r.enemies, inspector = createInspector(r), events = [];
+    Object.assign(r.hero, { x: g.x, z: g.z + 7, fx: 0, fz: -1 });
+    for (let i = 0; i < 118; i++) {
+      const batch = step(r, miss ? { x: 1 } : {});
+      inspector.look(batch);
+      events.push(...batch);
+    }
+    assert.deepEqual(inspector.faults, []);
+    assert.equal(inspector.seen['guardian:rush'], 1);
+    assert.equal(strikes(events).length, miss ? 18 : 5);
+    assert.equal(events.filter(e => e.type === 'contactEnd').length, miss ? 0 : 1);
+    assert.equal(r.hero.hearts, miss ? 9 : 8);
+    assert.equal(audible(events).length, 1);
+    assert.equal(SOUNDS.strike.choose(audible(events)[0]), 'strikeWarden');
+    assert.ok(!('follow' in strikes(events)[0]));
+    for (const e of strikes(events).slice(1)) {
+      assert.equal(e.follow, true);
+      assert.deepEqual(SOUNDS.strike.choose(e), []);
+    }
+  }
+  const combo = tell('exchange');
+  const attacks = until(combo, 126, { x: 1 });
+  assert.equal(audible(attacks).length, 4);
+  const stopped = tell('exchange');
+  until(stopped, 30);
+  step(stopped, { strike: true });
+  const cut = until(stopped, 90);
+  assert.ok(cut.some(e => e.type === 'counter'));
+  assert.equal(audible(cut).length, 1);
+  const king = tell('pillars', 5, 'king');
+  const pillars = strikes(until(king, 124));
+  assert.equal(audible(pillars).length, 4);
+  assert.ok(pillars.every(e => !('follow' in e)));
 });

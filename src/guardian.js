@@ -244,7 +244,7 @@ export function guardianImpacts(run, meet, events) {
       mark.t = run.tick - mark.due + mark.total;
       if (run.tick !== mark.due) continue;
       mark.done = true;
-      events.push({ type: 'strike', id: e.id, enemyType: 'guardian', guard: e.guard, move: e.move, ...position(mark), r: mark.r, cast: mark.cast });
+      events.push({ type: 'strike', id: e.id, enemyType: 'guardian', guard: e.guard, move: e.move, ...position(mark), r: mark.r, cast: mark.cast, ...(mark.follow ? { follow: true } : {}) });
       // A low sweep fills only the heights near the ground: a jump goes over it.
       if (touches(mark, hero, tuning.hero.radius)) {
         e.landed = mark.cast;

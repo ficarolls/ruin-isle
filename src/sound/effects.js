@@ -818,7 +818,7 @@ export const SOUNDS = {
   step: null, // This marks a level change. Feet are driven by movement.
   stone: fixed('stone', 3),
   // A Warden stone's strike lands on the same tick as its `stone` event, which alone speaks for it.
-  strike: sound(e => e.enemyType === 'shadow' ? shadowStrike[e.move] : e.enemyType === 'warden' && e.move === 'stones' ? noSound : strikeBy[e.enemyType], 3),
+  strike: sound(e => e.follow ? noSound : e.enemyType === 'shadow' ? shadowStrike[e.move] : e.enemyType === 'warden' && e.move === 'stones' ? noSound : strikeBy[e.enemyType], 3),
   // The meadow chooses by `index`; the Keeper's blows by `move`.
   swing: sound(e => keeperSwings[e.move] ? keeperSwings[e.move][Number(!!e.fire)] : (swings[e.index] ?? swings[0])[Number(!!e.cut) + (e.fire ? 2 : 0)], 2),
   tell: sound(e => e.enemyType === 'shadow' ? shadowTell[e.move] : tellBy[e.enemyType], 3),

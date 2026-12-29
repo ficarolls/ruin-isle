@@ -338,3 +338,14 @@ test('a press during the first render shares the worker and never catches up a m
   assert.equal(sound.gaps().late, 1);
   assert.ok(sound.memory() <= PCM_LIMIT);
 });
+
+test('The active frames after a spear strike neither start voices nor ask for missing sounds', async () => {
+  const sound = open();
+  sound.scene('silence', { level: 'isle' });
+  await sound.settled();
+  const strike = { type: 'strike', enemyType: 'guardian', move: 'rush' };
+  sound.event(strike);
+  for (let i = 1; i < 18; i++) sound.event({ ...strike, follow: true });
+  assert.equal(sound.heard().strikeWarden, 1);
+  assert.deepEqual(sound.gaps(), { missing: 0, late: 0, last: null });
+});
