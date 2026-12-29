@@ -13,6 +13,7 @@ import { GROUPS as CAVE_GROUPS } from '../levels/isle/cave/script.js';
 import { GROUPS } from '../levels/isle/forest/script.js';
 import { GROUPS as SHORE_GROUPS } from '../levels/isle/shore/script.js';
 import { ring as ringTide } from '../levels/isle/shore/tide.js';
+import { enterTide } from './tide.js';
 import { addGuardian, woken } from '../guardian.js';
 import './trial.js';
 
@@ -383,7 +384,8 @@ function shoreGroup(group, fires) {
  * Dawn taken; the fight begins as he stands on its floor (shore/fight.js). Won when she wakes.
  */
 function tideFight(fires = 1) {
-  return { setup(options) {
+  return { setup(options, entry) {
+    if (entry !== undefined) return enterTide(options, entry);
     const run = createRun({ ...options, level: 'isle' });
     run.tale.phase = 'isle';
     run.lit = [...SHORE_BEFORE[fires]];
@@ -470,11 +472,11 @@ function threatOf(run) {
 
 export const LOADOUTS = { 0: [], 2: ['heart', 'ward'], 5: ['heart', 'ward', 'fleet', 'luck', 'quick'] };
 
-export function playFight(name, bot, seed, { tuning, loadout, onTick } = {}) {
+export function playFight(name, bot, seed, { tuning, loadout, onTick, entry } = {}) {
   const fight = Object.hasOwn(FIGHTS, name) && FIGHTS[name];
   if (!fight) throw new Error(`Unknown fight ${name}`);
   if (!Object.hasOwn(BOTS, bot)) throw new Error(`Unknown bot ${bot}`);
-  const run = fight.setup({ seed, tuning, loadout }), memory = newMemory(seed), inspector = createInspector(run);
+  const run = fight.setup({ seed, tuning, loadout }, entry), memory = newMemory(seed), inspector = createInspector(run);
   const player = fight.answer && ['careful', 'skilled'].includes(bot) ? run => drillInput(run, fight.answer) : fight.travel ? travel(bot) : BOTS[bot];
   let seconds = 0, duel = 0, given = 0, threat = 0, won = false;
   const blows = new Map();                                 // each blow of the Shadow: did it land
