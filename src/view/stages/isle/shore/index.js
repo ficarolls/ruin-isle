@@ -897,10 +897,28 @@ export const GALLOWS = (() => {
 })();
 // The lip is rolled inwards. The shaded inner bell and the relief on the
 // outside move on the same pivot, including when the bell only nods.
+// A rising swell over a still waterline. Cast it into the flood bell
+// and paint it large on both sides of the ship. These are local coordinates
+// so the two strokes stay put when the bell swings and the ship rolls.
+const SWELL = /* glsl */`
+float swellMark(vec2 p) {
+  float x = abs(p.x);
+  float rise = .53 - .76 * smoothstep(.04,.72,x);
+  float ink = min(abs(p.y - rise), abs(p.y + .73));
+  return (1. - smoothstep(.078,.232,ink)) * (1. - smoothstep(.83,.98,x));
+}
+`;
+const HULL_MARK = /* glsl */`
+if (abs(vHull.x) > ${FLOATER.beam / 2 - .065} && abs(vHull.z - 2.6) < 2. && vHull.y < .86 && vHull.y > -.42) {
+  vec2 p = vec2((vHull.z - 2.6) / 1.98, (vHull.y - .31) / .72);
+  outgoingLight = mix(outgoingLight, vec3(1.48,.76,.13), swellMark(p));
+}`;
+
 const CAST = /* glsl */`
 if (vTint.r > .4) {
   float band = vBell.y + 1.;
-  float angle = atan(vBell.x, vBell.z) * 6.;
+  float heading = atan(vBell.x, vBell.z + .00001);
+  float angle = heading * 6.;
   float crown = .374 + .056 * sin(angle) + .017 * sin(2. * angle - 1.);
   float seam = abs(band - crown);
   float wave = 1. - smoothstep(.013,.023, seam);
@@ -910,7 +928,14 @@ if (vTint.r > .4) {
   vec3 bronze = mix(vec3(.077,.155,.117), vTint * vec3(1.,.85,.68), smoothstep(.16,.47,patina));
   bronze *= .79 + .38 * pits;
   bronze *= 1. - .63 * (1. - smoothstep(.02,.038,seam));
-  diffuseColor.rgb = mix(bronze, vec3(.91,.56,.175), max(wave,step(.69,vTint.r)));
+  if (uFlood) {
+    float turn = fract((heading - .25) * .477465 + .5) * 2. - 1.;
+    float mark = swellMark(vec2(turn, (band - .571) / .317));
+    diffuseColor.rgb = mix(bronze * .45, vec3(.054,.039,.023), smoothstep(.18,.24,band) * (1. - smoothstep(.85,.91,band)));
+    glow += vec3(1.48,.76,.13) * mark;
+  } else {
+    diffuseColor.rgb = mix(bronze, vec3(.91,.56,.175), max(wave,step(.69,vTint.r)));
+  }
 }`;
 const POLISH = /* glsl */`
 if (vTint.r > .4) {
@@ -943,7 +968,10 @@ function makeBells(tinted) {
     const yoke = tint(new THREE.BoxGeometry(r * .7, .12, .16).translate(0, drop, 0).toNonIndexed(), TINT.deck);
     // High and low tide each leave a pair of bronze lines. Let a broken
     // green patina lie in the hollows, away from the polished edges.
-    const bands = [[.416, .9], [.522, .54], [.592, .26], [.75, .085], [.81, .035]].map(([radius, up], i) => {
+    const flood = name === 'high';
+    const rings = [[.416, .9], [.522, .54], [.592, .26], [.75, .085], [.81, .035]];
+    const bands = rings.flatMap(([radius, up], i) => {
+      if (flood && i === 1) return []; // Leave the face free for the gilt wave.
       const profile = [[.01,-.014],[.039,-.009],[.038,.014],[-.018,.025]];
       const g = new THREE.LatheGeometry(profile.map(([dr, dy]) => new THREE.Vector2((radius + dr) * r * 1.15, (up + dy - 1) * tall)), 24).toNonIndexed();
       return tint(g, i === 1 || i === 3 ? [.105,.115,.09] : [.76,.47,.16]);
@@ -952,10 +980,10 @@ function makeBells(tinted) {
       new THREE.Vector2(x * r * 1.15, (y - 1) * tall)), 24).toNonIndexed();
     const mesh = new THREE.Mesh(mergeGeometries([...bands, tint(lining, [.098,.054,.027]), tint(shell, BRONZE), tint(loop, TINT.iron), tint(clapper, TINT.iron), ...straps, yoke]),
       cutMaterial(tinted, 'shore-bell', {
-        head: 'varying vec3 vTint, vN, vBell;\n',
+        head: 'varying vec3 vTint, vN, vBell; uniform bool uFlood;\n' + SWELL,
         vertexHead: 'attribute vec3 _tint; uniform float uBellHeight;\n',
         vertex: 'vTint = _tint; vN = normalize(mat3(modelMatrix) * objectNormal); vBell = position / uBellHeight;',
-        uniforms: { uBellHeight: { value: tall } },
+        uniforms: { uBellHeight: { value: tall }, uFlood: { value: flood } },
         ash: false, albedo: PLAIN + CAST, after: POLISH
       }, false));
     mesh.castShadow = true;
@@ -1247,7 +1275,11 @@ export const shoreView = {
     crest.name = 'shore-crest';
     crest.frustumCulled = false;
     group.add(ring.mesh, horizon, crest);
-    const floater = new THREE.Mesh(bridgeGeometry(), tinted('shore-floater'));
+    const floater = new THREE.Mesh(bridgeGeometry(), tinted('shore-hull', {
+      head: 'varying vec3 vTint, vN, vHull;\n' + SWELL,
+      vertex: 'vTint = _tint; vN = normalize(mat3(modelMatrix) * objectNormal); vHull = position;',
+      after: HULL_MARK
+    }));
     floater.name = 'shore-floater';
     floater.castShadow = floater.receiveShadow = true;
     group.add(floater);
