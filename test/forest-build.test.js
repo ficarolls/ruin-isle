@@ -203,10 +203,11 @@ test('the forest land builds whole, inside and from outside', async t => {
     assert.ok(took < 6000, `the forest land took ${Math.round(took)} ms to build`);
     group.traverse(o => { if (o.isMesh) assert.ok(o.geometry?.attributes?.position?.count > 0, `${o.name} has no geometry`); });
     land.update({ hero: { x: -110, y: 14, z: -219 }, part: 'forest', lit: [], tick: 1 });
-    await t.test('the forest draws its original meshes while the three bank surfaces prepare in slices', () => {
-      const meshes = ['forest-land', 'forest-gold', 'forest-small'].map(name => group.getObjectByName(name));
+    await t.test('the forest draws its original meshes while the four bank surfaces prepare in slices', () => {
+      const meshes = ['forest-land', 'forest-gold', 'forest-small', 'forest-rims'].map(name => group.getObjectByName(name));
       const old = meshes.map(o => o.geometry.index);
       assert.ok(old[2]);
+      assert.ok(old[3] && meshes[3].castShadow);
       let slices = 0;
       for (const _ of land.prepare()) {
         slices++;
@@ -224,8 +225,10 @@ test('the forest land builds whole, inside and from outside', async t => {
         assert.equal(g.index.count, n);
         assert.ok(g.drawRange.count > 0 && g.drawRange.count < n);
         o.onAfterRender();
+        if (o.castShadow) o.onBeforeShadow(null, null, camera, camera);
         assert.equal(g.index, old[i]);
         assert.deepEqual(g.drawRange, { start: 0, count: Infinity });
+        if (o.castShadow) o.onAfterShadow(null, null, camera, camera);
       });
     });
     await t.test('the blocked feet meet a drawn bank, with clear ground just outside', () => {

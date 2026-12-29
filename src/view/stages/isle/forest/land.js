@@ -1487,6 +1487,8 @@ export async function buildLand(group, toon, files, phone = false) {
       yield* prepareStrips(gold, 'z');
       // A whole strip of reeds spans the wood diagonally in a turn by the bank.
       yield* prepareStrips(small, 'x', 32);
+      // Keep the trunks around other rooms out of a narrow view along the rim.
+      yield* prepareStrips(closed, 'x', 8);
     },
     /** Whether the eye's hero is outside the wood (its hill drawn), after the last update. */
     get out() { return wasOut === true; },
