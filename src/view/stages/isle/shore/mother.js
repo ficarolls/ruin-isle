@@ -3,7 +3,7 @@
 import * as THREE from 'three';
 import { depth } from '../../../light.js';
 import { clone } from 'three/addons/utils/SkeletonUtils.js';
-import { FIELD, LEAD, TIDE_HITS, burstLift } from '../../../../levels/isle/shore/tide-guardian.js';
+import { FIELD, LEAD, TAIL_HALF, TIDE_HITS, burstLift } from '../../../../levels/isle/shore/tide-guardian.js';
 import { LIFT, saddle } from '../../../../levels/isle/shore/lift.js';
 import { glintOf } from '../../../../blows.js';
 import { BITE, COIL, COIL_RADIUS, MOUTH, RAIN } from '../../../../levels/isle/shore/mouth.js';
@@ -227,7 +227,8 @@ export function makeMotherTide(file, toon) {
   const walls = makeWalls(u), body = serpent(file, toon, u);
   walls.material.userData.sightCut = true;
   const foam = makeFoam(), wave = makeWave();
-  group.add(foam.mesh, wave);
+  const low = makeLowWater();
+  group.add(foam.mesh, wave, low.mesh);
   const spray = makeSpray(u, 900, body.hero.value), breach = spray.material.uniforms.uBreach.value;
   group.add(walls, body.group, spray);
   const list = u.uSerpent.value, [lo, hi] = u.uSerpentBox.value;
@@ -251,6 +252,7 @@ export function makeMotherTide(file, toon) {
       u.uWallHero.value.set(run.hero.x, run.hero.y + .85, run.hero.z, e ? 1 : 0);
       const cut = inset(fight);
       u.uCorridor.value.set(FIELD.west + cut, FIELD.z0, FIELD.east - cut, FIELD.z1);
+      low.mesh.visible = false;
       wave.visible = false;
       foam.mesh.visible = false;
       spray.visible = !!e;
@@ -284,7 +286,10 @@ export function makeMotherTide(file, toon) {
         const press = move === 'cross' ? clamp(tick / (TIDE_HITS.cross - LEAD.lunge)) : move === 'burst' && tick < lungeAt ? tick / lungeAt : move === 'snap' ? clamp(tick / 30) : 0;
         stalk(list, e, side, way, run.tick / 60, press, cut);
       }
-      if (move === 'wave') {
+      if (e.part === 2 && (move === 'wave' || move === 'tail') && tick <= TIDE_HITS[move]) {
+        low.show(run, e, tick, dark.pearls);
+      }
+      if (move === 'wave' && e.part !== 2) {
         const age = tick - TIDE_HITS.wave;
         // Its crest passes his feet on the low hit, then breaks on the south beach.
         const z = age <= 0 ? THREE.MathUtils.lerp(FIELD.z0, run.hero.z, tick / TIDE_HITS.wave) : run.hero.z + age * .65;
@@ -292,7 +297,7 @@ export function makeMotherTide(file, toon) {
         wave.visible = z < FIELD.z1;
         wave.material.uniforms.age.value = tick / 60;
       }
-      if (move === 'tail') {
+      if (move === 'tail' && (e.part !== 2 || tick <= TIDE_HITS.tail)) {
         // The mark is fixed at the start. A dodge must leave the tail behind.
         const z = THREE.MathUtils.clamp(e.aim.z, FIELD.z0 + 1.5, FIELD.z1 - 1.5);
         const age = tick - TIDE_HITS.tail, k = clamp(1 + age / 12) * clamp(1 - age / 18);
@@ -311,7 +316,7 @@ export function makeMotherTide(file, toon) {
         // length his cloak hides the middle of the breach, but the breaking lip leads away.
         const wash = 5 * clamp(tick / (TIDE_HITS.tail - 12));
         const length = Math.max(wash, reach);
-        foam.mesh.visible = length > 0 && age < 18;
+        foam.mesh.visible = e.part !== 2 && length > 0 && age < 18;
         foam.mesh.position.set(x + side * length * .5, FIELD.y + .085, z);
         foam.mesh.scale.set(side * length, 2.7, 1);
         foam.age.value = clamp((age + 12) / 30);
@@ -399,6 +404,129 @@ function makeWave() {
       }`
   });
   return new THREE.Mesh(new THREE.PlaneGeometry(HALF * 2, 1, 96, 22), mat);
+}
+
+// In the Dark Mouth a low blow has a fixed bed. The short ridges all run
+// with the blow. The ring of thorns closes on the water, not on the far wall.
+function makeLowWater() {
+  const u = {
+    pearls: { value: [new THREE.Vector3(), new THREE.Vector3()] },
+    extent: { value: new THREE.Vector2() }, feet: { value: new THREE.Vector2() },
+    ring: { value: new THREE.Vector2() }, beat: { value: 0 }, hit: { value: 0 },
+    glint: { value: 0 }, wave: { value: 0 }
+  };
+  const material = new THREE.ShaderMaterial({
+    uniforms: u, transparent: true, depthWrite: false,
+    vertexShader: `
+      uniform vec2 extent, feet;
+      uniform float beat, hit, wave, glint;
+      varying vec3 world;
+      varying vec2 p;
+      varying float foam;
+      void main() {
+        p = vec2(uv.x, uv.y-.5)*extent;
+        float a = p.x, b = p.y, t = beat;
+        float edge = extent.y*.5 - abs(b);
+        float clear = smoothstep(.18,1.2,length(p-feet));
+        float curl = .11*sin(4.4*b+.13*t)+.075*sin(2.4*b-.21*t);
+        float ridge = a - mix(extent.x,feet.x,wave)*t/hit + curl;
+        float sweep = smoothstep(-1.75,-.16,ridge)*(1.-smoothstep(-.16,.46,ridge));
+        float tooth = .46*sin(4.2*b+.2*t)+.12*sin(9.*b-.32*t);
+        float train = cos(2.38*a-.27*t+1.8*abs(b)/(1.+wave*3.)+tooth);
+        float lip = pow(.5+.5*train,5.);
+        float rise = smoothstep(glint-9.,hit,t);
+        foam = mix(lip,.34*lip,wave)+sweep*(.68+.34*wave);
+        float height = .055+.042*sin(3.3*b-.3*t+1.9*a)+(.12+.16*rise)*lip
+                     + (.28+.47*wave+.1*rise)*sweep;
+        float y = .048+height*(.17+.83*clear)*smoothstep(0.,.35,edge);
+        world = (modelMatrix * vec4(a,y,-b,1.)).xyz;
+        gl_Position = projectionMatrix * viewMatrix * vec4(world,1.);
+      }`,
+    fragmentShader: `
+      uniform vec2 extent, feet, ring;
+      uniform vec3 pearls[2];
+      // Keep a pearl visible through the sheet of breaking water in front of it.
+      float clearPearl(vec3 point, vec3 ray, vec3 pearl) {
+        vec3 toPearl = pearl-point;
+        float along = dot(ray,toPearl);
+        float gap = length(toPearl-ray*along);
+        return smoothstep(-.12,.19,along)*(1.-smoothstep(.25,.5,gap));
+      }
+      uniform float beat, hit, wave, glint;
+      varying vec3 world;
+      varying vec2 p;
+      varying float foam;
+      void main() {
+        float a = p.x, b = p.y, t = beat;
+        float edge = .5*extent.y-abs(b);
+        float clear = smoothstep(.21,.82,length(p-feet));
+        float x = a-.114*t;
+        float drift = sin(4.*b+1.8*x)+.45*sin(9.*b-2.8*x);
+        float lace = sin(6.4*x+2.8*drift)*sin(14.*b+.8*drift+.08*t);
+        float ripple = cos(7.8*x+1.3*drift+sin(17.*b));
+        float bubbles = smoothstep(.38,1.,foam+.31*lace+.22*ripple+.12*drift);
+        float fall = smoothstep(.34,.96,foam+.14*lace);
+        float lip = 1.-smoothstep(.035,.12+.06*drift,edge);
+        float curl = smoothstep(.6,1.,sin(x*2.65+.45*drift));
+        float froth = max(lip*(.47+.46*curl),bubbles*(.74+.26*fall));
+        vec3 water = mix(vec3(.046,.019,.185),vec3(.14,.255,.47),.42+.21*drift+.12*ripple);
+        water += vec3(.29,.068,.47)*(.6*curl+.6*fall+.65*lip);
+        water = mix(water,vec3(.89,.86,1.32),froth);
+        float alpha = clamp(.47+.35*fall+.25*froth+.22*lip,.42,.95)*(.29+.71*clear);
+        // The same contracting thorn ring as a violet glint, with a dark rim against white foam.
+        vec2 q = p-ring;
+        float age = clamp((t-glint)/(hit-glint),0.,1.);
+        float d = length(q);
+        float thorn = pow(1.-abs(fract(atan(q.y,q.x)*2.86479)-.5)*2.,1.45);
+        float rim = mix(1.13,.43,age*(2.-age))-d;
+        float show = step(glint,t)*(1.-smoothstep(.68,1.,age));
+        float dark = (1.-smoothstep(.065,.135,abs(rim)))*show;
+        float flash = max(1.-smoothstep(.022,.061,abs(rim)),
+          smoothstep(-.025,.016,rim)*(1.-smoothstep(.31*thorn,.31*thorn+.055,rim)))*show;
+        water = mix(water,vec3(.065,.009,.14),dark);
+        water = mix(water,vec3(1.76,1.1,3.),flash);
+        water += vec3(.33,.11,.53)*show*(lip+.56*fall);
+        vec3 ray = normalize(world-cameraPosition);
+        float see = max(clearPearl(world,ray,pearls[0]),clearPearl(world,ray,pearls[1]));
+        gl_FragColor = vec4(water,max(alpha,max(flash,dark)*.96)*(1.-.96*see));
+      }`
+  });
+  const mesh = new THREE.Mesh(new THREE.PlaneGeometry(1, 1, 160, 32), material);
+  mesh.name = 'shore-low-water';
+  mesh.visible = mesh.frustumCulled = false;
+  mesh.renderOrder = 3;
+  let cast;
+  return {
+    mesh,
+    show(run, e, tick, pearls) {
+      for (let i = 0; i < pearls.length; i++) {
+        const p = pearls[i].p;
+        if (p.visible) u.pearls.value[i].copy(p.position);
+        else u.pearls.value[i].set(0, -100, 0);
+      }
+      const wave = e.move === 'wave', side = e.tide.side;
+      const width = wave ? HALF : TAIL_HALF;
+      const z = wave ? FIELD.z0 : THREE.MathUtils.clamp(e.aim.z, FIELD.z0 + 1.5, FIELD.z1 - 1.5);
+      const x = wave ? CENTER.x : face(-side, 0);
+      const h = run.hero, at = TIDE_HITS[e.move];
+      mesh.visible = true;
+      mesh.position.set(x, FIELD.y, z);
+      mesh.rotation.y = wave ? -Math.PI / 2 : side > 0 ? 0 : Math.PI;
+      u.extent.value.set(wave ? FIELD.z1 - FIELD.z0 : FIELD.east - FIELD.west, width * 2);
+      u.feet.value.set(wave ? h.z - z : (h.x - x) * side, wave ? h.x - x : (z - h.z) * side);
+      u.wave.value = Number(wave);
+      u.beat.value = tick;
+      u.hit.value = at;
+      u.glint.value = at - glintOf(run);
+      // Anchor the ring where the cue flashed, even when he runs out of the strip.
+      if (cast !== e.cast || tick <= u.glint.value) {
+        cast = e.cast;
+        const room = width - 1.2;
+        u.ring.value.set(THREE.MathUtils.clamp(u.feet.value.x, 1.2, u.extent.value.x - 1.2),
+          THREE.MathUtils.clamp(u.feet.value.y, -room, room));
+      }
+    }
+  };
 }
 
 // The body circles outside the blow. The water inside the fixed brink is what hits.
@@ -588,7 +716,7 @@ export function darkSea() {
     return point;
   }
   return {
-    group,
+    group, pearls,
     update(run, fight, e) {
       const tell = e?.state === 'tell' && e.move, rain = tell === 'rain';
       group.visible = e?.part === 2 || (e?.part === 0 && rain);

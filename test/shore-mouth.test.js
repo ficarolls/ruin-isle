@@ -21,6 +21,7 @@ import { MOUTH, inGulp, lightMouth } from '../src/levels/isle/shore/mouth.js';
 import { FIELD, LEAD, TIDE_HITS } from '../src/levels/isle/shore/tide-guardian.js';
 import { SUMMIT, saddle } from '../src/levels/isle/shore/lift.js';
 import { darkSea, makeMotherTide } from '../src/view/stages/isle/shore/mother.js';
+import { makeEffects } from '../src/view/effects.js';
 
 const mother = r => r.enemies.find(e => e.guard === 'tide');
 const stand = (r, x, z, y = -9, on = 0) => Object.assign(r.hero, { x, z, y, px: x, py: y, pz: z, on, top: y, vx: 0, vz: 0 });
@@ -395,7 +396,7 @@ test('Dark Mouth: Dawn at both 30 degree edges and 12 m, just outside and after 
   assert.equal(e.state, 'tell');
 });
 
-test('Dark Mouth: the jaw and its water shadow sink at the mouth in the last bite or stun pose', async t => {
+async function tideView(t) {
   const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
   loader.register(() => ({ name: 'noTextures', loadMaterial: async () => new THREE.MeshBasicMaterial() }));
   const file = await loader.parseAsync(new Uint8Array(await readFile(new URL('../public/tide.glb', import.meta.url))).buffer, '');
@@ -409,6 +410,64 @@ test('Dark Mouth: the jaw and its water shadow sink at the mouth in the last bit
     marks = uniforms.uSerpent.value;
     return new THREE.MeshBasicMaterial();
   });
+  return { view, marks };
+}
+
+test('Dark Mouth: only the two low sweeps replace the distant glint with a ring at his feet', async t => {
+  const { view } = await tideView(t);
+  const water = view.group.getObjectByName('shore-low-water');
+  assert.ok(water?.isMesh);
+  const u = water.material.uniforms, effects = makeEffects();
+  effects.place({ ground: () => FIELD.y });
+  const rings = effects.group.children.filter(o => o.name === 'Violet glint');
+  const r = gulp(), e = mother(r);
+  r.lit.push('forest');
+  r.hero.immune = 2500;
+  stand(r, CENTER.x, CENTER.z);
+  for (const move of ['wave', 'tail']) {
+    until(r, () => e.move === move);
+    const mark = r.marks.find(m => m.cast === e.cast);
+    const start = r.tick;
+    for (const help of [false, true]) {
+      const copy = structuredClone(r);
+      copy.help = help;
+      let flashes = 0;
+      for (let tick = 0; tick <= mark.total + 1; tick++) {
+        const events = tick ? step(copy, {}) : [];
+        view.update(copy, copy.story.fight, 0);
+        assert.equal(water.visible, tick <= mark.total);
+        if (!water.visible) continue;
+        assert.equal(u.extent.value.y, mark.width * 2);
+        assert.equal(water.position.x, mark.x);
+        assert.equal(water.position.z, mark.z);
+        assert.equal(u.beat.value, copy.tick - start);
+        assert.equal(u.hit.value, mark.total);
+        for (const a of events.filter(a => a.type === 'glint')) {
+          flashes++;
+          assert.equal(tick, mark.total - (help ? 18 : 12));
+          assert.equal(u.glint.value, tick);
+          assert.ok(u.pearls.value.every(p => p.y > FIELD.y));
+          effects.event(a, copy);
+          assert.equal(rings.filter(o => o.visible).length, 0);
+          const reset = structuredClone(copy);
+          retry(reset);
+          view.update(reset, reset.story.fight, 0);
+          assert.equal(water.visible, false);
+        }
+      }
+      assert.equal(flashes, 1);
+    }
+  }
+  for (const [guard, part, move] of [['tide', 0, 'tail'], ['tide', 1, 'wave'], ['tide', 2, 'coil'], ['trial', 2, 'tail']]) {
+    for (const ring of rings) ring.visible = false;
+    const foe = { ...e, guard, part, move };
+    effects.event({ id: e.id, type: 'glint', color: 'violet', move }, { ...r, enemies: [foe] });
+    assert.equal(rings.filter(o => o.visible).length, 1);
+  }
+});
+
+test('Dark Mouth: the jaw and its water shadow sink at the mouth in the last bite or stun pose', async t => {
+  const { view, marks } = await tideView(t);
   const jaw = view.group.getObjectByName('Jaw');
   const show = r => {
     view.update(r, r.story.fight, 0);

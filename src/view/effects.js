@@ -1010,6 +1010,8 @@ export function makeEffects() {
           // The vigil's crowd glints in its own bodies (horde.js); the isle's blows by colour and shape here.
           if (!e.color) break;
           const foe = run.enemies.find(f => f.id === e.id), at = foe ?? e, fy = foe?.y ?? y, high = (foe?.tall ?? 1.8) * .8;
+          // In the Dark Mouth the water at his feet carries the thorn ring (mother.js).
+          if (foe?.guard === 'tide' && foe.part === 2 && (e.move === 'tail' || e.move === 'wave')) break;
           if (e.color === 'white') {
             bits.add('star', at.x, fy + high, at.z, { size: 1.5, life: .26, color: GLINT_WHITE, turn: .785 });
             bits.add('star', at.x, fy + high, at.z, { size: .7, life: .34, color: GLINT_WHITE, spin: 3 });
