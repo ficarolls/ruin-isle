@@ -19,7 +19,36 @@ import { drawnBody } from '../src/levels/isle/body.js';
 import { BOUNDS, GRID, land as ground, rawLand } from '../src/levels/isle/forest/land.js';
 import { SHEET_Z1 } from '../src/levels/isle/forest/sheet.js';
 import { drawnAt } from '../src/view/solids.js';
-import { buildLand } from '../src/view/stages/isle/forest/land.js';
+import { buildLand, cullBankMesh } from '../src/view/stages/isle/forest/land.js';
+
+test('bank boxes skip empty views but keep a deck corner across the next span', () => {
+  const camera = new THREE.OrthographicCamera(-.1, .1, .1, -.1, .1, 20);
+  for (const decks of [false, true]) {
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute([
+      -9, 0, 0, -8, 0, 0, -8, 1, 0, 1, 0, 0, 2, 1, 0, 10, 0, 0
+    ], 3));
+    const mesh = new THREE.Mesh(g);
+    mesh.position.set(4, 0, -3);
+    mesh.updateMatrixWorld();
+    cullBankMesh(mesh, decks);
+    const draw = (x, count, expected) => {
+      camera.position.x = x + mesh.position.x;
+      camera.updateMatrixWorld();
+      g.setDrawRange(3, count);
+      mesh.onBeforeRender(null, null, camera);
+      assert.deepEqual(g.drawRange, { start: 3, count: expected });
+      mesh.onAfterRender();
+      assert.deepEqual(g.drawRange, { start: 3, count });
+      assert.equal(g.index, null);
+    };
+    draw(16, Infinity, 0);
+    draw(-4, 3, decks ? 0 : 3);
+    draw(9.95, 3, 3);
+    draw(10.4, 0, 0);
+    draw(10.4, Infinity, Infinity);
+  }
+});
 import { forestView } from '../src/view/stages/isle/forest/index.js';
 
 test('the flame pose lifts the lit blade in this picture and gives the eye back on exit or skip', () => {

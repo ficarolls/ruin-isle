@@ -19,6 +19,36 @@ import { SHEET_Z1, outsideTop as sheetOutsideTop, sheetDown, sheetTop } from '..
 import { makeEyeGrid } from '../../../eyegrid.js';
 import { shared } from '../../../light.js';
 
+// The decks run diagonally through several rooms. Test their short spans, but
+// draw the whole mesh if any reaches the eye. The sun keeps the original draw.
+export function cullBankMesh(mesh, decks = false) {
+  const g = mesh.geometry, p = g.attributes.position, boxes = [];
+  if (decks) {
+    const spans = new Map(), point = new THREE.Vector3();
+    const at = i => g.index ? g.index.getX(i) : i;
+    const n = g.index?.count ?? p.count;
+    for (let i = 0; i < n; i += 3) {
+      const x = (p.getX(at(i)) + p.getX(at(i + 1)) + p.getX(at(i + 2))) / 3;
+      const k = Math.floor(x / 8);
+      if (!spans.has(k)) spans.set(k, new THREE.Box3());
+      const box = spans.get(k);
+      for (let j = i; j < i + 3; j++) box.expandByPoint(point.fromBufferAttribute(p, at(j)));
+    }
+    boxes.push(...spans.values());
+  } else boxes.push(new THREE.Box3().setFromBufferAttribute(p));
+  for (const box of boxes) box.expandByScalar(.5);
+  const clip = new THREE.Matrix4(), eye = new THREE.Frustum();
+  let count;
+  mesh.onBeforeRender = (_renderer, _scene, camera) => {
+    count = g.drawRange.count;
+    clip.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse).multiply(mesh.matrixWorld);
+    eye.setFromProjectionMatrix(clip);
+    for (const box of boxes) if (eye.intersectsBox(box)) return;
+    g.drawRange.count = 0;
+  };
+  mesh.onAfterRender = () => { g.drawRange.count = count; };
+}
+
 /** The ground as drawn: the rules' land, but where the great tree's walk-up root lies (rampAt), the ground under it (read
  *  just inside and outside its band and blended): that root is drawn as a root (rampGeometry), not as a hill. */
 function land(x, z) {
@@ -1254,6 +1284,7 @@ export async function buildLand(group, toon, files, phone = false) {
   const decks = new THREE.Mesh(deckGeometry(), wood);
   decks.castShadow = decks.receiveShadow = true;
   decks.name = 'forest-decks';
+  cullBankMesh(decks, true);
   const water = new THREE.Mesh(waterGeometry(), toon({ key: 'forest-water', vertexColors: true, albedo: WATER_LOOK }));
   water.receiveShadow = true;
   water.name = 'forest-water';
@@ -1359,6 +1390,7 @@ export async function buildLand(group, toon, files, phone = false) {
   const great = new THREE.Mesh(mergeGeometries([...ones, ...banks]), bankWood);
   great.castShadow = great.receiveShadow = true;
   great.name = 'forest-great';
+  cullBankMesh(great);
   group.add(great);
   // The great tree by the bank (06's hero object): the sculpt itself; its lamps glow with the others below.
   const [gx, gz] = GREAT >= 0 ? GIANTS[GREAT] : [-132, -214];
