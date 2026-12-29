@@ -166,8 +166,21 @@ export function shoreFolk(toon, tinted, files) {
     diffuseColor.rgb = vec3(.035,.012,.068);
     glow += vec3(.38,.06,.58) * pow(w, 4.);
   ` });
-  const mist = [HALL_MIST,MIST].map(m=>put(Array.from({length:16},(_,i)=>paint(new THREE.SphereGeometry(1,8,6)
-    .scale(m.hx,3.6+i%3,m.hz*.27).translate(m.x,m.low+2.2,m.z+m.hz*(i/8-.94)),tar)), null, veil));
+  const columns = 16;
+  const mist = [HALL_MIST,MIST].map(m=>put(Array.from({length:columns},(_,i)=>{
+    const g = new THREE.SphereGeometry(1,8,6);
+    if (m === MIST) {
+      // On the spiral side a spear tip can show through the grooves between columns.
+      // Widen only the inner diagonals of the three middle rings, just short of the full radius.
+      const p = g.attributes.position;
+      for (let k = 0; k < p.count; k++) {
+        const x = p.getX(k), z = p.getZ(k);
+        const between = (z > .5 && i < columns - 1) || (z < -.5 && i > 0);
+        if (between && x < 0 && Math.abs(p.getY(k)) <= .5) p.setX(k, x * 1.38);
+      }
+    }
+    return paint(g.scale(m.hx,3.6+i%3,m.hz*.27).translate(m.x,m.low+2.2,m.z+m.hz*(i/8-.94)),tar);
+  }), null, veil));
   return { group, update(run, s, frame) {
     const dt = frame?.dt ?? 1/60;
     const { hero:h, tick, friends } = run, awake = run.lit.includes('shore');
@@ -226,5 +239,13 @@ export function shoreFolk(toon, tinted, files) {
     way.visible = s.fight?.state === 'won' && !s.fight.lift;
     mist[0].visible = s.hallMist === 'standing';
     mist[1].visible = s.mist === 'standing';
+    if (mist[1].visible) {
+      // Give his head room as he leans into the Dawn. Hold the far face in place.
+      const gap = Math.hypot(Math.max(0, Math.abs(h.x - MIST.x) - MIST.hx),
+        h.z - MIST.z - MIST.hz, Math.max(0, MIST.low - h.y, h.y - MIST.high));
+      const lip = .23 * (1 - THREE.MathUtils.smoothstep(gap, .4, 1.65));
+      mist[1].scale.z = 1 - lip;
+      mist[1].position.z = (MIST.z - MIST.hz) * lip;
+    }
   } };
 }
