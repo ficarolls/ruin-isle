@@ -1,5 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { createRun, readCheckpoint, step } from '../src/sim.js';
 import { keepIsle, silent } from '../src/story.js';
 import { createTalk, exchangeOf } from '../src/app/talk.js';
@@ -14,7 +18,7 @@ import { CENTER, GEAR, WRECKS } from '../src/levels/isle/shore/narrow.js';
 import { MOUTH, inGulp, lightMouth } from '../src/levels/isle/shore/mouth.js';
 import { FIELD, LEAD, TIDE_HITS } from '../src/levels/isle/shore/tide-guardian.js';
 import { SUMMIT, saddle } from '../src/levels/isle/shore/lift.js';
-import { darkSea } from '../src/view/stages/isle/shore/mother.js';
+import { darkSea, makeMotherTide } from '../src/view/stages/isle/shore/mother.js';
 
 const mother = r => r.enemies.find(e => e.guard === 'tide');
 const stand = (r, x, z, y = -9, on = 0) => Object.assign(r.hero, { x, z, y, px: x, py: y, pz: z, on, top: y, vx: 0, vz: 0 });
@@ -230,6 +234,66 @@ test('Dark Mouth: Dawn at both 30 degree edges and 12 m, just outside and after 
   e.stateTick = 120;
   lightMouth(r, [{ type: 'swing', weapon: 'dawn' }]);
   assert.equal(e.state, 'tell');
+});
+
+test('Dark Mouth: the jaw and its water shadow sink at the mouth in the last bite or stun pose', async t => {
+  const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
+  loader.register(() => ({ name: 'noTextures', loadMaterial: async () => new THREE.MeshBasicMaterial() }));
+  const file = await loader.parseAsync(new Uint8Array(await readFile(new URL('../public/tide.glb', import.meta.url))).buffer, '');
+  // Only the backdrop texture needs a canvas. Keep the real rig, clips and wall uniforms.
+  const ctx = new Proxy({}, { get: () => () => {} });
+  globalThis.document = { createElement: () => ({ getContext: () => ctx }) };
+  globalThis.Path2D = class {};
+  t.after(() => { delete globalThis.document; delete globalThis.Path2D; });
+  let marks;
+  const view = makeMotherTide(file, ({ uniforms }) => {
+    marks = uniforms.uSerpent.value;
+    return new THREE.MeshBasicMaterial();
+  });
+  const jaw = view.group.getObjectByName('Jaw');
+  const show = r => {
+    view.update(r, r.story.fight, 0);
+    return jaw.getWorldPosition(new THREE.Vector3());
+  };
+  for (const dawn of [true, false]) {
+    const r = gulp(), e = mother(r);
+    if (dawn) {
+      r.charge = 1;
+      until(r, () => e.state === 'stun', { power: true });
+    }
+    let at, pose;
+    for (let i = 0; e.tide.out && i < 200; i++) {
+      at = show(r);
+      pose = jaw.getWorldQuaternion(new THREE.Quaternion());
+      step(r, {});
+    }
+    assert.equal(e.state, 'move');
+    assert.ok(Math.abs(at.y - FIELD.y - (dawn ? 1.1 : 2.1)) < .15);
+    for (let i = 0; i < 14; i++) {
+      const p = show(r);
+      assert.ok(Math.hypot(p.x - MOUTH.x, p.z - MOUTH.z) < 1e-6);
+      assert.ok(i ? p.y < at.y : Math.abs(p.y - at.y) < 1e-6);
+      assert.ok(jaw.getWorldQuaternion(new THREE.Quaternion()).angleTo(pose) < 1e-6);
+      assert.ok(new THREE.Vector3().copy(marks[1]).distanceTo(p) < 1e-6);
+      if (i === 6) {
+        view.update(r, null, 0);
+        assert.equal(marks[1].w, 0);
+      }
+      assert.ok(show(r).distanceTo(p) < 1e-6);
+      at = p;
+      step(r, {});
+    }
+    // By the last rendered tick even the highest fin is below the floor.
+    view.group.updateMatrixWorld(true);
+    const bounds = new THREE.Box3();
+    view.group.traverse(o => { if (o.isSkinnedMesh) bounds.expandByObject(o, true); });
+    assert.ok(!bounds.isEmpty() && bounds.max.y < FIELD.y);
+    show(r);
+    assert.equal(marks[1].w, 0);
+    retry(r);
+    show(r);
+    assert.equal(mother(r).part, 1);
+  }
 });
 
 test('Dark Mouth: Flick speaks just once or stays quiet, the real flash stuns for two seconds', () => {
