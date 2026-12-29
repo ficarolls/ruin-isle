@@ -2,7 +2,8 @@ import { dashLength, dashPath, dashProtected, groundDashStride } from '../sim.js
 import { aimAt, arsenalOn, burning, chain, dawnReady, gaitOf, has, knows, picksWeapon, taviOn, weaponsOf } from '../arsenal.js';
 import { seeded } from '../cards.js';
 import { body, clearRay, distance, facing, facingToward, hittable, lowBlow, touches } from '../enemies.js';
-import { groundOf } from '../levels/ground.js';
+import { floor, groundOf } from '../levels/ground.js';
+import { DT, STEP_UP } from '../space.js';
 import { PLACES, SECRET_CHESTS, STONES, TOWER, TOWER_WAY, ground } from '../levels/meadow/land.js';
 import { goalOf } from './places.js';
 import { aside, forestOrder, wanderer } from './forest.js';
@@ -355,7 +356,20 @@ function fight(run, enemy, memory, style) {
   // A guardian whose place names where to stand while it is not open (`stand`, plain data its place keeps: Mother Tide
   // in her walls, the trench's middle where she lands open), a careful person goes there instead of at its body.
   const stand = enemy.guardian && !opening ? enemy.stand : null;
-  if (stand) return Math.hypot(stand.x - hero.x, stand.z - hero.z) < .8 ? {} : toward(hero, stand);
+  if (stand) {
+    if (distance(hero, stand) < .8) return {};
+    const order = toward(hero, stand);
+    if (!marks.length) return order;
+    // After dodging, don't walk back into a warning while any of its hits are still due.
+    // Follow a ramp underfoot, but don't project a jump or a step off a ledge onto the floor below.
+    const stride = gaitOf(run).speed * DT;
+    const next = { x: hero.x + order.x * stride, z: hero.z + order.z * stride, y: hero.y, tall: hero.tall };
+    if (!hero.air && !hero.vy) {
+      const under = floor(run, next.x, next.z, hero.y);
+      if (under && hero.y - under.y <= STEP_UP + 1e-9) next.y = under.y;
+    }
+    return marks.some(mark => !touches(mark, hero, tuning.hero.radius) && touches(mark, next, tuning.hero.radius)) ? {} : order;
+  }
   let approach = marks.some(mark => !lowBlow(mark) && touches(mark, enemy, .4)) ? {} : toward(hero, enemy);
   if (enemy.type === 'colossus' && hero.hit && !clearRay(run, hero, enemy)) {
     const direct = toward(hero, enemy);
