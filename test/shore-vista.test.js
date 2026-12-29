@@ -19,6 +19,44 @@ import { FIGHTS } from '../src/lab/fights.js';
 
 const isle = LEVELS.isle, eye = eyeFor(isle, [shoreView]);
 
+test('the long coast can miss a diagonal sun box even when it meets each plane, but enter the sunrise box', () => {
+  const land = new THREE.BoxGeometry(490, 40, 166).toNonIndexed();
+  const mesh = new THREE.Mesh(land);
+  mesh.position.z = -417;
+  mesh.updateMatrixWorld();
+  const sun = new THREE.OrthographicCamera(-26, 26, 26, -26, 1, 150);
+  const target = new THREE.Vector3(0, 0, -130);
+  const direction = new THREE.Vector3(1, .5, 1).normalize();
+  const aim = back => {
+    sun.position.copy(target).addScaledVector(direction, back);
+    sun.lookAt(target);
+    sun.updateProjectionMatrix();
+    sun.updateMatrixWorld();
+  };
+  aim(75);
+  const frustum = new THREE.Frustum().setFromProjectionMatrix(
+    new THREE.Matrix4().multiplyMatrices(sun.projectionMatrix, sun.matrixWorldInverse));
+  assert.ok(frustum.intersectsBox(new THREE.Box3().setFromObject(mesh)));
+  cullShoreLand(mesh);
+  const draw = (body, expected) => {
+    const g = body.geometry;
+    g.setDrawRange(3, 3);
+    body.onBeforeShadow(null, body, null, sun, g);
+    assert.equal(g.drawRange.count, expected);
+    body.onAfterShadow(null, body, null, sun, g);
+    assert.deepEqual(g.drawRange, { start: 3, count: 3 });
+  };
+  draw(mesh, 0);
+  const twin = makeTwin(mesh, Uint32Array.from([0, 1, 2, 3, 4, 5]));
+  mesh.add(twin);
+  mesh.updateMatrixWorld();
+  draw(twin, 0);
+  Object.assign(sun, { left: -150, right: 150, top: 150, bottom: -150, far: 600 });
+  aim(280);
+  draw(mesh, 3);
+  draw(twin, 3);
+});
+
 test('the coast tests sight and sunlight separately, before and after its shadow twin and on re-entry', () => {
   const land = new THREE.BoxGeometry(4, 3, 5).toNonIndexed();
   const lit = new THREE.OrthographicCamera(-5, 5, 5, -5, .1, 40);

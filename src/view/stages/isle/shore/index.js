@@ -1181,11 +1181,19 @@ const once = () => built ??= { land: landGeometry(), things: thingsGeometry(), d
 export function cullShoreLand(mesh) {
   const box = new THREE.Box3().setFromBufferAttribute(mesh.geometry.attributes.position).expandByScalar(.5);
   const clip = new THREE.Matrix4(), frustum = new THREE.Frustum();
-  function begin(body, camera) {
+  const sunBox = new THREE.Box3();
+  function begin(body, camera, shadow = false) {
     clip.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse).multiply(body.matrixWorld);
     frustum.setFromProjectionMatrix(clip);
     const range = body.geometry.drawRange, count = range.count;
     if (!frustum.intersectsBox(box)) range.count = 0;
+    // A long coast can straddle every plane of a diagonal shadow box and
+    // still be beyond it. Test the sun's bounds on the land's axes too.
+    else if (shadow && camera.isOrthographicCamera) {
+      sunBox.min.setScalar(-1);
+      sunBox.max.setScalar(1);
+      if (!sunBox.applyMatrix4(clip.invert()).intersectsBox(box)) range.count = 0;
+    }
     return count;
   }
 
@@ -1196,7 +1204,7 @@ export function cullShoreLand(mesh) {
   mesh.onAfterRender = () => { mesh.geometry.drawRange.count = count; };
   function caster(body) {
     let shadowCount;
-    body.onBeforeShadow = (_renderer, _object, _camera, sun) => { shadowCount = begin(body, sun); };
+    body.onBeforeShadow = (_renderer, _object, _camera, sun) => { shadowCount = begin(body, sun, true); };
     body.onAfterShadow = () => { body.geometry.drawRange.count = shadowCount; };
   }
   caster(mesh);
