@@ -8,7 +8,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { makeFires } from '../../vigil/fire.js';
 import { SPOTS, BOUNDS, CROWN, FLOATER, FLOATER_AT, GRID, GUT, HALL, HOLE, LEDGE, MAST, RAMPS, REEF, RING, RUNNEL, TOWER, TRENCH, fineAt, land, pondAt, rampAt, ringCorner } from '../../../../levels/isle/shore/land.js';
 import { BELLS, FIXED, RAMP_RUN, floaterPose, notesOf, rampPose } from '../../../../levels/isle/shore/index.js';
-import { TIMES, levels, stage } from '../../../../levels/isle/shore/tide.js';
+import { SECOND, TIMES, keepTide, levels, stage, step as stepTide } from '../../../../levels/isle/shore/tide.js';
 const TIMES_WARN = TIMES.warn;
 import { CHAINS, MASTS, RAILS, RIBS, STUMPS } from '../../../../levels/isle/shore/wrecks.js';
 import { makeCrest, makeDepthTexture, seaGrid, tide, tideSea, TIDE } from './water.js';
@@ -780,6 +780,41 @@ function nameBoards() {
   mesh.name = 'shore-ship-name';
   return mesh;
 }
+// Outside the shore the rules catch up on entry (script.enter). Show that same
+// water now. Either the lamp or the hull may be the first call of a frame.
+const away = new WeakMap();
+export function shorePicture(run) {
+  const s = notesOf(run), t = s?.tide;
+  if (!t || run.part === 'shore') {
+    away.delete(run);
+    return s;
+  }
+  const elapsed = t.seen == null ? 0 : Math.min(Math.max(0, run.tick - t.seen), 200 * SECOND);
+  let c = away.get(run);
+  const start = c?.start;
+  if (!c || c.story !== s || c.source !== t || c.seen !== t.seen || c.tick > run.tick ||
+      start.phase !== t.phase || start.t !== t.t || start.from !== (t.from ?? 0) ||
+      start.rung !== t.rung || start.free !== t.free || start.queue.length !== t.queue.length ||
+      start.queue.some((bell, i) => bell !== t.queue[i])) {
+    c = { story: s, source: t, seen: t.seen, start: keepTide(t), elapsed: 0, tide: { ...t, queue: [...t.queue] } };
+    away.set(run, c);
+  }
+  if (elapsed > c.elapsed) stepTide(c.tide, [], elapsed - c.elapsed);
+  c.elapsed = elapsed;
+  c.tick = run.tick;
+  // Only the water moves while away. Keep the real crossing progress, but
+  // discard the deck height recorded when the player left.
+  const f = s.floater;
+  if (!f) return { ...s, tide: c.tide };
+  if (!c.pose || c.poseAt !== elapsed || c.share !== f.share || c.floated !== f.floated) {
+    c.pose = floaterPose({ tide: c.tide, floater: f });
+    c.poseAt = elapsed;
+    c.share = f.share;
+    c.floated = f.floated;
+  }
+  return { ...s, tide: c.tide, floater: { ...f, pose: c.pose } };
+}
+
 /** Where the lantern's flame hangs in the floater's frame. */
 const LANTERN = [.3, 2.5, -FLOATER.long / 2 + .41];
 
@@ -1426,7 +1461,7 @@ export const shoreView = {
       },
       update(run, frame) {
         hideBody();
-        const s = notesOf(run);
+        const s = shorePicture(run);
         // A twelve-metre overlap keeps a turn on the bank from flipping detail.
         // The two sea grids coincide at mean tide. Keep the fine band throughout
         // an ebb or a flood, even if the player flies away while it is running.
@@ -1516,7 +1551,7 @@ export const shoreView = {
   },
   /** The gold light in the Dawn's hole (where to go, seen at low water from the bars); the Crown's bowl when lit. */
   lights(run) {
-    const s = notesOf(run), out = [];
+    const s = shorePicture(run), out = [];
     if (s && Math.abs(run.hero.x + 140) < 25 && run.hero.z < -414) {
       out.push({ x:-146, y:-5, z:-432, r:10, strength:2.5, color:[1,.63,.28], steady:true },
         { x:-135, y:-3, z:-432, r:11, strength:2, color:[.25,.81,1], steady:true });

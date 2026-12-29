@@ -9,9 +9,10 @@ import { floor } from '../src/levels/ground.js';
 import { LEVELS } from '../src/levels/index.js';
 import { createCamera } from '../src/camera.js';
 import { eyeFor } from '../src/view/stages/isle/camera.js';
-import { shoreView, GALLOWS, cullShoreLand } from '../src/view/stages/isle/shore/index.js';
+import { shoreView, GALLOWS, cullShoreLand, shorePicture } from '../src/view/stages/isle/shore/index.js';
+import { SECOND, step as stepTide } from '../src/levels/isle/shore/tide.js';
 import { makeTwin } from '../src/view/shadows.js';
-import { BELLS, keepShore, notesOf, rampPose, readShore, shore } from '../src/levels/isle/shore/index.js';
+import { BELLS, floaterPose, keepShore, notesOf, rampPose, readShore, shore } from '../src/levels/isle/shore/index.js';
 import { FLOATER, HOLE } from '../src/levels/isle/shore/land.js';
 import { FIELD, TIDE_HITS } from '../src/levels/isle/shore/tide-guardian.js';
 import { BOTS, newMemory } from '../src/lab/bots.js';
@@ -101,6 +102,55 @@ test('the coast tests sight and sunlight separately, before and after its shadow
     assert.equal(land.dispose, dispose);
     land.dispose();
   }
+});
+
+test('away from the shore both draws see the tide of entry without consuming a queued bell', () => {
+  const run = createRun({ level: 'isle', seed: 7 }), s = notesOf(run);
+  Object.assign(s.tide, { phase: 'high', t: 830, seen: 100, queue: ['low'] });
+  s.floater.share = .4;
+  const check = tick => {
+    run.tick = tick;
+    const source = notesOf(run), before = structuredClone(source), expected = structuredClone(source.tide);
+    if (expected.seen !== null && tick > expected.seen) stepTide(expected, [], Math.min(tick - expected.seen, 200 * SECOND));
+    const view = shorePicture(run);
+    assert.deepEqual(view.tide, expected);
+    assert.notEqual(view.tide.queue, source.tide.queue);
+    assert.deepEqual(view.floater.pose, floaterPose({ tide: expected, floater: source.floater }));
+    shoreView.lights(run);
+    assert.equal(shorePicture(run).floater.pose, view.floater.pose);
+    assert.deepEqual(view.tide, expected);
+    assert.deepEqual(source, before);
+  };
+  for (const tick of [100, 109, 110, 111, 4400, 4900, 13000, 109]) check(tick);
+  s.tide.queue.length = 0;
+  check(111);
+  s.floater.share = .7;
+  check(111);
+  run.parts.shore.story = readShore(keepShore(s));
+  assert.equal(notesOf(run).tide.seen, null);
+  check(18000);
+  run.story = notesOf(run);
+  run.part = 'shore';
+  assert.equal(shorePicture(run), run.story);
+});
+
+test('the bow light can be asked first after the wave has passed the ship offscreen', () => {
+  const run = createRun({ level: 'isle', seed: 7 }), s = notesOf(run);
+  Object.assign(s.tide, { phase: 'low', t: 330, seen: 1726 });
+  Object.assign(s.floater, { floated: true, share: 1 });
+  s.floater.pose = floaterPose(s);
+  const before = structuredClone(s);
+  const lamp = tick => {
+    run.tick = tick;
+    return shoreView.lights(run).find(light => light.strength === 1.2);
+  };
+  const low = lamp(1767);
+  assert.equal(low.y, 3.1);
+  const high = lamp(8942);
+  assert.equal(high.y, 4);
+  assert.deepEqual(lamp(8942), high);
+  assert.deepEqual(lamp(1767), low);
+  assert.deepEqual(s, before);
 });
 
 test('before the first visit and after loading, the bow light follows the deck even without a cached pose', () => {
