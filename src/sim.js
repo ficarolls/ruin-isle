@@ -13,7 +13,7 @@ import { addGuardian, defineGuardian, moveGuardians } from './guardian.js';
 import { bindIsle } from './levels/isle/make.js';
 import { harm, settleHarm } from './harm.js';
 import { bindRules, softSupport } from './toys.js';
-import { endMemory, found, initIsle, keepIsle, readIsle, restoreIsle, talePhase } from './story.js';
+import { endMemory, enterTemple, finish, found, initIsle, keepIsle, readIsle, restoreIsle, talePhase } from './story.js';
 import { lostPhase } from './lost.js';
 import { addEnemy } from './enemies.js';
 import { choiceStep } from './levels/summit/choice.js';
@@ -29,7 +29,10 @@ export { dropPresses };
 export const DT = 1 / 60;
 // The world's things call the rules through these doors (toys.js).
 // The isle's parts reach the guardian engine through these doors (levels/isle/make.js).
-bindIsle({ groundDashStride, addGuardian, defineGuardian, addEnemy, endMemory, harm, found, touches, fillDawn: arsenal.fill });
+bindIsle({
+  groundDashStride, addGuardian, defineGuardian, addEnemy, endMemory, enterTemple, finish, harm, found, touches,
+  fillDawn: arsenal.fill, choose: arsenal.choose, record: arsenal.record, shape: arsenal.shape
+});
 bindRules({ clearRay, harm, kindle: arsenal.kindle, ignite: blows.ignite, release, touches, levelOf, groundOf, floor, knows: arsenal.knows, facingFoe: blows.facingFoe, windowOf: blows.windowOf });
 
 function heroAt(run, from) {

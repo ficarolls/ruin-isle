@@ -1,8 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { LEVELS } from '../src/levels/index.js';
 import { createRun, readCheckpoint, step } from '../src/sim.js';
 import { endMemory, keepIsle, talePhase } from '../src/story.js';
-import { LEVELS } from '../src/levels/index.js';
 import { landing, spans } from '../src/levels/summit/route.js';
 
 const reload = run => {

@@ -1,9 +1,8 @@
 import { king } from './king.js';
 import { teacher } from './teacher.js';
 import { fight, gates, intercept, setup } from './combat.js';
-import { makeIsle, wall } from '../isle/make.js';
+import { doors, makeIsle, wall } from '../isle/make.js';
 import { warning, consent, advance } from './choice.js';
-import { enterTemple } from '../../story.js';
 
 const slab = (x, w, z0, z1, y = 0) => ({ x, w, z0, z1, y });
 export const slabs = [
@@ -44,7 +43,7 @@ const script = {
     }
     if (!story.introduced && hero.z < 99) { story.introduced = true; say('bridgeMe'); }
     if (!warning(run)) { story.notice = 0; story.released = false; return; }
-    if (run.act === run.tick && consent(run) && enterTemple(run, events)) {
+    if (run.act === run.tick && consent(run) && doors.enterTemple(run, events)) {
       advance(run, 'wave1', events);
       setup(run, events);
       return;

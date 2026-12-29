@@ -1,4 +1,4 @@
-import { finish } from '../../story.js';
+import { doors } from '../isle/make.js';
 import { dropPresses } from '../../script.js';
 
 const lines = ['letHammer', 'letDawn', 'letFlame', 'letSpear'];
@@ -48,7 +48,7 @@ export function choiceStep(run, input, events) {
     const [duration, next, ...cues] = film;
     for (const [tick, line] of cues) if (tick === age) say(line === 'dawnWho' && run.friends.pip !== 'helped' ? 'dawnTurns' : line);
     if (held || s.age >= duration) {
-      if (next === 'free') { finish(run, events); run.crossing = 'free'; }
+      if (next === 'free') { doors.finish(run, events); run.crossing = 'free'; }
       else {
         advance(run, next, events);
         if (next === 'epilogue') run.crossing = 'epilogue';

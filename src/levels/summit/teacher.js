@@ -1,4 +1,3 @@
-import { choose, record, shape } from '../../arsenal.js';
 import { blowSpan } from '../../space.js';
 import { doors } from '../isle/make.js';
 
@@ -15,6 +14,7 @@ const orders = {
 // Use the Keeper's weapon set even though the hero of this run is Tavi.
 // One cast starts before the first glint. A miss leaves the later frames live.
 export function frames(run, e, cast) {
+  const { choose, record, shape } = doors;
   const keeper = { level: 'vigil', tuning: run.tuning, story: { powers: { spear: true, hammer: true, dawn: true } } };
   const actor = { x: e.x, z: e.z, y: e.y, fx: e.fx, fz: e.fz };
   const marks = [], path = [];
