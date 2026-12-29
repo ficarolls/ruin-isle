@@ -4,7 +4,7 @@ import { CABIN, DOOR, PLUG, breakIn } from './secrets.js';
 import { folkStep, freeHands, touchNib } from './folk.js';
 import { doors } from '../make.js';
 import { HALL, HOLE, SHELL, TOWER, land } from './land.js';
-import { distance, position, touches as reaches } from '../../../enemies.js';
+import { distance, position, release, touches as reaches } from '../../../enemies.js';
 import { heal, offer } from '../../../script.js';
 import { MARKS, MIREL_HULL } from './toys.js';
 import { chains, wave } from './foes.js';
@@ -18,8 +18,8 @@ export const DAWN_SCENE = { near: 1.8, ticks: 5 * SECOND, rise: 60, skip: 30 };
 export const DAWN = { x: HOLE.x, z: HOLE.z, y: HOLE.y };
 /** Taking it, the sea holds its breath: this long of the ebb is left, at most. */
 export const BREATH = 60 * SECOND;
-/** The black mist on the ramp near its top: a wall the Dawn's light burns away, three small shades before it. */
-export const MIST = { x: HOLE.x + 6.45, z: HOLE.z + 2.7, hx: 1.6, hz: 1.6, low: HOLE.rim - 3, high: HOLE.rim + 4, shades: 3 };
+/** The wall the Dawn burns away. As for the reef, the count depends on fires lit before this shore. */
+export const MIST = { x: HOLE.x + 6.45, z: HOLE.z + 2.7, hx: 1.6, hz: 1.6, low: HOLE.rim - 3, high: HOLE.rim + 4, shades: [3, 3, 4] };
 
 /** The three chests (plan.md section 7): the mast's nest, the sunken hall behind its mist, Mirel's cabin on her hull. */
 export const CHESTS = [
@@ -55,10 +55,23 @@ const AWAKE = 8, SANK = 5 * SECOND;
 /** Fires lit before this shore: 1 to 3. */
 const firesBefore = run => Math.max(1, Math.min(3, (run.lit?.length ?? 1) - (run.lit?.includes('shore') ? 1 : 0)));
 
+const inside = (hero, b) => hero.x >= b.x0 && hero.x <= b.x1 && hero.z >= b.z0 && hero.z <= b.z1;
+const awake = run => run.enemies.filter(e => !e.guardian && e.hp > 0).length;
+
+function sink(run, st, events) {
+  const alive = run.enemies.filter(e => st.ids.includes(e.id) && e.hp > 0);
+  if (!alive.length) { st.state = 'cleared'; return; }
+  st.sunk = alive.map(e => ({ type: e.type, hp: e.hp }));
+  for (const e of alive) {
+    release(run, e);
+    events.push({ type: 'withdraw', id: e.id });
+  }
+  run.enemies = run.enemies.filter(e => !st.ids.includes(e.id));
+  Object.assign(st, { state: 'sunk', ids: [] });
+}
+
 function groups(run, events) {
   const s = run.story, { hero } = run, n = firesBefore(run);
-  const inside = b => hero.x >= b.x0 && hero.x <= b.x1 && hero.z >= b.z0 && hero.z <= b.z1;
-  const awake = () => run.enemies.filter(e => !e.guardian && e.hp > 0).length;
   for (const [name, g] of Object.entries(GROUPS)) {
     const st = s.groups[name] ??= { state: 'idle', ids: [] };
     const rise = list => {
@@ -74,24 +87,19 @@ function groups(run, events) {
     };
     // The bar's group lets the first crossing be learnt alone: it wakes once the Dawn is taken, or from the second fire.
     const ready = name !== 'bar' || n >= 2 || s.dawn === 'taken' || run.powers?.dawn;
-    if (st.state === 'idle' && ready && inside(g.box) && g.when(s.tide)) {
+    const here = inside(hero, g.box);
+    if (st.state === 'idle' && ready && here && g.when(s.tide)) {
       const roster = g.roster[n - 1];
-      if (awake() + roster.length > AWAKE) continue;
+      if (awake(run) + roster.length > AWAKE) continue;
       st.ids = rise(roster.map(type => ({ type })));
       Object.assign(st, { state: 'awake', seen: run.tick });
     } else if (st.state === 'awake') {
-      if (inside(g.box)) st.seen = run.tick;
-      const alive = run.enemies.filter(e => st.ids.includes(e.id) && e.hp > 0);
-      if (!alive.length) { st.state = 'cleared'; continue; }
+      if (here) st.seen = run.tick;
       // Out of their reach a while (gone up the tower, into the sea and back on a refuge far off), they go down into the
       // sand as they are: no one healed, none new. They rise again, so hurt, when he comes back.
-      if (!inside(g.box) && run.tick - st.seen > SANK) {
-        st.sunk = alive.map(e => ({ type: e.type, hp: e.hp }));
-        run.enemies = run.enemies.filter(e => !st.ids.includes(e.id));
-        run.marks = run.marks.filter(m => !st.ids.includes(m.enemyId));
-        Object.assign(st, { state: 'sunk', ids: [] });
-      }
-    } else if (st.state === 'sunk' && inside(g.box) && g.when(s.tide) && awake() + st.sunk.length <= AWAKE) {
+      if (!here && run.tick - st.seen > SANK) sink(run, st, events);
+      else if (!run.enemies.some(e => st.ids.includes(e.id) && e.hp > 0)) st.state = 'cleared';
+    } else if (st.state === 'sunk' && here && g.when(s.tide) && awake(run) + st.sunk.length <= AWAKE) {
       st.ids = rise(st.sunk);
       Object.assign(st, { state: 'awake', seen: run.tick, sunk: null });
     }
@@ -146,8 +154,15 @@ function dawnStep(run, events) {
     // On the centreline of the spiral, just down the ramp from the solid mist.
     if (s.mist === 'none') {
       s.mist = 'standing';
+      const count = MIST.shades[firesBefore(run) - 1];
+      // A sprint off the reef and a skipped scene can beat the five seconds.
+      for (const [name, g] of Object.entries(GROUPS)) {
+        if (awake(run) + count <= AWAKE) break;
+        const st = s.groups[name];
+        if (st?.state === 'awake' && !inside(hero, g.box)) sink(run, st, events);
+      }
       const r = (HOLE.inner + HOLE.r) / 2;
-      s.shades = Array.from({ length: MIST.shades }, (_, k) => {
+      s.shades = Array.from({ length: count }, (_, k) => {
         const a = .81 + k * .19, x = HOLE.x + r * Math.cos(a), z = HOLE.z + r * Math.sin(a);
         return doors.addEnemy(run, 'husk', { x, z, y: land(x, z) }, 'spawn', events).id;
       });

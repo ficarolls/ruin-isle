@@ -239,7 +239,7 @@ test('the Dawn: its scene under 6 s holds the sea a minute; skip gives it at onc
   const { DAWN, DAWN_SCENE, MIST } = await import('../src/levels/isle/shore/script.js');
   const { LEGS } = await import('../src/lab/shore.js');
   const { isle } = await import('../src/view/stages/isle/index.js');
-  assert.ok(isle.foes.husk >= MIST.shades);
+  assert.ok(isle.foes.husk >= Math.max(...MIST.shades));
   assert.ok(isle.foes.soldier >= 1, 'room for a soldier as well as the shades');
   const { keepIsle } = await import('../src/story.js');
   const { SPOTS: S } = await import('../src/levels/isle/shore/land.js');
@@ -310,6 +310,102 @@ test('the Dawn: its scene under 6 s holds the sea a minute; skip gives it at onc
   assert.equal(quick.powers.dawn, true, 'skipped: the power at once');
   play(quick, {}, 5);
   trial(quick);
+});
+
+test('the Dawn reserves 3/3/4 places on a fast return from the reef, even when skipped', async () => {
+  const { DAWN_SCENE, MIST } = await import('../src/levels/isle/shore/script.js');
+  const { createInspector } = await import('../src/lab/inspect.js');
+  const { LEGS } = await import('../src/lab/shore.js');
+  const { damage } = await import('../src/enemies.js');
+  const { grow } = await import('../src/arsenal.js');
+  const { POWER_OF } = await import('../src/story.js');
+  const { isle } = await import('../src/view/stages/isle/index.js');
+  assert.ok(isle.foes.soldier >= 1);
+  for (const [fires, skip, kill] of [[1, true], [2, true], [3, true], [3, true, true], [3, false]]) {
+    const run = onShore(-20, -430, 7, { foes: true }), s = notesOf(run), reef = s.groups.reef;
+    for (const part of ['meadow', 'forest', 'cave'].slice(0, fires)) {
+      grow(run, part, []);
+      run.powers[POWER_OF[part]] = true;
+    }
+    Object.assign(run.tale, { phase: 'isle', hunt: 'done' });
+    ring(s.tide, 'low');
+    play(run, {}, 490);
+    const h = put(run, -17, -440);
+    const live = () => run.enemies.filter(e => !e.guardian && e.hp > 0);
+    const roster = () => live().filter(e => reef.ids.includes(e.id)).map(e => [e.type, e.hp]);
+    const events = [];
+    let inspector;
+    function act(input = {}) {
+      const frame = step(run, input);
+      inspector?.look(frame);
+      events.push(...frame);
+      assert.ok(live().length <= 8, 'at most eight awake, including the shades');
+    }
+    act({ x: -1, run: true });
+    assert.equal(roster().length, fires + 2);
+    const ids = reef.ids.slice();
+    damage(run, live()[0], 7, []);
+    if (kill) damage(run, live()[1], 1000, []);
+    const saved = roster();
+    // Run straight off the lip. The spiral would give the reef five seconds to sink.
+    for (let i = 0; i < 160 && s.dawn === 'lying'; i++) act({ x: -1, run: true });
+    assert.equal(s.dawn, 'scene');
+    const early = fires === 3 && skip && !kill;
+    // The scene counts its first tick on contact. The skip starts one tick later.
+    const ticks = skip ? DAWN_SCENE.skip : DAWN_SCENE.ticks - 1;
+    for (let i = 1; i < ticks; i++) act({ powerHeld: skip });
+    if (early) {
+      // Attach the inspector mid-warning. Withdrawal must cancel the pending hit.
+      const e = live()[0], cast = run.nextId++;
+      const hook = run.tuning.drowned.attacks.hook, total = hook.times[0];
+      Object.assign(e, { state: 'tell', stateTick: 0, stateTicks: total, move: 'hook', struck: run.tick, cast });
+      s.struck = { hook: run.tick };
+      run.marks.push({ id: cast, cast, enemyId: e.id, x: e.x, z: e.z, fx: e.fx, fz: e.fz,
+        kind: hook.kind, length: hook.reach, width: hook.width, t: 0, total, due: run.tick + total });
+      inspector = createInspector(run);
+    }
+    act({ powerHeld: skip });
+    assert.equal(s.dawn, 'taken');
+    const expected = fires === 3 ? 4 : 3;
+    assert.equal(s.shades.length, expected);
+    assert.ok(isle.foes.husk >= expected);
+    assert.equal(reef.state, early || !skip ? 'sunk' : 'awake');
+    const shades = live().filter(e => s.shades.includes(e.id));
+    assert.equal(shades.length, expected);
+    assert.ok(shades.every(e => e.z - e.radius > MIST.z + MIST.hz && e.y === floor(run, e.x, e.z, 0)?.y));
+    if (skip) assert.ok(run.tick - reef.seen < 5 * SECOND);
+    if (early) {
+      assert.equal(s.struck.hook, undefined);
+      assert.deepEqual(inspector.faults, []);
+    }
+    if (fires !== 3) continue;
+    function go({ x, z }, sprint = false) {
+      for (let i = 0; i < 200; i++) {
+        const dx = x - h.x, dz = z - h.z, d = Math.hypot(dx, dz);
+        if (d < .35 && !h.air) return;
+        act({ x: dx / d, z: dz / d, run: sprint });
+      }
+      assert.fail('blocked on the spiral');
+    }
+    for (const p of LEGS.find(l => l.name === 'up').points) go(p);
+    assert.equal(reef.state, 'sunk');
+    assert.deepEqual(reef.sunk.map(e => [e.type, e.hp]), saved);
+    assert.ok(!run.marks.some(m => ids.includes(m.enemyId)));
+    assert.equal(events.filter(e => e.type === 'withdraw' && ids.includes(e.id)).length, saved.length);
+    assert.equal(live().length, 4);
+    act({ power: true });
+    for (let i = 0; i < 90; i++) act();
+    assert.equal(events.filter(e => e.type === 'swing' && e.move === 'dawn').length, 1);
+    assert.equal(events.filter(e => e.type === 'hit' && e.move === 'dawn' && e.killed && s.shades.includes(e.id)).length, 4);
+    assert.equal(s.mist, 'gone');
+    for (const p of LEGS.find(l => l.name === 'out').points.slice(0, 3)) go(p);
+    go({ x: -16, z: -433 });
+    assert.deepEqual(roster(), saved);
+    go({ x: -34, z: -440 }, true);
+    assert.equal(s.mist, 'gone');
+    assert.equal(events.filter(e => e.type === 'spawn' && e.enemyType === 'husk').length, 4);
+    if (early) assert.deepEqual(inspector.faults, []);
+  }
 });
 
 test('the four cannons: lit by any flame; with the hero inside each lands on its own mark, clear of everything, dry at high water', async () => {

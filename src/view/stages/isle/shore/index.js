@@ -1285,7 +1285,7 @@ export const shoreView = {
   // The pillar of light of its fire before the Crown's bowl is lit.
   pillar: { x: (CROWN.x0 + CROWN.x1) / 2, y: CROWN.y, z: (CROWN.z0 + CROWN.z1) / 2 },
   fire: { x: (CROWN.x0 + CROWN.x1) / 2, y: CROWN.y + 1.5, z: (CROWN.z0 + CROWN.z1) / 2, reach: 230, box: { x0: BOUNDS.x0, z0: BOUNDS.z0, x1: BOUNDS.x1, z1: -300 } },
-  foes: { crab: 4, drowned: 3, soldier: 1, husk: MIST.shades }, files: ['husk', 'crab', 'drowned', 'tide', 'ship', 'mirel', 'nib'],
+  foes: { crab: 4, drowned: 3, soldier: 1, husk: Math.max(...MIST.shades) }, files: ['husk', 'crab', 'drowned', 'tide', 'ship', 'mirel', 'nib'],
   heroPose: run => run.part === 'shore' && run.story.wheel && run.hero.state === 'move' ? { sheathed: true } : null,
   // Look along the attack, including the tail from the other wall. Keep looking that way as her head passes
   // through him: turning all the way round at arm's length put the eye into his back. His hand still wins.
