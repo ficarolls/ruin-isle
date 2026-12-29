@@ -1150,18 +1150,19 @@ export const shoreView = {
     if (rig.camera.aspect < .65 && run.story.dawn === 'lying' && !run.powers.dawn) {
       const dx = HOLE.x - x, dz = HOLE.z - z, r = Math.hypot(dx, dz);
       const weight = THREE.MathUtils.clamp(Math.min((HOLE.r + .65 - r) / 4.2, (r - 1.8) / 1.8), 0, 1);
-      if (!weight) return;
-      const { heading } = rig, fx = Math.sin(heading), fz = Math.cos(heading);
-      const across = Math.abs(dx * fz - dz * fx);
-      const side = THREE.MathUtils.smoothstep(across, 1, 3.7);
-      const back = 3.9 - 1.6 * (rig.pitch - Math.PI / 10);
-      shot.at.set(x - fx * back, y + 10.6 + 3.1 * side, z - fz * back);
-      shot.to.set(x + fx * .8, y + 1, z + fz * .8);
-      shot.lens = 58 + 17 * side;
-      shot.hole = true;
-      shot.free = true;
-      shot.on = weight;
-      return;
+      if (weight > 0) {
+        const { heading } = rig, fx = Math.sin(heading), fz = Math.cos(heading);
+        const across = Math.abs(dx * fz - dz * fx);
+        const side = THREE.MathUtils.smoothstep(across, 1, 3.7);
+        const back = 3.9 - 1.6 * (rig.pitch - Math.PI / 10);
+        shot.at.set(x - fx * back, y + 10.6 + 3.1 * side, z - fz * back);
+        shot.to.set(x + fx * .8, y + 1, z + fz * .8);
+        shot.lens = 58 + 17 * side;
+        shot.hole = true;
+        shot.free = true;
+        shot.on = weight;
+        return;
+      }
     }
     if (run.story.fight?.state !== 'won' || run.story.fight.lift) return;
     const crest = THREE.MathUtils.smoothstep(-z, 427, 432) * THREE.MathUtils.smoothstep(53 - x, 0, 5);
@@ -1237,6 +1238,8 @@ export const shoreView = {
       vertexHead: 'attribute vec3 _tint;\nattribute float _pond;\n', vertex: 'vTint = _tint; vN = normalize(mat3(modelMatrix) * objectNormal); vPond = _pond;',
       uniforms: { ...tide, uTrenchInset: trenchInset, uWetMax: wetMax, uDawn: dawnOn, uFall: fall, uCutHero: cutHero }, albedo: FLOOR, after: FLOOR_LIGHT }));
     ground.name = 'shore-land';
+    // The submerged banks cut windows for the camera. Preserve those cuts in the lab depth pass.
+    ground.material.userData.sightCut = true;
     ground.castShadow = ground.receiveShadow = true;
     group.add(ground);
     // The isle's one sea carries the tide: its grid thicker over the bay, its face and depth from the rules.
