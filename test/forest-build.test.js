@@ -7,7 +7,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { createLab } from '../src/lab/control.js';
-import { flameHeroPose, flameShot, makeAntler } from '../src/view/stages/isle/forest/beings.js';
+import { flameHeroPose, flameShot, makeAntler, makeFlameScene } from '../src/view/stages/isle/forest/beings.js';
 import { floor } from '../src/levels/ground.js';
 import { createRun, step } from '../src/sim.js';
 import { LEVELS } from '../src/levels/index.js';
@@ -50,6 +50,27 @@ test('bank boxes skip empty views but keep a deck corner across the next span', 
   }
 });
 import { forestView } from '../src/view/stages/isle/forest/index.js';
+
+test('one crown draw covers every flame tip at full stretch, even at the edge of the picture', t => {
+  const scene = makeFlameScene({ whiteflame: { scene: new THREE.Group(), animations: [] } }, toon);
+  const mesh = scene.group.getObjectByName('forest-fire-crown'), m = new THREE.Matrix4();
+  assert.equal(mesh.count, 9);
+  const run = { part: 'forest', hero: EMBER, story: { flame: 'waiting' } };
+  let time = 0;
+  t.mock.method(performance, 'now', () => time * 1000);
+  for (let i = 0; i < mesh.count; i++) {
+    time = (Math.PI * 4.5 - i) / (3 + i * .7);
+    scene.update(run, run.story);
+    mesh.getMatrixAt(i, m);
+    assert.ok(Math.abs(m.elements[5] - (1.4 + i % 4 * .5) * 1.15) < 1e-6);
+    const tip = new THREE.Vector3(0, 1, 0).applyMatrix4(m);
+    assert.ok(mesh.boundingSphere.containsPoint(tip));
+    const eye = new THREE.OrthographicCamera(-1, 1, 2, -.001, .1, 10);
+    eye.position.copy(tip).z += 3;
+    eye.updateMatrixWorld();
+    assert.ok(new THREE.Frustum().setFromProjectionMatrix(eye.projectionMatrix.clone().multiply(eye.matrixWorldInverse)).intersectsObject(mesh));
+  }
+});
 
 test('the flame pose lifts the lit blade in this picture and gives the eye back on exit or skip', () => {
   for (const aspect of [1280 / 720, 390 / 844, 360 / 900]) {

@@ -243,13 +243,17 @@ void main() {
   hollow.add(dark, inner, ...tongues);
   group.add(hollow);
   // The crown of the tree burns too, quietly: low tongues, not a cone one looks up into.
-  const crown = new THREE.Group();
-  for (let i = 0; i < 9; i++) {
-    const a = i / 9 * Math.PI * 2, r = 1.2 + (i % 3) * .5, h = 1.4 + (i % 4) * .5;
-    const m = new THREE.Mesh(new THREE.ConeGeometry(.45, h, 6).translate(0, h / 2, 0), lick);
-    m.position.set(EMBER.x + Math.cos(a) * r, FLOOR + 7.2 + (i % 2) * .4, EMBER.z + Math.sin(a) * r);
-    crown.add(m);
+  const crown = new THREE.InstancedMesh(new THREE.ConeGeometry(.45, 1, 6).translate(0, .5, 0), lick, 9);
+  crown.name = 'forest-fire-crown';
+  const height = i => 1.4 + (i % 4) * .5;
+  for (let i = 0; i < crown.count; i++) {
+    const a = i / crown.count * Math.PI * 2, r = 1.2 + (i % 3) * .5;
+    const m = new THREE.Matrix4().makeScale(1, height(i) * 1.15, 1);
+    crown.setMatrixAt(i, m.setPosition(EMBER.x + Math.cos(a) * r, FLOOR + 7.2 + (i % 2) * .4, EMBER.z + Math.sin(a) * r));
   }
+  // Bound every tip at full stretch before the first, possibly shorter frame.
+  crown.computeBoundingBox();
+  crown.boundingSphere = crown.boundingBox.getBoundingSphere(new THREE.Sphere());
   group.add(crown);
   // Over the crowns: a column of warm light and sparks rising from the burning tree, seen from the hall, the bank and
   // the decks above the roof of the wood (the driver's plan: every room's far end shows the next bright thing).
@@ -309,7 +313,12 @@ void main() {
       hollow.position.set(o.x, o.y - .55, o.z);
       hollow.rotation.set(0, Math.atan2(o.fx, o.fz), 0);
       tongues.forEach((m, i) => m.scale.set(1, .8 + .35 * Math.abs(Math.sin(now * (5 + i) + i)), 1));
-      crown.children.forEach((m, i) => m.scale.set(1, .75 + .4 * Math.abs(Math.sin(now * (3 + i * .7) + i)), 1));
+      for (let i = 0; i < crown.count; i++) {
+        crown.getMatrixAt(i, sm);
+        sm.elements[5] = height(i) * (.75 + .4 * Math.abs(Math.sin(now * (3 + i * .7) + i)));
+        crown.setMatrixAt(i, sm);
+      }
+      crown.instanceMatrix.needsUpdate = true;
       // The column burns while the tree does: until the forest's fire is lit (then the whole wood is alight).
       const tall = !run.lit?.includes('forest');
       column.visible = sparks.visible = tall;
