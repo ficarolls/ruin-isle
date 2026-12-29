@@ -60,6 +60,12 @@ test('turnBackAndReenter', () => {
   r.world.broken = [1002];
   const a = approach(r);
   cross(a);
+  const noAnchor = keepIsle(a);
+  noAnchor.parts.hearth.anchor = null;
+  const without = createRun({ checkpoint: noAnchor });
+  walk(without, 1, 40);
+  assert.equal(without.part, 'hearth');
+  assert.ok(Math.abs(without.hero.z - landing.z) < 1);
   const b = reload(a);
   assert.equal(b.level, 'summit');
   walk(b, -1, 120);

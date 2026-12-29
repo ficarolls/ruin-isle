@@ -1539,7 +1539,7 @@ function cross(run, events) {
   }
   const target = route(readCheckpoint(keepIsle(run)));
   if (way === 'free') target.anchor = LEVELS.isle.fireAt(run, 'meadow');
-  if (way === 'back') target.anchor = run.parts.hearth.anchor;
+  if (way === 'back') target.anchor = { ...landing, y: LEVELS.isle.land(landing.x, landing.z) };
   applyRoute(run, target);
   resetEncounter(run, events);
   if (way === 'back') Object.assign(run.hero, { fx: 0, fz: 1 });
