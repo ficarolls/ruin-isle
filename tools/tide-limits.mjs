@@ -6,6 +6,7 @@ import { availableParallelism } from 'node:os';
 import { isMainThread, parentPort, workerData } from 'node:worker_threads';
 import { FIGHTS, limitsOf, playFight } from '../src/lab/fights.js';
 import { summarizeTide, tideJobs } from './tide-report.mjs';
+import { tideGroups, tideRuns } from './tide-queue.mjs';
 import { openTide, saveTideRow, tidePlan, tideVersion } from './tide-resume.mjs';
 import { runWorker, stopAll } from './workers.mjs';
 
@@ -49,7 +50,7 @@ async function main() {
   let started = 0, writing = false;
   const start = performance.now();
   try {
-    const groups = Array.from({ length: Math.min(lanes, pending.length) }, (_, i) => pending.filter((_, j) => j % lanes === i));
+    const groups = tideGroups(pending, lanes, full);
     writing = true;
     const batches = await Promise.all(groups.map(group => runWorker(new URL(import.meta.url), { group, stop, target: store?.target, version }, {
       onBegin(job) { if (++started % 50 === 1 || !full) console.error(`${started}/${pending.length} ${job}`); }
@@ -59,7 +60,7 @@ async function main() {
     writing = false;
     if (store && JSON.stringify(version) !== JSON.stringify(tideVersion())) throw Error('Tide version changed during the run');
     if (Atomics.load(stop, 0)) { process.exitCode = 130; return; }
-    const runs = store ? store.results() : batches.flat();
+    const runs = store ? store.results() : tideRuns(batches);
     for (const r of runs) r.limits = limitsOf('tide-1', r.bot, r.seed, r);
     const report = summarizeTide(runs, full, FIGHTS['tide-1'].seen);
     console.log(JSON.stringify({ mode, lanes, ms: Math.round(performance.now() - start), ...report, runs }));
@@ -80,7 +81,7 @@ else {
     if (Atomics.load(stop, 0)) break;
     const row = play(job);
     if (target) saveTideRow(target, index, row);
-    else results.push(row);
+    else results.push({ index, row });
   }
   parentPort.postMessage(results);
 }

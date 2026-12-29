@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { spawnSync } from 'node:child_process';
 import { tideJobs } from '../tools/tide-report.mjs';
+import { tideGroups, tideRuns } from '../tools/tide-queue.mjs';
 import { openTide, saveTideRow, tidePlan } from '../tools/tide-resume.mjs';
 
 const version = { sha: 'abc', node: process.version, lockfile: 'test' };
@@ -18,6 +19,38 @@ function scratch(t) {
   t.after(() => rmSync(path, { recursive: true, force: true }));
   return path;
 }
+
+test('Tide queue: only unfinished full fights change priority, never the plan, file index or report order', () => {
+  const all = tideJobs(true), full = tidePlan('--full', version, all);
+  const roads = ['meadow-forest:spear-flame-dawn', 'meadow:spear-hammer',
+    'meadow-forest-cave:spear-flame-hammer-dawn', 'meadow-cave-forest:spear-flame-hammer'];
+  const seeds = [11, 19, 12, 13, 1, 5, 7, 3, 4, 6, 8];
+  const front = [...new Set([...seeds, ...Array.from({ length: 100 }, (_, i) => i + 1)])]
+    .flatMap(seed => ['careful', 'skilled'].flatMap(bot => roads.map(entry => ({ entry, bot, seed }))));
+  const rest = all.filter(j => !roads.includes(j.entry) || j.bot === 'masher');
+  assert.equal(front.length, 800);
+  for (const n of [0, 13, 120]) {
+    const saved = new Set(Array.from({ length: n }, (_, i) => (i * 113) % all.length));
+    const pending = all.map((job, index) => ({ job, index })).filter(p => !saved.has(p.index));
+    const missing = new Set(pending.map(p => JSON.stringify(p.job)));
+    const expected = [...front, ...rest].filter(job => missing.has(JSON.stringify(job)));
+    for (let lanes = 1; lanes <= 4; lanes++) {
+      const groups = tideGroups(pending, lanes, true);
+      assert.equal(groups.length, lanes);
+      assert.equal(groups.flat().length, all.length - n);
+      for (const [i, group] of groups.entries()) {
+        assert.deepEqual(group.map(p => p.job), expected.filter((_, j) => j % lanes === i));
+        for (const { job, index } of group) assert.equal(job, all[index]);
+      }
+      const batches = groups.map(group => group.map(({ index, job }) => ({ index, row: job })));
+      assert.deepEqual(tideRuns(batches), all.filter((_, i) => !saved.has(i)));
+      assert.equal(tidePlan('--full', version, all).manifest, full.manifest);
+    }
+  }
+  const sample = jobs.map((job, index) => ({ job, index }));
+  assert.deepEqual(tideGroups(sample, 1, false), [sample]);
+  assert.deepEqual(tideGroups([], 4, true), []);
+});
 
 test('Tide resume: 6000 distinct indexed jobs, missing slots only, including the last one', t => {
   const all = tideJobs(true), full = tidePlan('--full', version, all);
