@@ -16,7 +16,7 @@ export function withSummit(base) {
       const box = new THREE.BoxGeometry(), colors = new Map();
       function block(x, y, z, w, h, d, color, glow = false, group = temple) {
         if (!colors.has(color)) colors.set(color, glow ? new THREE.MeshBasicMaterial({ color }) :
-          new THREE.MeshStandardMaterial({ color, roughness: .9 }));
+          new THREE.MeshStandardMaterial({ color, emissive: color, emissiveIntensity: .27, roughness: .9 }));
         const m = new THREE.Mesh(box, colors.get(color));
         m.position.set(x, y + h / 2, z);
         m.scale.set(w, h, d);
@@ -33,7 +33,7 @@ export function withSummit(base) {
       }
       block(-4, 0, 98, 1, 1.35, 1, 0xffbf49, true);
       const folk = seats.map(p => block(p.x, 0, p.z, .8, 1.65, .75, 0x52bba7));
-      const gate = block(0, 0, 87.9, 18, 2.5, .2, 0x504067);
+      const gate = block(0, 0, 87.9, 18, .6, .2, 0x504067);
       const sky = new THREE.Mesh(new THREE.SphereGeometry(220, 24, 12),
         new THREE.MeshBasicMaterial({ color: 0x392e5c, side: THREE.BackSide }));
       temple.add(sky);

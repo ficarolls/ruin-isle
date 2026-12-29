@@ -68,6 +68,8 @@ const SPEC = { slash: 'slash', backslash: 'slash', whirl: 'whirl', smash: 'smash
   heave: 'heave', ram: 'ram', dive: 'dive', upswing: 'upswing' };
 
 /** Tavi's four powers on the isle, in the order of the places; the fire of his sword is `flame`. */
+const OFFER_ORDER = ['hammer', 'dawn', 'flame', 'spear'];
+export const givenCount = run => (run.part === 'summit' ? run.story?.n : run.parts?.summit?.story?.n) ?? 0;
 export const TAVI_POWERS = ['spear', 'flame', 'hammer', 'dawn'];
 /** The three arts the memories teach. */
 export const ARTS = ['counter', 'plunge', 'finish'];
@@ -420,9 +422,10 @@ export const FIRE_ROW = ['spear', 'flame', 'hammer', 'dawn'];
  */
 export function firesOf(run) {
   const tavi = taviOn(run), name = n => !tavi && n === 'flame' ? 'fire' : n;
-  const owned = FIRE_ROW.map(n => has(run, name(n)));
+  const given = givenCount(run);
+  const owned = FIRE_ROW.map(n => has(run, name(n)) && OFFER_ORDER.indexOf(n) >= given);
   const ready = FIRE_ROW.map((n, i) => owned[i] && (n === 'flame' ? burning(run) : n === 'dawn' ? dawnReady(run) : false));
-  return { burning: owned, ready, dawn: chargeOf(run) ?? 0, life: !tavi && typeof run.story?.life === 'number' ? run.story.life : null,
+  return { burning: owned, ready, dawn: given >= 2 ? 0 : chargeOf(run) ?? 0, life: !tavi && typeof run.story?.life === 'number' ? run.story.life : null,
     quiet: tavi && !!run.tale?.over };
 }
 

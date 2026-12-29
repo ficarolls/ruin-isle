@@ -1,0 +1,96 @@
+import { doors, wall } from '../isle/make.js';
+import { at } from './route.js';
+import { advance } from './choice.js';
+
+const barriers = {
+  wave1: [48, 100], wave2: [15, 51], king: [-14, 18], halden: [-65, -51]
+};
+const bars = Object.fromEntries(Object.entries(barriers).map(([name, limits]) =>
+  [name, limits.map(z => wall(-16, 16, z - .15, z + .15, { low: -2, high: 36, name: 'seal' }))]));
+export const gates = run => bars[run.stepName] ?? [];
+
+function group(run, events, second) {
+  const count = second ? 22 : 12, soldiers = second ? 4 : 2;
+  const z = second ? 35 : 66;
+  for (let i = 0; i < count; i++) {
+    const at = { x: (i % 4 - 1.5) * 1.6, z: z - Math.floor(i / 4) * 2, y: 0 };
+    doors.addEnemy(run, i < soldiers ? 'soldier' : 'husk', at, 'move', events);
+  }
+}
+export function setup(run, events) {
+  const s = run.story, name = run.stepName;
+  s.started = false;
+  if (name === 'wave1' || name === 'wave2') {
+    run.tale.anchor = { part: run.part, x: 0, z: at[name], y: 0, fx: 0, fz: -1 };
+  }
+  s.assists = {};
+  if (name === 'king' || name === 'halden') {
+    const e = doors.addGuardian(run, name, { x: 0, z: name === 'king' ? 0 : -60, y: name === 'king' ? 0 : 18 }, events);
+    e.calm = run.tick + 60;
+    run.tale.entry = { ...run.hero.safe, part: run.part, fx: 0, fz: -1 };
+    if (s.offer) { run.tale.offer = { guard: name, until: run.tale.clock + s.offer }; s.offer = 0; }
+    if (run.tale.fights[name]?.help) run.help = true;
+  }
+}
+function aid(run, events, name, targets) {
+  if (run.story.assists[name]) return;
+  run.story.assists[name] = true;
+  events.push({ type: 'aid', name, x: run.hero.x, z: run.hero.z, y: run.hero.y });
+  for (const e of targets) doors.harm(run, e, { amount: e.hp, by: 'friend', source: name, way: 'blow', x: e.x, z: e.z }, events);
+}
+function wave(run, events, second) {
+  const s = run.story, z = run.hero.z, friends = run.friends;
+  if (!s.started) {
+    if (z > (second ? 45 : 75)) return;
+    group(run, events, second);
+    s.started = true;
+    aid(run, events, second ? 'listener' : 'antler', []);
+    if (!second && friends.odd === 'helped') {
+      aid(run, events, 'odd', []);
+      for (const e of run.enemies) if (e.type === 'soldier') Object.assign(e, { state: 'dizzy', stateTicks: 360 });
+    }
+    if (!second && friends.pip === 'helped') aid(run, events, 'pip', run.enemies.slice(-5));
+    if (second && friends.dorn === 'helped') aid(run, events, 'dorn', run.enemies.slice(0, 3));
+  }
+  const alive = run.enemies.filter(e => e.hp > 0);
+  if (second && friends.mirel === 'helped' && run.stepTick >= 180) aid(run, events, 'mirel', alive.slice(-4));
+  const near = alive.filter(e => Math.hypot(e.x - run.hero.x, e.z - z) < 5);
+  if (near.length >= 4) aid(run, events, 'tide', near.slice(0, 4));
+  if (alive.length || run.marks.length) return;
+  if (second) aid(run, events, 'watcher', []);
+  if (z > (second ? 17 : 50)) return;
+  run.enemies = [];
+  advance(run, second ? 'king' : 'wave2', events);
+  setup(run, events);
+  if (second) events.push({ type: 'say', line: 'kingDown', always: true });
+}
+export function fight(run, events) {
+  const name = run.stepName;
+  if (name === 'wave1' || name === 'wave2') return wave(run, events, name === 'wave2');
+  if (name === 'ascent' && run.hero.z <= -52 && !run.hero.air) {
+    advance(run, 'halden', events);
+    setup(run, events);
+    return;
+  }
+  if (name !== 'king' && name !== 'halden') return;
+  const e = run.enemies.find(e => e.guardian);
+  if (name === 'halden' && !run.story.prettier && events.some(a => a.type === 'counter')) {
+    run.story.prettier = true;
+    events.push({ type: 'say', line: 'teacherPrettier', always: true });
+  }
+  if (name === 'halden' && !run.story.again && events.some(a => a.type === 'hit')) {
+    run.story.again = true;
+    events.push({ type: 'say', line: 'teacherAgain', always: true });
+  }
+  if (e?.state === 'awake' && !run.marks.length) {
+    advance(run, name === 'king' ? 'lantern' : 'let', events);
+    Object.assign(run.hero, { state: 'move', stateTick: 0, move: null });
+  }
+}
+export function intercept(run, hit, events) {
+  if (run.friends.nib === 'gone' || run.story.nib || !['king', 'halden'].includes(run.stepName) || hit.way !== 'blow') return false;
+  run.story.nib = true;
+  run.hero.immune = run.tuning.hero.immune;
+  events.push({ type: 'aid', name: 'nib', x: run.hero.x, z: run.hero.z, y: run.hero.y }, { type: 'save', why: 'nib' });
+  return true;
+}

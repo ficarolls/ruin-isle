@@ -9,7 +9,7 @@ import { wayBack } from '../src/lab/reach.js';
 import { playOrder, ROUTE } from '../src/lab/travel.js';
 
 const travelling = BOT_NAMES.filter(name => name !== 'idle');
-const fightBots = (opts, name) => name === 'vigil-king' && !opts.namedBots ? [...opts.bots, 'skilled'] : opts.bots;
+const fightBots = (opts, name) => ['vigil-king', 'summit-halden'].includes(name) && !opts.namedBots ? [...opts.bots, 'skilled'] : opts.bots;
 // The explorer knows the meadow's secrets: it plays the meadow only, unless --bot names it.
 const botsFor = (opts, level) => opts.namedBots ? opts.levelBots : LEVELS[level].prologue ? [...opts.levelBots, 'idle', 'walker', 'skilled'] : LEVELS[level].secretChests?.length ? [...opts.levelBots, 'explorer'] : opts.levelBots;
 const usage = 'node tools/fights.mjs [--seeds 20] [--fight fight-or-level,...] [--bot name,...] [--levels] [--loadout 0|2|5] [--json FILE] [--quick] [--order part,...] [--blows]';
@@ -245,6 +245,11 @@ function print(report) {
       const runs = report.loadouts.filter(row => row.count === count).flatMap(row => row.runs);
       console.log(`  ${count} gifts: ${runs.filter(r => r.won).length}/${runs.length} wins, ${fmt(mean(runs.map(r => r.taken)))} damage`);
     }
+  }
+  for (const row of fights) if (row.name === 'summit-halden' && row.bot === 'skilled' && row.runs.length >= 100) {
+    const wins = row.runs.filter(r => r.won).length, n = row.runs.length;
+    if (wins < .2 * n || wins > .4 * n) limits.push({ scenario: row.name, bot: row.bot, seed: 0, tick: 0,
+      text: 'Halden: skilled won ' + wins + '/' + n + ', expected 20–40%' });
   }
   for (const row of fights) if (FIGHTS[row.name].shadow && row.name === 'vigil-king') {
     const beaten = row.runs.filter(r => r.beaten).length;

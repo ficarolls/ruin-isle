@@ -1,3 +1,4 @@
+import { givenCount } from '../arsenal.js';
 // What the Keeper's body shows of a blow, without three.js: which weapon is in the hand, where in its clip a blow
 // stands at a tick, how brightly his hair and arms burn for the powers left, and whether a cape is worn.
 // Everything here reads the arsenal record (move.name, weapon, times, motion) and the model's own clip table.
@@ -97,15 +98,17 @@ export const LANTERN = [.25, .45, .65, .85, 1.6];
  * full; lantern: its light.
  */
 export function taviLook(run) {
-  const stage = stageOf(run), powers = run.powers ?? {};
+  const count = givenCount(run);
+  const stage = Math.max(0, stageOf(run) - count), powers = run.powers ?? {};
+  const empty = run.tale?.phase === 'temple' && ['crown', 'ascent', 'halden', 'let', 'dawn'].includes(run.stepName) || count === 4;
   const holding = run.hero?.state === 'strike' ? run.hero.move?.weapon : null;
   return {
-    stage, blade: TAVI_BLADES[stage], burning: burning(run),
-    back: { spear: Boolean(powers.spear) && holding !== 'spear', hammer: Boolean(powers.hammer) && holding !== 'hammer' },
-    cracks: powers.hammer ? .6 + .4 * Math.min(1, stage / 4) : 0,
-    sun: powers.dawn ? .35 + .65 * (run.charge ?? 0) : 0,
+    stage, blade: TAVI_BLADES[stage], burning: count < 3 && burning(run),
+    back: { spear: count < 4 && Boolean(powers.spear) && holding !== 'spear', hammer: !count && Boolean(powers.hammer) && holding !== 'hammer' },
+    cracks: !count && powers.hammer ? .6 + .4 * Math.min(1, stage / 4) : 0,
+    sun: count < 2 && powers.dawn ? .35 + .65 * (run.charge ?? 0) : 0,
     // Empty until Flick goes into it (the shore, story.js `found`).
-    lantern: run.tale?.phase === 'shore' ? 0 : LANTERN[stage] * (run.tale?.quietUntil != null && !run.tale.mended ? .5 : 1)
+    lantern: empty || run.tale?.phase === 'shore' ? 0 : LANTERN[stage] * (run.tale?.quietUntil != null && !run.tale.mended ? .5 : 1)
   };
 }
 

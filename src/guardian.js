@@ -101,15 +101,24 @@ function begin(run, e, name, events) {
   Object.assign(e, facingToward(e, aim));
   const cast = run.nextId++;
   Object.assign(e, { move: name, last: name, moveTick: run.tick, cast, countered: false, from: position(e) });
+  if (spec.frames) {
+    const { total, marks } = spec.frames(run, e, cast);
+    set(e, 'tell', total);
+    run.marks.push(...marks);
+  } else standardMarks(run, e, spec, move, cast);
+  events.push({ type: 'tell', id: e.id, enemyType: 'guardian', guard: e.guard, move: name, ...position(e), cast });
+}
+
+function standardMarks(run, e, spec, move, cast) {
   const ats = hitTicks(run, spec, move), atOf = hit => ats[move.hits.indexOf(hit)];
   const total = Math.max(...ats);
   // At least one tick after the last hit: the move ends after it has landed.
   set(e, 'tell', total + Math.max(1, move.recover ?? spec.recover));
   move.hits.forEach((hit, i) => run.marks.push({ ...markOf(run, e, hit.shape, move, hit), enemyId: e.id, id: run.nextId++, cast,
+    ...move.body !== undefined ? { body: move.body, ...(move.release ? { release: run.tick + move.release } : {}) } : {},
     t: 0, total: atOf(hit), due: run.tick + atOf(hit), swing: i, glintColor: hit.glint ?? move.glint ?? 'white',
     // A violet blow, the one only a roll or a jump escapes, costs two hearts unless the move says otherwise.
     amount: hit.amount ?? move.amount ?? ((hit.glint ?? move.glint) === 'violet' ? 2 : 1), ...hit.harm ? { harm: hit.harm } : move.harm ? { harm: move.harm } : {} }));
-  events.push({ type: 'tell', id: e.id, enemyType: 'guardian', guard: e.guard, move: name, ...position(e), cast });
 }
 
 /** Where a hit of a move lands: round the body, in front of it, on the hero, or along a line ahead. */
@@ -237,7 +246,14 @@ export function guardianImpacts(run, meet, events) {
       mark.done = true;
       events.push({ type: 'strike', id: e.id, enemyType: 'guardian', guard: e.guard, move: e.move, ...position(mark), r: mark.r, cast: mark.cast });
       // A low sweep fills only the heights near the ground: a jump goes over it.
-      if (touches(mark, hero, tuning.hero.radius)) { e.landed = mark.cast; meet(e, mark); }
+      if (touches(mark, hero, tuning.hero.radius)) {
+        e.landed = mark.cast;
+        meet(e, mark);
+        if (mark.body !== undefined) events.push({ type: 'contactEnd', cast: mark.cast, swing: mark.swing });
+        if (mark.body !== undefined) for (const other of run.marks) {
+          if (other.cast === mark.cast && other.swing === mark.swing) other.done = true;
+        }
+      }
       // A counter ends the whole move: its other hits never land.
       if (e.countered) break;
     }
@@ -260,6 +276,12 @@ function wake(e, events) {
 export function hurtGuardian(run, e, hit, events) {
   if (['shift', 'awake', 'sleep', 'finale'].includes(e.state)) return false;
   const spec = guardianSpec(e);
+  if (e.guard === 'king' && e.state === 'tell' && e.move === 'smoke') {
+    if (hit.move !== 'dawn') return false;
+    drop(run, e);
+    set(e, 'stun', 120);
+    events.push({ type: 'kneel', id: e.id, enemyType: 'guardian' });
+  }
   if (spec.immune?.(run, e, hit)) return false;
   let amount = hit.amount;
   if (hit.way === 'fall') {
@@ -292,7 +314,7 @@ export function hurtGuardian(run, e, hit, events) {
       events.push({ type: 'shrug', id: e.id, x: e.x, z: e.z });
       // A shove, not a blow: no Ward Stone takes it, it throws him back, and it leaves his guard as it was.
       const { hero } = run, immune = hero.immune, way = facingToward(e, hero), push = run.tuning.harm.heavy.push;
-      harm(run, hero, { amount: 1, way: 'shove', source: 'guardian', id: e.id, x: e.x, z: e.z, forced: true }, events);
+      harm(run, hero, { amount: 1, way: 'shove', source: run.level === 'summit' ? e.guard : 'guardian', id: e.id, x: e.x, z: e.z, forced: true }, events);
       hero.immune = immune;
       groundOf(run).slide(hero, way.fx * push, way.fz * push, run.tuning.hero.radius, run.gates, run.solids);
       hero.shoved = run.tick;
@@ -329,7 +351,9 @@ export function hurtGuardian(run, e, hit, events) {
 
 /** Takes back every hit of its move still to land after this tick; one landing now still lands. */
 function drop(run, e) {
-  run.marks = run.marks.filter(mark => mark.enemyId !== e.id || mark.due === run.tick && !mark.done);
+  run.marks = run.marks.filter(mark => mark.enemyId !== e.id || (mark.body === undefined
+    ? mark.due === run.tick && !mark.done : mark.release <= run.tick));
+  if (e.lift) e.lift = 0;
   e.cast = null;
 }
 

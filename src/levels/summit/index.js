@@ -1,4 +1,8 @@
+import { king } from './king.js';
+import { teacher } from './teacher.js';
+import { fight, gates, intercept, setup } from './combat.js';
 import { makeIsle, wall } from '../isle/make.js';
+import { warning, consent, advance } from './choice.js';
 import { enterTemple } from '../../story.js';
 
 const slab = (x, w, z0, z1, y = 0) => ({ x, w, z0, z1, y });
@@ -16,16 +20,17 @@ export function land(x, z) {
   return y;
 }
 export const seats = ['odd', 'pip', 'dorn', 'mirel'].map((name, i) => ({ name, x: -6 + i * 1.6, z: 96 }));
-const ready = run => run.hero.z < 92 && run.tale.mended && !run.hero.air;
 const script = {
+  setup, story: () => ({ n: 0, met: [], nib: false, introduced: false, offer: 0 }),
   steps: ['camp'],
-  acts: run => run.stepName === 'camp' && ready(run),
-  actWord: run => script.acts(run) ? 'Cross' : null,
+  acts: run => warning(run),
+  actWord: run => consent(run) ? 'Cross' : warning(run) ? 'Wait' : null,
   solids(run) {
-    return run.stepName === 'camp' ? [wall(-12, 12, 86, 88, { low: -1, high: 30, name: 'threshold' })] : [];
+    return run.stepName === 'camp' ? [wall(-12, 12, 86, 88, { low: -1, high: 30, name: 'threshold' })] : gates(run);
   },
   update(run, events) {
-    if (run.status !== 'play' || run.stepName !== 'camp') return;
+    if (run.status !== 'play') return;
+    if (run.stepName !== 'camp') return fight(run, events);
     const { hero, story } = run;
     if (hero.z >= 111 && !hero.air) { run.crossing = 'back'; return; }
     if (!run.tale.mended) return;
@@ -38,14 +43,17 @@ const script = {
       break;
     }
     if (!story.introduced && hero.z < 99) { story.introduced = true; say('bridgeMe'); }
-    if (ready(run) && !story.warned) { story.warned = true; say('bridgeLast'); }
-    if (run.act === run.tick && ready(run) && enterTemple(run, events)) {
-      run.stepName = 'wave1';
-      run.stepTick = 0;
+    if (!warning(run)) { story.notice = 0; story.released = false; return; }
+    if (run.act === run.tick && consent(run) && enterTemple(run, events)) {
+      advance(run, 'wave1', events);
+      setup(run, events);
+      return;
     }
+    story.notice = (story.notice ?? 0) + 1;
+    story.released = !run.buttons.power && !run.buttons.powerHeld;
   }
 };
 
-const part = { name: 'summit', script, land, edges: rails, bounds: { x0: -15, x1: 15, z0: -65, z1: 113 },
+const part = { name: 'summit', guardians: [king, teacher], script, land, edges: rails, bounds: { x0: -15, x1: 15, z0: -65, z1: 113 },
   anchor: { x: 0, z: 108, y: 0, fx: 0, fz: -1 } };
-export const summit = makeIsle({ name: 'summit', parts: [part], first: 'summit' });
+export const summit = makeIsle({ name: 'summit', parts: [part], first: 'summit', extra: { intercept } });

@@ -546,7 +546,9 @@ export const BOTS = Object.fromEntries(BOT_NAMES.map(name => [name, player(name,
  */
 /** The hunt's players (src/lab/hunt.js) for live play and the lab's runs: `huntWalker`, `huntClumsy`, `huntRunner`. */
 const huntPlayer = style => { let bot = null, of = null; return (run, memory) => { if (of !== memory) { of = memory; bot = huntBot(style); } return bot(run); }; };
+import { summitWalker } from './summit.js';
 export const LAB_BOTS = {
+  summitWalker: (run, memory) => summitWalker(run, memory, BOTS.careful),
   // The cave from the Hearth's east road to the Listener's hall, the spear only (src/lab/cave.js, isle-cave).
   cave: (run, memory) => caveWalker(run, memory),
   huntWalker: huntPlayer('walker'), huntClumsy: huntPlayer('clumsy'), huntRunner: huntPlayer('runner'),

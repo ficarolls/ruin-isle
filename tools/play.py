@@ -1097,7 +1097,7 @@ def parser():
     commands.add_parser('cave', help='begin in the cave (with --at isle): mouth, gallery, ring, crater, tunnel, lake, beam, door, hall, pocket, bell, mine').add_argument('kind', choices=['road', 'mouth', 'gallery', 'ring', 'crater', 'tunnel', 'lake', 'beam', 'door', 'hall', 'pocket', 'bell', 'bellNear', 'sun', 'mine'])
     commands.add_parser('forest', help='begin in the forest (with --at isle): entry, hall, riddle, ember, glade, rise, fight').add_argument('kind', choices=['entry', 'hall', 'riddle', 'ember', 'glade', 'rise', 'fight', 'lit', 'river', 'healed', 'bank'])
     commands.add_parser('shore', help='begin on the wreck coast (with --at isle), the meadow lit: road (default), rim, deck, bar, ledge, hole').add_argument('place', nargs='?', choices=['road', 'rim', 'deck', 'bar', 'ledge', 'hole'])
-    commands.add_parser('court', help='begin at a scene of the isle (with --at isle): watcher, wave-1, wave-2, bowl, memory, winters (memory 2), hunt (owed, in the forest\'s hall), flight, hearth (landed after the first flight)').add_argument('kind', choices=['watcher', 'wave-1', 'wave-2', 'bowl', 'memory', 'winters', 'hunt', 'flight', 'hearth'])
+    commands.add_parser('court', help='begin at a scene of the isle (with --at isle): watcher, wave-1, wave-2, bowl, memory, winters (memory 2), hunt (owed, in the forest\'s hall), flight, hearth (landed after the first flight)').add_argument('kind', choices=['watcher', 'wave-1', 'wave-2', 'bowl', 'memory', 'winters', 'hunt', 'flight', 'hearth', 'summit', 'summit-king', 'summit-halden'])
     commands.add_parser('events').add_argument('n', type=int, nargs='?', default=50)
     p = commands.add_parser('save-recording')
     p.add_argument('name')

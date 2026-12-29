@@ -514,6 +514,10 @@ body.skip-quiet #skip { opacity: 0; visibility: hidden; pointer-events: none; tr
 #flight-title.on { animation: flight-title 6s ease-in-out both; }
 @keyframes flight-title { 0% { opacity: 0; translate: 0 8px; } 22% { opacity: 1; translate: 0 0; } 70% { opacity: 1; } 100% { opacity: 0; translate: 0 -4px; } }
 body:not([data-state="playing"]) #flight-title { display: none; }
+#summit-prompt { position:absolute; z-index:4; top:24%; margin:0; left:50%; transform:translateX(-50%);
+  width:max-content; max-width:84%; padding:8px 14px; text-align:center; color:#ffe5ab; background:#21192ee6;
+  font:700 clamp(18px,2.1vw,28px)/1.2 Almendra,serif; pointer-events:none; }
+body:not([data-state="playing"]) #summit-prompt { display:none; }
 /* A soft shadow under the words, no box: it fades out on every side. */
 body:not([data-state="playing"]) #fall-card { display: none; }
 /* Flick's face beside his words in the captions: he lives in a lantern on the belt where nobody sees him. */

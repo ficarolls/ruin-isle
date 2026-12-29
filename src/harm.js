@@ -59,6 +59,7 @@ function harmHero(run, hit, events) {
   const from = hit.x !== undefined ? hit : hero;
   const push = facingToward(from, hero);
   const ward = rules.hearts && run.cards.includes('ward') && hero.ward <= run.tick && hit.way === 'blow';
+  if (!ward && levelOf(run).intercept?.(run, hit, events)) return false;
   hero.immune = tuning.hero.immune;
   hero.haste = 0;
   const ended = !hit.forced && hero.state === 'dash' && hero.roll;

@@ -20,6 +20,7 @@ function facePlace(face) {
 import { describe, keeperOf } from './look.js';
 import { SHORE } from '../levels/isle/meadow/shore.js';
 import { plan } from './orders.js';
+import { FIGHTS } from './fights.js';
 import { createRecorder } from './record.js';
 import { ARTS, POWERS, arm, arsenalOn, has, heartsOf, take, taviOn } from '../arsenal.js';
 import { addGuardian } from '../guardian.js';
@@ -668,9 +669,28 @@ export function createLab(game) {
     },
     court(kind = 'watcher') {
       const run = game.run;
+      if (run && ['isle', 'summit'].includes(run.level) && ['summit-king', 'summit-halden'].includes(kind)) {
+        Object.assign(run, FIGHTS[kind].setup({ seed: run.seed, tuning: run.tuning }));
+        recorder = null;
+        recordingFor(run);
+        game.view?.reset?.(run);
+        game.advance(0);
+        return [];
+      }
       if (!run || run.level !== 'isle') throw new Error('The court is on the isle (?level=isle&lab).');
       run.enemies = [];
       run.marks = [];
+      if (kind === 'summit') {
+        run.stepName = 'free';
+        run.story.bowl = 'lit';
+        run.lit = ['meadow', 'forest', 'cave', 'shore'];
+        for (const name of run.lit) run.parts[name].done = true;
+        Object.assign(run.tale, { phase: 'bridge', hunt: 'done', huntFrom: 'forest', mended: true });
+        Object.assign(run.arts, { counter: true, plunge: true, finish: true });
+        run.friends.nib = 'gone';
+        LEVELS.isle.goTo(run, 'hearth', []);
+        return place(run, { at: { x: -58, z: -247 }, face: { fx: 0, fz: -1 }, powers: Object.keys(run.powers) });
+      }
       // (the meadow's gates: the Hearth's doors stay shut, each opens to its own action)
       for (const c of LEVELS.isle.colliders) if (c.gate && c.gate !== 'breach' && !c.gate.startsWith('door-')) run.gates[c.gate] = 'open';
       // After the fight (the memory, the flight, the bowl) the Watcher has thrown the west wall down and swept its

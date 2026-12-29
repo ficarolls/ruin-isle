@@ -100,7 +100,7 @@ function readMarks(run, events) {
     if (mark.low === true && e.y !== undefined) Object.assign(mark, { low: e.y - 1, high: e.y + run.tuning.jump.low, jump: true });
     else if (mark.low === undefined && mark.high === undefined && e.y !== undefined) Object.assign(mark, blowSpan(e.y));
     mark.glint ??= glintColor(run, e, mark);
-    if (!mark.done && run.tick === mark.due - glint) {
+    if (!mark.follow && !mark.done && run.tick === mark.due - glint) {
       events.push({ type: 'glint', id: e.id, enemyType: e.type, move: e.move ?? e.type, color: mark.glint, swing: mark.swing ?? 0, ...position(e), cast: mark.cast });
     }
   }
@@ -127,7 +127,7 @@ export function foeBlows(run, at) {
       return true;
     }
     return harm(run, run.hero, {
-      amount: mark.amount ?? 1, way: 'blow', source: e.type, id: e.id, move: e.move ?? e.type,
+      amount: mark.amount ?? 1, way: 'blow', source: run.level === 'summit' && e.guardian ? e.guard : e.type, id: e.id, move: mark.move ?? e.move ?? e.type,
       ...position(mark), weight: mark.harm, forced: mark.forced, cast: mark.cast
     }, events);
   };
@@ -153,7 +153,7 @@ export function counter(run, e, mark, events) {
   // The whole attack ends: every swing still to come of it.
   if (e.guardian) Object.assign(e, { countered: true, guarded: 0 });
   else release(run, e);
-  run.marks = run.marks.filter(other => other.enemyId !== e.id);
+  run.marks = run.marks.filter(other => other.enemyId !== e.id || other.release <= run.tick);
   e.impact = null;
   // No white flash on the foe: both bodies must read clearly in the stop.
   e.doubleUntil = run.tick + spec.double;

@@ -1435,7 +1435,7 @@ glow = vStone.b * vec3(1.15, .98, .58) * (.22 + uHot * 1.4) * (1. - uBroken) * (
       hero.cape(capeOn(dressed?.cape === false ? dressed : run.story));
       bare.value = keeper && run.story.cape === false ? 1 : 0;
       plain.value = dressed?.mantle === 'plain' || dressed?.mantle === 'hidden' ? 1 : 0;
-      hideMantle.value = dressed?.mantle === 'hidden' ? 1 : 0;            // a scene's Tavi before the cloak is his
+      hideMantle.value = dressed?.mantle === 'hidden' || run.tale?.phase === 'temple' && (run.story.n === 4 || run.parts?.summit?.story?.n === 4) ? 1 : 0;            // a scene's Tavi before the cloak is his
       const swordTold = dressed?.sword || run.story.sword;           // the sword's story: 'burning', 'broken'…
       let burns;
       if (keeper) {

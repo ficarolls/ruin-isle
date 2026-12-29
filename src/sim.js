@@ -16,6 +16,7 @@ import { bindRules, softSupport } from './toys.js';
 import { endMemory, found, initIsle, keepIsle, readIsle, restoreIsle, talePhase } from './story.js';
 import { lostPhase } from './lost.js';
 import { addEnemy } from './enemies.js';
+import { choiceStep } from './levels/summit/choice.js';
 import { route, landing } from './levels/summit/route.js';
 import { PARTS } from './levels/isle/index.js';
 import { ARMOR, SMALL, guardianReaction } from './reactions.js';
@@ -28,7 +29,7 @@ export { dropPresses };
 export const DT = 1 / 60;
 // The world's things call the rules through these doors (toys.js).
 // The isle's parts reach the guardian engine through these doors (levels/isle/make.js).
-bindIsle({ addGuardian, defineGuardian, addEnemy, endMemory, harm, found, touches, fillDawn: arsenal.fill });
+bindIsle({ groundDashStride, addGuardian, defineGuardian, addEnemy, endMemory, harm, found, touches, fillDawn: arsenal.fill });
 bindRules({ clearRay, harm, kindle: arsenal.kindle, ignite: blows.ignite, release, touches, levelOf, groundOf, floor, knows: arsenal.knows, facingFoe: blows.facingFoe, windowOf: blows.windowOf });
 
 function heroAt(run, from) {
@@ -1514,7 +1515,8 @@ function applyRoute(run, target) {
   const level = levelOf(run);
   if (target.part !== run.part) level.enter(run, target.part);
   if (target.anchor) {
-    run.parts[target.part].anchor = { ...target.anchor };
+    const { x, z, y = level.land(x, z) } = target.anchor;
+    run.parts[target.part].anchor = { ...target.anchor, y };
     run.tale.back = run.tale.entry = run.tale.anchor = null;
     if (target.level === 'summit') run.stepName = target.step;
   }
@@ -1527,11 +1529,16 @@ function cross(run, events) {
     run.parts.hearth.anchor = { ...landing, y: LEVELS.isle.land(landing.x, landing.z) };
     run.parts.summit = { step: 'camp', stepTick: 0, anchor: null, done: false, gates: {},
       story: { n: 0, met: [], nib: false, introduced: false, offer: 0 } };
+  } else if (way === 'free') {
+    LEVELS.isle.enter(run, 'meadow');
+    delete run.parts.summit;
+    run.stepName = 'free';
   } else if (way === 'back') {
     LEVELS.isle.enter(run, 'hearth');
     delete run.parts.summit;
   }
   const target = route(readCheckpoint(keepIsle(run)));
+  if (way === 'free') target.anchor = LEVELS.isle.fireAt(run, 'meadow');
   if (way === 'back') target.anchor = run.parts.hearth.anchor;
   applyRoute(run, target);
   resetEncounter(run, events);
@@ -1543,7 +1550,9 @@ function cross(run, events) {
 function stepIsle(run, input) {
   const at = { input, events: [], firstActive: false, landed: false };
   if (run.status === 'choosing' || run.status === 'won') return at.events;
-  for (const name of ISLE_STEP) if (ISLE_PHASES[name](run, at) === false) break;
+  if (!choiceStep(run, input, at.events)) {
+    for (const name of ISLE_STEP) if (ISLE_PHASES[name](run, at) === false) break;
+  }
   if (run.crossing) cross(run, at.events);
   return at.events;
 }

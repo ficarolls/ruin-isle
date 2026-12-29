@@ -303,7 +303,8 @@ export function createInspector(run) {
       const cast = capture(event.cast, event.id, event.enemyType, event.move, now, marks);
       const spec = event.enemyType === 'shadow' ? specOf(run) : run.tuning[event.enemyType], move = spec?.attacks?.[event.move] ?? spec?.[event.move] ?? spec;
       const enemy = run.enemies.find(e => e.id === event.id);
-      const totals = enemy?.guardian ? hitTicks(run, guardianSpec(enemy), guardianSpec(enemy).moves[event.move])
+      const totals = enemy?.guard === 'halden' ? guardianSpec(enemy).frames({ ...run }, { ...enemy }, event.cast).marks.map(m => m.total)
+        : enemy?.guardian ? hitTicks(run, guardianSpec(enemy), guardianSpec(enemy).moves[event.move])
         : event.enemyType === 'colossus' && enemy ? colossus.warningTimes(run, enemy, event.move, event.guardianPhase)
         : event.enemyType === 'shadow' && spec[event.move] ? warningTimes(spec, event.move, enemy?.phase)
         : move?.times ?? [move?.tell];
@@ -339,6 +340,10 @@ export function createInspector(run) {
         if (!event.cancelled) count(`colossus:${event.type}`);
       }
       if (['blockLand', 'stagger', 'stride', 'shed', 'armLost', 'caught'].includes(event.type) && event.enemyType === 'colossus') count(`colossus:${event.type}`);
+      if (event.type === 'contactEnd') {
+        const cast = casts.get(event.cast);
+        if (cast) for (const m of cast.marks) if (m.swing === event.swing && m.due > now) cast.struck.add(m.id);
+      }
       if (!['strike', 'stone', 'hurt', 'ward', 'crash'].includes(event.type)) continue;
       if (event.type === 'hurt' && Object.hasOwn(WORLD_HURTS, event.by)) {
         const peril = perils.find(p => p.source === event.by);
@@ -350,10 +355,12 @@ export function createInspector(run) {
       // A blow the Ward Stone takes is still a blow: it must land where and when its cast said.
       const blow = event.type === 'hurt' || event.type === 'ward';
       const cast = casts.get(event.cast);
-      if (blow && hurtCasts.has(event.cast)) {
-        fault('hit', hurtCasts.get(event.cast), 'Second hurt from one cast');
+      const named = run.level === 'summit' && cast?.type === 'guardian' ? run.enemies.find(e => e.id === cast.enemy)?.guard : null;
+      const key = named ? event.cast + '/' + cast.marks.find(m => m.due === now)?.swing : event.cast;
+      if (blow && hurtCasts.has(key)) {
+        fault('hit', hurtCasts.get(key), 'Second hurt from one cast');
       }
-      if (!cast || (event.id !== undefined && event.id !== cast.enemy) || (event.by && event.by !== cast.type) ||
+      if (!cast || (event.id !== undefined && event.id !== cast.enemy) || (event.by && event.by !== (named ?? cast.type)) ||
         (event.enemyType && event.enemyType !== cast.type) || (event.move && event.move !== cast.move)) {
         fault('warning', event.id ?? event.by, `${event.type} has no matching tell`);
         continue;
@@ -376,7 +383,7 @@ export function createInspector(run) {
           fault('warning', cast.enemy, 'Hurt outside the warned impact');
           continue;
         }
-        hurtCasts.set(event.cast, cast.enemy);
+        hurtCasts.set(key, cast.enemy);
         // On the isle the sweep has its own heights (clearsSweep); elsewhere a jump clears it by the jump's low height
         // over the ground under the blow, as the vigil measured it.
         const cleared = levelOf(run).isle ? clearsSweep(run, mark, { ...run.hero, y: run.hero.y - EPS })

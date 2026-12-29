@@ -8,6 +8,8 @@ import { SOUNDS } from './sound/effects.js';
 import { sceneOf } from './sound/score.js';
 import { bossOf, duelOf } from './metrics/duel.js';
 import { clock } from './clock.js';
+import { prompt as summitPrompt } from './levels/summit/choice.js';
+import { LINES as summitLines } from './app/words.js';
 import { createView } from './view/view.js';
 import { createPace } from './view/pace.js';
 import { createLessons } from './app/lessons.js';
@@ -262,9 +264,10 @@ function help() {
 }
 const heart = full => `<svg viewBox="0 0 28 28" aria-hidden="true" class="${full ? '' : 'empty'}"><use href="#i-heart"/></svg>`;
 const BOSSES = { warden: 'The Warden', shadow: 'The Shadow', colossus: 'The Guardian' };
-const GUARDIAN_NAMES = { watcher: 'The Stone Watcher', antler: 'Old Antler', listener: 'The Listener', tide: 'Mother Tide' };
+const GUARDIAN_NAMES = { king: 'The Hollow King', halden: 'Halden', watcher: 'The Stone Watcher', antler: 'Old Antler', listener: 'The Listener', tide: 'Mother Tide' };
 let heldShown = false, rowOnShore = false, rowArrives = false;
 // The four fires (src/app/fires.js): the Keeper's in the vigil, Tavi's on the isle; the row is spear, flame, hammer, Dawn.
+const summitBanner = document.getElementById('summit-prompt');
 const weapons = createWeapons(ui.weapons, { now: () => playMs, pick: name => input.weapon(name), lines: linesOf, signs: pressSigns });
 const fires = createFires(ui.fires, { now: () => playMs }), dawnRings = [ui.fires.querySelector('.ring'), ui.power.querySelector('.ring')], FIRE_OF = { spear: 'spear', flame: 'fire', hammer: 'hammer', dawn: 'dawn' };
 const fireInput = { burning: FIRES.map(() => false), dawn: 0, life: null, lost: null, won: null };
@@ -384,6 +387,10 @@ function hud(real) {
   if (document.body.classList.contains('skip-quiet') !== quiet) document.body.classList.toggle('skip-quiet', quiet);
   if (keeper) feedFires();
   screens.power(run, keeper && promptNow());
+  const message = summitPrompt(run), banner = summitBanner;
+  banner.hidden = !message;
+  const text = summitLines[message]?.text ?? message ?? '';
+  if (banner.textContent !== text) banner.textContent = text;
   if (device === 'touch') {
     const wait = String(Math.min(1, h.dashCooldown / dashCooldown(run)));
     if (ui.dash.style.getPropertyValue('--wait') !== wait) ui.dash.style.setProperty('--wait', wait);
@@ -655,7 +662,7 @@ async function loadStage(stage) {
 // The weapons won on the isle stand first by the gifts, in gold: what the hero holds is seen, not only on his back.
 const WEAPONS = [['spear', 'Spear: the third strike']];
 function owned() {
-  const weapons = isIsle(run.level) ? WEAPONS.filter(([name]) => run.powers?.[name]).map(([name, title]) => `<span class="weapon" title="${title}">${art(name)}</span>`) : [];
+  const weapons = isIsle(run.level) && !run.parts?.summit ? WEAPONS.filter(([name]) => run.powers?.[name]).map(([name, title]) => `<span class="weapon" title="${title}">${art(name)}</span>`) : [];
   const value = weapons.join('') + run.cards.map(id => `<span title="${cardOf.get(id).name}">${art(id)}</span>`).join('');
   if (ui.owned.innerHTML !== value) ui.owned.innerHTML = value;
 }
@@ -844,6 +851,7 @@ function tick(order) {
   const events = step(run, order);
   if (run.level !== before) {
     view.reset(run, true);
+    owned();
     heldWay = null;
   }
   // A gate that starts to sink sends no event of its own (only when it is open): its stone grinds as it goes.
@@ -1032,7 +1040,7 @@ export function advance(ms, draw = true) {
     waterAt = null;
     send({ type: 'water-long' });
   }
-  if (!run || loading || pictureChange || flow.state === 'loading' || loadedStage !== run.level) return;
+  if (!run || loading || pictureChange || flow.state === 'loading' || loadedStage !== (run.level === 'summit' ? HOME : run.level)) return;
   help();
   const turn = input.turn();
   if (still && input.device !== 'touch') {
@@ -1081,8 +1089,8 @@ export function advance(ms, draw = true) {
       } else glanceWay = null;
       lastWay = way;
       const order = walking ? { ...scene.order, led: true } : !held && lab?.order(run) || { x: fx * -m.z - fz * m.x, z: fz * -m.z + fx * m.x,
-        strike: press.strike && !held, dash: press.dash && !held, run: input.run() && !held, jump: press.jump && !held, power: press.power && !held,
-        ...(keep.jumpHeld && !held ? { jumpHeld: true } : {}), ...(keep.powerHeld && !held ? { powerHeld: true } : {}),
+        strike: press.strike && !held, dash: press.dash && !held, run: input.run() && !held, jump: press.jump && !held, power: press.power && (!held || run.tale?.phase === 'temple'),
+        ...(keep.jumpHeld && !held ? { jumpHeld: true } : {}), ...(keep.powerHeld && (!held || run.tale?.phase === 'temple') ? { powerHeld: true } : {}),
         // The Keeper's holds and weapon keys only where the player picks the weapon: an isle run records as before.
         ...picksWeapon(run) && input.holding() && !held ? { hold: true } : {}, ...press.weapon && !held ? { weapon: press.weapon } : {} };
       // Holding, where the eye looks on the ground: the throw aims there unless the stick points elsewhere.
@@ -1103,7 +1111,7 @@ export function advance(ms, draw = true) {
     }
     if (run.freeze) dt = 0;
   }
-  if (loading || loadedStage !== run.level) return;
+  if (loading || loadedStage !== (run.level === 'summit' ? HOME : run.level)) return;
   if (scene && (playable(flow) || flow.state === 'shore') && !(scene.waits && !playing)) {
     scene.t += real;
     rig.shot.free = true;

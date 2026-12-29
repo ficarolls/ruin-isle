@@ -274,11 +274,13 @@ export function createScreens(ui, { send, pick, guard, onHover, changeSettings, 
       const skippable = device === 'touch' && (!!run.film || run.part === 'terrace');
       // A nearby action (the Hearth's doors and lectern) shows its key cap on every device: a player with keys tried E
       // and Enter at a shut door and never learnt it was F.
-      const ready = dawnReady(run) || !!run.tale?.offer || atColdBowl(run) || skippable || !!levelOf(run).acts?.(run);
+      const final = run.tale?.phase === 'temple' && !['wave1', 'wave2', 'king', 'halden', 'ascent'].includes(run.stepName);
+      const ready = final || dawnReady(run) || !!run.tale?.offer || atColdBowl(run) || skippable || !!levelOf(run).acts?.(run);
       hidden(ui.power, !ready);
       inert(ui.power, !ready);
       // Its word: the nearby action's (Open, Read, Talk) unless the Dawn, help or the bowl take the key.
-      const word = ready && (levelOf(run).actWord?.(run) === 'Cross' || !dawnReady(run)) && !run.tale?.offer && !atColdBowl(run) ? levelOf(run).actWord?.(run) ?? 'Dawn' : 'Dawn';
+      const word = final ? (run.stepName === 'lantern' || run.stepName === 'let' && run.story.n < 4 ? 'Hold' : 'Skip') :
+        ready && (['Cross', 'Wait'].includes(levelOf(run).actWord?.(run)) || !dawnReady(run)) && !run.tale?.offer && !atColdBowl(run) ? levelOf(run).actWord?.(run) ?? 'Dawn' : 'Dawn';
       const label = ui.power.querySelector?.('span');
       if (label && label.textContent !== word) { label.textContent = word; ui.power.setAttribute?.('aria-label', word); }
       // The vigil's Dawn sign (taken, empty, its ring) is not Tavi's: none of it stays after the prologue.

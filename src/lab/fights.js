@@ -2,6 +2,9 @@ import { addEnemy, touches } from '../enemies.js';
 import { PLACES } from '../levels/meadow/land.js';
 import { BRIDGE, SQUARE, COURT } from '../levels/vigil/land.js';
 import { LEVELS } from '../levels/index.js';
+import { keepIsle } from '../story.js';
+import { king as summitKing } from '../levels/summit/king.js';
+import { teacher } from '../levels/summit/teacher.js';
 import { choose, createRun, step } from '../sim.js';
 import { TUNING } from '../tuning.js';
 import { picksWeapon } from '../arsenal.js';
@@ -402,7 +405,28 @@ function tideFight(fires = 1) {
   seen: ['guardian:burst', 'guardian:snap', 'guardian:tail', 'guardian:wave', 'guardian:cross', 'guardian:gulp', 'guardian:coil', 'guardian:rain'] };
 }
 
+function summitFight(name) {
+  return {
+    setup(options) {
+      // Let Continue initialise hearts, Dawn, the landing and the encounter in production order.
+      const run = createRun({ ...options, level: 'isle' });
+      run.lit = ['meadow', 'forest', 'cave', 'shore'];
+      for (const part of run.lit) run.parts[part].done = true;
+      for (const bag of [run.powers, run.arts]) for (const key of Object.keys(bag)) bag[key] = true;
+      Object.assign(run.tale, { phase: 'temple', hunt: 'done', huntFrom: 'forest', mended: true });
+      run.friends.nib = 'gone';
+      LEVELS.isle.enter(run, 'hearth');
+      run.parts.summit = { step: name, anchor: null, story: { n: 0, met: [], nib: false, introduced: true } };
+      return createRun({ ...options, checkpoint: keepIsle(run) });
+    },
+    win: run => run.hero.hearts > 0 && run.stepName === (name === 'king' ? 'lantern' : 'let') && run.story.n === 0,
+    limit: 360 * 60, guardian: true, wide: true,
+    seen: Object.keys((name === 'king' ? summitKing : teacher).moves).map(move => 'guardian:' + move)
+  };
+}
 export const FIGHTS = {
+  'summit-king': summitFight('king'),
+  'summit-halden': summitFight('halden'),
   ...Object.fromEntries(['felling', 'thicket', 'rim'].flatMap(name => [1, 2, 3].map(n => [`forest-${name}-${n}`, forestWake(name, n)]))),
   antler: antlerFight(), 'antler-flame': antlerFight(['spear', 'flame']),
   'antler-fourth': antlerFight(['spear', 'flame', 'hammer', 'dawn'], ['meadow', 'cave', 'shore']),
