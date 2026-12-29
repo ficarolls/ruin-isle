@@ -30,18 +30,23 @@ const roleAt = (x, y, z) => y > 4.5 ? 'rock' : y > -.2 ? 'sand' : y > -3 ? 'floo
   : Math.abs(x - HOLE.x) < 9 && Math.abs(z - HOLE.z) < 9 ? 'coral' : 'reef';
 
 /** The land as the rules walk it: GRID's own corners and triangles, 2 m and half a metre where the rules are fine. */
-function landGeometry() {
+function landGeometry(distant = false) {
   const parts = [];
-  const cells = (x0, x1, z0, z1, step, skip) => {
-    const nx = Math.round((x1 - x0) / step), nz = Math.round((z1 - z0) / step), pos = [], tint = [], pond = [], index = [];
+  const cells = (x0, x1, z0, z1, step, skip, extraX = [], extraZ = []) => {
+    const axis = (a, b, extra) => {
+      const points = Array.from({ length: Math.round((b - a) / step) + 1 }, (_, i) => a + i * step);
+      return extra.length ? [...new Set([...points, ...extra])].sort((a, b) => a - b) : points;
+    };
+    const xs = axis(x0, x1, extraX), zs = axis(z0, z1, extraZ);
+    const nx = xs.length - 1, nz = zs.length - 1, pos = [], tint = [], pond = [], index = [];
     for (let j = 0; j <= nz; j++) for (let i = 0; i <= nx; i++) {
-      const x = x0 + i * step, z = z0 + j * step, y = land(x, z) ?? -20;
+      const x = xs[i], z = zs[j], y = land(x, z) ?? -20;
       pos.push(x, y, z);
       pond.push(pondAt(x, z) ?? -99);
       tint.push(...TINT[roleAt(x, y, z)]);
     }
     for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) {
-      const cx = x0 + (i + .5) * step, cz = z0 + (j + .5) * step;
+      const cx = (xs[i] + xs[i + 1]) / 2, cz = (zs[j] + zs[j + 1]) / 2;
       if (skip?.(cx, cz)) continue;
       const a = j * (nx + 1) + i, b = a + 1, c = a + nx + 1, d = c + 1;
       // The rules' triangles: (a, b, c) where u + v <= 1, then (d, c, b) (land.js triangle).
@@ -55,6 +60,20 @@ function landGeometry() {
     g.computeVertexNormals();
     parts.push(g.toNonIndexed());
   };
+  // Beyond the Hearth's north bank use every third corner. Keep the skyline
+  // and the tower in the same draw as the rocks, with the same fire and tide.
+  if (distant) {
+    // The cliff has a vertical half-metre lip. Keep both sides of it or the
+    // Crown turns into a slope just as it comes into view over the roofs.
+    const edges = (a, b) => [a - 1, a - .5, a, a + .5, b - .5, b, b + .5, b + 1];
+    const stair = RAMPS.find(r => r.to === TOWER.deck);
+    cells(BOUNDS.x0, BOUNDS.x1, BOUNDS.z0, BOUNDS.z1, GRID.step * 3, null,
+      [...edges(CROWN.x0, CROWN.x1), ...edges(stair.x0, stair.x1), TOWER.x, LEDGE.x0, -152, 152],
+      [...edges(CROWN.z0, CROWN.z1), ...edges(stair.z0, stair.z1), LEDGE.z1, TOWER.z, -356, -352, -340]);
+    const marks = thingsGeometry(true);
+    marks.setAttribute('_pond', new THREE.BufferAttribute(new Float32Array(marks.attributes.position.count).fill(-99), 1));
+    return mergeGeometries([...parts, strandRock(facets, true), marks]);
+  }
   // The coarse grid, leaving out the fine boxes, and each fine box on its own.
   const S = GRID.step, ringed = (x, z) => Math.hypot(x - RING.x, z - RING.z) < RING.skip;
   cells(BOUNDS.x0, BOUNDS.x1, BOUNDS.z0, BOUNDS.z1, S, (x, z) => !!fineAt(x, z) || ringed(x, z));
@@ -101,7 +120,7 @@ function hullParts(p) {
 }
 
 /** The wrecks' ribs, masts and chains (wrecks.js), as the rules have their feet. */
-function wreckParts() {
+function wreckParts(distant = false) {
   const parts = [];
   for (const r of RIBS) {
     const foot = z => land(r.x, z) ?? -2, mid = (r.z0 + r.z1) / 2;
@@ -164,6 +183,7 @@ function wreckParts() {
   }
   // One plank of the old bridge still hangs from its south stump into the chasm.
   parts.push(beam([-15.6, (land(-15.6, -399.3) ?? -2) + 1.6, -399.3], [-16.4, -8.5, -401.2], .5, TINT.floater));
+  if (distant) return parts;
   // A low broken edge of stones along the gut's south lip near the old bridge (the kerb is out): it reads as an edge.
   for (let x = -40; x <= 16; x += 1.7) {
     if (Math.abs(x + 12) < 4.2) continue;
@@ -267,13 +287,18 @@ function paving(deck) {
   return pieces;
 }
 
-function thingsGeometry() {
+function thingsGeometry(distant = false) {
   const parts = FIXED.filter(p => p.name !== 'vault').flatMap(p => {
-    if (p.name === 'tower-deck') return paving(p);
+    if (!distant && p.name === 'tower-deck') return paving(p);
     if (WRECK_NAMES.has(p.name)) return hullParts(p);
     return [block(p.x0, p.x1, Math.max(p.low, -6), p.top, p.z0, p.z1, TINT.deck)];
   });
-  parts.push(...wreckParts());
+  parts.push(...wreckParts(distant));
+  if (distant) {
+    parts.push(frameGeometry(), block(MAST.x - .3, MAST.x + .3, MAST.nest, MAST.nest + 9, MAST.z - .3, MAST.z + .3, TINT.deck));
+    for (const b of Object.values(BELLS)) parts.push(block(b.x - b.r, b.x + b.r, b.low, b.high, b.z - b.r, b.z + b.r, BRONZE));
+    return mergeGeometries(parts);
+  }
   // The nest and its rigging follow the reef's own sloping walk.
   const mastX = MAST.x, footZ = MAST.z + 18, height = MAST.nest - REEF.y, span = 18 - MAST.half;
   const rung = (side, t, lift) => [mastX + side * 1.06, REEF.y + t * height + lift, footZ - t * span];
@@ -607,7 +632,8 @@ void main() {
   const mesh = new THREE.Mesh(geometry, material);
   mesh.position.set(HOLE.x, HOLE.y, HOLE.z);
   mesh.name = 'shore-shaft';
-  mesh.frustumCulled = false;
+  // The vertex shader expands the unit plane to a 46 m column facing the eye.
+  geometry.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 23, 0), 25);
   mesh.renderOrder = 7;
   // Its foot aglow on the hole's floor while the sea lies out: a warm round of light under the shaft (one draw more).
   const glow = new THREE.Mesh(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), new THREE.ShaderMaterial({
@@ -1143,7 +1169,7 @@ function makeMooring(tinted) {
 
 const WRECK_NAMES = new Set(['kettle', 'gull', 'barrow']);
 let built = null;
-const once = () => built ??= { land: landGeometry(), things: thingsGeometry() };
+const once = () => built ??= { land: landGeometry(), things: thingsGeometry(), distant: landGeometry(true) };
 
 /** The shore's floor as its depth texture for the sea's colours (water.js), from the rules' land. */
 const depthOnce = (() => { let t = null; return () => t ??= makeDepthTexture((x, z) => land(x, z) ?? -14); })();
@@ -1246,11 +1272,15 @@ export const shoreView = {
     // not reverse the turn while the eye is coming back to her head.
     return { aim: Math.atan2(dx, Math.max(dz, angle * Math.abs(dx))), lens: 16 };
   },
-  shapes: () => [{ geometry: once().things }],
   /** What the shore draws of its own all the time: the tide on the isle's sea, the floater where the rules put it. */
   build({ tinted, sea, shared, toon }, files) {
-    const group = new THREE.Group();
-    group.name = 'shore-own';
+    const coast = new THREE.Group(), group = new THREE.Group(), crossing = new THREE.Group();
+    coast.name = 'shore-own';
+    coast.add(group, crossing);
+    const decks = new THREE.Mesh(once().things, tinted('isle-plain'));
+    decks.name = 'plain-shore';
+    decks.castShadow = decks.receiveShadow = true;
+    group.add(decks);
     // The land, with its own light on it: dark and shining under the water and where the water has just been, drying.
     const trenchInset = { value: -1 }, wetMax = { value: 0 }, fall = { value: 0 }, dawnOn = { value: new THREE.Vector4(HOLE.x, HOLE.y + 1.1, HOLE.z, 1) };
     const ground = new THREE.Mesh(once().land, tinted('shore-land', { head: `varying vec3 vTint; varying vec3 vN; varying float vPond;\n${TIDE}uniform float uWetMax, uFall, uTrenchInset; uniform vec4 uDawn; uniform vec3 uCutHero;\n`,
@@ -1261,10 +1291,15 @@ export const shoreView = {
     ground.material.userData.sightCut = true;
     ground.castShadow = ground.receiveShadow = true;
     group.add(ground);
+    const distant = new THREE.Mesh(once().distant, ground.material);
+    distant.name = 'shore-distant';
+    distant.visible = false;
+    coast.add(distant);
     // The isle's one sea carries the tide: its grid thicker over the bay, its face and depth from the rules.
+    const closeSea = sea && seaGrid(4), farSea = sea && seaGrid(10);
     if (sea) {
       sea.geometry.dispose();
-      sea.geometry = seaGrid(4);
+      sea.geometry = closeSea;
       tideSea(sea, depthOnce());
       sea.material.userData.sightCut = true;
     }
@@ -1285,7 +1320,7 @@ export const shoreView = {
     const dawnBody = makeDawn(shared), dawn = dawnBody.group;
     group.add(dawn);
     const shaft = makeShaft(shared);
-    group.add(shaft.mesh);
+    crossing.add(shaft.mesh);
     const bells = makeBells(tinted), ring = makeRing(), horizon = makeHorizon(shared);
     const frame = new THREE.Mesh(frameGeometry(), cutMaterial(tinted, 'shore-bell-frame', { albedo: CUT + WOOD }));
     frame.name = 'shore-bell-frame';
@@ -1304,24 +1339,25 @@ export const shoreView = {
     }));
     floater.name = 'shore-floater';
     floater.castShadow = floater.receiveShadow = true;
-    group.add(floater);
+    coast.add(floater);
     const lantern = new THREE.Mesh(new THREE.SphereGeometry(.13, 10, 6), new THREE.MeshBasicMaterial({ color: new THREE.Color(1.6, 1.15, .55) }));
     lantern.position.set(...LANTERN);
     lantern.name = 'shore-lantern';
-    floater.add(lantern, nameBoards());
+    const name = nameBoards();
+    floater.add(lantern, name);
     const mooring = makeMooring(tinted), pennant = makePennant(tinted);
-    group.add(pennant.group);
+    crossing.add(pennant.group);
     const fire = makeFires([1.55, .84, .73].map((size, i) => ({
       x: SPOTS.bowl.x + [0, -.48, .43][i], y: CROWN.y + .8, z: SPOTS.bowl.z, size
     }))).mesh;
     fire.visible = false;
-    group.add(fire);
+    coast.add(fire);
     const folk = shoreFolk(toon, tinted, files);
     group.add(folk.group);
     const mother = makeMotherTide(files.tide, toon);
     const wrecks = narrowWrecks(files.ship, toon, tinted);
     group.add(mother.group, wrecks);
-    group.add(mooring.group);
+    crossing.add(mooring.group);
     const ramp = new THREE.Mesh(rampGeometry(), tinted('shore-floater'));
     ramp.name = 'shore-ramp';
     ramp.castShadow = ramp.receiveShadow = true;
@@ -1329,10 +1365,14 @@ export const shoreView = {
     const bowRamp = new THREE.Mesh(rampGeometry(), tinted('shore-floater'));
     bowRamp.name = 'shore-bow-ramp';
     bowRamp.castShadow = bowRamp.receiveShadow = true;
-    group.add(ramp, bowRamp);
+    crossing.add(ramp, bowRamp);
     floater.visible = ramp.visible = bowRamp.visible = mooring.visible = false;
     return {
-      group,
+      group: coast,
+      dispose() {
+        // The view disposes the attached surface with the scene.
+        if (sea) (sea.geometry === closeSea ? farSea : closeSea).dispose();
+      },
       /** A bell struck: it swings by how the sea took it; a ring runs over the water if it acts or waits. */
       event(e) {
         if (e.type !== 'bell' || !e.bell || !bells[e.bell]) return;
@@ -1346,6 +1386,17 @@ export const shoreView = {
       update(run, frame) {
         hideBody();
         const s = notesOf(run);
+        // A twelve-metre overlap keeps a turn on the bank from flipping detail.
+        // The two sea grids coincide at mean tide. Keep the fine band throughout
+        // an ebb or a flood, even if the player flies away while it is running.
+        const aboveBank = run.hero.z - BOUNDS.z1;
+        distant.visible = s?.tide?.phase === 'middle' && aboveBank > (distant.visible ? 112 : 124);
+        group.visible = !distant.visible;
+        // Keep the ship's silhouette throughout the flight. The ramps and
+        // beacon are visible over the roofs before the sand needs its detail.
+        crossing.visible = group.visible || aboveBank < 250;
+        lantern.visible = name.visible = crossing.visible;
+        if (sea) sea.geometry = distant.visible ? farSea : closeSea;
         const pose = placeHull(floater, s, run.tick);
         floater.visible = ramp.visible = bowRamp.visible = !!pose;
         mooring.visible = !!pose && !s.floater.floated && s.floater.share === 0;
@@ -1404,7 +1455,8 @@ export const shoreView = {
         // The Dawn's light while it lies there; its shaft full while the hole stands out of the water.
         dawnOn.value.w = dawn.visible ? 1 : 0;
         const over = levels(s.tide).ahead;
-        shaft.on.value = dawn.visible ? 1 - .7 * Math.min(1, Math.max(0, (over - HOLE.rim) / 4)) : 0;
+        const reach = distant.visible ? 1 - THREE.MathUtils.smoothstep(aboveBank, 195, 245) : 1;
+        shaft.on.value = dawn.visible ? reach * (1 - .7 * Math.min(1, Math.max(0, (over - HOLE.rim) / 4))) : 0;
         shaft.mesh.visible = shaft.on.value > 0;
         shaft.out.value += ((['ebb', 'out', 'warn'].includes(now) ? 1 : 0) - shaft.out.value) * .02;
         shaft.glow.visible = shaft.out.value > .01;

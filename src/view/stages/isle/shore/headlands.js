@@ -3,10 +3,11 @@ import { BOUNDS, CROWN, GRID, GUT, TRENCH, land } from '../../../../levels/isle/
 
 // The ledges are part of the shore mesh. Keep their feet on the rock side
 // of the last walkable grid cell, and the offshore stacks beyond the reef.
-export function strandRock(facets) {
+export function strandRock(facets, distant = false) {
   const faces = [], colours = [];
   const face = (a, b, c, tint) => { faces.push([a, b, c]); colours.push(tint); };
   const stack = (x, z, rx, rz, base, top, drift = 0, lean = 0) => {
+    if (distant && top < 0) return;
     const seed = x * 5.7 + z * 3.1, n = 9, rim = [];
     for (let i = 0; i < n; i++) {
       const a = i * Math.PI * 2 / n + .19 * Math.sin(seed + i);
@@ -19,6 +20,8 @@ export function strandRock(facets) {
     // The cap can overhang the face, but leave headroom at the sand.
     if (lean) layers.splice(1, 0, [2.25 / height, .98, .63]);
     for (const [h, span, tone] of layers) {
+      // Retain the exact rim and cap, omit the narrow bands below them.
+      if (distant && h > 0 && h < .95) continue;
       const row = rim.map(([dx, dy, dz]) => {
         const y = base + height * (h + dy) + dx * .11;
         const edge = z + dz * span + lean * Math.min(1, h * 2);
