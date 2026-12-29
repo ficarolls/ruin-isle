@@ -99,7 +99,7 @@ export function tideGuardian() {
     if (e.move === 'burst') {
       if (tick >= at - LEAD.lunge && tick <= at) {
         const share = (tick - (at - LEAD.lunge)) / LEAD.lunge;
-        Object.assign(e, { x: faceX(t.side, e) - t.side * t.reach * share, z: t.landZ });
+        Object.assign(e, { x: faceX(t.side, e) - t.side * t.reach * share, z: t.landZ, y: FIELD.y });
         t.out = true;
         if (tick === at && t.reach >= LEAD.far) {
           // Her head reached the other wall: she slides into it and swims there now, nothing open.
@@ -117,7 +117,7 @@ export function tideGuardian() {
         // Her head comes out beside him, never into him: a hero against her wall has her head at his side.
         const x = faceX(t.side, e) - t.side * 1.4, h = run.hero, room = e.radius + run.tuning.hero.radius + .2;
         const z = Math.abs(h.x - x) < room && Math.abs(h.z - e.z) < room ? h.z + (Math.sign(e.z - h.z) || 1) * room : e.z;
-        Object.assign(e, { x, z });
+        Object.assign(e, { x, z, y: FIELD.y });
         t.out = true;
       }
       return true;

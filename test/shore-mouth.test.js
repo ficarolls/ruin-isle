@@ -9,9 +9,10 @@ import { dawnReady, record } from '../src/arsenal.js';
 import { hit, whole } from '../src/toys.js';
 import { LEVELS } from '../src/levels/index.js';
 import { FIGHTS } from '../src/lab/fights.js';
+import { BOTS, newMemory } from '../src/lab/bots.js';
 import { CENTER, GEAR, WRECKS } from '../src/levels/isle/shore/narrow.js';
 import { MOUTH, inGulp, lightMouth } from '../src/levels/isle/shore/mouth.js';
-import { FIELD, LEAD } from '../src/levels/isle/shore/tide-guardian.js';
+import { FIELD, LEAD, TIDE_HITS } from '../src/levels/isle/shore/tide-guardian.js';
 import { SUMMIT, saddle } from '../src/levels/isle/shore/lift.js';
 
 const mother = r => r.enemies.find(e => e.guard === 'tide');
@@ -258,6 +259,47 @@ test('Dark Mouth: same-tick victory, reload on rock, saddle for three seconds, l
   step(r, { powerHeld: true });
   assert.deepEqual(r.lit, ['meadow', 'shore']);
   assert.equal(r.tale.memory, 2);
+});
+
+test('Tide: a short return before snap leaves the next burst within sword height', () => {
+  const r = FIGHTS['tide-1'].setup({ seed: 1 }, 'meadow:spear-hammer'), e = mother(r), memory = newMemory(1);
+  // After the lesson she bites before she has time to swim the whole way back.
+  let under = false, bitten = false, hp;
+  for (let i = 0; i < 1000; i++) {
+    const events = step(r, BOTS.careful(r, memory));
+    if (e.move === 'snap' && e.moves >= 3 && e.state === 'tell') {
+      if (!e.tide.out && e.y < FIELD.y) under = true;
+      if (under && e.tide.out) {
+        assert.equal(e.y, FIELD.y);
+        bitten = true;
+      }
+    }
+    if (!bitten || e.move !== 'burst' || e.state !== 'open') continue;
+    hp ??= e.hp;
+    assert.equal(e.y, FIELD.y);
+    if (events.some(a => a.type === 'hit' && a.id === e.id && a.move === 'cut')) {
+      assert.ok(e.hp < hp);
+      return;
+    }
+  }
+  assert.fail('expected a sword hit after the submerged return and bite');
+});
+
+test('Tide: burst surfaces at the lunge even from below, and still slides into the far wall', () => {
+  for (const far of [false, true]) {
+    const r = FIGHTS['tide-1'].setup({ seed: 7 }), e = mother(r);
+    stand(r, far ? FIELD.east - 2 : CENTER.x, CENTER.z);
+    until(r, () => e.move === 'burst' && e.state === 'tell');
+    const side = e.tide.side;
+    e.y = FIELD.y - 4;
+    until(r, () => e.stateTick === TIDE_HITS.burst - LEAD.lunge - 1);
+    assert.deepEqual([e.y, e.tide.out], [FIELD.y - 4, false]);
+    step(r, {});
+    assert.deepEqual([e.y, e.tide.out], [FIELD.y, true]);
+    until(r, () => e.state !== 'tell');
+    assert.deepEqual([e.tide.slid, e.tide.out, e.tide.side, e.state],
+      far ? [true, false, -side, 'recover'] : [false, true, side, 'open']);
+  }
 });
 
 test('Tide: only a burning sword doubles damage to the exposed head, never stacks with a counter', () => {
