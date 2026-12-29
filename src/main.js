@@ -877,7 +877,16 @@ function hidden(keepRun = false) {
   input.clear(keepRun);
   send({ type: 'hidden' });
 }
-ui.pause.addEventListener('click', pause);
+// A second finger on Pause gets no click while the first holds a power.
+// Pause only enters the menu. Releasing either finger cannot resume the game.
+ui.pause.addEventListener('pointerdown', event => {
+  if (event.pointerType !== 'touch' || event.isPrimary || run?.level !== 'summit' || !playable(flow)) return;
+  event.preventDefault();
+  pause();
+});
+ui.pause.addEventListener('click', () => {
+  if (run?.level !== 'summit' || playable(flow)) pause();
+});
 ui.skip.addEventListener('click', () => {
   if (flow?.state === 'shore') send({ type: 'shore-done' });
   else if (flow?.state === 'water') send({ type: 'skip' });
