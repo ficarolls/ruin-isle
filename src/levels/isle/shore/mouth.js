@@ -4,11 +4,11 @@ import { TRENCH } from './land.js';
 import { CENTER } from './narrow.js';
 
 export const MOUTH = { x: CENTER.x, y: TRENCH.y, z: TRENCH.z0 + 3, fx: 0, fz: 1 };
-export const BITE = 120, COIL = 80, RAIN = [50, 62, 74];
+export const BITE = 120, COIL = 80, COIL_RADIUS = 9, RAIN = [50, 62, 74];
 export const CYCLE = ['gulp', 'burst', 'coil', 'rain'];
 export const DARK_MOVES = {
   gulp: { far: 60, glint: 'white', hits: [{ at: BITE, shape: { kind: 'sector', r: 6, arc: 80, on: 'mouth' } }] },
-  coil: { far: 60, glint: 'violet', paced: false, hits: [{ at: COIL, shape: { kind: 'circle', r: 9, low: true, on: 'coil' } }] },
+  coil: { far: 60, glint: 'violet', paced: false, hits: [{ at: COIL, shape: { kind: 'circle', r: COIL_RADIUS, low: true, on: 'coil' } }] },
   rain: { far: 60, glint: 'violet', paced: false, hits: RAIN.map(at => ({ at, shape: { kind: 'circle', r: 1.4, on: 'rain' } })) }
 };
 
@@ -40,10 +40,6 @@ export function mouthStep(run, e, f, events) {
     if (e.move === 'gulp' && !f.spoke) {
       f.spoke = true;
       events.push({ type: 'say', line: 'tideMouth' });
-    }
-    if (e.move === 'coil' && !e.stateTick) {
-      const mark = run.marks.find(m => m.cast === e.cast);
-      Object.assign(mark, { kind: 'ring', inner: 7.5 });
     }
     // A new pair replaces the old one. They lie across the path from the middle to the mouth.
     if (e.move === 'coil' && e.stateTick === COIL || e.move === 'burst' && events.some(a => a.type === 'strike' && a.id === e.id)) {

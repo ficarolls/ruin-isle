@@ -286,7 +286,7 @@ test('Dark Mouth: without Dawn the pair stays on the floor and never signals a c
   }
 });
 
-test('Dark Mouth: a miss spends the flash, two reachable half charges within 12 s, ring and rain', () => {
+test('Dark Mouth: a miss spends the flash, two reachable half charges within 12 s, coil and rain', () => {
   const r = gulp(), e = mother(r), f = r.story.fight;
   stand(r, CENTER.x + 8, CENTER.z);
   r.charge = 1;
@@ -304,11 +304,83 @@ test('Dark Mouth: a miss spends the flash, two reachable half charges within 12 
   }
   assert.ok(r.tick - missed <= 720);
   until(r, () => e.move === 'coil');
-  const ring = r.marks.find(m => m.cast === e.cast);
-  assert.deepEqual([ring.kind, ring.r, ring.inner, ring.jump, ring.total], ['ring', 9, 7.5, true, 80]);
+  const water = r.marks.find(m => m.cast === e.cast);
+  assert.deepEqual([water.kind, water.r, water.jump, water.total], ['circle', 9, true, 80]);
   until(r, () => e.move === 'rain');
   assert.equal(f.pearls.length, 2);
   assert.deepEqual(r.marks.filter(m => m.cast === e.cast).map(m => m.total), [50, 62, 74]);
+});
+
+function firstCoil() {
+  const r = gulp();
+  stand(r, CENTER.x, CENTER.z);
+  until(r, () => mother(r).move === 'coil');
+  return r;
+}
+
+test('Dark Mouth: coil strikes the centre once, up to the outer edge of the low water', () => {
+  const start = firstCoil();
+  for (const [radius, loss] of [[0, 2], [8.25, 2], [9.35, 2], [9.36, 0]]) {
+    const r = structuredClone(start), life = r.hero.hearts, hits = [];
+    stand(r, CENTER.x + radius, CENTER.z);
+    const [mark] = r.marks;
+    assert.equal(r.marks.length, 1);
+    assert.equal(mark.high, FIELD.y + r.tuning.jump.low);
+    const old = r.story.fight.pearls;
+    for (let t = 1; t <= 100; t++) {
+      for (const a of step(r, {})) {
+        if (a.type === 'strike' || a.type === 'glint') hits.push([t, a.type, a.color ?? a.move]);
+      }
+      assert.equal(r.hero.hearts, life - (t < 80 ? 0 : loss), `radius ${radius}, tick ${t}`);
+      assert.equal(r.marks.length, t < 80 ? 1 : 0);
+      if (t === 80) {
+        assert.notEqual(r.story.fight.pearls, old);
+        assert.deepEqual(r.story.fight.pearls.map(p => [p.x, p.z]), [[46, -447], [50, -447]]);
+      }
+    }
+    assert.deepEqual(hits, [[68, 'glint', 'violet'], [80, 'strike', 'coil']]);
+  }
+});
+
+test('Dark Mouth: coil clears on a timely jump or a step past the brink', () => {
+  const start = firstCoil();
+  for (const [jump, walk, loss] of [[44, 0, 2], [45, 0, 0], [77, 0, 0], [78, 0, 2], [0, 66, 0], [0, 67, 2]]) {
+    const r = structuredClone(start), life = r.hero.hearts;
+    stand(r, CENTER.x + (walk ? 8.25 : 0), CENTER.z);
+    for (let t = 1; t <= 81; t++) step(r, { jump: t === jump, x: walk && t >= walk ? 1 : 0 });
+    assert.equal(life - r.hero.hearts, loss, `jump ${jump}, walk ${walk}`);
+  }
+});
+
+test('Dark Mouth: coil is gone on tick 81, after a reset and under the rain', () => {
+  const r = firstCoil(), e = mother(r), view = darkSea();
+  function visible(enemy) {
+    view.update(r, r.story.fight, enemy);
+    const meshes = [];
+    view.group.traverseVisible(o => { if (o.isMesh) meshes.push(o); });
+    return meshes;
+  }
+  const meshes = visible(e);
+  const back = meshes.find(o => o.geometry.parameters.radius === 8.25);
+  const water = meshes.find(o => o.name === 'shore-coil-water');
+  assert.ok(back.material.userData.sightCut);
+  assert.ok(water.material.depthTest && !water.material.depthWrite);
+  const { radius, impact, glint } = water.material.uniforms;
+  assert.equal(radius.value, r.marks[0].r);
+  assert.equal(impact.value, r.marks[0].total);
+  assert.equal(glint.value, 68);
+  assert.deepEqual(visible(null), []);
+  r.help = true;
+  assert.ok(visible(e).includes(water));
+  assert.equal(glint.value, 62);
+  r.help = false;
+  const layers = () => visible(e).filter(o => o === water || o === back);
+  until(r, () => e.stateTick === 80, { jump: false });
+  assert.equal(layers().length, 2);
+  step(r, {});
+  assert.deepEqual(layers(), []);
+  until(r, () => e.move === 'rain');
+  assert.deepEqual(layers(), []);
 });
 
 test('Dark Mouth: same-tick victory, reload on rock, saddle for three seconds, light only on request', () => {

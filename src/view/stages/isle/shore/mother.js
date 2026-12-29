@@ -5,7 +5,8 @@ import { depth } from '../../../light.js';
 import { clone } from 'three/addons/utils/SkeletonUtils.js';
 import { FIELD, LEAD, TIDE_HITS } from '../../../../levels/isle/shore/tide-guardian.js';
 import { LIFT, saddle } from '../../../../levels/isle/shore/lift.js';
-import { BITE, COIL, MOUTH, RAIN } from '../../../../levels/isle/shore/mouth.js';
+import { glintOf } from '../../../../blows.js';
+import { BITE, COIL, COIL_RADIUS, MOUTH, RAIN } from '../../../../levels/isle/shore/mouth.js';
 import { CENTER, HALF, inset } from '../../../../levels/isle/shore/narrow.js';
 import { CAPSULES, SERPENT_CLIP, makeSpray, makeWalls, wallUniforms } from './water.js';
 
@@ -393,6 +394,83 @@ function makeWave() {
   return new THREE.Mesh(new THREE.PlaneGeometry(HALF * 2, 1, 96, 22), mat);
 }
 
+// The body circles outside the blow. The water inside the fixed brink is what hits.
+function makeUndertow() {
+  const material = new THREE.ShaderMaterial({
+    transparent: true, depthWrite: false,
+    uniforms: {
+      beat: { value: 0 }, feet: { value: new THREE.Vector2() },
+      radius: { value: COIL_RADIUS }, impact: { value: COIL }, glint: { value: 0 }
+    },
+    vertexShader: `
+      uniform float beat, impact, radius, glint;
+      varying vec2 p;
+      void main() {
+        p = position.xy;
+        float d = length(p);
+        float swell = smoothstep(34., glint, beat);
+        float lift = swell * (.165 + .135 * smoothstep(impact-16., impact, beat));
+        float ripple = sin(d*4. + beat*.21 + sin(p.x - p.y))*.5+.5;
+        float y = .026 + (.023 + lift) * (.45 + .55*ripple) * (1.-smoothstep(radius-.65,radius,d));
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(p.x,y,-p.y,1.);
+      }`,
+    fragmentShader: `
+      uniform float beat, impact, radius, glint;
+      uniform vec2 feet;
+      varying vec2 p;
+      float hash(vec2 x) {
+        vec3 v = fract(x.xyx * vec3(.1031,.1030,.0973));
+        v += dot(v, v.yzx + 33.33);
+        return fract((v.x + v.y)*v.z);
+      }
+      float noise(vec2 p) {
+        vec2 i=floor(p), f=fract(p);
+        f=f*f*(3.-2.*f);
+        return mix(mix(hash(i),hash(i+vec2(1,0)),f.x),
+                   mix(hash(i+vec2(0,1)),hash(i+1.),f.x),f.y);
+      }
+      void main() {
+        float d=length(p);
+        if (d > radius) discard;
+        float swell=smoothstep(34.,glint,beat), flash=1.-smoothstep(0.,4.,abs(beat-glint));
+        float lift=smoothstep(impact-10.,impact,beat);
+        vec2 n=p/max(.22,d);
+        float travel=beat*.060;
+        vec2 q=p+n*travel*.39;
+        float bend=noise(.86*q)+.36*noise(2.7*q + beat*.014);
+        float lace=noise(q*5.4 + n*travel);
+        float eddy=noise(q*.69 + vec2(-beat*.004,.3));
+        float flow=d+travel+.77*bend+.14*lace+.32*eddy;
+        float crest=sin(flow*4.7+.52*sin(2.1*p.x-p.y));
+        float back=sin(3.2*flow+2.7*bend);
+        float lip=smoothstep(.65,1.,crest)*smoothstep(.19,.66,eddy+.29*lace);
+        float foam=lip*smoothstep(.73,1.,bend+.4*lace)*smoothstep(.28,.78,lace+.18*back);
+        float filigree=smoothstep(.92,1.,back)*smoothstep(.87,1.12,bend+.25*lace);
+        float edge=1.-smoothstep(.102,.18,radius-d);
+        float wash=1.-smoothstep(.1,.62+.29*bend,radius-d);
+        float clear=smoothstep(.17,.86,length(p-feet));
+        vec3 paint=mix(vec3(.047,.021,.235),vec3(.40,.119,.83),.23+.37*bend+.20*crest+.12*back);
+        paint+=vec3(.19,.096,.32)*(lip+.64*swell+.56*wash+.7*lift);
+        float froth=clamp(foam*(1.25+swell)+filigree*.67,0.,1.)*clear;
+        paint=mix(paint,vec3(.77,.68,1.36),froth);
+        paint=mix(paint,vec3(1.26,.75,1.86),edge);
+        paint+=vec3(.41,.21,.82)*flash*(.21+lip+wash)+lift*(froth*.57+.21);
+        float a=.42+.1*crest+.095*swell+.06*lift+.065*back+.23*wash+.51*froth;
+        float draw = 1.-smoothstep(.06,1.45,d);
+        paint += vec3(.18,.045,.32)*draw;
+        a += .065*draw;
+        gl_FragColor=vec4(paint,mix(min(.87,a)*(.39+.61*clear),.95,edge));
+      }`
+  });
+  // Extend the polygon past the circle. The fragment cut keeps the brink round between vertices.
+  const water = new THREE.Mesh(new THREE.RingGeometry(0, COIL_RADIUS + .02, 144, 16), material);
+  water.name = 'shore-coil-water';
+  water.position.set(CENTER.x, FIELD.y, CENTER.z);
+  water.geometry.computeBoundingSphere();
+  water.geometry.boundingSphere.radius += .4;
+  return water;
+}
+
 // Black throat, gold light drawn towards it, low coil, falling water and the pair of pearls.
 export function darkSea() {
   const group = new THREE.Group(), globe = new THREE.SphereGeometry(1, 24, 16);
@@ -426,11 +504,53 @@ export function darkSea() {
     rim.rotation.x = Math.PI / 2;
     return { p, rim };
   });
-  const coil = shaded(new THREE.TorusGeometry(8.25, .56, 16, 256), (x, y, z, u) => {
-    const band = .5 + .5 * Math.cos(64 * Math.PI * u + 4 * z);
-    return new THREE.Color(0x312c69).lerp(new THREE.Color(0xb15ffc), clamp(.48 - z * .52 - .3 * band))
-      .lerp(new THREE.Color(0xdefbff), clamp((-z + .22 * band - .91) * 4));
-  });
+  const current = makeUndertow();
+  group.add(current);
+  // The back travels underwater until it reaches the stationary rim.
+  const coil = new THREE.Mesh(new THREE.TorusGeometry(8.25, .56, 16, 256), new THREE.ShaderMaterial({
+    uniforms: { beat: current.material.uniforms.beat, impact: current.material.uniforms.impact },
+    vertexShader: `
+      uniform float beat, impact;
+      varying vec2 skin;
+      varying float top;
+      varying vec2 surface;
+      void main() {
+        skin = uv;
+        top = -normal.z;
+        vec4 p = modelMatrix * vec4(position,1.);
+        surface = p.xz - modelMatrix[3].xz;
+        float inshore = 1.-smoothstep(8.46,8.88,length(surface));
+        float scales = .84 + .16*cos(uv.x*201.062 + uv.y*6.283 - beat*.094);
+        p.y = modelMatrix[3].y + (.012 + inshore*scales*(.24+.28*smoothstep(impact-26.,impact,beat))) * top;
+        gl_Position = projectionMatrix * viewMatrix * p;
+      }`,
+    fragmentShader: `
+      varying vec2 skin;
+      varying float top;
+      varying vec2 surface;
+      uniform float beat;
+      void main() {
+        float d = length(surface);
+        float k = 1.-smoothstep(8.7,8.99,d);
+        vec2 uv = skin * vec2(98.,8.);
+        uv.x += .5*mod(floor(uv.y),2.);
+        vec2 cell = fract(uv)-.5;
+        float furrow = smoothstep(.32,.49,cell.y+cell.x*cell.x*.96);
+        float wave = .5+.5*cos(201.062*skin.x+skin.y*6.28-beat*.094);
+        float wet = smoothstep(.92,1.,top)*wave;
+        vec3 deep = mix(vec3(.008,.024,.064),vec3(.035,.15,.185),top*top);
+        deep += vec3(.075,.115,.14)*(wet+furrow*.34)*wave;
+        vec3 lit = mix(vec3(.063,.022,.225), vec3(.49,.235,.88),top*top);
+        lit += vec3(.47,.55,.74)*(wet+furrow*.42)*wave;
+        vec3 scales = mix(deep,lit,k) * (1.-.27*furrow);
+        scales += (1.-furrow)*smoothstep(.27,.48,cell.y+cell.x*cell.x*.96) * vec3(.09,.18,.22);
+        gl_FragColor = vec4(scales,1.);
+      }`
+  }));
+  group.add(coil);
+  coil.name = 'shore-coil-body';
+  // Depth must use the same submerged back as the colour pass.
+  coil.material.userData.sightCut = true;
   coil.rotation.x = Math.PI / 2;
   const dropShape = globe.clone(), points = dropShape.attributes.position;
   for (let i = 0; i < points.count; i++) {
@@ -487,19 +607,27 @@ export function darkSea() {
         }
         rays.instanceMatrix.needsUpdate = true;
       }
-      const curl = tell === 'coil';
+      const curl = tell === 'coil' && tick <= COIL;
+      current.visible = curl;
+      if (curl) {
+        current.material.uniforms.beat.value = tick;
+        current.material.uniforms.glint.value = COIL - glintOf(run);
+        current.material.uniforms.feet.value.set(h.x - CENTER.x, CENTER.z - h.z);
+      }
       coil.visible = curl;
       spray.visible = curl || rain;
       if (spray.visible) {
         let count = 0;
+        const plume = THREE.MathUtils.smoothstep(tick, 32, COIL - 14);
         for (let j = 0; j < 72; j++) {
           const a = 2.4 * j, size = .03 + .04 * Math.abs(Math.sin(a * 5));
           if (curl) {
             const k = clamp(tick / COIL), leap = (tick / 23 + j * .23) % 1;
-            const r = 8.25 * (1.5 - .5 * k) - 1.25 * leap;
-            spark.position.set(CENTER.x + Math.cos(a) * r, FIELD.y + .14 + (1 - leap) * (.55 + leap + k * k), CENTER.z + Math.sin(a) * r);
+            const r = (8.76 - 1.12 * leap) * Math.sqrt(1. - leap);
+            const height = .14 + leap * .32 + plume * (.33 + leap + .41 * Math.sin(a)) + .56 * k * k;
+            spark.position.set(CENTER.x + Math.cos(a) * r, FIELD.y + .14 + (1 - leap) * height, CENTER.z + Math.sin(a) * r);
             spark.rotation.set(0, -a, 0);
-            spark.scale.set(.23, size, size);
+            spark.scale.set(.108 + .068 * Math.sin(a), size * (.31 + 1.14 * plume), .55 * size);
           } else {
             const i = j % 3, age = tick - RAIN[i];
             if (age < -46 || age > 10) continue;
@@ -523,8 +651,7 @@ export function darkSea() {
       }
       if (coil.visible) {
         const scale = 1 + .5 * (1 - clamp(tick / COIL));
-        coil.material.color.setScalar(1 + 1.4 * clamp(1 - (COIL - tick) / 9));
-        coil.position.set(CENTER.x, FIELD.y + .18 - .08 * Math.max(0, tick - COIL), CENTER.z);
+        coil.position.set(CENTER.x, FIELD.y, CENTER.z);
         coil.scale.set(scale, scale, 1);
       }
       landing.visible = rain && tick <= RAIN.at(-1);
