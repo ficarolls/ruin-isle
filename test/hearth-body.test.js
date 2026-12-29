@@ -53,6 +53,25 @@ test('turning on the gorge rim culls only the draw, preserving the filtered inst
   assert.ok(!group.getObjectByName('body-trees').visible && !group.getObjectByName('body-far-trees').visible);
 });
 
+test('at the forest gate the eye grazes two grass cells but misses every blade', () => {
+  const { group, update } = makeBodyLand(() => new MeshLambertMaterial(), {});
+  const camera = new PerspectiveCamera(58.00937, 430 / 932, .1, 1000);
+  const eye = camera.position.set(-67.46966169, 6.45965073, -207.678594);
+  camera.lookAt(eye.clone().sub(new Vector3(.89158555, .16704217, .42091818)));
+  camera.updateMatrixWorld();
+  update(eye, eye);
+  for (const name of ['body-grass', 'body-trees', 'body-far-trees']) {
+    const mesh = group.getObjectByName(name), { count, castShadow } = mesh;
+    assert.ok(count > 0);
+    mesh.onBeforeRender(null, null, camera);
+    assert.equal(mesh.count, 0, name);
+    mesh.onAfterRender();
+    mesh.onBeforeShadow();
+    assert.equal(mesh.count, count);
+    assert.equal(mesh.castShadow, castShadow);
+  }
+});
+
 test('the Hearth keeps the same 210 trees for the eye and both distances, off the wreck coast', () => {
   const { group, update } = makeBodyLand(() => new MeshLambertMaterial(), {});
   const near = group.getObjectByName('body-trees'), far = group.getObjectByName('body-far-trees');

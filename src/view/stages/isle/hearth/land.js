@@ -178,16 +178,22 @@ function keepAll(mesh) {
 // A turn can put an entire hillside behind the eye without moving far enough to
 // rewrite the instance lists. Bound the original poses, including each crown's
 // full width, so these strips also cover every later distance selection.
-function cullHillside(mesh, kept) {
+function cullHillside(mesh, kept, { cells = false, refine = false } = {}) {
   const shape = new THREE.Box3().setFromBufferAttribute(mesh.geometry.attributes.position);
   const bins = new Map(), pose = new THREE.Matrix4(), box = new THREE.Box3();
   for (let i = 0; i < kept.n; i++) {
-    const x = Math.floor(kept.at[i * 3] / 32);
-    if (!bins.has(x)) bins.set(x, new THREE.Box3());
+    const x = kept.at[i * 3], z = kept.at[i * 3 + 2];
+    // The road sees the hillside diagonally. Split the long strips for
+    // the grass and trees, still enclosing all poses before filtering.
+    const key = cells ? Math.floor(x / 8) + ':' + Math.floor(z / 8) : Math.floor(x / 32);
+    if (!bins.has(key)) bins.set(key, { bounds: new THREE.Box3(), members: refine ? [] : null });
+    const bin = bins.get(key);
+    bin.members?.push(i);
     pose.fromArray(kept.all, i * 16);
-    bins.get(x).union(box.copy(shape).applyMatrix4(pose));
+    bin.bounds.union(box.copy(shape).applyMatrix4(pose));
   }
-  const strips = [...bins.values()].map(b => b.expandByScalar(.5));
+  const strips = [...bins.values()];
+  for (const bin of strips) bin.bounds.expandByScalar(.5);
   const clip = new THREE.Matrix4(), eye = new THREE.Frustum();
   let count;
   mesh.onBeforeRender = (_renderer, _scene, camera) => {
@@ -195,7 +201,16 @@ function cullHillside(mesh, kept) {
     if (!count) return;
     clip.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse).multiply(mesh.matrixWorld);
     eye.setFromProjectionMatrix(clip);
-    for (const strip of strips) if (eye.intersectsBox(strip)) return;
+    for (const { bounds, members } of strips) {
+      if (!eye.intersectsBox(bounds)) continue;
+      if (!members) return;
+      // A sliver of empty grass cell at the gate used to draw the whole
+      // plateau. Test only those cells the eye grazes, reusing one box.
+      for (const i of members) {
+        pose.fromArray(kept.all, i * 16);
+        if (eye.intersectsBox(box.copy(shape).applyMatrix4(pose).expandByScalar(.5))) return;
+      }
+    }
     mesh.count = 0;
   };
   mesh.onAfterRender = () => { mesh.count = count; };
@@ -327,9 +342,9 @@ export function makeBodyLand(toon, pools) {
   group.add(rocks);
 
   const keptTufts = keepAll(tufts), keptTrees = keepAll(trees), keptRocks = keepAll(rocks);
-  cullHillside(tufts, keptTufts);
-  cullHillside(trees, keptTrees);
-  cullHillside(farTrees, keptTrees);
+  cullHillside(tufts, keptTufts, { cells: true, refine: true });
+  cullHillside(trees, keptTrees, { cells: true });
+  cullHillside(farTrees, keptTrees, { cells: true });
   cullHillside(rocks, keptRocks);
   const seen = new THREE.Vector3(Infinity, 0, 0);
   const near = (kept, p, r) => { for (let i = 0; i < kept.n; i++) if (distance(kept, i, p) < r) return true; return false; };

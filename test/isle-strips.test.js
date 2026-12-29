@@ -75,6 +75,25 @@ test('sliced Z strips keep drawing the full sheet until the last slice and respe
   assert.deepEqual(g.drawRange, { start: 3, count: 6 });
 });
 
+test('Z rows split across X and restore the indexed mesh for the next pass', () => {
+  const g = new THREE.BufferGeometry(), points = [];
+  for (const x of [24, -24, 0]) points.push(x - 1, -1, 0, x + 1, -1, 0, x, 1, 0);
+  g.setAttribute('position', new THREE.Float32BufferAttribute(points, 3));
+  g.setIndex([0,1,2, 3,4,5, 6,7,8]);
+  const mesh = new THREE.Mesh(g), index = g.index;
+  for (const _ of prepareStrips(mesh, 'z', 8)) {}
+  const camera = new THREE.OrthographicCamera(-2, 2, 2, -2, .1, 20);
+  camera.position.z = 5;
+  camera.updateMatrixWorld();
+  mesh.onBeforeRender(null, null, camera);
+  assert.deepEqual([...g.index.array], [3,4,5, 6,7,8, 0,1,2]);
+  assert.deepEqual(g.drawRange, { start: 3, count: 3 });
+  mesh.onAfterRender();
+  assert.equal(g.index, index);
+  assert.deepEqual(g.drawRange, { start: 0, count: Infinity });
+  g.dispose();
+});
+
 test('indexed cells split one long strip, retain shared vertices and ray order and release both indices', () => {
   const g = new THREE.BufferGeometry();
   const points = [];

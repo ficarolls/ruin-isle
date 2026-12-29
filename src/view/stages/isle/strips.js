@@ -13,12 +13,13 @@ export function* prepareStrips(mesh, axis, cross = 0) {
   if (g.groups.length || g.drawRange.start || g.drawRange.count < n) return;
   const at = i => indices ? indices[i] : i;
   const along = axis === 'z' ? i => p.getZ(i) : i => p.getX(i);
+  const across = axis === 'z' ? i => p.getX(i) : i => p.getZ(i);
   const bins = new Map(), point = new Vector3();
   for (let i = 0; i < n; i += 3) {
     if (i && i % 3072 === 0) yield;
     const a = at(i), b = at(i + 1), c = at(i + 2);
     const row = Math.floor((along(a) + along(b) + along(c)) / (3 * 8));
-    const column = cross ? Math.floor((p.getZ(a) + p.getZ(b) + p.getZ(c)) / (3 * cross)) : 0;
+    const column = cross ? Math.floor((across(a) + across(b) + across(c)) / (3 * cross)) : 0;
     const key = cross ? row + ':' + column : row;
     let bin = bins.get(key);
     if (!bin) bins.set(key, bin = { box: new Box3(), first: [], row, column });
