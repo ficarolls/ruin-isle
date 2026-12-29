@@ -8,7 +8,7 @@ import { makeSky } from '../../sky.js';
 import { makeSea } from '../meadow/sky.js';
 import { createStream } from './stream.js';
 import { partGeometry, seaGeometry, shapeGeometry } from './shapes.js';
-import { stripDraw } from './strips.js';
+import { prepareStrips, stripDraw } from './strips.js';
 import { mood as yardMood, NIGHT_MOON } from './mood.js';
 import { AIR, LIVE } from '../../light.js';
 import { air as airUniforms } from '../../mood.js';
@@ -107,6 +107,7 @@ async function fetchGrid(name, renderer) {
  *   name, shapes(files)      its plain picture: shapes in a few flat colours, always available
  *   files, foes              the files of the stage it needs at once, its foes' pool (the most of all parts is kept)
  *   build(kit, files)        what it draws of its own all the time: `{ group, update, reset, event, dispose }`
+ *                           optional prepare() yields between small jobs after the picture is already visible
  *   load(kit), show(full, on), drop(full)   its full picture, streamed in when the hero comes near; without them a
  *                            grid texture `isle-<name>.png` dresses its plain shapes
  *   shots, vista             the lab's look, and where the eye stands back
@@ -160,23 +161,28 @@ async function build(isle, parts, camera, hours, kit, files, breathe) {
   // A part whose true plain picture takes long to make gives a stand-in in `shapes` and the rest as `later(files)`: a
   // generator that returns the whole picture's geometry (position, normal, `_tint`), run a few milliseconds a frame
   // once play has begun, then put in the stand-in's place.
-  const later = parts.filter(view => view.later && plain[view.name]).map(view => ({ view, slices: view.later(files) }));
+  function* replacePlain(view) {
+    const value = yield* view.later(files);
+    const mesh = plain[view.name], old = mesh.geometry;
+    // Its lighter shadow twin belongs to the old geometry. The next scan asks anew.
+    const twin = mesh.userData.shadowTwin;
+    if (twin?.isMesh) { mesh.remove(twin); mesh.castShadow = true; }
+    delete mesh.userData.shadowTwin;
+    value.computeBoundingSphere();
+    mesh.geometry = value;
+    old.dispose();
+    if (view.name === 'meadow') {
+      yield;
+      yield* prepareStrips(mesh, 'z');
+    }
+  }
+  const later = parts.filter(view => view.later && plain[view.name]).map(replacePlain);
   let laterFrames = 0;
   function makeLater() {
     if (!later.length || ++laterFrames < LATER.after) return;
     const end = performance.now() + LATER.ms;
     while (later.length && performance.now() < end) {
-      const job = later[0], { done, value } = job.slices.next();
-      if (!done) continue;
-      later.shift();
-      const mesh = plain[job.view.name], old = mesh.geometry;
-      // Its lighter shadow twin (view/shadows.js) belongs to the old geometry: it goes, and the next scan asks anew.
-      const twin = mesh.userData.shadowTwin;
-      if (twin?.isMesh) { mesh.remove(twin); mesh.castShadow = true; }
-      delete mesh.userData.shadowTwin;
-      value.computeBoundingSphere();
-      mesh.geometry = value;
-      old.dispose();
+      if (later[0].next().done) later.shift();
     }
   }
   // The black wall round every closed box: one draw for all.
@@ -220,7 +226,10 @@ void main() {
   // The sea goes to the builds too: the shore's tide is drawn on the isle's one sea (stages/isle/shore/water.js).
   for (const view of parts) if (view.build) built.set(view.name, await view.build({ ...kit, tinted, tints: PLAIN_TINTS, sea }, files, breathe));
   const own = [...built.values()];
-  for (const o of own) group.add(o.group);
+  for (const o of own) {
+    group.add(o.group);
+    if (o.prepare) later.push(o.prepare());
+  }
 
   // Warm air: rising motes and a faint shimmer.
   const warm = makeWarm(isle.warm(), GROUND, kit);

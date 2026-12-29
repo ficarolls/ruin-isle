@@ -147,6 +147,7 @@ export const forestView = {
     beings.add(smoke.group);
     return {
       group,
+      prepare: land.prepare,
       update(run) {
         // In a part that never sees the wood (a memory's terrace, far over the sea) nothing of it draws; from the
         // meadow and the Hearth only its hill, its ground and the Elder (land.js), none of its beings.

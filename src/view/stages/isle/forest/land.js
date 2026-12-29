@@ -7,7 +7,7 @@ import { FOOTPATH } from '../trail.js';
 // its goal. Before its fire the stage's ash pales it all; its fire's wave brings the colours.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { stripDraw } from '../strips.js';
+import { prepareStrips, stripDraw } from '../strips.js';
 import { drawnBody } from '../../../../levels/isle/body.js';
 import { BANK, BANK_ROOT, BED, BOUNDS, BROOK, ELDER, EMBER, EDGES, FIXED, FLOOR, GIANTS, GLADE, GLADE_RIM, GRID, HALL, POOL, RAMP, ROOTS as ROOTWORK, ROOT_MASS, SPIT, UPPER, WATER, brookX, fineAt, giantLook, land as ruleLand, rampAt, rampTop, rawLand, SHEET, trunkRadius, TRUNK_BODY, elderFoot as elderRadius }
   from '../../../../levels/isle/forest/land.js';
@@ -1482,6 +1482,12 @@ export async function buildLand(group, toon, files, phone = false) {
   const insideOnly = group.children.filter(o => !keep.has(o.name));
   let wasOut = null;
   return {
+    *prepare() {
+      yield* prepareStrips(ground, 'z');
+      yield* prepareStrips(gold, 'z');
+      // A whole strip of reeds spans the wood diagonally in a turn by the bank.
+      yield* prepareStrips(small, 'x', 32);
+    },
     /** Whether the eye's hero is outside the wood (its hill drawn), after the last update. */
     get out() { return wasOut === true; },
     update(run) {

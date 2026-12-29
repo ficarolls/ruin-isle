@@ -203,6 +203,31 @@ test('the forest land builds whole, inside and from outside', async t => {
     assert.ok(took < 6000, `the forest land took ${Math.round(took)} ms to build`);
     group.traverse(o => { if (o.isMesh) assert.ok(o.geometry?.attributes?.position?.count > 0, `${o.name} has no geometry`); });
     land.update({ hero: { x: -110, y: 14, z: -219 }, part: 'forest', lit: [], tick: 1 });
+    await t.test('the forest draws its original meshes while the three bank surfaces prepare in slices', () => {
+      const meshes = ['forest-land', 'forest-gold', 'forest-small'].map(name => group.getObjectByName(name));
+      const old = meshes.map(o => o.geometry.index);
+      assert.ok(old[2]);
+      let slices = 0;
+      for (const _ of land.prepare()) {
+        slices++;
+        meshes.forEach((o, i) => assert.equal(o.geometry.index, old[i]));
+      }
+      assert.ok(slices > 3);
+      const camera = new THREE.PerspectiveCamera(58, 430 / 932, .1, 500);
+      camera.position.set(-138, 19, -204);
+      camera.lookAt(-129, 16, -201);
+      camera.updateMatrixWorld();
+      meshes.forEach((o, i) => {
+        const g = o.geometry, n = old[i]?.count ?? g.attributes.position.count;
+        o.onBeforeRender(null, null, camera);
+        assert.notEqual(g.index, old[i]);
+        assert.equal(g.index.count, n);
+        assert.ok(g.drawRange.count > 0 && g.drawRange.count < n);
+        o.onAfterRender();
+        assert.equal(g.index, old[i]);
+        assert.deepEqual(g.drawRange, { start: 0, count: Infinity });
+      });
+    });
     await t.test('the blocked feet meet a drawn bank, with clear ground just outside', () => {
       const blocked = [[-186, -218.5], [-183, -217], [-183, -214], [-181.5, -215.5], [-178.5, -172], [-177, -214],
         [-175.5, -215.5], [-178.5, -263.5], [-174, -260.5], [-166.5, -260.5], [-165, -283], [-159, -277]];
