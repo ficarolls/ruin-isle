@@ -258,3 +258,83 @@ test('on the isle a part\'s sounds load near it, and one still ringing leaves on
   assert.ok(!plays(sound, 'seeker'), 'and is not heard in the cave');
   assert.equal(sound.gaps().missing, 1, 'which counts as a missing cue');
 });
+
+const handStart = ['huntRise', 'huntRoar', 'guardianShift', 'toyCatch', 'confirm', 'start', 'slam', 'aftershock', 'page', 'slap'];
+const forestRoad = new Set(['forest', 'hearth']);
+function fromHunt() {
+  const sound = createSound();
+  sound.scene('silence', { level: 'isle' });
+  sound.where(forestRoad);
+  return sound;
+}
+
+test('Continue prepares the saved hand without opening the device or playing, then each request plays once', async () => {
+  const sound = fromHunt(), outputs = devices.length;
+  await sound.prepareHunt(forestRoad);
+  assert.equal(sound.state, 'waiting');
+  assert.ok(devices.slice(outputs).every(device => device.length > 1));
+  assert.deepEqual(sound.heard(), {});
+  assert.equal(sound.memory(), handStart.reduce((sum, name) => sum + sizes[name], 0));
+  const prepared = devices.length;
+  await sound.prepareHunt(forestRoad);
+  assert.equal(devices.length, prepared);
+  sound.unlock(true);
+  for (const state of ['again', 'active']) sound.event({ type: 'hunt', state });
+  assert.equal(sound.heard().huntRise, 1);
+  assert.equal(sound.heard().huntRoar, 1);
+  assert.deepEqual(sound.gaps(), { missing: 0, late: 0, last: null });
+  await sound.settled();
+  assert.ok(sound.memory() <= PCM_LIMIT);
+  assert.equal(sound.heard().huntRise, 1);
+  assert.equal(sound.heard().huntRoar, 1);
+});
+
+test('the pre-press draw yields to New Game or leaving the isle, even during the first buffer', async () => {
+  for (const leave of [false, true]) {
+    const sound = fromHunt(), drawing = sound.prepareHunt(forestRoad);
+    if (leave) sound.scene('silence', { level: 'vigil' });
+    else sound.where(new Set(['meadow']));
+    await drawing;
+    assert.equal(sound.memory(), 0);
+    assert.deepEqual(sound.heard(), {});
+  }
+  const other = fromHunt();
+  await other.prepareHunt(new Set(['cave', 'hearth']));
+  assert.equal(other.memory(), handStart.filter(name => name !== 'toyCatch').reduce((sum, name) => sum + sizes[name], 0));
+});
+
+test('an unavailable or refused offline context neither blocks Continue nor replays a missed cue', async t => {
+  const sound = fromHunt();
+  t.after(() => { globalThis.OfflineAudioContext = Device; });
+  globalThis.OfflineAudioContext = undefined;
+  await sound.prepareHunt(forestRoad);
+  assert.equal(sound.memory(), 0);
+  globalThis.OfflineAudioContext = class { constructor() { throw new Error('gesture needed'); } };
+  await sound.prepareHunt(forestRoad);
+  assert.equal(sound.memory(), 0);
+  globalThis.OfflineAudioContext = Device;
+  sound.unlock(true);
+  sound.event({ type: 'hunt', state: 'again' });
+  assert.equal(sound.gaps().late, 1);
+  await sound.settled();
+  assert.equal(sound.heard().huntRise, undefined);
+  sound.event({ type: 'hunt', state: 'again' });
+  assert.equal(sound.heard().huntRise, 1);
+});
+
+test('a press during the first render shares the worker and never catches up a missed cue', async () => {
+  const sound = fromHunt(), drawing = sound.prepareHunt(forestRoad);
+  const started = devices.length;
+  sound.prepareHunt(forestRoad);
+  assert.equal(devices.length, started);
+  sound.unlock(true);
+  sound.event({ type: 'hunt', state: 'again' });
+  assert.equal(sound.gaps().late, 1);
+  await drawing;
+  await sound.settled();
+  assert.equal(sound.heard().huntRise, undefined);
+  sound.event({ type: 'hunt', state: 'again' });
+  assert.equal(sound.heard().huntRise, 1);
+  assert.equal(sound.gaps().late, 1);
+  assert.ok(sound.memory() <= PCM_LIMIT);
+});

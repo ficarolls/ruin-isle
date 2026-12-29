@@ -623,6 +623,12 @@ async function loadStage(stage) {
       await view.setPicture(picture);
     }
     if (!active()) return;
+    // A saved hunt starts on the first tick of Continue. Its first effects can render during the load,
+    // even if the checkpoint has crossed into the village and the hand restarts on the earlier road.
+    const saved = stage === HOME && flow.checkpoint ? isleOf().game : null;
+    if (!quiet && settings.effects > 0 && saved?.tale?.hunt === 'active') {
+      sound.prepareHunt(new Set([saved.part, saved.tale.huntFrom]));
+    }
     await view.load(stage, value => { if (active()) progress(value); });
     if (!active()) return;
     if (flow.stage !== stage) { loading = false; return; }

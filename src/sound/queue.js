@@ -112,13 +112,16 @@ export function createQueue(engine, onReady, { every = false } = {}) {
     if (FILES[name]) fetchFile(FILES[name]);
   }
   for (const name of all.keys()) if (allowed(name)) want(name);
-  async function work(pace) {
+  function nextJob() {
     let name, best = Infinity;
     const where = { surface, area, wanted };
     for (const next of jobs.keys()) {
       const score = rank(next, where);
       if (score < best) { name = next; best = score; }
     }
+    return name;
+  }
+  async function work(pace, name = nextJob()) {
     const recipe = jobs.get(name);
     jobs.delete(name);
     making = name;
@@ -189,6 +192,28 @@ export function createQueue(engine, onReady, { every = false } = {}) {
     running = true;
     idle(idleWork);
   }
+  // Continue can start the hand on the first tick, before the first idle callback. Let the same worker
+  // draw its short effects while the saved scene loads. No output device or file decoder is opened here.
+  async function prepareHunt(near) {
+    if (running || engine.open || place !== 'isle' || !(globalThis.AudioContext || globalThis.webkitAudioContext) ||
+        !(globalThis.OfflineAudioContext || globalThis.webkitOfflineAudioContext)) return;
+    running = true;
+    try {
+      for (const name of ['huntRise', 'huntRoar', 'guardianShift', 'toyCatch', 'confirm', 'start', 'slam', 'aftershock', 'page', 'slap']) {
+        if (place !== 'isle' || !allowed('huntRise')) break;
+        if (!jobs.has(name) || FILES[name] || !RECIPES[name]?.draw || !belongs(name, place, near)) continue;
+        try { await work(null, name); }
+        catch {
+          // Some browsers refuse an offline context before a gesture. Try again in the usual queue after it.
+          if (allowed(name)) want(name);
+          break;
+        }
+      }
+    } finally {
+      running = false;
+      start();
+    }
+  }
   async function drain() {
     if (running || !engine.open) return;
     running = true;
@@ -218,6 +243,6 @@ export function createQueue(engine, onReady, { every = false } = {}) {
       start();
     });
   }
-  return { start, drain, prioritize, terrain, settled, reach, allowed, done: () => !jobs.size && !running, slowest: () => longest,
+  return { start, drain, prepareHunt, prioritize, terrain, settled, reach, allowed, done: () => !jobs.size && !running, slowest: () => longest,
     place: () => place, parts: () => parts, pending: () => [...jobs.keys()] };
 }
