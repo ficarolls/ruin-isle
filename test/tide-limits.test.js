@@ -33,7 +33,8 @@ test('Tide entries: orders, early powers and the two paths down from the ledge',
     assert.equal(r.tale.entry.y, 3.5);
     const mother = r.enemies.find(e => e.id === f.id);
     assert.deepEqual([f.state, f.tries, f.part, mother.lesson, mother.calm - r.tick], ['on', 1, 0, true, 90]);
-    assert.equal(mother.hp, 400 + 100 * lit.length);
+    assert.equal(mother.hp, 440 + 110 * lit.length);
+    assert.equal(mother.maxHp, mother.hp);
   }
   assert.equal(TIDE_ENTRIES.length, 20);
   assert.deepEqual(Object.fromEntries(Object.entries(orders).map(([k, v]) => [k, v.size])), {

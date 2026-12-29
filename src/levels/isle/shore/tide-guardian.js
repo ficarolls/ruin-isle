@@ -31,8 +31,9 @@ export const TIDE_HITS = { burst: 48, snap: 46, tail: 56, cross: 70, wave: 64 };
 const faceX = (side, e) => (side < 0 ? FIELD.west : FIELD.east) - (e.part === 1 ? side * PUSH : 0);
 const bodyX = (side, e) => faceX(side, e) + side * FIELD.deep;
 const clampZ = z => Math.min(FIELD.z1 - 1.5, Math.max(FIELD.z0 + 1.5, z));
+const alongWall = (dz, pace) => Math.max(-pace, Math.min(pace, dz));
 /** Her own notes on her body: the wall she swims in (-1 west, 1 east), whether she is out of it, her fixed landing. */
-export const tideOf = e => e.tide ??= { side: -1, out: false, reach: 0, landZ: null, slid: false };
+export const tideOf = e => e.tide ??= { side: -1, out: false, reach: 0, landZ: null, slid: false, gulps: 0 };
 
 /** Her shadow along her wall, at his height, as fast as `pace` allows; in the wall she is the water, not out. */
 function follow(run, e) {
@@ -44,10 +45,12 @@ function follow(run, e) {
     t.out = false;
     delete e.hitParts;
     const dx = bodyX(t.side, e) - e.x, go = Math.sign(dx) * Math.min(Math.abs(dx), LEAD.back);
+    // After seven cycles she cuts the return short, surfacing nearer him before the line is marked.
+    if (e.move === 'gulp' && t.gulps >= 8) e.z += alongWall(clampZ(run.hero.z) - e.z, .75 * LEAD.pace);
     Object.assign(e, { x: e.x + go, y: Math.abs(dx) > LEAD.back ? FIELD.y - 4 : FIELD.y, fx: -t.side, fz: 0 });
     return;
   }
-  const want = clampZ(run.hero.z), dz = Math.max(-LEAD.pace, Math.min(LEAD.pace, want - e.z));
+  const dz = alongWall(clampZ(run.hero.z) - e.z, LEAD.pace);
   Object.assign(e, { x: bodyX(t.side, e), z: e.z + dz, y: FIELD.y, fx: -t.side, fz: 0 });
 }
 
@@ -58,7 +61,7 @@ export function tideGuardian() {
   if (known) return;
   known = true;
   defineGuardian({
-  name: 'tide', hp: 400, radius: 1.2, tall: 3, tire: 99, rest: 90, recover: 24, armor: 0, vulnerable: 1, leash: 99, shrug: 99, speed: 0,
+  name: 'tide', hp: 440, radius: 1.2, tall: 3, tire: 99, rest: 90, recover: 24, armor: 0, vulnerable: 1, leash: 99, shrug: 99, speed: 0,
   shift: CLOSE,
   parts: [
     { below: 1, moves: ['burst', 'snap', 'tail'] },
@@ -126,6 +129,7 @@ export function tideGuardian() {
   mark(run, e, shape) {
     const t = tideOf(e), dir = -t.side;
     if (shape.on === 'mouth') {
+      t.gulps++; // One mark per cycle, even when the Dawn stops the bite.
       Object.assign(e, MOUTH, { hitParts: [] });
       t.out = true;
       return MOUTH;

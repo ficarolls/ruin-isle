@@ -11,6 +11,7 @@ import { LEVELS } from '../src/levels/index.js';
 import { FIGHTS } from '../src/lab/fights.js';
 import { CENTER, GEAR, WRECKS } from '../src/levels/isle/shore/narrow.js';
 import { MOUTH, inGulp, lightMouth } from '../src/levels/isle/shore/mouth.js';
+import { FIELD, LEAD } from '../src/levels/isle/shore/tide-guardian.js';
 import { SUMMIT, saddle } from '../src/levels/isle/shore/lift.js';
 
 const mother = r => r.enemies.find(e => e.guard === 'tide');
@@ -65,6 +66,61 @@ test('Dark Mouth: both decks take their riders down dry and take every cannonbal
     assert.equal(r.hero.hearts, hp);
     assert.ok(!events.some(a => a.type === 'fell' || a.type === 'hurt'));
   }
+});
+
+test('Tide: the lesson and both health boundaries precede the first mouth', () => {
+  const r = FIGHTS['tide-1'].setup({ seed: 7 }, 'meadow:spear'), e = mother(r);
+  r.hero.immune = 2000;
+  const events = until(r, () => e.move === 'tail', {}, 1200);
+  assert.deepEqual(events.filter(a => a.type === 'tell' && a.id === e.id).map(a => a.move), ['burst', 'snap', 'tail']);
+  assert.equal(e.maxHp, 550);
+  stand(r, CENTER.x, CENTER.z);
+  for (const part of [1, 2]) {
+    shift(r);
+    until(r, () => e.part === part);
+    assert.equal(e.hp, e.maxHp * ((3 - part) / 3));
+    assert.equal(e.tide.gulps, 0);
+  }
+});
+
+test('Dark Mouth: seven far returns, then a closer eighth even after a stun, all fixed at the warning', () => {
+  const r = gulp(), e = mother(r);
+  r.hero.immune = 10000;
+  function burst(run, cycle) {
+    const foe = mother(run);
+    until(run, () => foe.move === 'burst' && foe.state === 'tell');
+    const mark = run.marks.find(m => m.cast === foe.cast);
+    const z = MOUTH.z + 4 * LEAD.pace + (cycle >= 8 ? 32 * .75 * LEAD.pace : 0);
+    assert.ok(Math.abs(mark.z - z) < 1e-8, 'return ' + cycle);
+    assert.deepEqual([mark.length, mark.due - run.tick], [28, 48]);
+    const end = mark.x + mark.fx * foe.tide.reach;
+    const events = until(run, () => run.tick === mark.due, { z: 1 });
+    assert.ok(events.some(a => a.type === 'strike' && a.id === foe.id));
+    assert.deepEqual([foe.x, foe.y, foe.z], [end, FIELD.y, mark.z]);
+    until(run, () => foe.state === 'open');
+    assert.deepEqual([run.tick - mark.due, foe.stateTicks, foe.fireWeak], [24, 90, true]);
+    assert.equal(foe.tide.gulps, cycle);
+  }
+  for (let cycle = 1; cycle <= 8; cycle++) {
+    until(r, () => e.move === 'gulp' && e.state === 'tell');
+    stand(r, CENTER.x, CENTER.z);
+    if (cycle === 8) {
+      const flash = structuredClone(r);
+      flash.charge = 1;
+      until(flash, () => mother(flash).state === 'stun', { power: true });
+      burst(flash, cycle);
+    }
+    burst(r, cycle);
+  }
+  const leave = structuredClone(r);
+  LEVELS.isle.goTo(leave, 'hearth', []);
+  LEVELS.isle.goTo(leave, 'shore', []);
+  stand(leave, CENTER.x, CENTER.z);
+  until(leave, () => !!mother(leave));
+  assert.equal(mother(leave).tide.gulps, 0);
+  retry(r);
+  assert.equal(mother(r).part, 1);
+  assert.equal(mother(r).tide.gulps, 0);
 });
 
 test('Dark Mouth: Dawn at both 30 degree edges and 12 m, just outside and after the bite', () => {
