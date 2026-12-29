@@ -70,8 +70,13 @@ export function partBodies(run, e) {
 // M3 belongs to the player who rolled through this Dawn. A ward, Nib,
 // a previous wound or simply being outside the light never earns it.
 export function dawnAnswer(run, e, events) {
-  if (e.move !== 'dawn') return;
   const h = run.hero;
+  // His opening still expires on time. Only the start of another stance
+  // waits until the player can answer it, including the first free tick.
+  if (h.state === 'strike' && h.move?.name === 'finish' && h.finishId === e.id) {
+    e.calm = Math.max(e.calm ?? 0, run.tick + 2);
+  }
+  if (e.move !== 'dawn') return;
   if (e.state === 'tell' && h.state === 'dash' && h.roll && h.stateTick < run.tuning.dash.guard &&
       !h.immune && events.some(a => a.type === 'contactEnd' && a.cast === e.cast)) e.rolledAt = e.moveTick;
   if (e.state === 'open' && !e.stateTick && e.stateTicks === teacher.moves.dawn.open && e.rolledAt === e.moveTick) {

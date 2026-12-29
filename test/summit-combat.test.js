@@ -311,13 +311,65 @@ test('Only rolling through Dawn earns M3 in its normal opening', () => {
     assert.deepEqual(attacks.filter(e => e.type === 'hit').map(e => e.move), ['finish']);
     assert.equal(r.charge, 1);
     assert.equal(h.hearts, 9);
-    assert.equal(g.state, 'tell');
+    assert.ok(!attacks.some(e => e.type === 'tell' || e.type === 'glint'));
+    assert.equal(g.state, 'move');
     assert.equal(h.state, 'strike');
     const before = h.x;
-    step(r, { x: 1 });
+    assert.ok(!step(r, { x: 1 }).some(e => e.type === 'tell'));
     assert.equal(h.state, 'move');
     assert.ok(h.x > before);
+    assert.ok(step(r, { strike: true }).some(e => e.type === 'tell'));
+    assert.notEqual(h.move?.name, 'finish');
     harm(r, h, { amount: 1, way: 'blow', source: 'halden' }, []);
     assert.equal(h.hearts, 8);
+  }
+});
+
+test('Halden waits only for his own finish and never carries it into retry or letting go', () => {
+  for (const branch of ['other', 'retry', 'win', 'again']) {
+    const r = tell('dawn', 4), [g] = r.enemies;
+    Object.assign(g, { part: 2, hp: branch === 'win' ? 100 : g.maxHp / 3 });
+    until(r, 43);
+    step(r, { dash: true, z: -1 });
+    until(r, 89);
+    step(r, { strike: true });
+    assert.equal(r.hero.finishId, g.id);
+    if (branch === 'other') r.hero.finishId++;
+    const events = until(r, 96);
+    assert.equal(events.filter(e => e.type === 'finish').length, 1);
+    if (branch === 'win') {
+      assert.equal(r.stepName, 'let');
+      assert.equal(r.freeze, 0);
+      assert.equal(r.hero.state, 'move');
+      assert.equal(r.hero.move, null);
+      assert.equal(r.hero.finishId, null);
+      assert.equal(reload(r).stepName, 'let');
+      step(r, { strike: true });
+      assert.equal(r.story.age, 1);
+      assert.equal(r.story.n, 0);
+      continue;
+    }
+    if (branch === 'other') {
+      assert.ok(until(r, 120).some(e => e.type === 'tell'));
+      continue;
+    }
+    until(r, 120);
+    assert.equal(g.state, 'move');
+    assert.equal(g.calm, 122);
+    if (branch === 'retry') {
+      r.hero.hearts = 0;
+      until(r, 121);
+      assert.equal(r.status, 'down');
+      until(r, 121 + r.tuning.stage.retry);
+      assert.notEqual(r.enemies[0], g);
+      assert.equal(r.enemies[0].calm, r.tick + 60);
+      assert.equal(r.hero.state, 'move');
+      assert.ok(until(r, r.tick + 60).some(e => e.type === 'tell'));
+    } else {
+      const presses = until(r, 174, { strike: true });
+      assert.ok(!presses.some(e => ['tell', 'glint', 'finish'].includes(e.type)));
+      assert.equal(g.hp, 440);
+      assert.ok(step(r).some(e => e.type === 'tell'));
+    }
   }
 });

@@ -89,7 +89,9 @@ export function fight(run, events) {
   }
   if (e?.state === 'awake' && !run.marks.length) {
     advance(run, name === 'king' ? 'lantern' : 'let', events);
-    Object.assign(run.hero, { state: 'move', stateTick: 0, move: null });
+    // Choice ticks bypass the combat clock, including its hit-stop countdown.
+    run.freeze = 0;
+    Object.assign(run.hero, { state: 'move', stateTick: 0, move: null, finishId: null });
   }
 }
 export function intercept(run, hit, events) {
