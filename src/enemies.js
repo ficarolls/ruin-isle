@@ -98,6 +98,7 @@ export const lowBlow = mark => mark.low === true || mark.jump === true;
 
 // The Shadow in the air or as smoke (`airy`) cannot be touched and pushes nobody.
 export const body = enemy => enemy.state !== 'dead' && enemy.state !== 'wake' && enemy.state !== 'dying' && !enemy.airy;
+export const blocksHero = e => body(e) && !e.passHero;
 // On its knees the Shadow takes the ending blow only after a moment: the combo that felled it does not end it too.
 const KNEELS = 45;
 export const hittable = enemy => body(enemy) && enemy.state !== 'spawn' && enemy.state !== 'roar' && enemy.state !== 'catch' && enemy.state !== 'caught' && enemy.state !== 'still' && enemy.state !== 'finish' &&
@@ -652,7 +653,7 @@ export function separateHero(run) {
   const { hero, tuning } = run;
   if (!['dash', 'held', 'fallen'].includes(hero.state)) {
     // Height is real: a foe on the deck above does not shoulder the hero below it.
-    const discs = run.enemies.filter(e => body(e) && overlap(e, hero)).map(e => ({ ...position(e), r: e.radius }));
+    const discs = run.enemies.filter(e => blocksHero(e) && overlap(e, hero)).map(e => ({ ...position(e), r: e.radius }));
     const radius = tuning.hero.radius;
     const extra = [...run.solids, ...discs];
     const start = position(hero);

@@ -3,7 +3,7 @@
 import * as THREE from 'three';
 import { depth } from '../../../light.js';
 import { clone } from 'three/addons/utils/SkeletonUtils.js';
-import { FIELD, LEAD, TIDE_HITS } from '../../../../levels/isle/shore/tide-guardian.js';
+import { FIELD, LEAD, TIDE_HITS, burstLift } from '../../../../levels/isle/shore/tide-guardian.js';
 import { LIFT, saddle } from '../../../../levels/isle/shore/lift.js';
 import { glintOf } from '../../../../blows.js';
 import { BITE, COIL, COIL_RADIUS, MOUTH, RAIN } from '../../../../levels/isle/shore/mouth.js';
@@ -11,6 +11,7 @@ import { CENTER, HALF, inset } from '../../../../levels/isle/shore/narrow.js';
 import { CAPSULES, SERPENT_CLIP, makeSpray, makeWalls, wallUniforms } from './water.js';
 
 const lungeAt = TIDE_HITS.burst - LEAD.lunge;
+const diveTicks = 14;
 const face = (side, cut) => side < 0 ? FIELD.west + cut : FIELD.east - cut;
 const clamp = v => Math.min(1, Math.max(0, v));
 
@@ -143,7 +144,12 @@ function serpent(file, toon, uniforms) {
       flash.value = 0;
     },
     gape(e, tick, list) {
-      const shut = e.state === 'stun', bite = !shut && tick > BITE - 15;
+      // The rules already swim back under the floor. Sink the last exposed pose in place.
+      // Only a Dawn stun can wound her during this gulp. Its flash clock survives the return.
+      const sinking = e.y < FIELD.y;
+      const shut = e.state === 'stun' || (sinking && e.flash <= tick);
+      if (sinking) tick -= e.stateTick + 1;
+      const bite = !shut && tick > BITE - 15;
       group.position.set(0, 0, 0);
       group.scale.y = 1;
       group.rotation.y = -Math.PI / 2;
@@ -152,10 +158,11 @@ function serpent(file, toon, uniforms) {
       pose(shut ? 'Hurt' : bite ? 'Bite' : 'MouthOpen', shut ? .3 : bite ? clamp(.5 + (tick - BITE) / 54) : .32 + 1.55 * clamp(tick / (BITE - 15)));
       group.updateMatrixWorld(true);
       p.setFromMatrixPosition(bones.Jaw.matrixWorld);
-      const y = FIELD.y + (shut ? 1.1 : 2.1 + .14 * Math.sin(tick * .08));
-      group.position.set(e.x - p.x, y - p.y, e.z - p.z);
-      list[0].set(e.x, y, e.z + 1.5, .85);
-      list[1].set(e.x, y, e.z, 1.6);
+      const sink = sinking ? 5 * THREE.MathUtils.smoothstep(e.stateTick, 0, diveTicks - 1) : 0;
+      const y = FIELD.y + (shut ? 1.1 : 2.1 + .14 * Math.sin(tick * .08)) - sink;
+      group.position.set(MOUTH.x - p.x, y - p.y, MOUTH.z - p.z);
+      list[0].set(MOUTH.x, y, MOUTH.z + 1.5, .85);
+      list[1].set(MOUTH.x, y, MOUTH.z, 1.6);
       flash.value = clamp(1 - e.flash / 8) * .8;
     },
     show(e, tick, list, side, back) {
@@ -172,8 +179,8 @@ function serpent(file, toon, uniforms) {
       group.position.set(0, 0, 0);
       group.updateMatrixWorld(true);
       p.setFromMatrixPosition(bones.Jaw.matrixWorld);
-      const leap = e.move === 'burst' && e.state === 'tell' ? Math.sin(Math.PI * clamp((tick - lungeAt) / LEAD.lunge)) : 0;
-      const y = FIELD.y + (biting ? 1.7 : 1.12) + leap * 2.1 - back * 2.7;
+      const leap = e.move === 'burst' && e.state === 'tell' ? burstLift((tick - lungeAt) / LEAD.lunge) : 0;
+      const y = FIELD.y + (biting ? 1.7 : 1.12) + leap - back * 2.7;
       group.position.set(e.x - p.x, y - p.y, e.z - p.z);
       group.updateMatrixWorld(true);
       list[0].set(e.x - side * 1.8, y, e.z, .75);
@@ -268,7 +275,7 @@ export function makeMotherTide(file, toon) {
       }
       if (Math.abs(e.z - e.pz) > .01) way = Math.sign(e.z - e.pz);
       const move = e.state === 'tell' ? e.move : null, tick = run.tick - (e.moveTick ?? 0);
-      const back = e.y < FIELD.y ? clamp((e.stateTick + 1) / 15) : 0;
+      const back = e.y < FIELD.y ? clamp((e.stateTick + 1) / (diveTicks + 1)) : 0;
       if (t.out || (back > 0 && back < 1)) {
         body.group.visible = true;
         if (e.move === 'gulp') body.gape(e, tick, list);

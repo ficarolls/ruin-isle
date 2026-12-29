@@ -21,7 +21,7 @@ import { route, landing } from './levels/summit/route.js';
 import { PARTS } from './levels/isle/index.js';
 import { ARMOR, SMALL, guardianReaction } from './reactions.js';
 import {
-  body, clearRay, damage, distance, enemyImpacts, facing, facingToward,
+  blocksHero, body, clearRay, damage, distance, enemyImpacts, facing, facingToward,
   flinch, hittable, moveEnemies, position, radians, rayDisc, release, separateBodies, separateHero, touches
 } from './enemies.js';
 
@@ -588,7 +588,7 @@ function dropMove(run, events) {
 /** A lunge passes through bodies but never ends inside one: it goes on out of the last body, or back to where it was clear. */
 function leaveBodies(run) {
   const { hero, tuning } = run;
-  const inside = point => run.enemies.some(e => body(e) && distance(point, e) < tuning.hero.radius + e.radius - 1e-8);
+  const inside = point => run.enemies.some(e => blocksHero(e) && distance(point, e) < tuning.hero.radius + e.radius - 1e-8);
   if (!inside(hero)) return;
   const point = position(hero), stride = .1;
   for (let i = 0; i < 16 && inside(point); i++) {
@@ -694,7 +694,7 @@ export const dashCooldown = run => run.cards.includes('fleet') ? run.tuning.card
 
 function endDash(run, interrupted = false) {
   const { hero, tuning } = run;
-  const occupied = () => run.enemies.some(e => body(e) && distance(hero, e) < tuning.hero.radius + e.radius - 1e-8);
+  const occupied = () => run.enemies.some(e => blocksHero(e) && distance(hero, e) < tuning.hero.radius + e.radius - 1e-8);
   if (hero.roll && !interrupted && arsenal.arsenalOn(run)) hero.rolled = run.tick;
   Object.assign(hero, { state: 'move', stateTick: 0 });
   if (occupied()) {
