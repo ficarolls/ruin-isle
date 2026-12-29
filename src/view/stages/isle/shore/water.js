@@ -220,7 +220,7 @@ export function makeCrest({ columns = 64 } = {}) {
     side: THREE.DoubleSide,
     vertexShader: /* glsl */`${TIDE}${NOISE}
 uniform float uTime;
-varying vec3 vAt; varying vec2 vUv;
+varying vec3 vAt; varying vec2 vUv, vCurl;
 void main() {
   vec3 p = position;
   float drop = max(uTide.y - uTide.x, 0.);
@@ -230,18 +230,36 @@ void main() {
   p.y = uTide.x + p.y * drop * rag;
   vec2 xz = p.xz; float mask = tideMask(xz);
   p.y = mix(-20., p.y, step(.02, mask) * step(.2, drop));
-  vAt = p; vUv = uv;
+  // Keep the profile's relative height and depth as the front moves.
+  vAt = p; vUv = uv; vCurl = position.yz;
   gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.);
 }`,
     fragmentShader: /* glsl */`${NOISE}${AIR}
 uniform float uTime; uniform vec3 uSeaDeep, uSeaShoal, uSeaClear, uSeaFoam;
-varying vec3 vAt; varying vec2 vUv;
+varying vec3 vAt; varying vec2 vUv, vCurl;
 void main() {
   float lip = vUv.y;
-  vec3 c = mix(uSeaDeep, uSeaShoal * 1.15 + uSeaClear * .2, smoothstep(.2, .9, lip));
-  float churn = vnoise(vAt.xz * vec2(.6, 1.4) + vec2(0., -uTime * 2.)) * .6 + vnoise(vAt.xz * 2.3 - uTime * 1.3) * .4;
-  float foam = smoothstep(.72, .9, lip + churn * .2) + smoothstep(.62, .45, lip) * smoothstep(.45, .65, churn) * step(.5, lip);
-  c = mix(c, uSeaFoam, clamp(foam, 0., 1.));
+  // Height on the curl separates the pale lip from the deep water below it.
+  vec2 p = vec2(vAt.x, 12. * (vCurl.x - 1.) - .72 * vCurl.y);
+  mat2 tilt = mat2(.84, -.54, .54, .84);
+  float swell = vnoise(vec2(p.x * .31 + uTime * .41, p.y * .57 + uTime * .8));
+  vec2 flow = vec2(.9 * p.x + 1.7 * swell, p.y * 1.32 + uTime * 1.8);
+  float froth = vnoise(flow) * .62 + vnoise(tilt * flow * 2.4 + vec2(.8, -.9) * uTime) * .38;
+  float fleck = vnoise(tilt * p * 5.2 + vec2(-.9, 1.7) * uTime);
+  float chop = .42 * swell + .36 * froth + .22 * fleck;
+  float rise = vCurl.x + .34 * (chop - .5);
+  float light = smoothstep(.77, 1.22, rise);
+  vec3 c = mix(uSeaDeep, uSeaShoal + uSeaClear * .24, light);
+  c *= .58 + .72 * froth;
+  // The slope behind the curling lip catches light from the open sea.
+  float back = 1. - smoothstep(.1, .52, lip);
+  c = mix(c, mix(uSeaShoal, uSeaFoam, .21 + .42 * froth), back);
+  float ridge = smoothstep(1.06, 1.22, rise);
+  float frothLine = 1. - smoothstep(.008, .04, abs(rise - 1.15 + .08 * (fleck - .5)));
+  float lace = smoothstep(.565, .69, chop) * smoothstep(.63, .95, rise);
+  float spray = (1. - smoothstep(.45, .62, lip)) * smoothstep(.55, .73, froth) * smoothstep(.39, .52, lip);
+  float foam = ridge * (.23 + .6 * smoothstep(.32, .64, chop)) + .29 * frothLine + .48 * lace + .4 * spray;
+  c = mix(c, uSeaFoam, min(.96, foam));
   gl_FragColor = vec4(air(c, vAt), 1.);
 }`
   });
