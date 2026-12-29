@@ -295,3 +295,35 @@ test('fourKeepersNoFolk', () => {
   assert.equal(r.stepName, 'free');
   assert.deepEqual(helpers, new Set(['watcher', 'antler', 'tide', 'listener']));
 });
+
+test('allFriendSubsets', () => {
+  const folk = ['odd', 'pip', 'dorn', 'mirel'];
+  const waves = ['wave1', 'wave2'].map(name => keepIsle(fromStep(name)));
+  for (let mask = 0; mask < 16; mask++) {
+    const invited = folk.filter((_, i) => mask & (1 << i)), seen = [];
+    for (const save of waves) {
+      const r = createRun({ checkpoint: structuredClone(save) });
+      for (const name of invited) r.friends[name] = 'helped';
+      for (let i = 0; i < 185; i++) {
+        for (const event of step(r)) if (event.type === 'aid' && folk.includes(event.name)) seen.push(event.name);
+      }
+    }
+    assert.deepEqual(seen, invited);
+  }
+});
+
+test('crowdCapAndEscape', () => {
+  const r = fromStep('wave1'), m = newMemory(7);
+  for (const name of ['odd', 'pip', 'dorn', 'mirel']) r.friends[name] = 'helped';
+  const events = [], peak = { wave1: 0, wave2: 0 };
+  for (let i = 0; i < 3000 && r.stepName !== 'king'; i++) {
+    const wave = r.stepName;
+    for (const e of step(r, LAB_BOTS.summitWalker(r, m))) if (e.type === 'aid') events.push(wave + '/' + e.name);
+    peak[wave] = Math.max(peak[wave], r.enemies.length);
+    assert.ok(r.enemies.filter(e => e.state === 'tell').length <= 2);
+  }
+  assert.deepEqual(peak, { wave1: 12, wave2: 22 });
+  assert.equal(r.stepName, 'king');
+  assert.equal(new Set(events).size, events.length);
+  assert.deepEqual(new Set(events.map(s => s.split('/')[1])), new Set(['odd', 'pip', 'dorn', 'mirel', 'antler', 'tide', 'listener', 'watcher']));
+});

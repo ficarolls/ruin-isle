@@ -833,6 +833,8 @@ export const SOUNDS = {
   kindle: fixed('burn', 2), grow: fixed('grow', 3, 'menu'), chestHeal: fixed('heal', 2), skewer: fixed('gust', 2),
   foeFall: null, // The throw that sent it speaks; its landing below does too.
   foeLand: sound(e => e.height > 3 ? 'landHard' : 'land', 1),
+  contactEnd: null, // Contact bookkeeping only. The swing and the hit carry their own cues.
+  aid: null, // Blockout only. Stage C gives each helper one cue per action, including Nib's rescue.
   guardian: null, // A guardian comes with its place's own scene and music.
   shrug: fixed('aftershock', 3), // A guardian throws off a hero who only mashes: a heavy thump.
   guardianPart: sound(e => e.begun ? noSound : 'guardianShift', 3), awake: fixed('guardianWake', 3),

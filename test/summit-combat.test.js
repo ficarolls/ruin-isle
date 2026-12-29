@@ -125,23 +125,28 @@ test('smokeDawnAndEmptyCharge', () => {
 });
 
 test('nibOnceAcrossReload', () => {
-  const r = duel('king'), h = r.hero, events = [];
-  r.friends.nib = 'awake';
-  const hit = { amount: 1, way: 'blow', source: 'king' };
-  h.immune = 1;
-  harm(r, h, hit, events);
-  h.immune = 0;
-  r.cards.push('ward');
-  harm(r, h, hit, events);
-  assert.ok(!r.story.nib && events.some(e => e.type === 'ward'));
-  h.immune = 0;
-  harm(r, h, hit, events);
-  assert.ok(r.story.nib && events.some(e => e.type === 'aid'));
-  r.cards = [];
-  const a = reload(r);
-  assert.ok(a.story.nib);
-  harm(a, a.hero, hit, []);
-  assert.equal(a.hero.hearts, 8);
+  for (const name of ['king', 'halden']) {
+    const r = duel(name), h = r.hero, events = [];
+    r.friends.nib = 'awake';
+    const hit = { amount: 1, way: 'blow', source: name };
+    h.immune = 1;
+    harm(r, h, hit, events);
+    h.immune = 0;
+    r.cards.push('ward');
+    harm(r, h, hit, events);
+    assert.ok(!r.story.nib && events.some(e => e.type === 'ward'));
+    assert.ok(!events.some(e => e.type === 'aid'));
+    h.immune = 0;
+    harm(r, h, hit, events);
+    assert.equal(h.hearts, 9);
+    assert.deepEqual(events.filter(e => e.type === 'aid').map(e => e.name), ['nib']);
+    r.cards = [];
+    const a = reload(r), after = [];
+    assert.ok(a.story.nib);
+    harm(a, a.hero, hit, after);
+    assert.equal(a.hero.hearts, 8);
+    assert.ok(!after.some(e => e.type === 'aid'));
+  }
 });
 
 test('defeatBookRetryHelp', () => {
