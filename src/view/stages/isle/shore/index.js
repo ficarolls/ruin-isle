@@ -7,7 +7,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { makeFires } from '../../vigil/fire.js';
 import { SPOTS, BOUNDS, CROWN, FLOATER, FLOATER_AT, GRID, GUT, HALL, HOLE, LEDGE, MAST, RAMPS, REEF, RING, RUNNEL, TOWER, TRENCH, fineAt, land, pondAt, rampAt, ringCorner } from '../../../../levels/isle/shore/land.js';
-import { BELLS, FIXED, RAMP_RUN, notesOf, rampPose } from '../../../../levels/isle/shore/index.js';
+import { BELLS, FIXED, RAMP_RUN, floaterPose, notesOf, rampPose } from '../../../../levels/isle/shore/index.js';
 import { TIMES, levels, stage } from '../../../../levels/isle/shore/tide.js';
 const TIMES_WARN = TIMES.warn;
 import { CHAINS, MASTS, RAILS, RIBS, STUMPS } from '../../../../levels/isle/shore/wrecks.js';
@@ -752,6 +752,25 @@ function nameBoards() {
 /** Where the lantern's flame hangs in the floater's frame. */
 const LANTERN = [.3, 2.5, -FLOATER.long / 2 + .41];
 
+// The shore may not have ticked yet, in particular on Continue. Use the deck the
+// rules would supply, then rock only the hull and its lamp, never the ramps.
+function placeHull({ position, rotation }, s, tick = 0) {
+  if (!s?.tide || !s.floater) return null;
+  const { floated, share } = s.floater, pose = s.floater.pose ?? floaterPose(s);
+  position.set(pose.x, pose.y, pose.z);
+  rotation.set(0, -pose.yaw - Math.PI / 2, 0);
+  const afloat = pose.y > FLOATER_AT.bar.top + .05;
+  if (!floated && (afloat || levels(s.tide).ahead > -1.5)) {
+    const t = tick / 60, k = afloat ? 1 : .45;
+    rotation.z = Math.sin(t * .9) * .035 * k;
+    rotation.x = Math.sin(t * .6 + 1) * .012 * k;
+    position.y += Math.sin(t * .7) * .05 * k;
+  }
+  // It bumps against the stump as it comes in, and settles.
+  if (!floated && share > .9) rotation.z += Math.sin((share - .9) * 60) * .04 * (1 - share) * 10;
+  return pose;
+}
+
 /** The ramp in its own frame: 1 m long along z (scaled to its slope's length), its top at 0; its high end at -z. */
 function rampGeometry() {
   const W = FLOATER.beam / 2, parts = [], n = 12;
@@ -1311,6 +1330,7 @@ export const shoreView = {
     bowRamp.name = 'shore-bow-ramp';
     bowRamp.castShadow = bowRamp.receiveShadow = true;
     group.add(ramp, bowRamp);
+    floater.visible = ramp.visible = bowRamp.visible = mooring.visible = false;
     return {
       group,
       /** A bell struck: it swings by how the sea took it; a ring runs over the water if it acts or waits. */
@@ -1326,6 +1346,9 @@ export const shoreView = {
       update(run, frame) {
         hideBody();
         const s = notesOf(run);
+        const pose = placeHull(floater, s, run.tick);
+        floater.visible = ramp.visible = bowRamp.visible = !!pose;
+        mooring.visible = !!pose && !s.floater.floated && s.floater.share === 0;
         if (!s?.tide) return;
         const l = levels(s.tide);
         tide.uVault.value = s.roofOpen ? 1 : 0;
@@ -1385,20 +1408,7 @@ export const shoreView = {
         shaft.mesh.visible = shaft.on.value > 0;
         shaft.out.value += ((['ebb', 'out', 'warn'].includes(now) ? 1 : 0) - shaft.out.value) * .02;
         shaft.glow.visible = shaft.out.value > .01;
-        const pose = s.floater.pose;
         if (pose) {
-          floater.position.set(pose.x, pose.y, pose.z);
-          floater.rotation.set(0, -pose.yaw - Math.PI / 2, 0);
-          // Afloat on the bar it rocks a little (the picture's alone): it can float.
-          // On its bar it bobs a little even at the middle level, on a slack rope to its post: a ship that wants to swim.
-          const afloat = !s.floater.floated && pose.y > FLOATER_AT.bar.top + .05, wet = !s.floater.floated && l.ahead > -1.5;
-          if (afloat || wet) {
-            const t = (run.tick ?? 0) / 60, k = afloat ? 1 : .45;
-            floater.rotation.z = Math.sin(t * .9) * .035 * k;
-            floater.rotation.x = Math.sin(t * .6 + 1) * .012 * k;
-            floater.position.y += Math.sin(t * .7) * .05 * k;
-          }
-          mooring.visible = !s.floater.floated && s.floater.share === 0;
           if (mooring.visible) mooring.lay(floater.position);
           // The ramp where the rules lay it: its slope's length, raised at its floater end.
           for (const [mesh, end] of [[ramp, 'stern'], [bowRamp, 'bow']]) {
@@ -1407,9 +1417,6 @@ export const shoreView = {
             mesh.rotation.set(r.pitch, -pose.yaw - Math.PI / 2, 0, 'YXZ');
             mesh.scale.set(1, 1, RAMP_RUN / Math.cos(r.pitch));
           }
-          // It bumps against the stump as it comes in, and settles.
-          const sh = s.floater.share;
-          if (!s.floater.floated && sh > .9) floater.rotation.z += Math.sin((sh - .9) * 60) * .04 * (1 - sh) * 10;
         }
       }
     };
@@ -1423,8 +1430,11 @@ export const shoreView = {
     }
     if (s && s.dawn !== 'taken') out.push({ x: HOLE.x, y: HOLE.y + 1.4, z: HOLE.z, r: 12, strength: 2, color: [1, .78, .4], steady: true });
     // The lantern at the floater's bow: its far end, seen from the bar.
-    const pose = s?.floater?.pose;
-    if (pose) out.push({ x: pose.x + LANTERN[0], y: pose.y + LANTERN[1], z: pose.z + LANTERN[2], r: 6, strength: 1.2, color: [1, .78, .45] });
+    const hull = { position: new THREE.Vector3(), rotation: new THREE.Euler() };
+    if (placeHull(hull, s, run.tick)) {
+      const { x, y, z } = new THREE.Vector3(...LANTERN).applyEuler(hull.rotation).add(hull.position);
+      out.push({ x, y, z, r: 6, strength: 1.2, color: [1, .78, .45] });
+    }
     return out;
   },
   /** The shore's walls stand close to its ways (the causeway, the tower's rock, the floater's hull and ramp, the wrecks):

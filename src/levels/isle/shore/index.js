@@ -67,7 +67,7 @@ export const notesOf = run => run.part === 'shore' ? run.story : run.parts?.shor
  * the middle), carried by the flood to the gap between the old stumps, turning a little as it drifts; across the gut it
  * lies on both lips at low water and floats up with the sea (a refuge halfway: whoever stands on it stays dry).
  */
-function floaterPose(notes) {
+export function floaterPose(notes) {
   const { share, floated } = notes.floater, a = FLOATER_AT.bar, b = FLOATER_AT.gut, k = floated ? 1 : share;
   const x = a.x + (b.x - a.x) * k, z = a.z + (b.z - a.z) * k;
   const rest = k > 0 ? b.top : a.top, top = Math.max(rest, surface(notes.tide, x, z) + FLOAT_TOP);

@@ -10,13 +10,34 @@ import { LEVELS } from '../src/levels/index.js';
 import { createCamera } from '../src/camera.js';
 import { eyeFor } from '../src/view/stages/isle/camera.js';
 import { shoreView, GALLOWS } from '../src/view/stages/isle/shore/index.js';
-import { BELLS, notesOf, rampPose } from '../src/levels/isle/shore/index.js';
-import { HOLE } from '../src/levels/isle/shore/land.js';
+import { BELLS, keepShore, notesOf, rampPose, readShore, shore } from '../src/levels/isle/shore/index.js';
+import { FLOATER, HOLE } from '../src/levels/isle/shore/land.js';
 import { FIELD, TIDE_HITS } from '../src/levels/isle/shore/tide-guardian.js';
 import { BOTS, newMemory } from '../src/lab/bots.js';
 import { FIGHTS } from '../src/lab/fights.js';
 
 const isle = LEVELS.isle, eye = eyeFor(isle, [shoreView]);
+
+test('before the first visit and after loading, the bow light follows the deck even without a cached pose', () => {
+  const run = createRun({ level: 'isle', seed: 7 });
+  const first = notesOf(run);
+  const lamp = () => shoreView.lights(run).find(light => light.strength === 1.2);
+  for (const share of [0, .5, 1]) {
+    const saved = keepShore(first);
+    saved.floater = { share, floated: share === 1 };
+    const s = run.parts.shore.story = share ? readShore(saved) : first;
+    assert.equal(s.floater.pose, null);
+    const deck = shore.boards(run).find(board => board.pose && !board.fixed).pose;
+    const light = lamp();
+    assert.ok(light, 'the bow is lit before a shore tick');
+    const bowX = deck.x + Math.cos(deck.yaw) * FLOATER.long / 2;
+    const bowZ = deck.z + Math.sin(deck.yaw) * FLOATER.long / 2;
+    assert.ok(Math.hypot(light.x - bowX, light.z - bowZ) < 1);
+    assert.equal(s.floater.pose, null);
+  }
+  delete run.parts.shore;
+  assert.equal(lamp(), undefined);
+});
 
 /** He has just struck the great bell from the deck: the ship lies across the gut, the ebb 1 s old. */
 function struck() {
