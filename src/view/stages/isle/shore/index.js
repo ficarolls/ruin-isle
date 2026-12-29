@@ -6,7 +6,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { makeFires } from '../../vigil/fire.js';
-import { SPOTS, BOUNDS, CROWN, FLOATER, FLOATER_AT, GRID, GUT, HALL, HOLE, LEDGE, MAST, RAMPS, REEF, RING, TOWER, TRENCH, fineAt, land, pondAt, rampAt, ringCorner } from '../../../../levels/isle/shore/land.js';
+import { SPOTS, BOUNDS, CROWN, FLOATER, FLOATER_AT, GRID, GUT, HALL, HOLE, LEDGE, MAST, RAMPS, REEF, RING, RUNNEL, TOWER, TRENCH, fineAt, land, pondAt, rampAt, ringCorner } from '../../../../levels/isle/shore/land.js';
 import { BELLS, FIXED, RAMP_RUN, notesOf, rampPose } from '../../../../levels/isle/shore/index.js';
 import { TIMES, levels, stage } from '../../../../levels/isle/shore/tide.js';
 const TIMES_WARN = TIMES.warn;
@@ -144,8 +144,19 @@ function wreckParts() {
   // The rails round the tower's deck (wrecks.js RAILS: walls in the rules), posts and a rope at the deck's height.
   for (const [x0, z0, x1, z1] of RAILS.slice(0, 4)) {
     const len = Math.hypot(x1 - x0, z1 - z0), n = Math.max(2, Math.round(len / 1.8) + 1), y = TOWER.deck;
-    for (let k = 0; k < n; k++) { const u = k / (n - 1), x = x0 + (x1 - x0) * u, z = z0 + (z1 - z0) * u; parts.push(beam([x, y - .05, z], [x, y + .8, z], .12, TINT.deck)); }
-    parts.push(beam([x0, y + .75, z0], [x1, y + .75, z1], .05, TINT.rope));
+    let last;
+    for (let k = 0; k < n; k++) {
+      const u = k / (n - 1), x = x0 + (x1 - x0) * u, z = z0 + (z1 - z0) * u;
+      parts.push(beam([x, y - .05, z], [x, y + .89, z], .146, TINT.hull),
+        block(x - .093, x + .093, y + .85, y + .93, z - .093, z + .093, BRONZE),
+        block(x - .086, x + .086, y + .66, y + .79, z - .086, z + .086, TINT.rope));
+      const ring = [x, y + .74, z];
+      if (last) {
+        const dip = [(last[0] + x) / 2, y + .61, (last[2] + z) / 2];
+        parts.push(beam(last, dip, .055, TINT.rope), beam(dip, ring, .055, TINT.rope));
+      }
+      last = ring;
+    }
   }
   for (const st of STUMPS) {
     const y0 = (land(st.x, st.z) ?? -2) - .4, y1 = y0 + .4 + st.tall;
@@ -172,8 +183,96 @@ function wreckParts() {
   return parts;
 }
 
+/** Salt-worn flags. The cuts, the light on the bevel and the dark grout are
+ * all in the same mesh as the tower. The top stays on the deck's plane. */
+function paving(deck) {
+  const tris = [], colours = [], y = deck.top;
+  const add = (a, b, c, tint) => { tris.push([a, b, c]); colours.push(tint); };
+  const row = (deck.z1 - deck.z0) / 6;
+  for (let j = 0; j < 6; j++) {
+    const z = deck.z0 + j * row;
+    let x = deck.x0;
+    for (let i = 0; x < deck.x1; i++) {
+      const seed = i * 2.3 + j * 17.7;
+      let end = x + (i || j % 2 ? 1.34 : .72) + .19 * Math.sin(seed);
+      if (end > deck.x1 - .41) end = deck.x1;
+      const tint = [.35, .31, .29].map(t => t * (.92 + .21 * Math.cos(seed + 3)));
+      const rim = [[0,.09],[0,.94],[.05,1],[.95,1],[1,.9],[1,.06],[.96,0],[.03,0]];
+      const edge = (u, v, inset) => [x + inset + (end - x - 2 * inset) * u, y + inset - .041, z + inset + (row - 2 * inset) * v];
+      const top = rim.map(([u,w]) => edge(u, w, .041));
+      const base = rim.map(([u,w]) => edge(u, w, .009));
+      for (let k = 0; k < rim.length; k++) {
+        const m = (k + 1) % rim.length;
+        const bevel = tint.map(t => t * (.9 + .35 * Math.cos(k * 1.7)));
+        add(base[k], base[m], top[k], bevel);
+        add(top[k], base[m], top[m], bevel);
+        if (k > 0 && m) add(top[0], top[k], top[m], tint);
+      }
+      x = end;
+    }
+  }
+  // Sea thrift in the mortar under the rail. Fold the leaves along their
+  // midrib so one side catches the sunset, the other stays in shade.
+  for (const [u,w,scale] of [[.16,.26,1.2],[1.27,.08,.7],[.08,2.5,1],[4.58,.11,.7],[6.37,3.88,1.1],[8.73,.17,1.25],[8.76,3.78,.9]]) {
+    const x = deck.x0 + u, z = deck.z0 + w;
+    for (let i = 0; i < 28; i++) {
+      const turn = i * 2.4 + u, dx = Math.cos(turn), dz = Math.sin(turn);
+      const reach = scale * (.18 + .24 * (.5 + .5 * Math.cos(i * 3.7)));
+      const lift = scale * (.1 + .13 * Math.sin(i * 1.06) ** 2);
+      const point = (p, up, side) => [x + p * dx - side * dz, y + up, z + p * dz + side * dx];
+      const foot = point(.06, -.02, 0), bud = point(reach, lift, 0), bend = point(reach * .64, lift * .91, 0);
+      for (const side of [-1,1]) {
+        const edge = point(reach * .68, lift * .61, .057 * side);
+        const green = side > 0 ? [.22,.37,.083] : [.077,.169,.053];
+        const a = side > 0 ? foot : bud, b = side > 0 ? bud : foot;
+        add(a, edge, bend, green);
+        add(bend, edge, b, i % 3 ? green : [.44,.52,.135]);
+      }
+      if (i % 5) continue;
+      const tip = point(reach * .6, lift + scale * .14, 0), neck = point(reach * .6, lift + scale * .058, 0);
+      const petal = k => point(reach * .6 + .047 * Math.cos(k), lift + scale * .1, .047 * Math.sin(k));
+      for (let j = 0; j < 5; j++) {
+        const a = petal(j * 2 * Math.PI / 5), b = petal((j + 1) * 2 * Math.PI / 5);
+        add(tip, b, a, [.82,.31,.25]);
+        add(neck, a, b, [.57,.116,.106]);
+      }
+      add(foot, neck, point(.09, 0, .03), [.23,.34,.087]);
+      add(foot, point(.09, 0, .03), neck, [.23,.34,.087]);
+    }
+  }
+  const pieces = [block(deck.x0, deck.x1, deck.low, y - .035, deck.z0, deck.z1, TINT.gut), facets(tris, colours)];
+  // A staggered bond on the exposed faces. Only a few centimetres of
+  // relief, under the flags, clear of the walk and the stair.
+  const course = (y - deck.low - .035) / 5;
+  for (let j = 0; j < 5; j++) {
+    const foot = deck.low + course * j;
+    for (const side of [-1, 1]) for (const across of [true, false]) {
+      const span = across ? deck.x1 - deck.x0 : deck.z1 - deck.z0;
+      const wall = across ? (side < 0 ? deck.z0 : deck.z1) : (side < 0 ? deck.x0 : deck.x1);
+      let start = 0;
+      while (start < span) {
+        let end = start + (start || j % 2 ? 1.47 : .76);
+        if (end > span - .5) end = span;
+        const tone = .94 + .2 * Math.cos(start * 4 + j * 3.6 + side);
+        const tint = [.27 * tone, .23 * tone, .215 * tone];
+        const edge = wall + side * .065 * tone;
+        const low = Math.min(edge, wall), high = Math.max(edge, wall);
+        const a = start + .018, b = end - .018, top = foot + course - .026;
+        pieces.push(across ? block(deck.x0 + a, deck.x0 + b, foot, top, low, high, tint)
+          : block(low, high, foot, top, deck.z0 + a, deck.z0 + b, tint));
+        start = end;
+      }
+    }
+  }
+  return pieces;
+}
+
 function thingsGeometry() {
-  const parts = FIXED.filter(p => p.name !== 'vault').flatMap(p => p.name && WRECK_NAMES.has(p.name) ? hullParts(p) : [block(p.x0, p.x1, Math.max(p.low, -6), p.top, p.z0, p.z1, TINT.deck)]);
+  const parts = FIXED.filter(p => p.name !== 'vault').flatMap(p => {
+    if (p.name === 'tower-deck') return paving(p);
+    if (WRECK_NAMES.has(p.name)) return hullParts(p);
+    return [block(p.x0, p.x1, Math.max(p.low, -6), p.top, p.z0, p.z1, TINT.deck)];
+  });
   parts.push(...wreckParts());
   // The nest and its rigging follow the reef's own sloping walk.
   const mastX = MAST.x, footZ = MAST.z + 18, height = MAST.nest - REEF.y, span = 18 - MAST.half;
@@ -211,6 +310,15 @@ function thingsGeometry() {
   return mergeGeometries(parts);
 }
 
+// Paint the wet thread along the same bends as the depression in the reef.
+const channel = RUNNEL.flatMap(line => line.slice(1).map(([x,z], i) => {
+  const [a,b] = line[i], dx = x - a, dz = z - b;
+  return `{
+    vec2 delta = pXZ - vec2(${a}.,${b}.), span = vec2(${dx}.,${dz}.);
+    bankD = min(bankD, length(delta - span * clamp(dot(delta,span) / dot(span,span),0.,1.)));
+  }`;
+})).join('\n');
+
 /**
  * The ground's light. Above the sea's own line, the beach: pale, dry. At that line, a band of weed and shells: how high
  * the water comes before any bell. Below it, the sea floor: another ground, dark, wet, rippled, the water standing in
@@ -247,7 +355,7 @@ float lipD = min(abs(pXZ.y - ${GUT.z1.toFixed(1)}), abs(pXZ.y - ${GUT.z0.toFixed
 float lip = inGut * (1. - smoothstep(.6, 2.2, lipD + (vnoise(pXZ * .7) - .5) * 1.6)) * top * step(-7., vAt.y);
 diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.4, .385, .36) * (.82 + .3 * vnoise(pXZ * 1.4 + 5.)), lip * .9);
 float cliff = inGut * (1. - smoothstep(.35, .6, vN.y)) * step(vAt.y, -1.);
-diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.17, .165, .18) * (.82 + .28 * sin(vAt.y * 2.6 + n1 * 3.)), cliff);
+diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.15,.128,.15) * (.84 + .36 * sin(vAt.y * 2.6 + n1 * 3.) + .24 * n2), cliff);
 float fallCol = smoothstep(.5, .7, vnoise(vec2(pXZ.x * .32, 3.)));
 float falling = cliff * fallCol * uFall * smoothstep(.45, .8, vnoise(vec2(pXZ.x * 1.7, vAt.y * .35 + uTime * 2.2))) * (1. - under);
 diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.78, .8, .84), falling);
@@ -259,6 +367,18 @@ float shell = band * step(.9, hash1(floor(pXZ * 2.7))) * (1. - smoothstep(.1, .1
 diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.55, .53, .5), shell * .8);
 // The water the sea left standing in its floor's hollows and its runnel (land.js pondAt): its edge is the ground's.
 float shoreWater = smoothstep(0., .03, vPond - vAt.y) * seaFloor * (1. - under);
+float creek = 0., froth = 0.;
+if (seaFloor > .01 && under < .99 && pXZ.x > -27. && pXZ.x < 29. &&
+    (pXZ.y > -390. && pXZ.y < -354. || pXZ.y < -432. && pXZ.y > -443.)) {
+  float bankD = 8.;
+  ${channel}
+  float edgeD = bankD - .98 - .44 * sin(pXZ.x * .59 + n1 * 8.) - .75 * (n2 - .5);
+  float fan = 1. - smoothstep(2., 3.2, bankD);
+  creek = fan * seaFloor * (1. - under);
+  float brokenD = edgeD + .51 * (vnoise(pXZ * 1.65) - .5);
+  shoreWater = mix(shoreWater, 1. - smoothstep(-.05,.09,brokenD),creek);
+  froth = 1. - smoothstep(.018,.14,abs(brokenD));
+}
 diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.05, .055, .07), shoreWater);
 // Under the water now: dark. Sand the water left lately: dark, drying.
 float drying = (1. - smoothstep(level, max(level + .05, uWetMax * tideMask(pXZ) + .1), vAt.y)) * (1. - under) * (1. - seaFloor);
@@ -278,6 +398,16 @@ const FLOOR_LIGHT = /* glsl */`
   // The wet floor shines a little, the water in it mirrors.
   outgoingLight = mix(outgoingLight, skyR * .62 + glint, shoreWater * mix(.5, .9, fres));
   outgoingLight += (skyR * .1 * fres + glint * .12) * wetFilm * (1. - shoreWater);
+  if (creek > .01) {
+    float run = dot(pXZ, vec2(.79,.61));
+    float chop = vnoise(pXZ * vec2(1.6,.92) + .26 * uTime);
+    float crest = sin(run * 8. + 8. * chop + uTime * 2.);
+    float sparks = smoothstep(.64,.98,crest) * smoothstep(.39,.76,chop);
+    vec3 pool = mix(vec3(.065,.125,.15), skyR * .46, .18 + .68 * fres);
+    vec3 gleam = vec3(.87,.54,.26) * (.34 + .66 * sh);
+    outgoingLight = mix(outgoingLight, pool + gleam * (.04 + .52 * sparks + .13 * smoothstep(.28,.89,chop) * streak), shoreWater * creek);
+    outgoingLight += gleam * froth * creek * (.12 + .69 * chop);
+  }
   // A thin runnel catches the light at the turn and runs down the east ramp. Seen from the ledge, the
   // entrance used to be a blind corner between two grey cliffs with just a slit of sea beyond it.
   if (uDawn.w == 0. && uTideCut.x < uTideCut.z && pXZ.x > ${LEDGE.x0}. && pXZ.x < ${TRENCH.x1}. &&
@@ -708,7 +838,21 @@ function frameGeometry() {
   // A gallows: one post at the deck's east end, the beam reaching west over both bells, a brace under it; no post on
   // the west, where the line from the deck to the ship and the hole runs.
   const bz = BELLS.low.z, x0 = BELLS.high.x - .7, x1 = Math.min(TOWER.x + 4.2, BELLS.low.x + 1.1), top = TOWER.deck + 3.6;
-  return mergeGeometries([
+  const trim = [];
+  // Lapped iron bands over the end grain and hemp around each hanger.
+  for (const x of [x0 + .14, x1, x1 - 1.86]) {
+    trim.push(block(x - .082, x + .082, top - .024, top + .433, bz - .248, bz + .248, TINT.iron));
+    for (const z of [bz - .25, bz + .25]) trim.push(block(x - .036, x + .036, top + .16, top + .24, z - .02, z + .02, BRONZE));
+  }
+  for (const b of Object.values(BELLS)) for (const sign of [-1, 1]) {
+    const x = b.x + sign * b.r * .24;
+    for (let i = -1; i <= 1; i++) {
+      const at = x + i * .06;
+      trim.push(block(at - .025, at + .025, top - .036, top + .442, bz - .254, bz + .254, [.43,.32,.19]));
+    }
+  }
+  for (const y of [TOWER.deck + .17, top - .22]) trim.push(block(x1 - .34, x1 + .34, y - .095, y + .095, bz - .34, bz + .34, TINT.iron));
+  return mergeGeometries([...trim,
     block(x1 - .3, x1 + .3, TOWER.deck, TOWER.deck + 4, bz - .3, bz + .3, TINT.deck),
     block(x0, x1 + .3, top, top + .4, bz - .22, bz + .22, TINT.deck),
     beam([x1 - .2, TOWER.deck + 2.2, bz], [x1 - 1.9, top, bz], .22, TINT.deck)]);
@@ -751,22 +895,69 @@ export const GALLOWS = (() => {
   for (const [name, b] of Object.entries(BELLS)) out[`${name} bell`] = { x: [b.x - b.r, b.x + b.r], y: [b.low, BEAM_Y], z: [b.z - b.r, b.z + b.r] };
   return out;
 })();
+// The lip is rolled inwards. The shaded inner bell and the relief on the
+// outside move on the same pivot, including when the bell only nods.
+const CAST = /* glsl */`
+if (vTint.r > .4) {
+  float band = vBell.y + 1.;
+  float angle = atan(vBell.x, vBell.z) * 6.;
+  float crown = .374 + .056 * sin(angle) + .017 * sin(2. * angle - 1.);
+  float seam = abs(band - crown);
+  float wave = 1. - smoothstep(.013,.023, seam);
+  vec2 alloyAt = vec2(vBell.x - vBell.z, vBell.y);
+  float pits = vnoise(alloyAt * 63.);
+  float patina = .54 * vnoise(alloyAt * 14.) + .46 * pits;
+  vec3 bronze = mix(vec3(.077,.155,.117), vTint * vec3(1.,.85,.68), smoothstep(.16,.47,patina));
+  bronze *= .79 + .38 * pits;
+  bronze *= 1. - .63 * (1. - smoothstep(.02,.038,seam));
+  diffuseColor.rgb = mix(bronze, vec3(.91,.56,.175), max(wave,step(.69,vTint.r)));
+}`;
+const POLISH = /* glsl */`
+if (vTint.r > .4) {
+  vec3 castN = normalize(vN);
+  float sheen = .55 * pow(max(0.,dot(reflect(-v,castN),uSun)), 18.);
+  float edge = pow(1. - clamp(dot(v,castN),0.,1.),3.);
+  outgoingLight += vec3(1.,.57,.21) * (sheen + .17 * edge + .075 * step(.69,vTint.r));
+}`;
+const WOOD = /* glsl */`
+if (abs(vTint.r - .3) < .001) {
+  vec2 plank = vAt.x > ${BELLS.low.x + .79} && vAt.y < ${BEAM_Y} ? vec2(vAt.y,vAt.x + vAt.z) : vec2(vAt.x,vAt.y + vAt.z);
+  float knot = vnoise(plank * vec2(1.3,6.));
+  float grain = vnoise(plank * vec2(1.6,39.) + 2.5 * knot);
+  diffuseColor.rgb = mix(vec3(.12,.051,.031),vec3(.49,.29,.16), grain * .78 + knot * .31);
+}`;
+
 const BELL_PROFILE = [[0, 1.08], [.18, 1.08], [.24, 1.02], [.3, .96], [.42, .9], [.5, .78], [.52, .55], [.56, .32], [.66, .14],
   [.8, .04], [.86, 0], [.8, .01]];
 function makeBells(tinted) {
   const out = {};
   for (const [name, b] of Object.entries(BELLS)) {
     const tall = b.high - b.low, r = b.r;
-    const shell = new THREE.LatheGeometry(BELL_PROFILE.map(([x, y]) => new THREE.Vector2(x * r * 1.15, y * tall - tall)), 24).toNonIndexed();
+    const shell = new THREE.LatheGeometry(BELL_PROFILE.slice().reverse().map(([x, y]) => new THREE.Vector2(x * r * 1.15, y * tall - tall)), 24).toNonIndexed();
     const loop = new THREE.TorusGeometry(r * .18, r * .05, 6, 12).translate(0, .08, 0).toNonIndexed();
-    const clapper = new THREE.SphereGeometry(r * .16, 10, 6).translate(0, -tall * .92, 0).toNonIndexed();
+    const clapper = new THREE.SphereGeometry(r * .16, 10, 6).translate(0, -tall * 1.025, 0).toNonIndexed();
     const tint = (g, c) => { const n = g.attributes.position.count, t = new Float32Array(n * 3); for (let i = 0; i < n; i++) t.set(c, i * 3); g.deleteAttribute('uv'); g.setAttribute('_tint', new THREE.BufferAttribute(t, 3)); return g; };
     // It HANGS: a yoke of two straps from the beam down to its crown, air under it; it swings from the beam.
     const drop = BEAM_Y - (b.high + .1);
     const straps = [-1, 1].map(side => tint(new THREE.BoxGeometry(.06, drop, .06).translate(side * r * .22, drop / 2 + .05, 0).toNonIndexed(), TINT.iron));
     const yoke = tint(new THREE.BoxGeometry(r * .7, .12, .16).translate(0, drop, 0).toNonIndexed(), TINT.deck);
-    const mesh = new THREE.Mesh(mergeGeometries([tint(shell, BRONZE), tint(loop, TINT.iron), tint(clapper, TINT.iron), ...straps, yoke]),
-      cutMaterial(tinted, 'shore-bell', { ash: false }, false));
+    // High and low tide each leave a pair of bronze lines. Let a broken
+    // green patina lie in the hollows, away from the polished edges.
+    const bands = [[.416, .9], [.522, .54], [.592, .26], [.75, .085], [.81, .035]].map(([radius, up], i) => {
+      const profile = [[.01,-.014],[.039,-.009],[.038,.014],[-.018,.025]];
+      const g = new THREE.LatheGeometry(profile.map(([dr, dy]) => new THREE.Vector2((radius + dr) * r * 1.15, (up + dy - 1) * tall)), 24).toNonIndexed();
+      return tint(g, i === 1 || i === 3 ? [.105,.115,.09] : [.76,.47,.16]);
+    });
+    const lining = new THREE.LatheGeometry([[0,.93],[.4,.78],[.46,.36],[.63,.1],[.81,.006]].map(([x,y]) =>
+      new THREE.Vector2(x * r * 1.15, (y - 1) * tall)), 24).toNonIndexed();
+    const mesh = new THREE.Mesh(mergeGeometries([...bands, tint(lining, [.098,.054,.027]), tint(shell, BRONZE), tint(loop, TINT.iron), tint(clapper, TINT.iron), ...straps, yoke]),
+      cutMaterial(tinted, 'shore-bell', {
+        head: 'varying vec3 vTint, vN, vBell;\n',
+        vertexHead: 'attribute vec3 _tint; uniform float uBellHeight;\n',
+        vertex: 'vTint = _tint; vN = normalize(mat3(modelMatrix) * objectNormal); vBell = position / uBellHeight;',
+        uniforms: { uBellHeight: { value: tall } },
+        ash: false, albedo: PLAIN + CAST, after: POLISH
+      }, false));
     mesh.castShadow = true;
     mesh.name = `shore-bell-${name}`;
     mesh.position.y = -drop;
@@ -1046,7 +1237,7 @@ export const shoreView = {
     const shaft = makeShaft(shared);
     group.add(shaft.mesh);
     const bells = makeBells(tinted), ring = makeRing(), horizon = makeHorizon(shared);
-    const frame = new THREE.Mesh(frameGeometry(), cutMaterial(tinted, 'shore-bell-frame'));
+    const frame = new THREE.Mesh(frameGeometry(), cutMaterial(tinted, 'shore-bell-frame', { albedo: CUT + WOOD }));
     frame.name = 'shore-bell-frame';
     frame.castShadow = true;
     group.add(frame);

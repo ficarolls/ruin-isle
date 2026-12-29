@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { BOUNDS, CROWN, TRENCH } from '../../../../levels/isle/shore/land.js';
+import { BOUNDS, CROWN, GRID, GUT, TRENCH, land } from '../../../../levels/isle/shore/land.js';
 
 // The ledges are part of the shore mesh. Keep their feet on the rock side
 // of the last walkable grid cell, and the offshore stacks beyond the reef.
@@ -49,6 +49,14 @@ export function strandRock(facets) {
     const x = CROWN.x0 + 1.95 + i * 2.67;
     stack(x, CROWN.z0 + 1.5, 2.2, 1.96, TRENCH.y, 8 + 6 * Math.cos(i * 2.15), .36, -1.17);
     stack(x + .4, CROWN.z0 + 1.2, 2.1, 1.63, TRENCH.y, -3.4 + .8 * Math.cos(i * 4.3), -.32, -.74);
+  }
+  // Exposed bands of shale below the far lip of the Gut. Leave the
+  // landing under the bow and the stumps of the old crossing open.
+  for (const [x, width, drop] of [[-52,5,.88],[-46,3,.3],[-38,4,.42],[-35,2,1.4],[-29,5,.08],
+    [-23,3,.35],[-20,1.5,1.65],[-5,3,.93],[0,4.4,.17],[6,3.2,.72],[13,5.2,.15],[18,2.8,1.33]]) {
+    // The final cell plunges all the way to the seabed at z0.
+    const rim = GUT.z0 - GRID.step;
+    stack(x, rim + 1.52, width, 1.48, GUT.y, land(x, rim) - drop, .45);
   }
   // Cliffs flanking the exposed bay. Recessed steps leave the mast and
   // the door to the hall clear on the western side.
