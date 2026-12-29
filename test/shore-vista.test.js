@@ -9,7 +9,7 @@ import { floor } from '../src/levels/ground.js';
 import { LEVELS } from '../src/levels/index.js';
 import { createCamera } from '../src/camera.js';
 import { eyeFor } from '../src/view/stages/isle/camera.js';
-import { shoreView, GALLOWS, cullShoreLand, shorePicture, landGeometry } from '../src/view/stages/isle/shore/index.js';
+import { shoreView, GALLOWS, cullShoreLand, shorePicture, landGeometry, distantBank } from '../src/view/stages/isle/shore/index.js';
 import { makeBodyLand } from '../src/view/stages/isle/hearth/land.js';
 import { drawnBody } from '../src/levels/isle/body.js';
 import { SECOND, step as stepTide } from '../src/levels/isle/shore/tide.js';
@@ -21,6 +21,33 @@ import { BOTS, newMemory } from '../src/lab/bots.js';
 import { FIGHTS } from '../src/lab/fights.js';
 
 const isle = LEVELS.isle, eye = eyeFor(isle, [shoreView]);
+
+test('the forest screens the moving sea only below the crowns, with room to turn on both boundaries', () => {
+  const run = { part: 'forest', hero: { z: -222, cloak: 0 } };
+  const far = (phase, height, was = false) => distantBank(run, { position: { y: height } }, phase, was);
+  for (const phase of ['low', 'high']) {
+    run.hero.z = -222;
+    assert.equal(far(phase, 26), true);
+    assert.equal(far(phase, 28, true), true);
+    assert.equal(far(phase, 30, true), false);
+    assert.equal(far(phase, 28), false);
+    run.hero.cloak = 1;
+    assert.equal(far(phase, 12, true), false);
+    run.hero.cloak = 0;
+    run.part = 'hearth';
+    assert.equal(far(phase, 8, true), false);
+    run.part = 'forest';
+    run.hero.z = -250;
+    assert.equal(far(phase, 18), false);
+    assert.equal(far(phase, 18, true), true);
+    run.hero.z = -255;
+    assert.equal(far(phase, 18, true), false);
+  }
+  run.hero.z = -214;
+  assert.equal(far(undefined, 10), false);
+  assert.equal(far('middle', 40), false);
+  assert.equal(far('middle', 40, true), true);
+});
 
 test('the last body triangles and both beach grids reach the seam without moving the feet or cliffs', () => {
   const body = () => makeBodyLand(() => new THREE.MeshBasicMaterial(), {}).group.getObjectByName('isle-body');

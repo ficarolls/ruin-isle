@@ -1230,6 +1230,15 @@ const WRECK_NAMES = new Set(['kettle', 'gull', 'barrow']);
 let built = null;
 const once = () => built ??= { land: landGeometry(), things: thingsGeometry(), distant: landGeometry(true) };
 
+// At low eye level the forest bank screens the beach. Keep the full coast
+// on the open road and above the trees while the sea is moving.
+export function distantBank(run, camera, phase, wasFar) {
+  const distance = run.hero.z - BOUNDS.z1;
+  if (phase === 'middle') return distance > (wasFar ? 112 : 124);
+  return !!phase && run.part === 'forest' && !run.hero.cloak &&
+    camera?.position.y < (wasFar ? 30 : 27) && distance > (wasFar ? 80 : 92);
+}
+
 // The coast is much wider than it is deep. Its bounding sphere reaches into
 // the forest even when the whole sheet misses both the eye and the sun.
 export function cullShoreLand(mesh) {
@@ -1390,6 +1399,7 @@ export const shoreView = {
     distant.name = 'shore-distant';
     distant.visible = false;
     coast.add(distant);
+    cullShoreLand(distant);
     // The isle's one sea carries the tide: its grid thicker over the bay, its face and depth from the rules.
     const closeSea = sea && seaGrid(4), farSea = sea && seaGrid(10);
     if (sea) {
@@ -1413,7 +1423,8 @@ export const shoreView = {
     const crest = makeCrest();
     crest.name = 'shore-crest';
     crest.frustumCulled = false;
-    group.add(ring.mesh, horizon, crest);
+    group.add(ring.mesh);
+    coast.add(horizon, crest);
     const floater = new THREE.Mesh(bridgeGeometry(), tinted('shore-hull', {
       head: 'varying vec3 vTint, vN, vHull;\n' + SWELL,
       vertex: 'vTint = _tint; vN = normalize(mat3(modelMatrix) * objectNormal); vHull = position;',
@@ -1471,18 +1482,21 @@ export const shoreView = {
         // The two sea grids coincide at mean tide. Keep the fine band throughout
         // an ebb or a flood, even if the player flies away while it is running.
         const aboveBank = run.hero.z - BOUNDS.z1;
-        distant.visible = s?.tide?.phase === 'middle' && aboveBank > (distant.visible ? 112 : 124);
+        const middle = s?.tide?.phase === 'middle';
+        distant.visible = distantBank(run, frame.camera, s?.tide?.phase, distant.visible);
         group.visible = !distant.visible;
         // Keep the ship's silhouette throughout the flight. The ramps and
         // beacon are visible over the roofs before the sand needs its detail.
-        crossing.visible = group.visible || aboveBank < 250;
+        crossing.visible = !middle || group.visible || aboveBank < 250;
         lantern.visible = name.visible = crossing.visible;
-        if (sea) sea.geometry = s?.tide?.phase === 'middle' ? farSea : closeSea;
+        if (sea) sea.geometry = middle ? farSea : closeSea;
         const pose = placeHull(floater, s, run.tick);
         floater.visible = ramp.visible = bowRamp.visible = !!pose;
         mooring.visible = !!pose && !s.floater.floated && s.floater.share === 0;
+        crest.visible = false;
         if (!s?.tide) return;
         const l = levels(s.tide);
+        crest.visible = l.crest > 0;
         tide.uVault.value = s.roofOpen ? 1 : 0;
         folk.update(run, s, frame);
         tide.uTide.value.set(l.ahead, l.behind, l.front, l.crest);
@@ -1536,7 +1550,7 @@ export const shoreView = {
         // The Dawn's light while it lies there; its shaft full while the hole stands out of the water.
         dawnOn.value.w = dawn.visible ? 1 : 0;
         const over = levels(s.tide).ahead;
-        const reach = distant.visible ? 1 - THREE.MathUtils.smoothstep(aboveBank, 195, 245) : 1;
+        const reach = middle && distant.visible ? 1 - THREE.MathUtils.smoothstep(aboveBank, 195, 245) : 1;
         shaft.on.value = dawn.visible ? reach * (1 - .7 * Math.min(1, Math.max(0, (over - HOLE.rim) / 4))) : 0;
         shaft.mesh.visible = shaft.on.value > 0;
         shaft.out.value += ((['ebb', 'out', 'warn'].includes(now) ? 1 : 0) - shaft.out.value) * .02;
