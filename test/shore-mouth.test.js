@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { createRun, readCheckpoint, step } from '../src/sim.js';
 import { keepIsle, silent } from '../src/story.js';
 import { createTalk, exchangeOf } from '../src/app/talk.js';
-import { hurtGuardian } from '../src/guardian.js';
+import { hurtGuardian, movesFor } from '../src/guardian.js';
 import { heroBlows } from '../src/blows.js';
 import { dawnReady, record } from '../src/arsenal.js';
 import { hit, whole } from '../src/toys.js';
@@ -14,6 +14,7 @@ import { CENTER, GEAR, WRECKS } from '../src/levels/isle/shore/narrow.js';
 import { MOUTH, inGulp, lightMouth } from '../src/levels/isle/shore/mouth.js';
 import { FIELD, LEAD, TIDE_HITS } from '../src/levels/isle/shore/tide-guardian.js';
 import { SUMMIT, saddle } from '../src/levels/isle/shore/lift.js';
+import { darkSea } from '../src/view/stages/isle/shore/mother.js';
 
 const mother = r => r.enemies.find(e => e.guard === 'tide');
 const stand = (r, x, z, y = -9, on = 0) => Object.assign(r.hero, { x, z, y, px: x, py: y, pz: z, on, top: y, vx: 0, vz: 0 });
@@ -82,6 +83,65 @@ test('Tide: the lesson and both health boundaries precede the first mouth', () =
     assert.equal(e.hp, e.maxHp * ((3 - part) / 3));
     assert.equal(e.tide.gulps, 0);
   }
+});
+
+test('Tide: the third fire adds rain after the lesson, all three blows stay where he stood', () => {
+  const setup = entry => FIGHTS['tide-1'].setup({ seed: 12 }, entry);
+  for (const entry of ['meadow:spear', 'meadow-forest:spear-flame-dawn']) {
+    const r = setup(entry);
+    for (const gap of [4, 14]) assert.ok(!movesFor(r, mother(r), gap).includes('rain'));
+  }
+  const r = setup('meadow-forest-cave:spear-flame-hammer-dawn'), e = mother(r), memory = newMemory(12);
+  for (const gap of [4, 14]) assert.ok(movesFor(r, e, gap).includes('rain'));
+  const moves = [];
+  for (let i = 0; i < 800 && moves.length < 4; i++) {
+    for (const a of step(r, BOTS.careful(r, memory))) if (a.type === 'tell' && a.id === e.id) moves.push(a.move);
+  }
+  assert.deepEqual(moves, ['burst', 'snap', 'tail', 'rain']);
+  const { x, z } = r.hero, tick = r.tick, cast = e.cast, strikes = [];
+  const marks = () => r.marks.filter(m => m.cast === cast);
+  assert.deepEqual(marks().map(m => [m.due - tick, m.r, m.amount]), [[50, 1.4, 2], [62, 1.4, 2], [74, 1.4, 2]]);
+  for (let i = 1; i <= 74; i++) {
+    for (const a of step(r, { z: -1 })) if (a.type === 'strike' && a.move === 'rain') strikes.push(r.tick - tick);
+    assert.deepEqual([e.aim.x, e.aim.z], [x, z]);
+    for (const m of marks()) assert.deepEqual([m.x, m.z], [x, z]);
+  }
+  assert.ok(r.hero.z < z - 2);
+  assert.deepEqual(strikes, [50, 62, 74]);
+  assert.equal(marks().length, 0);
+});
+
+test('Tide: rain shows only its own warning in I, clears the target after impact in I and III and leaves no drops on load', () => {
+  const view = darkSea(), r = FIGHTS['tide-1'].setup({ seed: 12 }, 'meadow-forest-cave:spear-flame-hammer-dawn');
+  const aim = { x: 48, z: -443 }, fight = { pearls: [aim] };
+  function visible(part, stateTick, move = 'rain') {
+    view.update(r, fight, { part, state: 'tell', move, aim, stateTick });
+    const meshes = [];
+    view.group.traverseVisible(m => { if (m.isMesh && m.count !== 0) meshes.push(m); });
+    return meshes;
+  }
+  // Reuse the same scene through a change of phase and a checkpoint load.
+  for (const part of [2, 0]) {
+    const pearls = part === 2 ? 2 : 0;
+    const landing = visible(part, 0).find(m => m.geometry.parameters.radius === 1.4);
+    assert.ok(landing && landing.position.x === aim.x && landing.position.z === aim.z);
+    assert.equal(visible(part, 35).length, pearls + 5); // three drops, ring and spray
+    assert.ok(visible(part, 74).includes(landing));
+    for (const tick of [75, 84]) {
+      const left = visible(part, tick);
+      assert.ok(!left.includes(landing));
+      assert.equal(left.length, pearls + 1);
+      assert.ok(left.some(m => m.isInstancedMesh));
+    }
+    assert.equal(visible(part, 85).length, pearls);
+    assert.equal(visible(part, 0, 'burst').length, pearls);
+  }
+  visible(0, 35);
+  for (const p of r.lit) r.parts[p] = { ...r.parts[p], done: true };
+  const loaded = createRun({ checkpoint: keepIsle(r) });
+  assert.equal(loaded.part, 'shore');
+  view.update(loaded, loaded.story.fight, mother(loaded));
+  assert.equal(view.group.visible, false);
 });
 
 test('Dark Mouth: even the longest open burst returns to the wall before coil, a slide stays closed', () => {

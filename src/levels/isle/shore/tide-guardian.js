@@ -66,7 +66,7 @@ export function tideGuardian() {
   name: 'tide', hp: 440, radius: 1.2, tall: 3, tire: 99, rest: 90, recover: 24, armor: 0, vulnerable: 1, leash: 99, shrug: 99, speed: 0,
   shift: CLOSE,
   parts: [
-    { below: 1, moves: ['burst', 'snap', 'tail'] },
+    { below: 1, moves: ['burst', 'snap', 'tail'], extra: 'rain' },
     { below: 2 / 3, enter: 'narrow', moves: ['wave', 'cross', 'snap', 'tail'] },
     { below: 1 / 3, enter: 'gape', moves: CYCLE }
   ],

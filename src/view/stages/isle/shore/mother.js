@@ -394,7 +394,7 @@ function makeWave() {
 }
 
 // Black throat, gold light drawn towards it, low coil, falling water and the pair of pearls.
-function darkSea() {
+export function darkSea() {
   const group = new THREE.Group(), globe = new THREE.SphereGeometry(1, 24, 16);
   const mesh = (geometry, color) => {
     const m = new THREE.Mesh(geometry, new THREE.MeshBasicMaterial({ color }));
@@ -463,9 +463,10 @@ function darkSea() {
   return {
     group,
     update(run, fight, e) {
-      group.visible = e?.part === 2;
+      const tell = e?.state === 'tell' && e.move, rain = tell === 'rain';
+      group.visible = e?.part === 2 || (e?.part === 0 && rain);
       if (!group.visible) return;
-      const h = run.hero, tick = e.stateTick, tell = e.state === 'tell' && e.move;
+      const h = run.hero, tick = e.stateTick;
       throat.visible = tell === 'gulp' && tick < BITE - 15;
       rays.visible = throat.visible && run.charge >= 1;
       if (throat.visible) {
@@ -486,7 +487,7 @@ function darkSea() {
         }
         rays.instanceMatrix.needsUpdate = true;
       }
-      const curl = tell === 'coil', rain = tell === 'rain';
+      const curl = tell === 'coil';
       coil.visible = curl;
       spray.visible = curl || rain;
       if (spray.visible) {
@@ -526,12 +527,12 @@ function darkSea() {
         coil.position.set(CENTER.x, FIELD.y + .18 - .08 * Math.max(0, tick - COIL), CENTER.z);
         coil.scale.set(scale, scale, 1);
       }
-      landing.visible = rain;
-      if (rain) {
-        const left = RAIN.find(at => at >= tick) ?? tick;
+      landing.visible = rain && tick <= RAIN.at(-1);
+      if (landing.visible) {
+        const left = RAIN.find(at => at >= tick);
         landing.material.color.setHex(left - tick < 5 ? 0xffefff : 0xc687ff);
+        landing.position.set(e.aim.x, FIELD.y + .07, e.aim.z);
       }
-      if (landing.visible) landing.position.set(e.aim.x, FIELD.y + .07, e.aim.z);
       drops.forEach((drop, i) => {
         const k = (tick - RAIN[i]) / 46;
         drop.visible = rain && k >= -1 && k < 0;
@@ -541,7 +542,7 @@ function darkSea() {
         drop.scale.set(.38, 1.1, .38);
       });
       pearls.forEach(({ p, rim }, i) => {
-        const spot = fight.pearls?.[i];
+        const spot = e.part === 2 && fight.pearls?.[i];
         p.visible = rim.visible = !!spot;
         if (!spot) return;
         p.position.set(spot.x, spot.y + .64 + .11 * Math.sin(run.tick / 14 + i), spot.z);
