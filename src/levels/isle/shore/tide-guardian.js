@@ -21,8 +21,9 @@ export const FIELD = { west: TRENCH.x0, east: TRENCH.x1, z0: TRENCH.z0, z1: TREN
  * move's start), she is out of the wall `lunge` ticks before her hit; a reach of `far` metres or more puts her head in
  * the other wall. Her shadow keeps up with him at `pace` metres a tick, and goes back into the wall at `back`. */
 export const LEAD = { stalk: 36, lunge: 12, far: 25, past: 4, pace: 8 / 60, back: .5 };
-// Before the coil, even a head just short of the far wall needs up to 54 ticks to return under the sand.
-const RETURN_BEFORE_COIL = 60;
+// Before the wave, even a head just short of the far wall needs up to 54 ticks to return under the sand.
+const RETURN_BEFORE_WAVE = 60;
+export const TAIL_HALF = 1.25;
 /** The first try teaches: her first moves in this order, each after a long stalk; after a hit on him a pause. Every
  * blow of part 1 costs one heart (parts 2 and 3 may hurt more). */
 export const LESSON = { moves: ['burst', 'snap', 'tail'], stalk: 110, afterHit: 150 };
@@ -81,7 +82,7 @@ export function tideGuardian() {
     burst: { near: 8, far: 60, glint: 'violet', amount: 1, open: 90, paced: false, hits: [{ at: TIDE_HITS.burst, shape: { kind: 'line', length: FIELD.east - FIELD.west, width: 1.5, on: 'burst' } }] },
     // The snap opens her only when answered (a counter's stun); unanswered she is back in the wall.
     snap: { near: 0, far: 8, glint: 'white', hits: [{ at: TIDE_HITS.snap, shape: { kind: 'sector', r: 5, arc: 70, on: 'snap' } }] },
-    tail: { near: 0, far: 60, glint: 'violet', amount: 1, weight: .5, hits: [{ at: TIDE_HITS.tail, shape: { kind: 'line', length: FIELD.east - FIELD.west, width: 1.25, low: true, on: 'tail' } }] }
+    tail: { near: 0, far: 60, glint: 'violet', amount: 1, weight: .5, hits: [{ at: TIDE_HITS.tail, shape: { kind: 'line', length: FIELD.east - FIELD.west, width: TAIL_HALF, low: true, on: 'tail' } }] }
   },
   /** No move fits: she swims along her wall after him. */
   walk(run, e) { follow(run, e); return true; },
@@ -165,7 +166,13 @@ export function tideGuardian() {
   /** Her first try's lesson: her first three moves in the order that teaches them (`e.lesson`, set by the fight). */
   pick(run, e) {
     if (!e.part) return e.lesson && e.moves < LESSON.moves.length ? LESSON.moves[e.moves] : null;
-    if (e.part === 2) return CYCLE[(CYCLE.indexOf(e.last) + 1) % CYCLE.length];
+    if (e.part === 2) {
+      if (e.last === 'burst' && tideOf(e).openBurst) return 'wave';
+      if (e.last === 'wave') return 'coil';
+      if (e.last === 'rain' && run.lit.length >= 2 && tideOf(e).rains % 2 === 1) return 'tail';
+      if (e.last === 'tail') return 'gulp';
+      return CYCLE[(CYCLE.indexOf(e.last) + 1) % CYCLE.length];
+    }
     // Always offer a crossing after the wave, even to a player who stays on a deck.
     if (e.last === 'wave') return 'cross';
     if (e.last !== 'cross') return 'wave';
@@ -174,6 +181,9 @@ export function tideGuardian() {
   // The opening begins in the foes phase, before the hero lands a blow on the same tick.
   opening(run, e, move) {
     e.fireWeak = e.move === 'burst' && tideOf(e).out;
+    if (e.part === 2 && e.move === 'burst') tideOf(e).openBurst = e.fireWeak;
+    // One completed volley, however many drops it had.
+    if (e.part === 2 && e.move === 'rain') tideOf(e).rains = (tideOf(e).rains ?? 0) + 1;
     return move.open;
   },
   /** In the wall she is the water: nothing reaches her. */
@@ -188,6 +198,9 @@ export function tideGuardian() {
 /** Each tick after the engine (the shore's script): a burst that ended in the far wall opens nothing, her rest is short. */
 export function tideAfter(run, e) {
   const t = tideOf(e);
+  if (e.part === 2 && e.state === 'tell' && e.stateTick === 0 && (e.move === 'burst' || e.move === 'tail')) {
+    for (const m of run.marks) if (m.enemyId === e.id && m.cast === e.cast) m.amount = 2;
+  }
   // Where a careful player stands to lead her (the lab's bots read it): the trench's middle, at his own height.
   e.stand = e.part ? { ...CENTER } : { x: (FIELD.west + FIELD.east) / 2, z: clampZ(run.hero.z) };
   // Between moves her shadow stalks him a while first: no move begins until it has (guardian.js `calm`).
@@ -195,13 +208,14 @@ export function tideAfter(run, e) {
     t.stalked = e.moves;
     e.calm = Math.max(e.calm ?? 0, run.tick + (e.lesson && e.moves < LESSON.moves.length ? LESSON.stalk : LEAD.stalk));
   }
+  // Even when tired, time the next stalk from her actual recovery if she never came out.
+  if (e.state === 'open' && !t.out) Object.assign(e, { state: 'recover', stateTick: 0, stateTicks: 24 });
   // After a gulp the next burst starts in the wall, never in the mouth's old position.
   // Reserve the stalk before the engine can chain straight from recovery to a new tell.
   if (e.part === 2 && ['recover', 'stun', 'open'].includes(e.state)) {
-    const stalk = e.move === 'burst' && e.state === 'open' && t.out ? RETURN_BEFORE_COIL : LEAD.stalk;
+    const stalk = e.move === 'burst' && e.state === 'open' && t.out ? RETURN_BEFORE_WAVE : LEAD.stalk;
     e.calm = Math.max(e.calm ?? 0, run.tick + e.stateTicks - e.stateTick + stalk);
     if (e.move === 'gulp' && e.state !== 'recover') delete e.hitParts;
   }
   if (e.state !== 'open' || !t.out) e.fireWeak = false;
-  if (e.state === 'open' && !t.out) Object.assign(e, { state: 'recover', stateTick: 0, stateTicks: 24 });
 }
