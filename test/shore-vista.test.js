@@ -108,3 +108,19 @@ for (const size of [[1280, 720], [390, 844]]) {
     }
   });
 }
+
+test('outside the pit the portrait descent looks down the same stairs with or without the Dawn', () => {
+  const at = { x: 43.05, y: 22.05, z: -432.8 };
+  function descent(taken, lift = false) {
+    const rig = createCamera();
+    rig.camera.aspect = 390 / 844;
+    const story = { dawn: taken ? 'taken' : 'lying', fight: { state: 'won', lift } };
+    shoreView.shot({ part: 'shore', story, powers: { dawn: taken } }, rig, at);
+    const { on, to, at: eye, lens } = rig.shot;
+    return { on, direction: to.clone().sub(eye).normalize(), lens };
+  }
+  const won = descent(true);
+  assert.ok(won.on > 0 && won.direction.y < 0 && won.lens > 0);
+  assert.deepEqual(descent(false), won);
+  assert.equal(descent(true, true).on, 0);
+});
