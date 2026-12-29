@@ -21,6 +21,8 @@ export const FIELD = { west: TRENCH.x0, east: TRENCH.x1, z0: TRENCH.z0, z1: TREN
  * move's start), she is out of the wall `lunge` ticks before her hit; a reach of `far` metres or more puts her head in
  * the other wall. Her shadow keeps up with him at `pace` metres a tick, and goes back into the wall at `back`. */
 export const LEAD = { stalk: 36, lunge: 12, far: 25, past: 4, pace: 8 / 60, back: .5 };
+// Before the coil, even a head just short of the far wall needs up to 54 ticks to return under the sand.
+const RETURN_BEFORE_COIL = 60;
 /** The first try teaches: her first moves in this order, each after a long stalk; after a hit on him a pause. Every
  * blow of part 1 costs one heart (parts 2 and 3 may hurt more). */
 export const LESSON = { moves: ['burst', 'snap', 'tail'], stalk: 110, afterHit: 150 };
@@ -184,7 +186,8 @@ export function tideAfter(run, e) {
   // After a gulp the next burst starts in the wall, never in the mouth's old position.
   // Reserve the stalk before the engine can chain straight from recovery to a new tell.
   if (e.part === 2 && ['recover', 'stun', 'open'].includes(e.state)) {
-    e.calm = Math.max(e.calm ?? 0, run.tick + e.stateTicks - e.stateTick + LEAD.stalk);
+    const stalk = e.move === 'burst' && e.state === 'open' && t.out ? RETURN_BEFORE_COIL : LEAD.stalk;
+    e.calm = Math.max(e.calm ?? 0, run.tick + e.stateTicks - e.stateTick + stalk);
     if (e.move === 'gulp' && e.state !== 'recover') delete e.hitParts;
   }
   if (e.state !== 'open' || !t.out) e.fireWeak = false;

@@ -84,6 +84,36 @@ test('Tide: the lesson and both health boundaries precede the first mouth', () =
   }
 });
 
+test('Dark Mouth: even the longest open burst returns to the wall before coil, a slide stays closed', () => {
+  const r = gulp(), e = mother(r);
+  r.hero.immune = 2000;
+  until(r, () => e.move === 'gulp' && e.state === 'move');
+  const side = e.tide.side, wall = side < 0 ? FIELD.west : FIELD.east;
+  const edge = wall - side * (LEAD.far - LEAD.past);
+  const slide = structuredClone(r), other = mother(slide);
+  stand(slide, edge, CENTER.z);
+  until(slide, () => other.move === 'burst' && other.state !== 'tell');
+  assert.deepEqual([other.tide.reach, other.tide.out, other.tide.side, other.state], [LEAD.far, false, -side, 'recover']);
+  const end = slide.tick;
+  until(slide, () => other.move === 'coil');
+  assert.equal(slide.tick - end, 90 + LEAD.stalk);
+
+  stand(r, edge + side * .01, CENTER.z);
+  until(r, () => e.move === 'burst' && e.state === 'open');
+  assert.ok(Math.abs(e.tide.reach - (LEAD.far - .01)) < 1e-8);
+  const opened = r.tick;
+  until(r, () => e.state === 'move');
+  assert.equal(r.tick - opened, 90);
+  assert.ok(e.y < FIELD.y);
+  until(r, () => e.y === FIELD.y || e.move === 'coil');
+  assert.equal(e.state, 'move');
+  assert.equal(e.x, wall + side * FIELD.deep);
+  const surfaced = r.tick, z = e.z;
+  until(r, () => e.move === 'coil');
+  assert.equal(r.tick - opened, 90 + 60);
+  assert.ok(r.tick > surfaced && Math.abs(e.z - r.hero.z) < Math.abs(z - r.hero.z));
+});
+
 test('Dark Mouth: seven far returns, then a closer eighth even after a stun, all fixed at the warning', () => {
   const r = gulp(), e = mother(r);
   r.hero.immune = 10000;
