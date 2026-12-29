@@ -1,6 +1,8 @@
 import { AMBIENCE_NOISE, layers } from './engine.js';
 import { PARTS } from './score.js';
 
+const HAND = ['thunder0', 'huntRoar', 'huntRise', 'huntCrumble'];
+
 // Which sounds belong to one place: they load with it and leave memory when the game goes to another place
 // (they fall silent, leave the memory count, and load again when the place comes back). A sound named in no
 // place is heard everywhere and stays: steps, the hero, the menu, common hits, fire, ambience loops, music parts.
@@ -31,6 +33,7 @@ export const PLACES = {
     // The isle's shades (forest, cave, shore) and the forest's foes who speak with the vigil's voices: until these lines
     // they played silent on the isle, as their sounds were the vigil's alone.
     'shadeTell', 'shadeStrike', 'shadeHit', 'shadeKill', 'slam', 'shadowHurt*',
+    ...HAND,
     // The shore's bells and its sea going out (isle-shore).
     'shoreBell*', 'surge']
 };
@@ -45,6 +48,9 @@ PLACES.yard = PLACES.isle;
  * King's score). Which part plays what is found
  * by letting every part's bots play (test/sound-parts.test.js); a cue played in a part whose list lacks it fails there.
  */
+// The hand can begin on the very tick he crosses the line. Keep the same set on both sides of every exit,
+// including in the village after the sounds of the road have left memory.
+const HUNT = [...HAND, 'slam', 'shadowHurt0', 'shadowHurt1', 'toyHiss'];
 const SHADES = ['shadeTell', 'shadeStrike', 'shadeHit', 'shadeKill'];
 export const ISLE_PARTS = {
   meadow: ['bushCut', 'swingCut', 'seeker', 'birds', 'mirror', 'fed', 'fedEye', 'solved', 'tellBlob', 'tellRaider', 'tellTusker',
@@ -55,10 +61,11 @@ export const ISLE_PARTS = {
   court: ['drone', 'drum', 'pulse'],
   // The village's folk (game/isle-hearth-life): the child and the heart of the family speak only there.
   // A loaf breaks like leaves and the shut bridge knocks even when no forest sounds linger.
-  hearth: ['toyPot*', 'toyLeaves*', 'toyKnock0', 'voiceChild*', 'voiceHeart*'],
-  forest: ['toyHiss', 'toyLaunch', 'toyCatch', 'toyKnock*', 'toyGrass*', 'toyClang', 'toyLeaves*', ...SHADES, 'slam', 'shadowHurt*'],
-  cave: ['toyGlass*', 'toyGlow', 'toyChime', 'toyBoom', 'toyRope*', 'toyClack', 'toyClang', ...SHADES, 'slam', 'shadowHurt1'],
-  shore: ['nibWave', 'nibGone', 'toyCannon', 'toyClang', 'toyHiss', 'toyBoom', ...SHADES, 'slam', 'shadowHurt1', 'shoreBell*', 'surge'],
+  hearth: ['toyPot*', 'toyLeaves*', 'toyKnock0', 'voiceChild*', 'voiceHeart*', ...HUNT],
+  forest: ['toyLaunch', 'toyCatch', 'toyKnock*', 'toyGrass*', 'toyClang', 'toyLeaves*', ...SHADES, ...HUNT],
+  cave: ['toyGlass*', 'toyGlow', 'toyChime', 'toyBoom', 'toyRope*', 'toyClack', 'toyClang', ...SHADES, ...HUNT],
+  shore: ['nibWave', 'nibGone', 'toyCannon', 'toyClang', 'toyBoom', ...SHADES, ...HUNT, 'shoreBell*', 'surge'],
+  terrace: ['tellRaider', 'strikeRaider', 'hitRaider'],
   none: ['shadow']
 };
 /** The levels whose sounds are kept by part: the parts' names are those of `ISLE_PARTS`. */

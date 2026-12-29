@@ -3,10 +3,11 @@ import test from 'node:test';
 import { FIGHTS } from '../src/lab/fights.js';
 import { BOTS, newMemory } from '../src/lab/bots.js';
 import { traveller, travelRun } from '../src/lab/travel.js';
-import { choose, step } from '../src/sim.js';
-import { SOUNDS } from '../src/sound/effects.js';
+import { choose, createRun, step } from '../src/sim.js';
+import { keepIsle } from '../src/story.js';
+import { RECIPES, SOUNDS } from '../src/sound/effects.js';
 import { BY_PART, belongs } from '../src/sound/places.js';
-import { createWhere, nearParts } from '../src/sound/where.js';
+import { createWhere, LINGER, nearParts } from '../src/sound/where.js';
 import { LEVELS } from '../src/levels/index.js';
 
 // The isle keeps its sounds by part (places.js ISLE_PARTS, where.js). Every part's bots play here; each cue the game
@@ -92,3 +93,105 @@ for (const [part, events] of Object.entries({
     assert.deepEqual(missing, []);
   });
 }
+
+const huntCues = {
+  active: 'huntRoar', done: 'huntRoar', begin: ['thunder0', 'huntRoar'], again: 'huntRise',
+  take: ['slam', 'huntCrumble'], reach: 'huntRoar', caught: ['slam', 'huntRoar'],
+  burnt: ['shadowHurt0', 'fireOut'], beat: ['gust', 'slam'], missed: 'aftershock'
+};
+
+function readyForHunt(event, parts) {
+  const names = SOUNDS[event.type].choose(event);
+  for (const name of [names].flat()) assert.ok(belongs(name, 'isle', parts), name + ' in ' + [...parts]);
+}
+
+test('the hunt uses the short recipes only on the isle, leaving the vigil its recordings', () => {
+  for (const [state, cue] of Object.entries(huntCues)) assert.deepEqual(SOUNDS.hunt.choose({ state }), cue, state);
+  for (const [alias, original] of [['huntRoar', 'shadowRoar'], ['huntRise', 'shadowRise'], ['huntCrumble', 'crumble']]) {
+    assert.ok(RECIPES[alias]);
+    assert.equal(RECIPES[alias], RECIPES[original]);
+    assert.ok(belongs(original, 'vigil') && !belongs(original, 'isle'));
+    assert.ok(!belongs(alias, 'vigil') && !belongs(alias, 'meadow'));
+  }
+  assert.deepEqual(SOUNDS.roar.choose({}), ['shadowRoar', 'thunder0']);
+  assert.equal(SOUNDS.rise.choose({}), 'guardianWake');
+  assert.equal(SOUNDS.crumble.choose({}), 'crumble');
+});
+
+test('each road of the hunt and the Hearth alone have every cue of the hand and its obstacles', () => {
+  for (const part of ['forest', 'cave', 'shore', 'hearth']) {
+    const parts = new Set([part]);
+    for (const state of Object.keys(huntCues)) readyForHunt({ type: 'hunt', state }, parts);
+    for (const kind of ['heavy', 'wood', 'fire']) readyForHunt({ type: 'snag', kind }, parts);
+    for (const type of ['slam', 'rumble', 'swept']) readyForHunt({ type }, parts);
+  }
+});
+
+function pendingHunt(part, x, z, power) {
+  const run = createRun({ level: 'isle', seed: 1 });
+  run.lit = ['meadow', part];
+  Object.assign(run.powers, { spear: true, [power]: true });
+  Object.assign(run.arts, { counter: true, plunge: true });
+  Object.assign(run.tale, { phase: 'isle', memory: null, hunt: 'pending', huntFrom: part });
+  const y = LEVELS.isle.floor(x, z, 300, run).y;
+  Object.assign(run.hero, { x, z, y, px: x, pz: z, py: y, top: y, safe: { x, z, y, support: 0 } });
+  LEVELS.isle.goTo(run, part, []);
+  for (const name of run.lit) run.parts[name].done = true;
+  return run;
+}
+
+test('the first dive and a loaded hunt can sound before the new frame updates the nearby parts', () => {
+  const exits = [['forest', -120.4, -204, 'flame', 1, 0], ['cave', 71.6, -201.5, 'hammer', -1, 0], ['shore', 25.25, -334.5, 'dawn', 0, 1]];
+  for (const [part, x, z, power, dx, dz] of exits) {
+    const run = pendingHunt(part, x, z, power), where = createWhere(), states = [];
+    for (let i = 0; i < 30 && !run.hunt; i++) {
+      const before = where(run, LEVELS.isle);
+      for (const event of step(run, { x: dx, z: dz })) if (event.type === 'hunt') {
+        states.push(event.state);
+        readyForHunt(event, before);
+      }
+    }
+    assert.deepEqual(states, ['active', 'begin'], part);
+    assert.equal(run.part, part === 'forest' ? part : 'hearth');
+    const back = createRun({ level: 'isle', seed: 1, checkpoint: keepIsle(run) });
+    const loaded = where(back, LEVELS.isle);
+    const events = step(back, {}).filter(e => e.type === 'hunt');
+    assert.deepEqual(events.map(e => e.state), ['again', 'active'], part);
+    for (const event of events) readyForHunt(event, loaded);
+
+    Object.assign(back.hero, { x: 0, z: -180 });
+    back.tick += LINGER * 60 + 1;
+    const village = where(back, LEVELS.isle);
+    assert.ok(village.has('hearth') && !village.has(part));
+    for (const state of ['take', 'burnt', 'done']) readyForHunt({ type: 'hunt', state }, village);
+  }
+});
+
+test('Orrin after Continue: the terrace alone can play the lesson and the answer', () => {
+  const run = pendingHunt('cave', 128, -321, 'hammer');
+  run.powers.flame = true;
+  run.lit = ['meadow', 'forest', 'cave'];
+  run.parts.forest.done = true;
+  Object.assign(run.tale, { hunt: 'done', huntFrom: 'forest', memory: 3 });
+  const checkpoint = keepIsle(run);
+  for (const answer of [false, true]) {
+    const r = createRun({ level: 'isle', seed: 1, checkpoint }), where = createWhere(), cues = new Set();
+    where(r, LEVELS.isle);
+    step(r, {});
+    assert.equal(r.story.n, 3);
+    const alone = new Set(['terrace']);
+    for (let i = 0; i < (LINGER + 3) * 60; i++) {
+      const o = r.enemies[0], dx = o.x - r.hero.x, dz = o.z - r.hero.z, d = Math.hypot(dx, dz);
+      const input = answer ? { x: d > 1.4 ? dx / d : 0, z: d > 1.4 ? dz / d : 0, strike: i % 20 === 0 } : {};
+      for (const e of step(r, input)) {
+        if (e.enemyType !== 'orrin' || !['hit', 'strike', 'tell'].includes(e.type)) continue;
+        for (const name of [SOUNDS[e.type].choose(e)].flat()) cues.add(name);
+      }
+    }
+    assert.deepEqual(where(r, LEVELS.isle), alone);
+    const expected = ['tellRaider', 'strikeRaider'];
+    if (answer) expected.push('hitRaider', 'hitSmall', 'hitBig');
+    assert.deepEqual(cues, new Set(expected));
+    for (const name of cues) assert.ok(belongs(name, 'isle', alone), name);
+  }
+});

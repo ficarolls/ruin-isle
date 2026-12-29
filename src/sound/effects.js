@@ -909,11 +909,13 @@ Object.assign(SOUNDS, {
 // touch a slam; the Ward's burn his hurt and a fire going out; what holds it up groans by its kind. The rumble while it
 // stalks is the picture's cue (view/stages/isle/hunt.js), louder (`loud`) as its fingers open. Fleeing foes are silent:
 // the hand speaks; one swept up by its touch dies as a kill does.
-const huntSounds = { begin: ['thunder0', 'shadowRoar'], again: 'shadowRise', take: ['slam', 'crumble'], reach: 'shadowRoar',
-  caught: ['slam', 'shadowRoar'], burnt: ['shadowHurt0', 'fireOut'], beat: ['gust', 'slam'], missed: 'aftershock' };
+// The vigil replaces these recipes with long recordings. The hand uses the recipes themselves.
+Object.assign(RECIPES, { huntRoar: RECIPES.shadowRoar, huntRise: RECIPES.shadowRise, huntCrumble: RECIPES.crumble });
+const huntSounds = { begin: ['thunder0', 'huntRoar'], again: 'huntRise', take: ['slam', 'huntCrumble'], reach: 'huntRoar',
+  caught: ['slam', 'huntRoar'], burnt: ['shadowHurt0', 'fireOut'], beat: ['gust', 'slam'], missed: 'aftershock' };
 const snagSounds = { heavy: ['toyGroan', 'shadowHurt1'], wood: ['toyWood0', 'shadowHurt1'], fire: ['toyHiss', 'shadowHurt1'] };
 Object.assign(SOUNDS, {
-  hunt: sound(e => huntSounds[e.state] ?? 'shadowRoar', 3),
+  hunt: sound(e => huntSounds[e.state] ?? 'huntRoar', 3),
   slam: sound(() => ['slam', 'aftershock'], 3),
   snag: sound(e => snagSounds[e.kind] ?? snagSounds.heavy, 3),
   rumble: fixed('guardianShift', 1),
