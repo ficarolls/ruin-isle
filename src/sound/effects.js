@@ -416,8 +416,8 @@ export const RECIPES = {
 };
 
 // The Shadow's voice in code: what plays until its recordings (public/sound/shadow*.ogg) are ready, or without them.
-const growl = (hz, seconds, gain = .34) => low(seconds + .02, function* (_, s) {
-  s.tone('sawtooth', hz, hz * .72, 0, gain * .55, seconds, seconds * .2);
+const growl = (hz, seconds, gain = .34, attack = seconds * .2) => low(seconds + .02, function* (_, s) {
+  s.tone('sawtooth', hz, hz * .72, 0, gain * .55, seconds, attack);
   yield;
   s.hush(hz * 6, hz * 3.4, 1.4, 0, gain, seconds, seconds * .25);
   yield;
@@ -909,8 +909,9 @@ Object.assign(SOUNDS, {
 // touch a slam; the Ward's burn his hurt and a fire going out; what holds it up groans by its kind. The rumble while it
 // stalks is the picture's cue (view/stages/isle/hunt.js), louder (`loud`) as its fingers open. Fleeing foes are silent:
 // the hand speaks; one swept up by its touch dies as a kill does.
-// The vigil replaces these recipes with long recordings. The hand uses the recipes themselves.
-Object.assign(RECIPES, { huntRoar: RECIPES.shadowRoar, huntRise: RECIPES.shadowRise, huntCrumble: RECIPES.crumble });
+// The vigil replaces these recipes with long recordings. Bring up only the hand's low note sooner
+// so the start of the dive is audible while the breath and noise still swell at their own pace.
+Object.assign(RECIPES, { huntRoar: growl(74, 1.7, .5, .055), huntRise: growl(44, 3, .3, .034), huntCrumble: RECIPES.crumble });
 const huntSounds = { begin: ['thunder0', 'huntRoar'], again: 'huntRise', take: ['slam', 'huntCrumble'], reach: 'huntRoar',
   caught: ['slam', 'huntRoar'], burnt: ['shadowHurt0', 'fireOut'], beat: ['gust', 'slam'], missed: 'aftershock' };
 const snagSounds = { heavy: ['toyGroan', 'shadowHurt1'], wood: ['toyWood0', 'shadowHurt1'], fire: ['toyHiss', 'shadowHurt1'] };

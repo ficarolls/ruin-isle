@@ -105,11 +105,33 @@ function readyForHunt(event, parts) {
   for (const name of [names].flat()) assert.ok(belongs(name, 'isle', parts), name + ' in ' + [...parts]);
 }
 
+// Record the synthesizer instructions without a device. Only the tone's attack may differ.
+function growlCalls(recipe) {
+  const calls = [];
+  const draw = recipe.draw(null, {
+    tone(type, from, to, at, gain, length, attack) { calls.push({ type, from, to, at, gain, length, attack }); },
+    hush(...args) { calls.push({ hush: args }); },
+    breath(...args) { calls.push({ breath: args }); }
+  });
+  Array.from(draw);
+  return calls;
+}
+
 test('the hunt uses the short recipes only on the isle, leaving the vigil its recordings', () => {
   for (const [state, cue] of Object.entries(huntCues)) assert.deepEqual(SOUNDS.hunt.choose({ state }), cue, state);
   for (const [alias, original] of [['huntRoar', 'shadowRoar'], ['huntRise', 'shadowRise'], ['huntCrumble', 'crumble']]) {
     assert.ok(RECIPES[alias]);
-    assert.equal(RECIPES[alias], RECIPES[original]);
+    if (alias === 'huntCrumble') assert.equal(RECIPES[alias], RECIPES[original]);
+    else {
+      const hand = RECIPES[alias], shadow = RECIPES[original];
+      assert.equal(hand.seconds, shadow.seconds);
+      assert.equal(hand.rate, shadow.rate);
+      const actual = growlCalls(hand), expected = growlCalls(shadow);
+      assert.equal(expected[0].attack, expected[0].length * .2);
+      assert.ok(actual[0].attack > 0 && actual[0].attack < expected[0].attack);
+      expected[0].attack = actual[0].attack;
+      assert.deepEqual(actual, expected);
+    }
     assert.ok(belongs(original, 'vigil') && !belongs(original, 'isle'));
     assert.ok(!belongs(alias, 'vigil') && !belongs(alias, 'meadow'));
   }
