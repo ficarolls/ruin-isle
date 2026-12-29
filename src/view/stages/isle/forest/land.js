@@ -7,6 +7,7 @@ import { FOOTPATH } from '../trail.js';
 // its goal. Before its fire the stage's ash pales it all; its fire's wave brings the colours.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { stripDraw } from '../strips.js';
 import { drawnBody } from '../../../../levels/isle/body.js';
 import { BANK, BANK_ROOT, BED, BOUNDS, BROOK, ELDER, EMBER, EDGES, FIXED, FLOOR, GIANTS, GLADE, GLADE_RIM, GRID, HALL, POOL, RAMP, ROOTS as ROOTWORK, ROOT_MASS, SPIT, UPPER, WATER, brookX, fineAt, giantLook, land as ruleLand, rampAt, rampTop, rawLand, SHEET, trunkRadius, TRUNK_BODY, elderFoot as elderRadius }
   from '../../../../levels/isle/forest/land.js';
@@ -1468,6 +1469,7 @@ export async function buildLand(group, toon, files, phone = false) {
   })();
   const hill = new THREE.Mesh(mergeGeometries([hillGeometry(), ...gateTrunks, elderOut, ...headsOut]), toon({ key: 'forest-hill', vertexColors: true, albedo: HILL + '\nif (vDown >= 0. && (n.y > .60 || abs(vAt.x + 72.) < .002)) {\n' + FOOTPATH + '\n}', head: 'varying float vDown;', vertexHead: 'attribute float aDown;', vertex: 'vDown = aDown;' }));
   hill.name = 'forest-hill';
+  stripDraw(hill);
   hillGrid = makeEyeGrid(grid.box, grid.cell);
   hillGrid.add(hill);
   hill.visible = false;

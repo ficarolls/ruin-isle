@@ -8,6 +8,7 @@ import { makeSky } from '../../sky.js';
 import { makeSea } from '../meadow/sky.js';
 import { createStream } from './stream.js';
 import { partGeometry, seaGeometry, shapeGeometry } from './shapes.js';
+import { stripDraw } from './strips.js';
 import { mood as yardMood, NIGHT_MOON } from './mood.js';
 import { AIR, LIVE } from '../../light.js';
 import { air as airUniforms } from '../../mood.js';
@@ -152,6 +153,7 @@ async function build(isle, parts, camera, hours, kit, files, breathe) {
     const mesh = new THREE.Mesh(partGeometry(shapes, PLAIN_TINTS), plainMaterial);
     mesh.castShadow = mesh.receiveShadow = true;
     mesh.name = `plain-${view.name}`;
+    if (view.name === 'cave') stripDraw(mesh);
     plain[view.name] = mesh;
     group.add(mesh);
   }
