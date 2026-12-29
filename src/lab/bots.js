@@ -15,6 +15,7 @@ import { SQUARE } from '../levels/isle/hearth/village.js';
 import { BOWL } from '../levels/isle/meadow/land.js';
 import { WHOLE } from './stair.js';
 import { caveWalker } from './cave.js';
+import { huntBot } from './hunt.js';
 
 // How people see a warning: the share they miss, and the ticks before they act on it. `careful` never misses.
 const EYES = { clumsy: { miss: .25, from: 19, spread: 12 }, skilled: { miss: .08, from: 16, spread: 11 } };
@@ -529,9 +530,12 @@ export const BOTS = Object.fromEntries(BOT_NAMES.map(name => [name, player(name,
  * Bots of the lab that no fight knows (the fights tool plays BOT_NAMES only). `glider`: from the crag's top it leaps,
  * holds the cloak open, steers in the world for the Hearth's square and lets go over it, as the first flight is flown.
  */
+/** The hunt's players (src/lab/hunt.js) for live play and the lab's runs: `huntWalker`, `huntClumsy`, `huntRunner`. */
+const huntPlayer = style => { let bot = null, of = null; return (run, memory) => { if (of !== memory) { of = memory; bot = huntBot(style); } return bot(run); }; };
 export const LAB_BOTS = {
   // The cave from the Hearth's east road to the Listener's hall, the spear only (src/lab/cave.js, isle-cave).
   cave: (run, memory) => caveWalker(run, memory),
+  huntWalker: huntPlayer('walker'), huntClumsy: huntPlayer('clumsy'), huntRunner: huntPlayer('runner'),
   /** Every room and deck of the forest, the view turning (check.py forest's eye test): src/lab/forest.js. */
   wanderer,
   /** The shore's road with the spear alone (src/lab/shore.js): bells, floater, ebb, the Dawn, back to the ledge. */

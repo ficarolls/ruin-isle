@@ -1228,13 +1228,14 @@ function fallHarm(run, height, events) {
  * On a slope over 45° (a part's `steep`) the hero slides down it, slower the gentler it is, never faster than he walks:
  * he can still jump off it and open the cloak. Only on the land itself, not on a platform.
  */
-export const SLIDE = { least: 2.4, most: 5, per: 1.6 };
+// out: a part's slope one must never walk up (its `steep` says `out`): a slide faster than the fast run.
+export const SLIDE = { least: 2.4, most: 5, per: 1.6, out: 9 };
 function slideDown(run, level, under) {
   const { hero, tuning } = run;
   if (!level.steep || under.id !== 0 || hero.state === 'dash') return;
   const s = level.steep(hero.x, hero.z);
   if (!s) return;
-  const speed = Math.min(SLIDE.most, SLIDE.least + (s.slope - 1) * SLIDE.per) * DT;
+  const speed = (s.out ? SLIDE.out : Math.min(SLIDE.most, SLIDE.least + (s.slope - 1) * SLIDE.per)) * DT;
   groundOf(run).slide(hero, s.gx * speed, s.gz * speed, tuning.hero.radius, run.gates, run.solids);
   hero.sliding = run.tick;
 }
@@ -1473,6 +1474,8 @@ export const ISLE_PHASES = {
     if (levelOf(run).phases?.foeBlows) return levelOf(run).phases.foeBlows(run, at);
     if (arsenal.taviOn(run)) {
       blows.foeBlows(run, at);
+      // The King's hand in the hunt (src/hunt.js): its touch goes through harm, settled next.
+      levelOf(run).hunt?.step?.(run, at.events);
       return passBodies(run);
     }
     enemyImpacts(run, (e, mark) => hurt(run, e, mark, at.events), at.events);

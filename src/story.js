@@ -22,6 +22,8 @@ export const PHASES = ['shore', 'isle', 'bridge', 'temple', 'over'];
 export const HUNTS = ['none', 'pending', 'active', 'done'];
 /** Silence after M3 lasts at least this many ticks of play, and until all four powers are held. */
 export const QUIET = 90 * 60;
+/** After a memory, this many ticks of play with no banter: the memory's mood stays a moment. */
+export const CALM = 8 * 60;
 /**
  * Help after defeats: offered after the fourth defeat in a row at one guardian, refused: after three more. It is taken
  * by holding the power key for a second, like every choice of the story, so a tap for the Dawn never takes it.
@@ -42,7 +44,20 @@ export const taleOf = run => run.tale ??= { ...newTale(), phase: run.part === 'y
 export const memoriesDone = run => (run.lit?.length ?? 0) - (taleOf(run).memory ? 1 : 0);
 /** Whether Flick keeps silent now: from the end of M3 until the reconciliation. */
 // A part's film (the meadow's first fire, `run.film`) is silent too: no banter over it.
-export const silent = run => !!run.film || taleOf(run).quietUntil !== null && !run.tale.mended;
+/**
+ * The one filter of lines, by reason, strictest first: 'quiet' (from the end of M3 until the mend: nothing of Flick at
+ * all; what was queued before stays), 'hunt' (the hand's hunt: banter dropped, story lines said), 'film' (a film or a
+ * memory: banter dropped), 'calm' (8 s after a memory: banter waits, then is said), or null. src/app/talk.js applies it where lines are queued and shown.
+ */
+export function hushOf(run) {
+  const tale = taleOf(run);
+  if (tale.quietUntil !== null && !tale.mended) return 'quiet';
+  if (tale.hunt === 'active') return 'hunt';
+  if (run.film) return 'film';
+  // Back from a memory: about 8 s with no banter (it waits; story lines and warnings are said).
+  return tale.backAt != null && tale.clock - tale.backAt < CALM ? 'calm' : null;
+}
+export const silent = run => hushOf(run) !== null;
 const allPowers = run => arsenal.TAVI_POWERS.every(name => run.powers?.[name]);
 
 /** Flick has jumped into the lantern: the island is open. */
@@ -90,6 +105,7 @@ export function endMemory(run, events = [], { skipped = false } = {}) {
   const tale = taleOf(run), n = tale.memory;
   if (!n) return false;
   tale.memory = null;
+  tale.backAt = tale.clock;
   const art = MEMORY_ART[n];
   if (art) {
     run.arts[art] = true;
@@ -115,6 +131,8 @@ export function endHunt(run, events = []) {
   const tale = taleOf(run);
   if (tale.hunt !== 'active') return false;
   tale.hunt = 'done';
+  // Its closing words (the King's, Tavi's, Flick's) go first: the same calm as after a memory.
+  tale.backAt = tale.clock;
   events.push({ type: 'hunt', state: 'done' }, { type: 'save', why: 'hunt' });
   return true;
 }
@@ -264,7 +282,9 @@ export function talePhase(run, events) {
     if (tale.held >= HELP.hold) answerHelp(run, true, events);
     else if (tale.clock >= tale.offer.until) answerHelp(run, false, events);
   }
-  if (!run.film && tale.quietUntil !== null && silent(run) && allPowers(run) && tale.clock >= tale.quietUntil) {
+  // Only a silence that began (M3 set its end): a null end would pass the clock's comparison.
+  // Never inside a film (the shore's Dawn may be the fourth power: the mend comes once, after its scene).
+  if (silent(run) && !run.film && tale.quietUntil !== null && allPowers(run) && tale.clock >= tale.quietUntil) {
     tale.mended = true;
     tale.quietUntil = null;
     events.push({ type: 'quiet', on: false }, { type: 'say', line: 'mend' }, { type: 'save', why: 'mend' });
@@ -275,12 +295,19 @@ export function talePhase(run, events) {
 
 /**
  * Whether the memory owed may begin now: the hero stands, in play, on firm ground in the part of that fire, with no
- * film and no fight running. A memory the controller begins itself starts then, in the same tick.
+ * film and no fight running (a guardian not yet awake; a healed one may lie by its bowl). It starts then, in the same tick.
  */
 function mayBeginMemory(run, n) {
   const { hero } = run;
   return run.status === 'play' && !run.film && run.part === run.lit?.[n - 1] && !hero.air && hero.state === 'move' &&
-    !!hero.safe && !run.tale.entry;
+    !!hero.safe && !run.enemies.some(e => e.guardian && e.state !== 'awake');
+}
+
+/** The hunt begins (build.md 27): on leaving the part of the second fire, or at its line on the way back (src/hunt.js). */
+export function beginHunt(run, events) {
+  if (taleOf(run).hunt !== 'pending') return false;
+  startHunt(run, events);
+  return true;
 }
 
 function startHunt(run, events) {
@@ -343,7 +370,8 @@ export function keepIsle(run) {
     parts[name] = { step: (here ? run.stepName : part.step) ?? null, anchor: part.anchor && { ...part.anchor }, done: !!part.done,
       story: structuredClone((here ? run.story : part.story) ?? {}), gates: structuredClone((here ? run.gates : part.gates) ?? {}) };
   }
-  // Saved in a memory: it is kept as owed, not as half played; the save stands where the hero left for it.
+  // Saved in a memory: it is kept as owed, not as half played; the save stands where the hero left for it, in the
+  // part he left (the meadow for memory 1, the part of the second fire for memory 2).
   let part = run.part;
   const back = run.memoryBack, from = back?.part ?? 'meadow';
   if (run.part === 'terrace' && parts[from]) {

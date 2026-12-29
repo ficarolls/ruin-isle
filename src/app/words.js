@@ -78,6 +78,12 @@ export const LINES = {
   m2Four: story('ORRIN', 'Then I\'ll be four people. Go to sleep, boy.', ['m2Cold']),
   m2Cold: story('HALDEN', 'You\'re cold.', ['m2Busy']),
   m2Busy: story('ORRIN', 'I\'m busy.'),
+  // M2's lesson: the fall from the air on the shield he holds up.
+  m2Above: story('ORRIN', 'From above. I\'m taller than you.'),
+  m2Good: story('ORRIN', 'Good. Heavier.'),
+  m2Up: story('ORRIN', 'Up first. Then down.'),
+  m2Near: story('ORRIN', 'Down on it. Not near it.'),
+  m2Strike: story('ORRIN', 'Strike while you\'re up.'),
   // M3: the spark.
   m3Hurts: story('ORRIN', 'It hurts less without it.', ['m3What']),
   m3What: story('HALDEN', 'Master. What is that?', ['m3Part']),
@@ -195,6 +201,10 @@ export const LINES = {
   heart2: story('HEART', 'Let her run. She stood still long enough.'),
   heart3: story('HEART', 'Keep the fire, little lantern. I\'ll keep the road.'),
   stoneNotYet: story('FLICK', 'Not yet. She needs more fire.'),
+  // New lines for the author to read (isle-hearth): by the foot of the bridge of light, once for each number of fires.
+  bridgeFoot1: story('FLICK', 'Four fires, four stones. We have one.'),
+  bridgeFoot2: story('FLICK', 'Four fires, four stones. We have two.'),
+  bridgeFoot3: story('FLICK', 'Four fires, four stones. One to go.'),
   // The first glide let go high: the cloak opens again on a new hold of jump.
   cloakAgain: story('FLICK', 'Jump again! Open the cloak!'),
   // The cave (isle-cave plan §9).
@@ -356,6 +366,7 @@ export const MOOD_OF = {
   low: 'scared', death: 'idle', sea: 'sad', counter: 'proud', kindle: 'laugh', glide: 'laugh', clear: 'idle', hearth: 'idle',
   temple: 'idle', guardAngry: 'scared', heapUp: 'proud', firstLook: 'proud', goatHead: 'scared', help: 'proud', spark: 'idle', clueWe: 'sad', clueRoad: 'scared', clueFlame: 'sad', hearthEnd: 'proud',
   hearthKindle: 'proud', hearthBack: 'laugh', hearthRoof: 'laugh', hearthBook: 'laugh', cloakAgain: 'shout', wayHint: 'idle', lost: 'idle', stoneNotYet: 'sad',
+  bridgeFoot1: 'idle', bridgeFoot2: 'idle', bridgeFoot3: 'proud',
   ...FOREST_MOODS
 };
 /** Flick's mood for a line or an occasion. */

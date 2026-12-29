@@ -179,7 +179,8 @@ export function finishTarget(run) {
   let best = null, gap = Infinity;
   for (const e of run.enemies) {
     const d = distance(hero, e) - e.radius;
-    if (!targetable(e) || !big(run, e) || !stunned(e) || d > reach || d >= gap || !overlap(blowSpan(hero.y), e)) continue;
+    const lesson = e.type === 'orrin' && e.finishLesson && run.part === 'terrace' && run.story.n === 3 && run.story.phase === 'kneel';
+    if (!targetable(e) || !(big(run, e) || lesson) || !stunned(e) || d > reach || d >= gap || !overlap(blowSpan(hero.y), e)) continue;
     best = e;
     gap = d;
   }

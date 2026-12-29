@@ -186,3 +186,134 @@ test('after review: every owed line of a waiting exchange is kept; silence passe
   c.drop(line => line.who === 'flick' && !line.important);
   assert.equal(c.line.who, 'tavi');
 });
+
+test('quiet keeps the other speakers in mixed exchanges, including queued ones and a restored suffix', () => {
+  const t = createTalk();
+  t.say('spearFell', 0);
+  t.say('bowlOut', 0);
+  t.say('m3Tavi', 0);
+  t.silence(true);
+  assert.deepEqual(t.owed(), ['spearHis', 'bowlGet', 'm3Tavi', 'm3Know', 'm3Quiet']);
+  assert.equal(t.current.id, 'spearHis');
+  assert.equal(t.say('nibGone', 0), false);
+  const again = createTalk();
+  again.silence(true);
+  for (const id of ['spearBorrow', ...t.owed()]) again.say(id, 0, { only: true });
+  assert.deepEqual(again.owed(), t.owed());
+  again.tick(1, { hush: 'quiet' });
+  again.tick(2);
+  assert.ok(!again.owed().includes('bowlWhile'));
+  assert.equal(again.say('nibGone', 3), true);
+});
+
+test('actual captions and voice cues from the sword through the pause, Continue and the end of quiet', async t => {
+  const { createIsle } = await import('../src/app/isle.js');
+  const { createCaptions } = await import('../src/app/captions.js');
+  const { createRun } = await import('../src/sim.js');
+  const { endMemory, QUIET } = await import('../src/story.js');
+  const { readIsleSave } = await import('../src/app/save.js');
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const r = createRun({ level: 'isle', seed: 7 });
+  r.lit = ['meadow', 'forest', 'cave'];
+  Object.assign(r.tale, { phase: 'isle', memory: 3, hunt: 'done', huntFrom: 'forest' });
+  r.film = 'memory';
+  const map = new Map(), storage = { getItem: k => map.get(k) ?? null, setItem: (k, v) => map.set(k, v) };
+  const voices = [], words = [];
+  let page, captions;
+  function start() {
+    captions = createCaptions();
+    page = createIsle({ ui: { 'fall-card': {}, live: {} }, storage: () => storage, captions,
+      settings: () => ({ flick: 'often' }), cue(e) { if (e.type === 'voice') voices.push([captions.line.name, e.who]); } });
+    // The menu starts a background run. Continue starts the checkpoint again
+    // before a single tick of play (and resets the shared captions).
+    page.start(r);
+    captions.reset();
+    page.start(r);
+  }
+  function play(ticks) {
+    for (let n = 0; n < ticks; n++) {
+      r.tick++; r.tale.clock++;
+      page.tick(r, 1 / 60);
+      const line = captions.advance(1 / 60);
+      if (line && words.at(-1) !== line.name) words.push(line.name);
+    }
+  }
+  const save = () => { page.flush(); return readIsleSave(storage).owed; };
+  start();
+  page.events([{ type: 'say', line: 'm3Hurts', always: true }], r);
+  play(660);
+  page.events([{ type: 'say', line: 'm3Warm', always: true }], r);
+  play(470);
+  assert.deepEqual(words, ['m3Hurts', 'm3What', 'm3Part', 'm3Warm', 'm3Hello']);
+  assert.equal(captions.line, null);
+  r.film = null;
+  const events = [];
+  endMemory(r, events);
+  page.events(events, r);
+  play(90);
+  const final = ['m3Tavi', 'm3Know', 'm3Quiet'];
+  assert.deepEqual(save(), final);
+  start();
+  play(89);
+  assert.equal(captions.line, null);
+  assert.deepEqual(save(), final);
+  play(91);
+  assert.equal(captions.line.name, 'm3Tavi');
+  play(25);
+  assert.equal(captions.line.name, 'm3Know');
+  assert.deepEqual(save(), final.slice(2));
+  start();
+  assert.deepEqual(save(), final.slice(2));
+  page.events([{ type: 'say', line: 'nibGone', always: true }], r);
+  play(600);
+  assert.deepEqual(words.slice(5), final);
+  assert.deepEqual(save(), []);
+  assert.deepEqual(voices.map(([name]) => name), words);
+  assert.ok(voices.filter(([name]) => name === 'm3Hello' || final.includes(name)).every(([, who]) => who === 'flick'));
+  play(QUIET);
+  assert.equal(captions.line, null);
+  r.tale.mended = true;
+  r.tale.quietUntil = null;
+  page.events([{ type: 'say', line: 'mend' }], r);
+  play(900);
+  assert.deepEqual(words.slice(8), ['mend', 'mendThrew', 'mendKept', 'mendKnife']);
+});
+
+test('quiet purges held lines and notices, including always and old saved speech, without losing other speakers', async t => {
+  const { createIsle } = await import('../src/app/isle.js');
+  const { createRun } = await import('../src/sim.js');
+  const { ISLE_KEY, readIsleSave } = await import('../src/app/save.js');
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const r = createRun({ level: 'isle', seed: 7 });
+  Object.assign(r.tale, { phase: 'isle', backAt: 0, clock: 1 });
+  r.film = null;
+  const store = new Map(), storage = { getItem: k => store.get(k) ?? null, setItem: (k, v) => store.set(k, v) };
+  const voices = [];
+  const fresh = () => createIsle({ ui: { 'fall-card': {} }, storage: () => storage,
+    settings: () => ({ flick: 'often' }), cue(e) { if (e.type === 'voice') voices.push(e.who); } });
+  const page = fresh();
+  page.start(r);
+  page.events([{ type: 'say', line: 'spearFell' }, { type: 'ignite' }], r);
+  assert.deepEqual(page.talk.owed(), []);
+  r.tale.quietUntil = 5401;
+  page.events([{ type: 'say', line: 'bowlOut', always: true }], r);
+  page.tick(r, .01);
+  page.flush();
+  assert.deepEqual(readIsleSave(storage).owed, ['spearHis', 'bowlGet']);
+  r.tale.mended = true;
+  r.tale.quietUntil = null;
+  r.tale.clock = 6000;
+  for (let i = 0; i < 20; i++) page.tick(r, .75);
+  assert.deepEqual(voices, ['tavi', 'tavi']);
+  assert.equal(page.talk.current, null);
+
+  const saved = JSON.parse(store.get(ISLE_KEY));
+  saved.owed = ['m3Hello', 'spearHis', 'nibGone', 'm3Know', 'm3Quiet'];
+  store.set(ISLE_KEY, JSON.stringify(saved));
+  r.tale.mended = false;
+  r.tale.quietUntil = 6500;
+  const reload = fresh();
+  reload.start(r);
+  reload.flush();
+  assert.deepEqual(readIsleSave(storage).owed, ['spearHis', 'm3Know', 'm3Quiet']);
+});

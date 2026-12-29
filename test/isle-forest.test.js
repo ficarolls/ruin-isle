@@ -5,7 +5,7 @@ import { keepIsle } from '../src/story.js';
 import { floor } from '../src/levels/ground.js';
 import { LEVELS } from '../src/levels/index.js';
 import { worldOf, whole } from '../src/toys.js';
-import { BOUNDS, EMBER, FLOOR, GLADE, SPOTS, inBed, land } from '../src/levels/isle/forest/land.js';
+import { BOUNDS, ELDER, EMBER, FLOOR, GLADE, POOL, SPOTS, inBed, land } from '../src/levels/isle/forest/land.js';
 import { MUSHROOMS, RIDDLE } from '../src/levels/isle/forest/toys.js';
 import { ROOTS, SLEEP_ROOT, STATIONS, TORCHES, onBoard, points } from '../src/levels/isle/forest/antler.js';
 import { FOREST_LINES } from '../src/levels/isle/forest/words.js';
@@ -204,7 +204,7 @@ test('the ride, once won, is never played again: a defeat in part 2 or 3 begins 
   }
 });
 
-test('the forest as the second fire: its bowl burns once the light is taken, memory 2 is skipped, the plunge given, kept over a reload', () => {
+test('the forest as the second fire: its bowl burns once the light is taken, memory 2 plays (here skipped), the plunge given, kept over a reload', () => {
   const run = forestRun(5), s = run.story;
   // As the real way leaves him: the meadow's memory gave the counter, the burning tree the flame.
   Object.assign(run.arts, { counter: true });
@@ -223,7 +223,11 @@ test('the forest as the second fire: its bowl burns once the light is taken, mem
   const after = play(run, {}, 60);
   assert.ok(after.some(e => e.type === 'bowl' && e.state === 'lit'), 'lit once taken');
   assert.deepEqual(run.lit, ['meadow', 'forest']);
-  assert.equal(run.tale.memory, null, 'memory 2 skipped: no scene of it yet');
+  // Memory 2 begins on the terrace (isle-hunt); held power skips it, and he stands in the forest again.
+  assert.ok(after.some(e => e.type === 'memory' && e.n === 2 && e.begun), 'memory 2 begins');
+  play(run, { powerHeld: true }, 90);
+  assert.equal(run.part, 'forest');
+  assert.equal(run.tale.memory, null, 'memory 2 over');
   assert.equal(run.arts.plunge, true);
   assert.equal(isle.fireAt(run, 'forest')?.x, SPOTS.glade.x);
   const back = createRun({ level: 'isle', checkpoint: JSON.parse(JSON.stringify(keepIsle(run))) });
@@ -254,6 +258,18 @@ test('his bed is the board\'s rounded outline, level with the mound while he sle
   assert.ok(inBed(b.pose.x, b.pose.z));
   assert.ok(Math.abs(land(b.pose.x + 9.5, b.pose.z) - b.pose.y) < .3, 'the mound meets the board');
   assert.ok(Math.abs(b.pose.y - (FLOOR + 2.5)) < .05);
+  // Cross every side and the rounded corners, including the slopes between the half-metre grid samples.
+  for (let i = -72; i <= 72; i++) for (let j = -44; j <= 44; j++) {
+    const x = b.pose.x + i / 8, z = b.pose.z + j / 8;
+    const y = floor(run, x, z, b.pose.y + .3)?.y;
+    assert.ok(Math.abs(y - b.pose.y) < .3, `gap beside sleeping Antler at ${x},${z}: ${y}`);
+  }
+  // The seed 7 wanderer cut diagonally across the lip and walked under the sleeper.
+  put(run, -196.67, -226.84);
+  for (let i = 0; i < 90; i++) {
+    step(run, { x: -0.985, z: -0.175 });
+    assert.ok(run.hero.y > FLOOR + 2, `fell inside the bed at tick ${run.tick}`);
+  }
 });
 
 test('the forest\'s lines: a speaker each, 12 words at most', () => {
@@ -296,6 +312,25 @@ test('the great tree\'s root is walked up from the bank\'s lip round its trunk t
   }
   assert.equal(run.hero.on, 2902, `reached the bridge: on ${run.hero.on}, highest ${top.toFixed(1)}`);
   assert.equal(run.hero.hearts, run.hero.maxHearts, 'no fall on the way');
+});
+
+test('both edges of the west bridge carry a runner in both directions after the thorns burn', () => {
+  for (const dir of [-1, 1]) for (const z of [-210.9, -210, -209.1]) {
+    const run = forestRun(7), h = run.hero;
+    run.enemies = [];
+    run.world.broken.push(2030, 2031);
+    run.world.rev++;
+    run.solids = isle.solids(run);
+    // Start on either landing, clear of the brazier on the east deck.
+    put(run, dir > 0 ? -140.3 : -123.7, z, 30, dir, 0);
+    const supports = new Set();
+    for (let i = 0; i < 135; i++) {
+      step(run, { x: dir, z: 0, run: true });
+      supports.add(h.on);
+      assert.equal(h.y, 30, `fell at ${h.x},${h.z}`);
+    }
+    assert.deepEqual([...supports], dir > 0 ? [2903, 2902, 2901] : [2901, 2902, 2903]);
+  }
 });
 
 /** Walks the hero along `line` (world points) with plain direction input; gives the index of the last point reached. */
@@ -344,7 +379,7 @@ test('the forest is a chain of rooms: every way is walked both ways, at its midd
   }
 });
 
-test('whoever comes down on the closed wood slides into a room: 200 landings, none stranded', async () => {
+test('whoever comes down on the closed wood slides into a room or off it: 200 landings, none stranded', async () => {
   const { RIM, outside } = await import('../src/levels/isle/forest/rooms.js');
   const rand = (() => { let s = 7; return () => (s = (s * 16807) % 2147483647) / 2147483647; })();
   let landings = 0, stranded = [], shoved = [];
@@ -356,8 +391,8 @@ test('whoever comes down on the closed wood slides into a room: 200 landings, no
     const run = forestRun(3);
     put(run, x, z, g + 6);
     Object.assign(run.hero, { air: 1, vy: 0, on: null, top: g + 6 });
-    // Down off the slope and the wings: in a room.
-    const off = () => outside(run.hero.x, run.hero.z) <= .3;
+    // Down off the slope and the wings: in a room, or (down the sheet's fold toward the Hearth) off the wood's land.
+    const off = () => outside(run.hero.x, run.hero.z) <= .3 || land(run.hero.x, run.hero.z) === null;
     for (let t = 0; t < 60 * 60 && !off() && run.status === 'play'; t++) {
       const was = { x: run.hero.x, z: run.hero.z }, ev = step(run, {});
       // Nobody is moved more than half a metre in a tick by the rules (a slide, a settle); the sea's return excepted.
@@ -477,6 +512,61 @@ test('every hand-placed point of the forest stands in a room or a way (or on a d
   assert.deepEqual(off, []);
 });
 
+test('a fall from the upper spiral leaves a way round the dry root to the bank', async () => {
+  const { createInspector } = await import('../src/lab/inspect.js');
+  for (const degrees of [0, -6, 6]) {
+    const run = forestRun(7), h = run.hero;
+    // Nine ticks into the fall. Turn towards the bank while still airborne.
+    put(run, -126.13761, -217.10145, 26.65978, .86446, .5027);
+    Object.assign(h, { vx: 4.75453, vy: -3, vz: 2.76485, air: 9, on: null, ramp: run.tuning.hero.ramp });
+    const inspect = createInspector(run), a = Math.atan2(-.33924922, .94069653) + degrees * Math.PI / 180;
+    const runOut = { x: Math.sin(a), z: Math.cos(a), run: true };
+    for (let i = 0; i < 193; i++) {
+      const { x, z } = h;
+      const input = i < 14 ? { x: .84395824, z: .53640888 } : i < 97 ? runOut : i < 108 ? {} : { z: 1, run: true };
+      inspect.look(step(run, input));
+      if (i === 56) assert.equal(h.y, FLOOR, 'landed beside the root');
+      assert.ok(Math.hypot(h.x - x, h.z - z) < .2, 'no sideways shove through the root');
+    }
+    assert.deepEqual(inspect.faults, []);
+    assert.ok(h.z > -203, 'back on the bank');
+  }
+});
+
+test('a wader can run past the end of the bank root without entering it or being shoved', async () => {
+  const { createInspector } = await import('../src/lab/inspect.js');
+  const run = forestRun(7);
+  // From rest in the water below the blue lamps, along the lip of the spiral.
+  put(run, -134.95837923701572, -208.3547383651974, 11.380087186155938);
+  const inspect = createInspector(run), h = run.hero;
+  let longest = 0;
+  for (let i = 0; i < 44; i++) {
+    const { x, z } = h;
+    inspect.look(step(run, { x: -.8085495460786982, z: -.5884281022656304, run: true }));
+    longest = Math.max(longest, Math.hypot(h.x - x, h.z - z));
+  }
+  assert.deepEqual(inspect.faults, []);
+  assert.ok(longest <= run.tuning.hero.sprint / 60 + 1e-6, `shoved ${longest} m`);
+  assert.ok(h.x < -138 && h.z < -211, 'past the root');
+});
+
+test('a wader keeps his chest clear and can leave the pocket beside the walk-up root', () => {
+  for (let x = POOL.x0; x <= POOL.x1; x += .25) for (let z = POOL.z0; z <= POOL.z1; z += .25) {
+    assert.ok(land(x, z) + 1.2 > POOL.water, `submerged at ${x},${z}`);
+  }
+  for (const order of [{ x: -1 }, { z: 1 }]) {
+    const run = forestRun(7);
+    put(run, -138.26, -212.85);
+    const h = run.hero;
+    for (let i = 0; i < 100; i++) {
+      step(run, order);
+      assert.ok(h.y + 1.2 > POOL.water);
+      assert.ok(Math.hypot(h.x - h.px, h.z - h.pz) < .2, 'no reset to a safe spot');
+    }
+    assert.ok(order.x ? h.x < -143.26 : h.z > -207.85, `stuck by the root at ${h.x},${h.z}`);
+  }
+});
+
 test('the great tree: its ramp keeps 2 m of walking width from the bark out, and a drop off the bridge beside it lands where one can walk away', async () => {
   const { RAMP, rampAt, GREAT_TREE } = await import('../src/levels/isle/forest/land.js');
   const hero = forestRun().tuning.hero.radius;
@@ -553,6 +643,26 @@ test('the rims hold foes in: one thrown out into the wings walks back in, and a 
   }
 });
 
+for (const running of [false, true]) {
+  test(`the Elder's 225° root shoulder lets him return ${running ? 'at a run' : 'without input'}`, async () => {
+    const { outside } = await import('../src/levels/isle/forest/rooms.js');
+    const run = forestRun(7), h = run.hero;
+    run.enemies = [];
+    // On the return from the north rim, just before the root widens from 12.2 to 12.8 m.
+    put(run, -178.81, -280.72, FLOOR);
+    assert.ok(outside(h.x, h.z) > 0);
+    for (let i = 0; i < 360 && outside(h.x, h.z) > 0; i++) {
+      const { x, z } = h, dx = x - ELDER.x, dz = z - ELDER.z, d = Math.hypot(dx, dz);
+      step(run, running ? { x: -dz / d, z: dx / d, run: true } : {});
+      assert.ok(Math.hypot(h.x - ELDER.x, h.z - ELDER.z) >= ELDER.r + run.tuning.hero.radius - .0001);
+      // At most the slide (5 m/s) plus the run (8 m/s) in a tick.
+      assert.ok(Math.hypot(h.x - x, h.z - z) <= (running ? 13 : 5) / 60 + .0001);
+    }
+    assert.equal(outside(h.x, h.z), 0, `still outside at ${h.x}, ${h.z}`);
+    assert.equal(run.part, 'forest');
+  });
+}
+
 test("walked over the Elder's ground mushroom toward him, the hop never sets him down inside his roots (no shove out of them)", () => {
   for (const [x, z, fx, fz] of [[-152, -268.4, -1, 0], [-150, -262, -.7, -.7]]) {
     const run = forestRun();
@@ -567,10 +677,22 @@ test("walked over the Elder's ground mushroom toward him, the hop never sets him
   }
 });
 
-test('the giants and root walls written in giants.js are the ones land.js places, to the bit (tools/forest-giants.mjs)', async () => {
-  const { reckon } = await import('../tools/forest-giants.mjs');
-  const { BAKED } = await import('../src/levels/isle/forest/giants.js');
-  assert.equal(JSON.stringify(await reckon()), JSON.stringify(BAKED), 'run node tools/forest-giants.mjs');
+// giants.js is the list, not a cache of the placing (the driver, 28 Dec): the rooms, free widths, turned looks, landings,
+// the eye's cases and the pictures were won on it, so no tree moves because the ground beside a road changed. What it
+// must keep is held here; tools/forest-giants.mjs is for new trees only.
+test('every giant in the written list stands on land, in no way, wholly in a room or behind its wings, and off the fold one slides down', async () => {
+  const { GIANTS, sheetFold, trunkWall } = await import('../src/levels/isle/forest/land.js');
+  const { WINGS, depth, inWay, outside } = await import('../src/levels/isle/forest/rooms.js');
+  const bad = [];
+  for (const [i, [x, z, r]] of GIANTS.entries()) {
+    const wall = trunkWall(r), why = [];
+    if (land(x, z) === null) why.push('no land');
+    if (inWay(x, z, wall)) why.push('in a way');
+    if (!(depth(x, z) >= wall + .5 || outside(x, z) - wall >= WINGS)) why.push('on a rim or in the wings');
+    if (sheetFold(x, z)) why.push('on the fold');
+    if (why.length) bad.push([i, x, z, why.join(', ')]);
+  }
+  assert.deepEqual(bad, []);
 });
 
 test("the riddle's fire costs the clever one heart at most: a second's grace, a step out of it, then rest (the driver, 28 Dec)", () => {
@@ -587,4 +709,43 @@ test("the riddle's fire costs the clever one heart at most: a second's grace, a 
     play(run, {}, 60 * 5);
     assert.ok(before - run.hero.hearts <= 1, `seed ${seed}: the fire took ${before - run.hero.hearts} hearts`);
   }
+});
+
+test("the closed wood's outer fold (the sheet seen from outside, sheet.js): whoever lands on it slides off, outward, and no one walks or runs up it from the Hearth", async () => {
+  const { sheetFold } = await import('../src/levels/isle/forest/land.js');
+  const { outside } = await import('../src/levels/isle/forest/rooms.js');
+  const rand = (() => { let s = 11; return () => (s = (s * 16807) % 2147483647) / 2147483647; })();
+  const stranded = [], shoved = [];
+  let landings = 0;
+  for (let tries = 0; landings < 80 && tries < 40000; tries++) {
+    // (Not on the box's very edge, where the next part's wall stands.)
+    const x = BOUNDS.x0 + 2 + rand() * (BOUNDS.x1 - BOUNDS.x0 - 2.5), z = BOUNDS.z0 + 2 + rand() * (-160 - BOUNDS.z0), g = land(x, z);
+    if (g === null || !sheetFold(x, z)) continue;
+    landings++;
+    const run = forestRun(5);
+    put(run, x, z, g + 4);
+    Object.assign(run.hero, { air: 1, vy: 0, on: null, top: g + 4 });
+    // Off the fold: out of the forest's box, in the sea's return, or (where it folds toward one) in a room or way.
+    const off = () => run.part !== 'forest' || land(run.hero.x, run.hero.z) === null || outside(run.hero.x, run.hero.z) <= .3;
+    for (let t = 0; t < 60 * 20 && !off() && run.status === 'play'; t++) {
+      const was = { x: run.hero.x, z: run.hero.z }, ev = step(run, {});
+      const moved = Math.hypot(run.hero.x - was.x, run.hero.z - was.z);
+      if (moved > .5 && !ev.some(e => e.type === 'back') && run.hero.state !== 'fallen') shoved.push([x, z, run.hero.x, run.hero.z, moved].map(n => Math.round(n * 10) / 10));
+    }
+    if (run.status === 'play' && !off()) stranded.push([x, z, run.hero.x, run.hero.z].map(n => Math.round(n)));
+  }
+  assert.equal(landings, 80);
+  assert.deepEqual(stranded, []);
+  assert.deepEqual(shoved, []);
+  // Where the Hearth's high ground meets the wood's at its own height (x -72, z -280 to -310): walked and run into for
+  // 4 s, the fold sends him back; he never gets 2 m in.
+  const deepest = [];
+  for (let z = -282; z >= -308; z -= 4) for (const order of [{ x: -1 }, { x: -1, run: true }, { x: -1, z: .4, run: true }]) {
+    const run = forestRun(5);
+    put(run, -69, z, undefined, -1, 0);
+    let least = run.hero.x;
+    for (let t = 0; t < 240; t++) { step(run, order); least = Math.min(least, run.hero.x); }
+    if (least < BOUNDS.x1 - 2) deepest.push([z, order.run ? 'run' : 'walk', Math.round(least * 10) / 10]);
+  }
+  assert.deepEqual(deepest, []);
 });

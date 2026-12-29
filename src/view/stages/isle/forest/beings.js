@@ -3,11 +3,12 @@
 import * as THREE from 'three';
 import { clone as cloneSkinned } from 'three/addons/utils/SkeletonUtils.js';
 import { EMBER, FLOOR, GLADE, PIP, land } from '../../../../levels/isle/forest/land.js';
-import { ROOTS, TORCHES, points } from '../../../../levels/isle/forest/antler.js';
+import { BOARD_ID, ROOTS, TORCHES, points } from '../../../../levels/isle/forest/antler.js';
 import { sample } from '../../../../levels/isle/forest/antlerPath.js';
 import { GLOW_FLAME, auraMaterial } from '../../../flick.js';
 import { HOURS } from '../mood.js';
 import { shared } from '../../../light.js';
+import { BARK_WINDOW } from '../../../glows.js';
 import { GLADE_DRY } from '../../../../levels/isle/forest/toys.js';
 
 export const ANTLER_PROPS = {
@@ -74,20 +75,20 @@ function stageOf(run, blocked = sideOf?.blocked ?? (() => false)) {
   const flick = at(k, .35 - .4), white = at(k, .35 + .4, -.15);
   return {
     h, o, D, S, M, flick, white,
-    // Peek: on the hollow from beside Tavi, at the height of his face.
-    hollowEye: at(-.4, .7, -.05),
+    // Open over his clear shoulder. On the other side the shaft of the spear on his
+    // back cuts right across the hollow and Flick, even when the camera itself is free.
+    hollowEye: at(-.45, .85 * sideOf.side, .08),
     // StepOut: the two flames from behind Tavi's shoulder, the trunk and its hollow behind them.
-    twoEye: at(-.5, 1.25, .2),
+    twoEye: at(-.5, 1.1 * sideOf.side, .2),
     // LookOver: over Flick's shoulder onto the White Flame looking him over.
     // (from the tree's side, so Flick stands at the frame's edge and Tavi watches behind the White Flame)
     lookEye: { x: flick.x - S.x * .9 + D.x * .35, y: y + .1, z: flick.z - S.z * .9 + D.z * .35 },
     // TurnBack: over the White Flame's turned back onto Flick's face as he is snubbed.
     backEye: { x: white.x + S.x * 1.1 - D.x * .7, y: y + .1, z: white.z + S.z * 1.1 - D.z * .7 },
-    // Bow: low beside the White Flame (the bark leaves no room behind it), up at Tavi's face as it bows to him.
-    bowEye: { x: white.x + S.x * 1.3 + D.x * .1, y: h.y + 1.1, z: white.z + S.z * 1.3 + D.z * .1 },
-    // IntoBlade and the lift: from his side at the height of his chest, the whole blade over his head in the picture
-    // (lower, the grass and the mushrooms' stems stood before him).
-    liftEye: at(1, 2.6, -.2),
+    // Look past his shoulder so the bow falls against the dark bark and
+    // Flick clears the bright mushroom. Cut wider for the whole lit blade.
+    bowEye: at(-.75, 2.65, .05),
+    liftEye: at(.75, 2.65, .55),
     hand: at(.35, .25, -.35),
     tip: at(.3, 0, 1.15)
   };
@@ -98,7 +99,8 @@ function flameAt(run, t) {
   const st = stageOf(run), { o, h } = st, face = (from, to) => Math.atan2(to.x - from.x, to.z - from.z);
   const atFlick = face(st.white, st.flick), atTavi = face(st.white, h), i = beatAt(t), [from, clip, long] = BEATS[i];
   const next = BEATS[i + 1]?.[0] ?? SCENE.end, k = (t - from) / Math.max(.01, next - from), time = Math.min(long, (t - from) * (long / Math.max(.01, next - from)));
-  const inHollow = { x: o.x, y: o.y - .3, z: o.z };
+  // The bark is faceted. Keep the face just outside the lip on every approach.
+  const inHollow = { x: o.x + o.fx * .2, y: o.y - .3, z: o.z + o.fz * .2 };
   // Turned to Flick, but open to the eye of the beat (a three-quarter face, never edge-on).
   const toward = eye => face(st.white, lerp3(st.flick, eye, .45));
   let p = st.white, yaw = atFlick, size = 1;
@@ -131,7 +133,7 @@ function flickAt(run, t) {
 }
 
 /** The eye and lens of each beat: wide screens the shore meeting's 36 mm, tall ones 50 (more of the body in a narrow frame). */
-const LENS = { wide: { hollow: 36, two: 34, look: 40, back: 40, bow: 34, lift: 30 }, tall: { hollow: 50, two: 46, look: 54, back: 54, bow: 46, lift: 42 } };
+const LENS = { wide: { hollow: 32, two: 30, look: 40, back: 40, bow: 44, lift: 46 }, tall: { hollow: 50, two: 46, look: 54, back: 54, bow: 65, lift: 70 } };
 
 /**
  * The scene of the power, a held shot for each beat (cut, softened over a tenth of a second): the hollow, the two
@@ -154,11 +156,17 @@ export function flameShot(run, rig, at, real, calm, blocked = () => false) {
   const lens = LENS[rig.camera.aspect < 1 ? 'tall' : 'wide'], mid = (a, b, up = 0) => ({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 + up, z: (a.z + b.z) / 2 });
   let eye, look, mm;
   if (t < SCENE.out) { eye = st.hollowEye; look = { x: st.o.x, y: st.o.y - .2, z: st.o.z }; mm = lens.hollow; }
-  else if (t < SCENE.look) { eye = st.twoEye; look = mid(st.flick, f, -.05); mm = lens.two; }
+  else if (t < SCENE.look) { eye = st.twoEye; look = mid(st.flick, f, .10); mm = lens.two; }
   else if (t < SCENE.turn) { eye = st.lookEye; look = { x: st.white.x, y: st.white.y + .05, z: st.white.z }; mm = lens.look; }
   else if (t < SCENE.bow) { eye = st.backEye; look = { x: st.flick.x, y: st.flick.y + .05, z: st.flick.z }; mm = lens.back; }
   else if (t < SCENE.blade) { eye = st.bowEye; look = mid(st.white, { x: st.h.x, y: st.h.y + 1.45, z: st.h.z }); mm = lens.bow; }
-  else { eye = st.liftEye; look = { x: st.h.x + st.D.x * .2, y: st.h.y + 1.65, z: st.h.z + st.D.z * .2 }; mm = lens.lift; }
+  else {
+    eye = st.liftEye;
+    look = { x: st.h.x + st.D.x * .47, y: st.h.y + 1.4, z: st.h.z + st.D.z * .47 };
+    // The blade points across the picture. Keep its horizontal clearance
+    // when a narrow screen would otherwise cut off the tip.
+    mm = Math.max(lens.lift, THREE.MathUtils.radToDeg(2 * Math.atan(.4 / rig.camera.aspect)));
+  }
   rig.shot.at.set(eye.x, eye.y, eye.z);
   rig.shot.to.set(look.x, look.y, look.z);
   rig.shot.lens = mm;
@@ -173,8 +181,15 @@ export function flameHeroPose(run, at, mix) {
   const s = run.part === 'forest' ? run.story : null;
   if (s?.flame !== 'scene') return null;
   const t = sceneTime(s, mix), st = stageOf(run), yaw = Math.atan2(st.D.x, st.D.z), flick = flickAt(run, t);
-  // The lift itself is the look's (the hand turns the blade up, `look.raise`); the body stands.
-  return { yaw, weapon: 'sword', clip: 'Idle', moment: (t / 2.4) % 1, ...flick ? { flick } : {} };
+  // Dress this picture directly. The forest scenery updates after the hero,
+  // and the meadow can still own the shore while Tavi stands at the tree.
+  // Bring his hand forward as the bow ends, then let the light grow up
+  // the blade. Hold the same grip through the last beat.
+  const lifting = t >= SCENE.blade - .25;
+  const raise = ease((t - SCENE.blade + .25) / (SCENE.top - SCENE.blade + .25));
+  return { yaw, weapon: 'sword', clip: lifting ? 'Cheer' : 'Idle',
+    moment: lifting ? .16 * raise : (t / 2.4) % 1,
+    look: { raise, blade: ease((t - SCENE.top + .1) / .4) }, ...flick ? { flick } : {} };
 }
 
 /**
@@ -287,12 +302,8 @@ void main() {
     action = next;
     clip = name;
   };
-  // The scene's look of the hero (view.js stage.shore, as the shore lifts its shard): the burning blade lifted over
-  // his head from SCENE.top, his eyes on it.
-  const look = { raise: 0, blade: 0 };
   return {
     group,
-    get look() { return look.raise > .001 ? look : null; },
     update(run, s) {
       const o = hollowOf(run), now = performance.now() / 1000;
       hollow.position.set(o.x, o.y - .55, o.z);
@@ -314,9 +325,8 @@ void main() {
       const scene = run.part === 'forest' && s.flame === 'scene';
       // Before the scene the flame sits unseen in the fire of the hollow; after it, it is in the blade.
       person.visible = scene;
-      if (!scene) { clip = null; look.raise = look.blade = 0; return; }
+      if (!scene) { clip = null; return; }
       const t = sceneTime(s), f = flameAt(run, t);
-      look.raise = look.blade = ease((t - SCENE.top + .1) / .4);
       person.visible = f.size > .01;
       person.position.set(f.x, f.y, f.z);
       person.rotation.set(0, f.yaw, 0);
@@ -490,26 +500,63 @@ export function makeRise(toon) {
  *  him (a quarter of it), so his wind-ups read against the grey land (he is alive under it). */
 const DUST = `
 if (uAsh.x > 0.) diffuseColor.rgb = mix(diffuseColor.rgb, vec3(dot(diffuseColor.rgb, vec3(.30, .55, .15))) * vec3(.82, .86, .98), .25);`;
+// The moss curls up at the end of the board. Use the triangle's slope:
+// the smooth shading normal blends this steep lip into the walkable top.
+const MOSS_LIP = `
+if (uSleep > .5) {
+  vec3 face = normalize(cross(dFdx(vAt), dFdy(vAt)));
+  if (gl_FrontFacing && face.y >= 0. && face.y < .45 && dot(face.xz, v.xz) > .5 && vAt.y > uBoardTop) {${BARK_WINDOW}}
+}`;
 function toonFor(o, toon, uniforms, key, see = false, alive = false) {
   const name = o.material.name, dust = alive ? DUST : '';
   // His moss keeps its own colour in the unlit forest (he is alive, not the land): the stain of ash round his wounds
   // while he is sick, and a warm green once he is healed.
-  if (name === 'Turf') return toon({ key: `${key}-turf`, map: o.material.map, uniforms, see, ash: false, head: 'varying float vAshes; uniform float uSick;\n',
-    vertexHead: 'attribute float _ash;\n', vertex: 'vAshes = _ash;\n',
-    albedo: `diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.62, .60, .63) * (.8 + .4 * diffuseColor.g), vAshes * .8 * uSick);
-diffuseColor.rgb *= mix(vec3(1.06, 1.04, .9), vec3(.92, .95, 1.), uSick);` + dust });
-  if (name === 'Props') return toon({ key: `${key}-props`, vertexColors: true, uniforms, see, ...ANTLER_PROPS, ...alive ? { ash: false, albedo: ANTLER_PROPS.albedo + dust } : {} });
-  return toon({ key: `${key}-${o.name}`, map: o.material.map, color: o.material.map ? 0xffffff : o.material.color, uniforms, see, ...alive ? { ash: false, albedo: dust } : {} });
+  if (name === 'Turf') {
+    const turf = toon({ key: `${key}-turf`, map: o.material.map, uniforms, see, ash: false,
+      head: 'varying float vAshes; uniform float uSick;\n' + (alive ? 'uniform float uSleep; uniform float uBoardTop;\n' : ''),
+      vertexHead: 'attribute float _ash;\n', vertex: 'vAshes = _ash;\n',
+      albedo: `diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.62, .60, .63) * (.8 + .4 * diffuseColor.g), vAshes * .8 * uSick);
+diffuseColor.rgb *= mix(vec3(1.06, 1.04, .9), vec3(.92, .95, 1.), uSick);` + dust + (alive ? MOSS_LIP : '') });
+    if (alive) turf.userData.sightCut = true;
+    return turf;
+  }
+  if (name === 'Props') {
+    // The sleeping board can be crossed right through a torch post. Open only
+    // the part of the post in front of Tavi, keeping the turf under his feet.
+    const post = toon({ key: `${key}-props`, vertexColors: true, uniforms, see, ...ANTLER_PROPS, ...alive ? {
+      ash: false, head: ANTLER_PROPS.head + 'uniform float uSleep;\n',
+      albedo: ANTLER_PROPS.albedo + dust + `
+if (uSleep > .5) {
+  vec3 toHero = uSee.xyz - cameraPosition;
+  vec3 ray = toHero / max(.01, length(toHero));
+  vec3 local = vAt - cameraPosition;
+  float along = dot(local, ray);
+  float off = length(local - ray * along);
+  float cut = (1. - smoothstep(.85, 1.1, off)) * (1. - smoothstep(.0, .25, along - length(toHero)));
+  if (hash1(floor(gl_FragCoord.xy)) < cut) discard;
+}`
+    } : {} });
+    if (alive) {
+      post.userData.sightCut = true;
+      post.userData.eyePass = true;
+    }
+    return post;
+  }
+  const body = toon({ key: `${key}-${o.name}`, map: o.material.map, color: o.material.map ? 0xffffff : o.material.color, uniforms, see,
+    ...alive ? { ash: false, head: 'uniform float uSleep;\n', albedo: dust + `\nif (uSleep > .5) {${BARK_WINDOW}}` } : {} });
+  if (alive) body.userData.sightCut = true;
+  return body;
 }
 
 const LOOPS = new Set(['Sleep', 'Idle', 'Walk', 'Run', 'Rest', 'Tired', 'Kneel', 'Charge']);
 
 /** Old Antler: his model at his root, playing the clip the rules play, at the rules' time (antler.js). */
 export function makeAntler(gltf, toon) {
-  const uniforms = { uSick: { value: 1 }, uBurnt: { value: new THREE.Vector3() } };
+  const uniforms = { uSick: { value: 1 }, uBurnt: { value: new THREE.Vector3() }, uSleep: { value: 0 }, uBoardTop: { value: 0 } };
   const model = cloneSkinned(gltf.scene), spin = new THREE.Group(), group = new THREE.Group();
   model.traverse(o => {
     if (!o.isMesh) return;
+    if (o.material.name === 'Turf') o.userData.boardSurface = BOARD_ID;
     // A great foe: seen through where he stands between the eye and the hero (src/camera.js `near`).
     o.material = toonFor(o, toon, uniforms, 'forest-antler', true, true);
     o.castShadow = o.receiveShadow = true;
@@ -525,6 +572,9 @@ export function makeAntler(gltf, toon) {
     group,
     update(run, s) {
       const st = s.antler, root = st.root;
+      uniforms.uSleep.value = st.mode === 'sleep' && run.part === 'forest' && s.flame !== 'scene' ? 1 : 0;
+      // Keep the whole walkable surface, including its .23 m hump and .02 m pose tolerance.
+      uniforms.uBoardTop.value = s.board.pose.y + .25;
       group.position.set(root.x, root.y, root.z);
       group.rotation.y = root.yaw;
       const clip = clips[st.clip] ?? clips.Idle;

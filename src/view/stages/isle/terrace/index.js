@@ -4,6 +4,9 @@ import * as THREE from 'three';
 import { TERRACE, TOWARD } from '../../../../levels/isle/terrace/index.js';
 import { buildCage, cageShot } from './cage.js';
 import { HOURS } from '../mood.js';
+import { buildWinters, winterHour } from './winters.js';
+import { buildSpark, sparkShot, sparkPose, sparkNight } from './spark.js';
+import { wintersFrame } from '../../../../levels/isle/terrace/winters.js';
 
 const morning = HOURS[1];
 
@@ -24,16 +27,48 @@ export const MEMORY = {
   moteColor: [2.2, 1.6, .8]
 };
 
-const eyeAt = new THREE.Vector3(), lookAt = new THREE.Vector3();
+/** Memory 2's winter dusk (winters.js). */
+const WINTER = winterHour(MEMORY, TOWARD);
+const NIGHT = sparkNight(WINTER);
+const MEMORY_HOURS = { 1: MEMORY, 2: WINTER, 3: NIGHT, 4: HOURS[4] };
+
+const eyeAt = new THREE.Vector3(), lookAt = new THREE.Vector3(), v = new THREE.Vector3();
+// The frame rule of src/camera.js (the forest's eye): he stays in the middle 80 % of the picture, feet and head (held
+// at 75 %: the eye eases toward its aim over some frames, and his walk swings his feet).
+const probe = new THREE.PerspectiveCamera(), want = new THREE.Vector3(), tried = new THREE.Vector3();
+function keepInFrame(at, aspect, lens) {
+  probe.aspect = aspect; probe.fov = lens; probe.updateProjectionMatrix();
+  probe.position.copy(eyeAt);
+  const out = to => {
+    probe.lookAt(to); probe.updateMatrixWorld();
+    return [0, .95, 1.8].some(up => { v.set(at.x, at.y + up, at.z).project(probe); return Math.abs(v.x) > .75 || Math.abs(v.y) > .75 || v.z > 1; });
+  };
+  if (!out(lookAt)) return;
+  // The look turns toward his middle only as far as needed (found by halving), so the shot keeps what it can.
+  want.set(at.x, at.y + .95, at.z);
+  let lo = 0, hi = 1;
+  for (let k = 0; k < 8; k++) { const mid = (lo + hi) / 2; if (out(tried.copy(lookAt).lerp(want, mid))) lo = mid; else hi = mid; }
+  lookAt.lerp(want, hi);
+}
+// Memory 2's eye at rest (see shot): how long the hand has been still, where the hero stood, and the eye's turn round him.
+const rest = { still: 0, x: null, z: null, turn: 0 };
+let winterLights = null, spark = null;
 
 export const terraceView = {
   name: 'terrace',
-  files: ['orrin'],
+  // keeper.glb (the hero's body here, loaded anyway) also makes memory 2's three keepers who leave (winters.js).
+  files: ['orrin', 'keeper'],
   // A memory is played as Halden (story.md, "Воспоминания"): the Keeper's model, not Tavi's.
   bodies: ['keeper'],
   body: run => run.part === 'terrace' ? 'keeper' : null,
   foes: { orrin: 1 },
-  heroPose: run => run.part === 'terrace' && run.story.n === 4 ? { adult: true, weapon: 'sword' } : null,
+  heroPose(run, at, mix, hero) {
+    if (run.part !== 'terrace') return null;
+    if (run.story.n === 4) return { adult: true, weapon: 'sword' };
+    if (run.story.n !== 3) return null;
+    spark?.hold(hero);
+    return sparkPose(run, mix);
+  },
   // The eye of the lesson: low over Halden's right shoulder, Orrin's face and sword in the middle.
   shot(run, rig, at, real, calm) {
     if (run.part === 'terrace' && run.story.n === 4) return cageShot(run, rig);
@@ -43,7 +78,28 @@ export const terraceView = {
       if (shot.memory) { shot.on = 0; shot.free = false; shot.memory = false; }
       return;
     }
-    const h = run.hero, dx = orrin.x - h.x, dz = orrin.z - h.z, d = Math.hypot(dx, dz) || 1, fx = dx / d, fz = dz / d;
+    if (run.story.n === 3) return sparkShot(run, rig, at, orrin, real, calm);
+    const h = run.hero, dx = orrin.x - h.x, dz = orrin.z - h.z, d = Math.hypot(dx, dz) || 1;
+    let fx = dx / d, fz = dz / d;
+    // Memory 2: once the hand has been still about a second, the eye turns slowly round Halden (over about 1.5 s, eased)
+    // until the gate stands behind Orrin, never more than 60 degrees from the line to Orrin. It holds that turn while
+    // the hand moves (it never turns against the hand) and lets it go only by turning further when still again.
+    if (run.story?.n === 2 && run.story.phase !== 'none') {
+      const dt = Math.min(.1, real || 0), moved = rest.x === null ? 0 : Math.hypot(h.x - rest.x, h.z - rest.z);
+      rest.x = h.x; rest.z = h.z;
+      rest.still = moved > .002 || h.air > 0 ? 0 : rest.still + dt;
+      if (run.tick - (run.story.at ?? run.tick) < 2) rest.turn = 0;
+      if (rest.still > 1) {
+        const g = wintersFrame().gate;
+        let want = Math.atan2(g.x - orrin.x, g.z - orrin.z) - Math.atan2(fx, fz);
+        want = Math.max(-1.05, Math.min(1.05, Math.atan2(Math.sin(want), Math.cos(want))));
+        rest.turn += (want - rest.turn) * Math.min(1, dt * 2.2);
+      }
+      if (rest.turn) {
+        const c = Math.cos(rest.turn), s = Math.sin(rest.turn), tx = fx * c + fz * s, tz = -fx * s + fz * c;
+        fx = tx; fz = tz;
+      }
+    }
     // The first two seconds: high behind Halden, down past Orrin to the island far below with its four fires, the two
     // of them in the picture from its first frame (the island alone over the balustrade hid who stood here); then
     // the eye comes down to his shoulder.
@@ -55,23 +111,59 @@ export const terraceView = {
       shot.lens = 44; shot.on = 1; shot.free = true; shot.memory = true;
       return;
     }
-    // Upright screens (a phone held tall) see less to the sides: the eye comes in behind him, a little further back.
-    const upright = typeof innerWidth === 'number' && innerHeight > innerWidth, side = upright ? .9 : 2.3, back = upright ? 3.6 : 2.9;
-    eyeAt.set(at.x - fx * back - fz * side, at.y + 1.6, at.z - fz * back + fx * side);
-    lookAt.set(orrin.x - fx * .9, at.y + 1.3, orrin.z - fz * .9);
+    // Upright screens (a phone held tall) see less to the sides: the eye comes in behind him, further back and higher,
+    // with a longer lens (as the shore's spark film does), so both men stand whole in the picture and neither is so
+    // near the eye that he draws faded.
+    const upright = rig.camera ? rig.camera.aspect < 1 : typeof innerWidth === 'number' && innerHeight > innerWidth;
+    const side = upright ? 1.45 : 2.3, back = upright ? 5.2 : 2.9, up = upright ? 2.5 : 1.6;
+    eyeAt.set(at.x - fx * back - fz * side, at.y + up, at.z - fz * back + fx * side);
+    const ahead = upright ? 1.5 : .9;
+    lookAt.set(orrin.x - fx * ahead, at.y + (upright ? .95 : 1.3), orrin.z - fz * ahead);
+    // Memory 2, while the old woman waits in the gate: the eye goes over whichever shoulder keeps Orrin out of the
+    // line to the gate, and looks a third of the way toward it, so she stands free in the picture.
+    const s2 = run.story?.n === 2 ? run.story : null;
+    if (s2 && (s2.phase === 'talk' || s2.phase === 'gone') && s2.gate === 'open') {
+      const g = wintersFrame().gate;
+      const apart = sign => {
+        const ex = at.x - fx * back - fz * side * sign, ez = at.z - fz * back + fx * side * sign;
+        const a = Math.atan2(orrin.x - ex, orrin.z - ez) - Math.atan2(g.x - ex, g.z - ez);
+        return Math.abs(Math.atan2(Math.sin(a), Math.cos(a)));
+      };
+      if (apart(-1) > apart(1)) eyeAt.set(at.x - fx * back + fz * side, at.y + up, at.z - fz * back - fx * side);
+      lookAt.lerp(v.set(g.x, at.y + 1.2, g.z), .35);
+    }
+    // Memory 2's eye stays over the terrace: with Halden at the balustrade it would stand outside, past the wall, the
+    // rail filling the picture. It comes in toward him until inside, and rises a little (he must stay in the picture).
+    if (s2) {
+      // (Never into his own face: it keeps at least half its way back, and he near the rail, the eye may stand at it.)
+      const inside = Math.max(TERRACE.r, Math.hypot(at.x - TERRACE.x, at.z - TERRACE.z) + .6), ox = eyeAt.x - at.x, oz = eyeAt.z - at.z;
+      let lo = 0, hi = 1;
+      if (Math.hypot(eyeAt.x - TERRACE.x, eyeAt.z - TERRACE.z) > inside) {
+        for (let i = 0; i < 12; i++) {
+          const m = (lo + hi) / 2;
+          if (Math.hypot(at.x + ox * m - TERRACE.x, at.z + oz * m - TERRACE.z) > inside) hi = m; else lo = m;
+        }
+        lo = Math.max(.55, lo);
+        eyeAt.set(at.x + ox * lo, eyeAt.y + (1 - lo) * .8, at.z + oz * lo);
+      }
+    }
+    const lens = upright ? 50 : 42;
+    if (s2) keepInFrame(at, rig.camera?.aspect ?? (typeof innerWidth === 'number' ? innerWidth / innerHeight : 16 / 9), lens);
     const k = shot.memory && !calm ? Math.min(1, (real || 0) * 5) : 1;
     shot.at.lerp(eyeAt, k);
     shot.to.lerp(lookAt, k);
-    shot.lens = 42;
+    shot.lens = lens;
     // The walk follows the eye shown: forward is where this eye looks (main.js moves by rig.yaw).
     rig.yaw = Math.atan2(shot.to.x - shot.at.x, shot.to.z - shot.at.z);
     shot.on = 1;
     shot.free = true;
     shot.memory = true;
   },
-  hour: run => run.part === 'terrace' ? (run.story.n === 4 ? HOURS[4] : MEMORY) : null,
+  hour: run => run.part === 'terrace' ? MEMORY_HOURS[run.story.n] ?? MEMORY : null,
   past: run => run.part === 'terrace',
-  build({ toon }) {
+  // Memory 2's warm sources: the open gate's gold, then the four bowls (winters.js); none in memory 1.
+  lights: run => run.part === 'terrace' && run.story.n === 3 ? spark?.lights() ?? [] : winterLights?.(run) ?? [],
+  build({ toon, renderer }, files = {}) {
     const group = new THREE.Group(), cage = buildCage(toon);
     // The temple whole, as it was: a floor of rings and joints round a gold inlaid sun, a balustrade on round
     // balusters, six whole columns carrying a ring of lintel, and the hall's wall behind Orrin.
@@ -153,9 +245,19 @@ diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.95, .66, .2), band);` }));
     [[-45.6, 46, -35.9], [-156, 14, -230], [156, 18, -230], [0, 4, -395]].forEach(([x, y, z], i) => fires.setMatrixAt(i, at.makeTranslation(x, y, z)));
     fires.frustumCulled = false;
     fires.visible = false;
+    const winter = buildWinters({ toon, renderer, keeper: files.keeper, stone, baluster });
+    winterLights = winter.lights;
+    const gift = spark = buildSpark();
+    // Memory 2 has its own balustrade, with a gap at its gate.
+    // and the red cloak is not hung over it: it would stand in the gate (and red is the hero's alone there).
+    const whole = [rail, base, balusters, ...cloth];
     return {
-      group: new THREE.Group().add(group, bread, fires, cage.group),
-      update(run) {
+      group: new THREE.Group().add(group, bread, fires, winter.group, gift.group, cage.group),
+      event(e, run) { winter.event(e, run); },
+      update(run, frame) {
+        winter.update(run, frame);
+        gift.update(run, frame);
+        for (const o of whole) o.visible = !winter.on;
         cage.update(run.part === 'terrace' ? run.story : null);
         group.visible = !cage.group.visible;
         fires.visible = run.part === 'terrace' && group.visible;

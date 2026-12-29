@@ -40,6 +40,10 @@ function coast() {
   play(r, 1, { powerHeld: true });
   play(r, 2);
   assert.ok(r.lit.includes('shore'));
+  assert.equal(r.story.n, 2);
+  const back = play(r, 60, { powerHeld: true });
+  assert.ok(back.some(e => e.type === 'memory' && e.n === 2 && e.over && e.skipped));
+  assert.equal(r.part, 'shore');
   return r;
 }
 function reload(r) {

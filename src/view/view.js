@@ -1,5 +1,6 @@
 // Puts the picture together: reads the state of the sim, never changes it.
 import * as THREE from 'three';
+import { drawnAt } from './solids.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { defaultWorld, shared, stone, toon, viewState } from './light.js';
@@ -460,12 +461,13 @@ export async function createView(canvas, rig, { quality = null, picture = 'auto'
   /** `live` is true only on the real render path of play; still shots, warm-ups and lab draws pass false. */
   function updatePicture(run, camera, mix, dt, real, calm, scale, detail = 1, live = false) {
     chooseBody(run);
-    hero.dress(stage.shore?.look ?? null);               // a scene's look of the hero (the shore), never the rules'
+    const pose = stage.heroPose?.(run, at, mix, hero);
+    hero.dress(pose?.look ?? stage.shore?.look ?? null);
     // The leap meets the brow in this picture. The King catches the Keeper's already posed hammer.
     const finishing = run.stepName === 'colossus' && run.enemies.some(e => e.type === 'colossus' && e.state === 'finish');
     viewState.calm = calm;
     if (finishing) foes.update(run, mix, dt, real, camera);
-    hero.update(run, at.x, at.y, at.z, dt, real, mix, stage.heroPose?.(run, at, mix, hero));
+    hero.update(run, at.x, at.y, at.z, dt, real, mix, pose);
     if (!finishing) foes.update(run, mix, dt, real, camera);
     hero.covered?.(!!(stage.camera?.coverActive?.(run) && stage.camera.cover(run, camera.position) ||
       [...foes.live.values()].some(f => f.type === 'colossus' && f.uniforms.uHiddenPiece.value >= 0)));
@@ -482,7 +484,8 @@ export async function createView(canvas, rig, { quality = null, picture = 'auto'
     // A stage whose sky follows the run (the isle's hour by its fires) names the mood it wants; a change blends.
     const wanted = stage.moodOf?.(run);
     // A mood marked `cut` (a memory's gold, and the hour it leaves for) comes at once, as a cut of a film.
-    if (wanted && wanted !== moodNow) { mood.set(wanted, moodNow && !wanted.cut && !moodNow.cut ? stage.moodBlend ?? 8 : 0); moodNow = wanted; }
+    // An hour may name its own blend in seconds (`blend`: the hunt's dark falls in 3).
+    if (wanted && wanted !== moodNow) { mood.set(wanted, moodNow && !wanted.cut && !moodNow.cut ? wanted.blend ?? stage.moodBlend ?? 8 : 0); moodNow = wanted; }
     stage.fade?.(camera.position, at, real);
     effects.finish(dt);
   }
@@ -737,115 +740,9 @@ export async function createView(canvas, rig, { quality = null, picture = 'auto'
         return names ? [found, what, hit?.uv ? [+hit.uv.x.toFixed(3), +hit.uv.y.toFixed(3)] : null] : found;
       });
     },
-    /**
-     * Lab only: what is drawn at body height AT each point ([x, z, y]): [mesh name, ways] or null. The point stands
-     * inside a drawn body (a way's first hit, four ways round at `at` m over y, is a back face; `ways` how many) or a
-     * drawn surface passes within `near` m of it (ways 4). For the places the rules close: a downward ray from inside a trunk sees nothing, its faces look out.
-     */
-    drawnAt(points, { at = 1, near = .3, open = [], fresh = false, fit = 0 } = {}) {
-      // The closed bodies' triangles in world space on a grid of 2 m cells, made once (`fresh` makes it again): a
-      // raycaster over the merged forest ran the page out. Open shells (`open`, by name) are left out: a sheet seen
-      // from behind is no body, and the land is judged by its own height.
-      const CELL = 2;
-      if (fresh || !seeing.tris) {
-        const NOT = /grass|water|sea|foam|flame|smoke|spark|fog|cloud|sky|life|effect|flower|bush|aura|glow|light|toys/i;
-        const tris = [], names = [], cells = new Map(), v = new THREE.Vector3(), m4 = new THREE.Matrix4(), inst = new THREE.Matrix4();
-        scene.updateMatrixWorld(true);
-        stage.group.traverseVisible(o => {
-          if (!o.isMesh || o.isSkinnedMesh || o.userData.isShadowTwin || NOT.test(o.name) || NOT.test(o.parent?.name ?? '')) return;
-          const what = o.name || o.parent?.name || 'mesh';
-          if (open.includes(what)) return;
-          const mat = Array.isArray(o.material) ? o.material[0] : o.material;
-          if (!mat || mat.transparent || mat.depthWrite === false) return;
-          const pos = o.geometry.attributes.position, index = o.geometry.index;
-          if (!pos) return;
-          const count = index ? index.count : pos.count, copies = o.isInstancedMesh ? o.count : 1;
-          for (let c = 0; c < copies; c++) {
-            m4.copy(o.matrixWorld);
-            if (o.isInstancedMesh) { o.getMatrixAt(c, inst); m4.multiply(inst); }
-            for (let i = 0; i + 2 < count; i += 3) {
-              const t = tris.length / 9;
-              let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity;
-              for (let k = 0; k < 3; k++) {
-                v.fromBufferAttribute(pos, index ? index.getX(i + k) : i + k).applyMatrix4(m4);
-                tris.push(v.x, v.y, v.z);
-                x0 = Math.min(x0, v.x); x1 = Math.max(x1, v.x); z0 = Math.min(z0, v.z); z1 = Math.max(z1, v.z);
-              }
-              names.push(what);
-              for (let cx = Math.floor(x0 / CELL); cx <= Math.floor(x1 / CELL); cx++) for (let cz = Math.floor(z0 / CELL); cz <= Math.floor(z1 / CELL); cz++) {
-                const key = cx * 100003 + cz;
-                let list = cells.get(key);
-                if (!list) cells.set(key, list = []);
-                list.push(t);
-              }
-            }
-          }
-        });
-        seeing.tris = { tris: new Float32Array(tris), names, cells };
-      }
-      const { tris, names, cells } = seeing.tris;
-      // The nearest triangle a horizontal ray from (x, y, z) along (dx, dz) meets within `far`: [distance, back face?, t].
-      const cast = (x, y, z, dx, dz, far) => {
-        let best = null;
-        const seen = new Set();
-        for (let s = 0; s <= far + CELL; s += CELL / 2) {
-          const key = Math.floor((x + dx * s) / CELL) * 100003 + Math.floor((z + dz * s) / CELL);
-          for (const t of cells.get(key) ?? []) {
-            if (seen.has(t)) continue;
-            seen.add(t);
-            const o = t * 9, ax = tris[o], ay = tris[o + 1], az = tris[o + 2];
-            const e1x = tris[o + 3] - ax, e1y = tris[o + 4] - ay, e1z = tris[o + 5] - az;
-            const e2x = tris[o + 6] - ax, e2y = tris[o + 7] - ay, e2z = tris[o + 8] - az;
-            // Moller-Trumbore with the ray (dx, 0, dz): p = d x e2.
-            const px = -dz * e2y, py = dz * e2x - dx * e2z, pz = dx * e2y;
-            const det = e1x * px + e1y * py + e1z * pz;
-            if (Math.abs(det) < 1e-12) continue;
-            const inv = 1 / det, tx = x - ax, ty = y - ay, tz = z - az;
-            const u = (tx * px + ty * py + tz * pz) * inv;
-            if (u < 0 || u > 1) continue;
-            const qx = ty * e1z - tz * e1y, qy = tz * e1x - tx * e1z, qz = tx * e1y - ty * e1x;
-            const w = (dx * qx + dz * qz) * inv;
-            if (w < 0 || u + w > 1) continue;
-            const d = (e2x * qx + e2y * qy + e2z * qz) * inv;
-            if (d <= 0 || d > far || best && d >= best[0]) continue;
-            // The face's normal e1 x e2 along the ray: a back face is met from inside.
-            const nx = e1y * e2z - e1z * e2y, nz = e1x * e2y - e1y * e2x;
-            best = [d, nx * dx + nz * dz > 0, t];
-          }
-          if (best && best[0] < s - CELL) break;
-        }
-        return best;
-      };
-      // Inside: a way's first hit is a back face of a closed body (16 m: the widest drawn body round a walked place is
-      // the Elder's foot, 14 m). Each answer: [name, ways of four] or null; fewer than three of four ways is told, a
-      // closed mesh that may be open after all. A surface within `near` answers at once.
-      // `fit`: WOULD HE FIT there (the player's own question at a closed place)? Not, when a closed body stands within
-      // `fit` m of the point at knee, waist or head height (16 ways round), or the point is inside one: then the name.
-      if (fit) {
-        const ROUND = Array.from({ length: 16 }, (_, k) => [Math.cos(k * Math.PI / 8), Math.sin(k * Math.PI / 8)]);
-        return points.map(([x, z, y]) => {
-          for (const h of [.5, 1, 1.6]) for (const [dx, dz] of ROUND) {
-            const hit = cast(x, y + h, z, dx, dz, fit);
-            if (hit) return [names[hit[2]], 4];
-          }
-          let backs = 0, name = null;
-          for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
-            const hit = cast(x, y + at, z, dx, dz, 16);
-            if (hit?.[1]) { backs++; name ??= names[hit[2]]; }
-          }
-          return backs ? [name, backs] : null;
-        });
-      }
-      return points.map(([x, z, y]) => {
-        let backs = 0, name = null;
-        for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
-          const hit = cast(x, y + at, z, dx, dz, 16);
-          if (!hit) continue;
-          if (hit[0] <= near) return [names[hit[2]], 4];
-          if (hit[1]) { backs++; name ??= names[hit[2]]; }
-        }
-        return backs ? [name, backs] : null;
-      });
+    /** Lab only: body contact or enclosure at each [x, z, y]. */
+    drawnAt(points, options) {
+      return drawnAt(stage.group, seeing, points, options);
     },
     /** A film that wants the wide shadow box (`metres`, half its side), or 0 for play's own. */
     filmShadow(metres) {
@@ -853,65 +750,90 @@ export async function createView(canvas, rig, { quality = null, picture = 'auto'
       filmReach = metres;
       boxFor(metres || reach);
     },
-    /** Lab only: the meshes of a name, whether they and every parent are shown, their triangles and bounds. */
     /** Lab only: how much of the hero the eye truly sees, by the depth test, not by colours: the world drawn into a
-     *  small picture (depth only, the rims' soft cut-out left out: it never hides him), then the hero in one key colour
+     *  small picture (depth only, preserving the bark's sight window), then the hero in one key colour
      *  over it. `{ seen, whole }` in pixels of 160x90; whole is his size there with nothing in front. */
-    heroSeen() {
+    heroSeen(hand = null) {
       if (!stage || !hero) return null;
       const W = 160, H = 90, cam = rig.camera;
       seeing.target ??= new THREE.WebGLRenderTarget(W, H, { depthBuffer: true });
       seeing.key ??= new THREE.MeshBasicMaterial({ color: 0xff0000 });
       seeing.depth ??= new THREE.MeshBasicMaterial({ colorWrite: false });
       seeing.pixels ??= new Uint8Array(W * H * 4);
-      // Every body root is kept for the key pass (the one shown is the hero's, the rest hide themselves): not the stage,
-      // the foes, the effects or the sun.
-      const mine = new Set(scene.children.filter(o => o !== stage.group && o !== foes.group && o !== effects.group && !o.isLight && o !== sun.target));
-      const kept = scene.children.map(o => [o, o.visible]), soft = [];
-      // Left out of the world's depth: the soft rims (cut round the eye), what its shader cuts out on the line to him
-      // (userData.cutOnLine: the cave hall's columns), and what only half hides (leaf cards cut by
-      // their alpha, see-through things): drawn whole by one plain material they would hide him where the picture does not.
-      stage.group.traverse(o => {
+      const kept = scene.children.map(o => [o, o.visible]), soft = [], cuts = new Set(), glass = [];
+      // With the plain depth material a cut-out becomes a solid wall. Let the real
+      // shader discard exactly its window, retaining the opaque wood around it.
+      stage.group.traverseVisible(o => {
+        if (!hand && o.userData.seeThrough) glass.push(o);
+        if (!o.isMesh) return;
         const m = Array.isArray(o.material) ? o.material[0] : o.material;
-        if (o.visible && (o.name === 'forest-rims' || o.userData?.cutOnLine || o.isMesh && (m?.alphaTest > 0 || m?.transparent || m?.depthWrite === false))) { soft.push(o); o.visible = false; }
+        if (hand && o === hand) soft.push(o);
+        else if (hand && (m?.alphaTest > 0 || o.name === 'toys-things' || o.name === 'forest-rims') && m.depthWrite && !m.transparent && m.allowOverride) cuts.add(m);
+        else if (m?.userData.sightCut && m.allowOverride) cuts.add(m);
+        else if (m?.alphaTest > 0 || m?.transparent || m?.depthWrite === false) soft.push(o);
+      });
+      // The walking tree lives outside the stage. Keep all other foe depth,
+      // including transparent materials, as in the ordinary depth pass.
+      foes.group.traverseVisible(o => {
+        if (o.isMesh && o.material.userData?.sightCut && o.material.allowOverride) cuts.add(o.material);
+      });
+      // Only the joined body and cape. The spear tip alone can pass the pixel
+      // threshold behind a pillar, even with the whole player hidden.
+      hero.group.traverseVisible(o => {
+        if (o.isMesh && o.material !== hero.bodyMaterial) soft.push(o);
       });
       const was = { target: renderer.getRenderTarget(), override: scene.overrideMaterial, background: scene.background, auto: renderer.autoClear,
-        shadows: renderer.shadowMap.autoUpdate, hero: hero.group.visible, world: hero.world?.visible, clear: renderer.getClearColor(new THREE.Color()), alpha: renderer.getClearAlpha() };
-      const count = () => { renderer.readRenderTargetPixels(seeing.target, 0, 0, W, H, seeing.pixels); let n = 0; for (let i = 0; i < W * H; i++) if (seeing.pixels[i * 4] > 200) n++; return n; };
-      renderer.shadowMap.autoUpdate = false; renderer.autoClear = false; scene.background = null;
-      renderer.setRenderTarget(seeing.target); renderer.setClearColor(0x000000, 1); renderer.clear(true, true, true);
-      hero.group.visible = false; if (hero.world) hero.world.visible = false;
-      scene.overrideMaterial = seeing.depth; renderer.render(scene, cam);
-      hero.group.visible = true;
-      for (const [o] of kept) o.visible = mine.has(o);
-      if (hero.world) hero.world.visible = was.world;
-      scene.overrideMaterial = seeing.key; renderer.render(scene, cam);
-      const seen = count();
-      // A great foe drawn see-through where she stands on the line (userData.seeThrough, the cave's Listener): the
-      // pixels of him hidden by her alone are counted apart (`foe`), as the player sees him through her.
-      const glass = [];
-      stage.group.traverse(o => { if (o.userData?.seeThrough && o.visible) glass.push(o); });
-      let foe = 0;
-      if (glass.length) {
-        renderer.clear(true, true, true);
-        for (const [o, v] of kept) o.visible = v;
-        for (const o of glass) o.visible = false;
+        shadows: renderer.shadowMap.autoUpdate, clear: renderer.getClearColor(new THREE.Color()), alpha: renderer.getClearAlpha() };
+      const count = (channel = 0) => { renderer.readRenderTargetPixels(seeing.target, 0, 0, W, H, seeing.pixels); let n = 0; for (let i = 0; i < W * H; i++) if (seeing.pixels[i * 4 + channel] > 200) n++; return n; };
+      try {
+        renderer.shadowMap.autoUpdate = false; renderer.autoClear = false; scene.background = null;
+        renderer.setRenderTarget(seeing.target); renderer.setClearColor(0x000000, hand ? 0 : 1); renderer.clear(true, true, true);
+        for (const o of soft) o.visible = false;
+        for (const m of cuts) m.allowOverride = false;
         hero.group.visible = false; if (hero.world) hero.world.visible = false;
         scene.overrideMaterial = seeing.depth; renderer.render(scene, cam);
-        hero.group.visible = true; if (hero.world) hero.world.visible = was.world;
-        for (const [o] of kept) o.visible = mine.has(o);
+        // Remove the cut-out materials' colour but keep their depth. Only the
+        // current hero may write the key, never inactive bodies or world trails.
+        if (cuts.size) renderer.clear(true, false, false);
+        // The hand uses its own cutouts. Count its alpha against the world,
+        // then clear colour only so the same depth still tests the hero.
+        let palm = null;
+        if (hand) {
+          hand.visible = true;
+          renderer.render(hand, cam);
+          palm = { seen: count(3), pixels: W * H };
+          renderer.clear(true, false, false);
+        }
+        for (const [o, visible] of kept) o.visible = visible && o === hero.group;
         scene.overrideMaterial = seeing.key; renderer.render(scene, cam);
-        foe = Math.max(0, count() - seen);
+        const seen = count();
+        renderer.clear(true, true, true); renderer.render(scene, cam);
+        const whole = count();
+        if (hand) {
+          renderer.clear(true, true, true);
+          renderer.render(hand, cam);
+          palm.whole = count(3);
+        }
+        if (palm) return { seen, whole, palm };
+        // Keep the same body, depth and cut-outs. Only the translucent guardian
+        // is removed for the second count, so a wall never counts as a foe.
+        if (!glass.length) return { seen, whole };
+        for (const [o, visible] of kept) o.visible = visible && o !== hero.group && o !== hero.world;
+        for (const o of glass) o.visible = false;
+        renderer.clear(true, true, true);
+        scene.overrideMaterial = seeing.depth; renderer.render(scene, cam);
+        renderer.clear(true, false, false);
+        for (const [o, visible] of kept) o.visible = visible && o === hero.group;
+        scene.overrideMaterial = seeing.key; renderer.render(scene, cam);
+        return { seen, whole, foe: Math.max(0, count() - seen) };
+      } finally {
+        for (const [o, v] of kept) o.visible = v;
         for (const o of glass) o.visible = true;
+        for (const o of soft) o.visible = true;
+        for (const m of cuts) m.allowOverride = true;
+        scene.overrideMaterial = was.override; scene.background = was.background; renderer.autoClear = was.auto; renderer.shadowMap.autoUpdate = was.shadows;
+        renderer.setClearColor(was.clear, was.alpha); renderer.setRenderTarget(was.target);
       }
-      renderer.clear(true, true, true); renderer.render(scene, cam);
-      const whole = count();
-      for (const [o, v] of kept) o.visible = v;
-      for (const o of soft) o.visible = true;
-      hero.group.visible = was.hero; if (hero.world) hero.world.visible = was.world;
-      scene.overrideMaterial = was.override; scene.background = was.background; renderer.autoClear = was.auto; renderer.shadowMap.autoUpdate = was.shadows;
-      renderer.setClearColor(was.clear, was.alpha); renderer.setRenderTarget(was.target);
-      return { seen, whole, foe };
     },
     /** Lab only: the first drawn mesh on the line from `a` to `b` ({x, y, z}), by name and distance from `a`, or null. */
     firstHit(a, b) {
@@ -1128,7 +1050,7 @@ export async function createView(canvas, rig, { quality = null, picture = 'auto'
         case 'stoneKnock': effects.knock?.(e); break;
         case 'warmCatch': effects.warmBreath?.(e); break;
         // The tall one wakes in his sight: her stone breaks in dust, and the eye turns to her.
-        case 'heartWakes': effects.knock?.(e); effects.knock?.({ ...e, y: e.y - .6 }); rig.glance(new THREE.Vector3(e.x, e.y, e.z), { long: 2.4, back: 7, up: 2.2 }); break;
+        case 'heartWakes': effects.wake?.(e); rig.glance(new THREE.Vector3(e.x, e.y, e.z), { long: 2.4, back: 7, up: 2.2 }); break;
         case 'hearthFire': rig.glance(new THREE.Vector3(e.x, (e.y ?? run.hero.y) + 1.4, e.z), { long: 2.6, back: 8, up: 3 }); break;
         // Back from a memory: the eye stands behind him as he stands (the meadow turns him to the Hearth's way).
         case 'memory': if (e.over) rig.reset(run.hero); break;

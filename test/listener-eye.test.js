@@ -55,12 +55,14 @@ test('the eye looking back into the healed hall stays in front of the entrance w
   }
 });
 
-test('a foothill rock cannot protrude into the camera space at the hall rim', () => {
+test('foothill rocks leave the wreck coast and the hall camera clear', () => {
   const rocks = makeBodyLand(() => new THREE.MeshBasicMaterial(), {}).group.getObjectByName('body-rocks');
   const matrix = new THREE.Matrix4(), centre = new THREE.Vector3();
+  assert.equal(rocks.count, 128);
   for (let i = 0; i < rocks.count; i++) {
     rocks.getMatrixAt(i, matrix);
     centre.setFromMatrixPosition(matrix);
+    assert.ok(centre.z >= -334, `rock ${i} on the wreck coast`);
     const d = Math.hypot(centre.x - HALL.x, centre.z - HALL.z);
     const k = 1 - matrix.getMaxScaleOnAxis() / d;
     const x = HALL.x + (centre.x - HALL.x) * k, z = HALL.z + (centre.z - HALL.z) * k;
@@ -167,4 +169,31 @@ test('a practised player\'s minute with the Listener: his chest seen in 90 % of 
   assert.ok(peak <= 80.001, `auto turn ${peak}°/s`);
   assert.ok(shown / frames >= .9, `seen in ${(100 * shown / frames).toFixed(1)} % of ${frames}`);
   assert.ok(worst < 60, `hidden at most ${worst} ticks in a row`);
+});
+
+test('the healed Listener is one body when turned aside and out of the sightline only after lighting', async () => {
+  const { restingFade } = await import('../src/view/stages/isle/cave/index.js');
+  const run = { part: 'cave', hero: { x: 128, y: 12, z: -319.4 }, story: { listener: { mode: 'healed' } }, lit: [] };
+  const eye = { x: 128, y: 15, z: -312 };
+  assert.equal(restingFade(run, eye), 0);
+  run.lit.push('cave');
+  assert.equal(restingFade(run, eye), 1);
+  assert.ok(restingFade(run, { ...eye, z: -309 }));
+  for (const side of [{ x: 136, z: -319.4 }, { x: 127, z: -327 }, { x: 128, y: 50, z: -314 }])
+    assert.equal(restingFade(run, { ...eye, ...side }), 0);
+  for (const dir of [-1, 1]) {
+    let last = 1;
+    for (let i = 0; i <= 90; i++) {
+      const a = i * Math.PI / 180;
+      const fade = restingFade(run, { x: 128 + dir * 7 * Math.sin(a), y: 15.7, z: -319.4 + 7 * Math.cos(a) });
+      assert.ok(Math.abs(fade - last) < .07);
+      last = fade;
+    }
+    assert.equal(last, 0);
+  }
+  run.hero.z = -315.55;
+  const touch = restingFade(run, { x: 128, y: 15.7, z: -322.78 });
+  assert.ok(touch > .7 && touch < .9);
+  run.story.listener.mode = 'fight';
+  assert.equal(restingFade(run, eye), 0);
 });

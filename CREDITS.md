@@ -11,6 +11,7 @@
 | Moves page pictures | `public/moves-keeper.webp` | Poses of the Keeper rendered from `public/keeper.glb` by `tools/moves.py` | The author's |
 | The Shadow: body, rig | `public/shadow.glb` | Made for this game by the author in [Tripo Studio](https://studio.tripo3d.ai) on a paid (Pro) plan, from the game's own concept pictures | The author's |
 | The Shadow: animations | `public/shadow.glb` | Made for this game in `tools/shadow.py` | The author's |
+| The King's hand in the hunt | `public/hand.glb` | The Shadow's right forearm and hand, cut out of `public/shadow.glb` by `tools/hand.mjs` | The author's |
 | The Stone Watcher: body, rig | `public/watcher.glb` | Made for this game by the author in [Tripo Studio](https://studio.tripo3d.ai) on a paid (Pro) plan, from the game's own concept pictures | The author's |
 | The Stone Watcher: animations, column | `public/watcher.glb` | Made for this game in `tools/watcher.py` | The author's |
 | Dorn: body, rig | `public/dorn.glb` | Made for this game by the author in [Tripo Studio](https://studio.tripo3d.ai) on a paid (Pro) plan, from the game's own concept pictures | The author's |

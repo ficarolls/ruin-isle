@@ -4,11 +4,16 @@
 import { doors } from '../make.js';
 import { FLOOR } from '../meadow/land.js';
 import { cage } from './cage.js';
+import { spark } from './spark.js';
+import { winters } from './winters.js';
 import { bindTerrace } from './memory.js';
+
+/** The scenes of memories 2-4 by number (memory.js): one line each. */
+const SCENES = { 2: winters, 3: spark, 4: cage };
+
+// Where the terrace stands and which way the isle lies (place.js, so the memories' scenes import no cycle).
 import { TERRACE, TOWARD } from './place.js';
 export { TERRACE, TOWARD };
-
-const SCENES = { 4: cage };
 // A little to the side of the hero's line, so the eye behind him sees them both.
 const ORRIN = { x: TERRACE.x + TOWARD.x * 3.4 - TOWARD.z * 1.2, z: TERRACE.z + TOWARD.z * 3.4 + TOWARD.x * 1.2 };
 const START = { x: TERRACE.x - TOWARD.x * 3, z: TERRACE.z - TOWARD.z * 3 };
@@ -42,6 +47,7 @@ export function beginMemory(run, events) {
 
 function finish(run, events, skipped) {
   doors.endMemory(run, events, { skipped });
+  const from = run.memoryBack?.part ?? 'meadow';
   const back = run.memoryBack;
   run.memoryBack = null;
   run.enemies = [];
@@ -49,7 +55,7 @@ function finish(run, events, skipped) {
     fx: back.fx ?? -.79, fz: back.fz ?? -.61, safe: { x: back.x, z: back.z, y: back.y, support: 0 }, state: 'move', stateTick: 0 });
   run.film = null;
   // Back in the meadow in this very tick, so the memory's own save already stands there.
-  if (back) terrace.script.level?.goTo?.(run, 'meadow', events);
+  if (back) terrace.script.level?.goTo?.(run, from, events);
   events.push({ type: 'memory', n: 1, over: true, skipped }, { type: 'scene', name: 'memory', on: false }, { type: 'say', line: 'm1Who', always: true });
 }
 
@@ -57,7 +63,8 @@ export const terrace = {
   name: 'terrace',
   bounds: { x0: 270, x1: 395, z0: 270, z1: 395 },
   land, anchor: { x: START.x, z: START.z, y: TERRACE.y, fx: TOWARD.x, fz: TOWARD.z },
-  // The scenes of the story controller by the memory's number (story.js waits for these and skips the others).
+  // The scenes of the story controller, by the memory's number (story.js waits for these instead of skipping the
+  // memory; the ones it begins itself carry `begin`). Memory 1 is begun by the meadow's own film.
   memory: { 1: {}, ...SCENES },
   script: {
     steps: ['memory'], story,
@@ -103,7 +110,9 @@ export const terrace = {
       if (s.phase === 'lesson' && s.met >= ENOUGH) {
         s.phase = 'done';
         s.after = 0;
-        events.push({ type: 'say', line: 'm1There', always: true, replace: true });
+        // His word, once, also to one who never missed: whoever hears it from Flick later knows whose it was.
+        if (!s.missed) events.push({ type: 'say', line: 'm1Again', always: true, replace: true });
+        events.push({ type: 'say', line: 'm1There', always: true, replace: s.missed });
         if (orrin) Object.assign(orrin, { mood: 'laugh', moodAt: run.tick });
       }
       // The lesson learned, he laughs and swings no more, and stands off 2.5 m to hold out the bread.

@@ -1161,7 +1161,7 @@ glow = vStone.b * vec3(1.15, .98, .58) * (.22 + uHot * 1.4) * (1. - uBroken) * (
   }
 
   const hero = {
-    group, world, bones, height, keeper: Boolean(keeper),
+    group, world, bones, height, keeper: Boolean(keeper), bodyMaterial: material,
     // The King catches a copy of the same forged hammer, with his own material.
     hammer: arms.hammer, hammerImpactOffset,
     // And of the spear, for the spear's taking.
