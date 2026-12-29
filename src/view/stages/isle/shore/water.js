@@ -113,9 +113,20 @@ export function seaGrid(cell = 4, size = 2400, coarse = 48, centre = { x: 0, z: 
       index.push(mid, at(q[0], q[1]), at(p[0], p[1]));
     }
   }
+  // The 4 m rows miss some 50 m corners. Use those same corner vertices on
+  // both sides of the rim, splitting only the triangles that touch them.
+  const cuts = (fine, coarse) => fine.slice(1).map((end, i) => coarse.find(v => v > fine[i] && v < end));
+  const cutX = cuts(fx, cx), cutZ = cuts(fz, cz);
+  const corner = (a, b, c, ab, ac) => {
+    index.push(a, ab ?? b, ac ?? c);
+    if (ab != null) index.push(ab, b, c);
+    if (ac != null) index.push(ac, ab ?? b, c);
+  };
   for (let j = 0; j < fz.length - 1; j++) for (let i = 0; i < fx.length - 1; i++) {
     const a = at(fx[i], fz[j]), b = at(fx[i + 1], fz[j]), c = at(fx[i + 1], fz[j + 1]), d = at(fx[i], fz[j + 1]);
-    index.push(a, d, b, b, d, c);
+    const x = cutX[i], z = cutZ[j];
+    corner(a, d, b, i === 0 && z != null ? at(bx0, z) : null, j === 0 && x != null ? at(x, bz0) : null);
+    corner(c, b, d, i === fx.length - 2 && z != null ? at(bx1, z) : null, j === fz.length - 2 && x != null ? at(x, bz1) : null);
   }
   const geometry = new THREE.BufferGeometry();
   geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
