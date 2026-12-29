@@ -5,7 +5,7 @@ import { keepIsle, silent } from '../src/story.js';
 import { createTalk, exchangeOf } from '../src/app/talk.js';
 import { hurtGuardian } from '../src/guardian.js';
 import { heroBlows } from '../src/blows.js';
-import { record } from '../src/arsenal.js';
+import { dawnReady, record } from '../src/arsenal.js';
 import { hit, whole } from '../src/toys.js';
 import { LEVELS } from '../src/levels/index.js';
 import { FIGHTS } from '../src/lab/fights.js';
@@ -114,6 +114,31 @@ test('Dark Mouth: Flick speaks just once or stays quiet, the real flash stuns fo
   }
 });
 
+test('Dark Mouth: without Dawn the pair stays on the floor and never signals a charge, even after retry', () => {
+  const r = FIGHTS['tide-1'].setup({ seed: 7 }, 'meadow:spear');
+  stand(r, CENTER.x, CENTER.z);
+  shift(r);
+  until(r, () => mother(r).part === 1);
+  for (let attempt = 1; attempt <= 2; attempt++) {
+    assert.equal(r.story.fight.tries, attempt);
+    assert.equal(mother(r).part, 1);
+    shift(r);
+    until(r, () => mother(r).move === 'gulp' && mother(r).state === 'tell');
+    stand(r, CENTER.x + 8, CENTER.z);
+    const f = r.story.fight;
+    until(r, () => f.pearls?.length === 2);
+    for (const p of [...f.pearls].reverse()) {
+      const events = until(r, () => Math.hypot(p.x - r.hero.x, p.z - r.hero.z) < .8,
+        { get x() { return p.x - r.hero.x; }, get z() { return p.z - r.hero.z; } }, 160);
+      assert.equal(r.charge, 0);
+      assert.equal(dawnReady(r), false);
+      assert.ok(!events.some(a => a.type === 'dawnReady'));
+      assert.equal(f.pearls.length, 2);
+    }
+    if (attempt === 1) retry(r);
+  }
+});
+
 test('Dark Mouth: a miss spends the flash, two reachable half charges within 12 s, ring and rain', () => {
   const r = gulp(), e = mother(r), f = r.story.fight;
   stand(r, CENTER.x + 8, CENTER.z);
@@ -125,8 +150,10 @@ test('Dark Mouth: a miss spends the flash, two reachable half charges within 12 
   until(r, () => f.pearls?.length === 2);
   for (const p of [...f.pearls].reverse()) {
     assert.ok(Math.abs(p.x - CENTER.x) <= 12 && Math.abs(p.z - CENTER.z) <= 11);
-    until(r, () => !f.pearls.includes(p), { get x() { return p.x - r.hero.x; }, get z() { return p.z - r.hero.z; } }, 160);
+    const events = until(r, () => !f.pearls.includes(p), { get x() { return p.x - r.hero.x; }, get z() { return p.z - r.hero.z; } }, 160);
     assert.equal(r.charge, 1 - .5 * f.pearls.length);
+    assert.equal(events.filter(a => a.type === 'dawnReady').length, f.pearls.length ? 0 : 1);
+    assert.equal(dawnReady(r), !f.pearls.length);
   }
   assert.ok(r.tick - missed <= 720);
   until(r, () => e.move === 'coil');

@@ -50,7 +50,7 @@ export function mouthStep(run, e, f, events) {
       f.pearls = [-1, 1].map(side => ({ x: CENTER.x + 2 * side, z: CENTER.z - 2, y: TRENCH.y }));
     }
   }
-  if (!f.pearls || run.charge >= 1) return;
+  if (!f.pearls || !run.powers.dawn || run.charge >= 1) return;
   const h = run.hero;
   f.pearls = f.pearls.filter(p => {
     if (run.charge >= 1 || Math.abs(p.y - h.y) > 1 || Math.hypot(p.x - h.x, p.z - h.z) > 1) return true;
