@@ -32,7 +32,8 @@ export function frames(run, e, cast) {
       if (t >= first && t < first + active && move.motion === 'lunge' && !actor.lungeBlocked) {
         actor.lungeBlocked = stride(move.spec.length / active);
       }
-      path[t] = { x: actor.x, z: actor.z, lift: plunge && t < first ? 2 * (first - t) / wind : 0, weapon: move.weapon };
+      const crosses = move.motion === 'step' && t === start || move.motion === 'lunge' && t >= first && t < first + active;
+      path[t] = { crosses, x: actor.x, z: actor.z, lift: plunge && t < first ? 2 * (first - t) / wind : 0, weapon: move.weapon };
       if (t < first || t >= first + active || plunge && t !== first) continue;
       const color = plunge || light || move.name === 'crack' ? 'violet' : 'white';
       marks.push({ ...shape(keeper, move, actor, from), ...blowSpan(actor.y), id: run.nextId++, enemyId: e.id,
@@ -43,6 +44,27 @@ export function frames(run, e, cast) {
   }
   e.path = path;
   return { marks, total: start };
+}
+
+// Keep the announced path while bodies overlap. When it ends or is cut
+// short, Halden makes room on his own floor. Tavi never pays for the separation.
+export function partBodies(run, e) {
+  if (!e.passHero) return;
+  const h = run.hero, dx = e.x - h.x, dz = e.z - h.z;
+  const gap = Math.hypot(dx, dz), radius = e.radius + run.tuning.hero.radius;
+  if (gap >= radius || run.status !== 'play' || e.state === 'awake') {
+    e.passHero = false;
+    return;
+  }
+  if (e.state === 'tell' && e.stateTick < e.stateTicks - 1) return;
+  const x = gap ? dx / gap : -e.fx, z = gap ? dz / gap : -e.fz;
+  for (const [fx, fz] of [[x, z], [-z, x], [z, -x], [-x, -z]]) {
+    const point = { x: e.x, y: e.y, z: e.z };
+    const mx = h.x + fx * (radius + .001) - e.x, mz = h.z + fz * (radius + .001) - e.z;
+    if (doors.groundDashStride(run, point, mx, mz, Math.hypot(mx, mz))) continue;
+    Object.assign(e, { x: point.x, z: point.z, passHero: false });
+    return;
+  }
 }
 
 const attack = (far, open, near = 0) => ({ far, near, open, paced: false });
@@ -60,7 +82,11 @@ export const teacher = {
   frames,
   drive(run, e) {
     const p = e.path[e.stateTick];
-    if (p) Object.assign(e, p);
+    if (p) {
+      const { crosses, ...pose } = p;
+      Object.assign(e, pose);
+      if (crosses) e.passHero = true;
+    }
     return true;
   }
 };

@@ -1,6 +1,6 @@
 import { inBoxFrame, stops } from '../geometry.js';
 import { gaitOf } from '../arsenal.js';
-import { body, clearRay, clearsSweep, distance, facingToward, lowBlow, position, rayDisc, touches } from '../enemies.js';
+import { blocksHero, body, clearRay, clearsSweep, distance, facingToward, lowBlow, position, rayDisc, touches } from '../enemies.js';
 import { dashLength, dashPath, dashProtected } from '../sim.js';
 import { STRIDE } from '../geometry.js';
 import { groundOf } from '../levels/ground.js';
@@ -507,7 +507,10 @@ export function createInspector(run) {
       // A dash and the Keeper's lunge go through bodies; the lunge comes out clear of them.
       const passing = hero.state === 'dash' || hero.state === 'strike' && (hero.move?.motion === 'lunge' && hero.strikePhase === 'active' || hero.carry);
       // Height is real, as in separateHero: a hero riding above a body (Old Antler's back) does not overlap it.
-      const overlap = heroSolid && !passing && heightsMeet(e, hero) ? e.radius + tuning.hero.radius - distance(e, hero) : 0;
+      if (e.guard === 'halden' && e.passHero && (e.state !== 'tell' || e.stateTick >= e.stateTicks - 1)) {
+        fault('place', e.id, 'Halden did not separate after the swing');
+      }
+      const overlap = heroSolid && blocksHero(e) && !passing && heightsMeet(e, hero) ? e.radius + tuning.hero.radius - distance(e, hero) : 0;
       persistent(`hero:${e.id}`, overlap, Infinity, e.id, 'Overlaps hero', PLACE_GRACE);
     }
   }

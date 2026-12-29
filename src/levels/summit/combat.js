@@ -1,4 +1,5 @@
 import { doors, wall } from '../isle/make.js';
+import { partBodies } from './teacher.js';
 import { at } from './route.js';
 import { advance } from './choice.js';
 
@@ -66,6 +67,7 @@ function wave(run, events, second) {
 }
 export function fight(run, events) {
   const e = run.enemies.find(e => e.guardian);
+  if (e?.guard === 'halden') partBodies(run, e);
   if (e?.guard === 'king' && (e.state !== 'tell' || run.status !== 'play')) e.airy = false;
   if (run.status !== 'play') return;
   const name = run.stepName;

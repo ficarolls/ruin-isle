@@ -12,9 +12,17 @@ import { frames, STANCE } from '../src/levels/summit/teacher.js';
 
 const duel = (name = 'halden') => FIGHTS['summit-' + name].setup({ seed: 7 });
 const reload = run => createRun({ checkpoint: keepIsle(run) });
-function tell(move, gap = 2, name = 'halden') {
+function tell(move, gap = 2, name = 'halden', points) {
   const r = duel(name), [g] = r.enemies, spec = guardianSpec(g);
   Object.assign(r.hero, { x: g.x, z: g.z + gap, fx: 0, fz: -1 });
+  if (points) {
+    const [x, z, gx, gz] = points;
+    Object.assign(r.hero, { x, z, fx: gx - x, fz: gz - z });
+    const d = Math.hypot(r.hero.fx, r.hero.fz);
+    r.hero.fx /= d;
+    r.hero.fz /= d;
+    Object.assign(g, { x: gx, z: gz });
+  }
   g.calm = 0;
   const pick = spec.pick;
   try {
@@ -209,4 +217,64 @@ test('kingAnswersNoTheft', () => {
   const clipped = guardianSpec(king).mark(run, edge);
   assert.ok(edge.to.x + king.radius <= 15 + 1e-8);
   assert.ok(Math.abs(clipped.length - (edge.to.x - edge.x + 2.6)) < 1e-8);
+});
+
+test('Halden steps through a parry at either rim and yields the overlap himself', () => {
+  for (const point of [[-12.984, -52.841, -12.379, -53.24], [12.974, -57.735, 12.369, -57.034]]) {
+    for (const press of [28, 32]) {
+      const r = tell('exchange', 0, 'halden', point), [g] = r.enemies;
+      const t = g.moveTick;
+      until(r, t + press - 1);
+      step(r, { strike: true });
+      const events = until(r, t + 35);
+      assert.ok(events.some(e => e.type === 'counter'));
+      assert.ok(!g.passHero && targetable(g));
+      assert.ok(Math.hypot(g.x - r.hero.x, g.z - r.hero.z) >= .7 - 1e-8);
+      until(r, t + 60);
+      assert.ok(!r.hero.air && Math.abs(r.hero.x - point[0]) < .001);
+    }
+    for (const mode of ['step', 'roll', 'jump']) {
+      const a = tell('exchange', 0, 'halden', point);
+      const [e] = a.enemies;
+      if (mode === 'step') until(a, 37, { x: e.fz, z: -e.fx });
+      else {
+        until(a, 24);
+        step(a, { x: -e.fx, z: -e.fz, dash: mode === 'roll', jump: mode === 'jump' });
+        until(a, 37);
+      }
+      if (mode === 'roll') assert.equal(a.hero.hearts, 9);
+      if (mode === 'step') assert.ok(!a.hero.air);
+      if (mode === 'jump') assert.ok(a.hero.air);
+    }
+  }
+});
+test('A spent lunge cannot ferry Tavi to the edge or into the hammer', () => {
+  for (const point of [[8.865, -54.8, 6.877, -54.796], [6.279, -51.642, 4.971, -51.642]]) {
+    const r = tell('exchange', 0, 'halden', point), [e] = r.enemies;
+    const events = until(r, 76);
+    assert.ok(events.some(a => a.type === 'contactEnd' && a.swing === 2));
+    assert.ok(r.hero.immune);
+    const x = r.hero.x;
+    until(r, 125);
+    assert.equal(r.hero.x, x);
+    assert.ok(!r.hero.air && r.hero.hearts === 8 && !e.passHero);
+  }
+  for (const state of ['shift', 'awake', 'down']) {
+    const r = tell('exchange', .72), [g] = r.enemies;
+    until(r, 31);
+    assert.ok(g.passHero && targetable(g));
+    if (state === 'down') r.hero.hearts = 0;
+    else {
+      if (state === 'awake') g.part = 2;
+      const events = [];
+      harm(r, g, { amount: 1e6, by: 'hero', way: 'blow', move: 'dawn' }, events);
+      assert.equal(g.state, state);
+    }
+    until(r, r.tick + 1);
+    assert.ok(!g.passHero, state);
+    if (state === 'down') {
+      until(r, r.tick + r.tuning.stage.retry);
+      assert.ok(!r.enemies[0].passHero && r.hero.hearts === 9);
+    }
+  }
 });
