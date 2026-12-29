@@ -2,11 +2,12 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createRun, step } from '../src/sim.js';
 import { shape } from '../src/arsenal.js';
+import { targetable } from '../src/blows.js';
 import { guardianSpec } from '../src/guardian.js';
 import { harm } from '../src/harm.js';
 import { answerHelp, keepIsle, talePhase } from '../src/story.js';
 import { nameFall } from '../src/app/book.js';
-import { FIGHTS } from '../src/lab/fights.js';
+import { FIGHTS, kingAtRange } from '../src/lab/fights.js';
 import { frames, STANCE } from '../src/levels/summit/teacher.js';
 
 const duel = (name = 'halden') => FIGHTS['summit-' + name].setup({ seed: 7 });
@@ -157,4 +158,55 @@ test('defeatBookRetryHelp', () => {
     talePhase(r, [{ type: 'awake', name: guard }]);
     assert.ok(!r.help && r.hero.maxHearts === 9 && !r.tale.fights[guard]);
   }
+});
+
+test('kingAnswersNoTheft', () => {
+  const { run, inspector } = kingAtRange(), [king] = run.enemies;
+  assert.equal(run.tick, 1307);
+  assert.equal(king.move, 'rush');
+  assert.equal(run.hero.hearts, 7);
+  assert.deepEqual(inspector.faults, []);
+  const { fx, fz, to, from } = king;
+  const mark = run.marks[0], length = Math.hypot(to.x - from.x, to.z - from.z) + run.tuning.shadow.rush.claw;
+  assert.ok(Math.abs(mark.length - length) < 1e-8 && Math.abs(length - 6) < 1e-8);
+  for (const input of [{}, { x: fx, z: fz }, { x: -fz, z: fx }, { x: fz, z: -fx }]) {
+    const a = structuredClone(run), [g] = a.enemies;
+    for (let t = 1; t <= 48; t++) {
+      const events = step(a, input);
+      assert.equal(!!g.airy, t >= 39 && t < 48);
+      assert.equal(targetable(g), !g.airy);
+      assert.equal(events.some(e => e.type === 'strike' && e.cast === mark.cast), t === 48);
+      if (t < 48) assert.equal(a.hero.hearts, 7);
+    }
+    assert.ok(Math.hypot(g.x - to.x, g.z - to.z) < 1e-8);
+    assert.equal(a.hero.hearts, input.x === undefined ? 5 : 7);
+    assert.deepEqual(a.powers, run.powers);
+  }
+  // Same approach and sword, but only an active tick on a solid body can charge Dawn.
+  for (const start of [33, 35, 43]) {
+    const a = structuredClone(run), before = a.charge, hits = [];
+    for (let t = 1; t <= 48; t++) {
+      const events = step(a, { x: t <= (start === 43 ? 5 : 23) ? -fx : 0, z: t <= (start === 43 ? 5 : 23) ? -fz : 0, strike: t === start });
+      for (const e of events) if (e.type === 'hit') hits.push(t);
+    }
+    assert.deepEqual(hits, start === 35 ? [] : [start + 5]);
+    assert.equal(a.charge > before, start !== 35);
+  }
+  for (const interrupt of [false, true]) {
+    const a = structuredClone(run), [g] = a.enemies;
+    a.charge = 1;
+    if (interrupt) g.hp = g.maxHp / 3 + 1;
+    until(a, run.tick + 16);
+    step(a, { power: true });
+    assert.ok(until(a, run.tick + 41).some(e => e.type === 'hit' && e.move === 'dawn' && e.damage > 0));
+    assert.equal(g.airy, !interrupt);
+    assert.equal(g.state === 'shift', interrupt);
+    assert.equal(a.marks.length, interrupt ? 0 : 1);
+    until(a, run.tick + 48);
+    assert.equal(a.hero.hearts, interrupt ? 7 : 5);
+  }
+  const edge = { ...king, x: 12, z: 0, fx: 1, fz: 0, aim: { x: 20, z: 0 } };
+  const clipped = guardianSpec(king).mark(run, edge);
+  assert.ok(edge.to.x + king.radius <= 15 + 1e-8);
+  assert.ok(Math.abs(clipped.length - (edge.to.x - edge.x + 2.6)) < 1e-8);
 });

@@ -29,8 +29,8 @@ const script = {
     return run.stepName === 'camp' ? [wall(-12, 12, 86, 88, { low: -1, high: 30, name: 'threshold' })] : gates(run);
   },
   update(run, events) {
-    if (run.status !== 'play') return;
     if (run.stepName !== 'camp') return fight(run, events);
+    if (run.status !== 'play') return;
     const { hero, story } = run;
     if (hero.z >= 111 && !hero.air) { run.crossing = 'back'; return; }
     if (!run.tale.mended) return;

@@ -405,6 +405,24 @@ function tideFight(fires = 1) {
   seen: ['guardian:burst', 'guardian:snap', 'guardian:tail', 'guardian:wave', 'guardian:cross', 'guardian:gulp', 'guardian:coil', 'guardian:rain'] };
 }
 
+// Near the King the duel can end without a single rush. Give him room
+// during the first change of part, through normal walking inputs only.
+export function kingAtRange() {
+  const seed = 5, run = FIGHTS['summit-king'].setup({ seed }), memory = newMemory(seed);
+  const [g] = run.enemies, h = run.hero, inspector = createInspector(run);
+  let retreat = false;
+  for (let i = 0; i < 3600 && run.status === 'play'; i++) {
+    if (!g.part && g.state === 'shift') retreat = true;
+    const d = Math.hypot(h.x - g.x, h.z - g.z);
+    const input = !retreat ? BOTS.careful(run, memory)
+      : d > 0 && d < 5 ? { x: (h.x - g.x) / d, z: (h.z - g.z) / d } : {};
+    const events = step(run, input);
+    inspector.look(events);
+    if (events.some(e => e.type === 'tell' && e.move === 'rush')) break;
+  }
+  return { run, inspector };
+}
+
 function summitFight(name) {
   return {
     setup(options) {

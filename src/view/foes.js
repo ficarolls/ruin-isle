@@ -618,7 +618,7 @@ export async function makeFoes({ kinds, parts, files, ground, cue, stage, effect
         const e = run.enemies[i] ?? ruin;
         if (horde && CROWD.includes(e.type)) continue;
         // Their stages pose these guardians with the moving ground or water around them.
-        if (e.guard === 'antler' || e.guard === 'listener' || e.guard === 'tide') continue;
+        if (e.guard === 'antler' || e.guard === 'listener' || e.guard === 'tide' || run.level === 'summit' && e.guardian) continue;
         let f = live.get(e.id);
         if (!f) {
           // A guardian's stand-in is made when the fight comes: no place keeps one ready.

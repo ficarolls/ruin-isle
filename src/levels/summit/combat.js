@@ -65,6 +65,9 @@ function wave(run, events, second) {
   if (second) events.push({ type: 'say', line: 'kingDown', always: true });
 }
 export function fight(run, events) {
+  const e = run.enemies.find(e => e.guardian);
+  if (e?.guard === 'king' && (e.state !== 'tell' || run.status !== 'play')) e.airy = false;
+  if (run.status !== 'play') return;
   const name = run.stepName;
   if (name === 'wave1' || name === 'wave2') return wave(run, events, name === 'wave2');
   if (name === 'ascent' && run.hero.z <= -52 && !run.hero.air) {
@@ -73,7 +76,6 @@ export function fight(run, events) {
     return;
   }
   if (name !== 'king' && name !== 'halden') return;
-  const e = run.enemies.find(e => e.guardian);
   if (name === 'halden' && !run.story.prettier && events.some(a => a.type === 'counter')) {
     run.story.prettier = true;
     events.push({ type: 'say', line: 'teacherPrettier', always: true });

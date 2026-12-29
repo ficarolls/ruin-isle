@@ -2,6 +2,7 @@
 // or fail behind the hidden island without changing a single simulation step.
 import * as THREE from 'three';
 import { summit, slabs, rails, seats, land } from '../../../levels/summit/index.js';
+import { duel } from './duel.js';
 import { eyeFor } from '../isle/camera.js';
 
 export function withSummit(base) {
@@ -39,7 +40,9 @@ export function withSummit(base) {
       temple.add(sky);
       block(0, 30, -90, 11, 11, 2, 0xffdc98, true);
       const path = block(-58, 2.95, -253, 4, .24, 1.4, 0xffcb56, true, home);
+      const actors = duel(temple, block);
       const refresh = run => {
+        if (temple.visible) actors(run);
         path.visible = run.tale?.phase === 'bridge';
         gate.visible = run.stepName === 'camp';
         folk.forEach((m, i) => { m.visible = run.friends?.[seats[i].name] === 'helped'; });

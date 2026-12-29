@@ -3,7 +3,8 @@ import { availableParallelism } from 'node:os';
 import { isMainThread, parentPort, workerData } from 'node:worker_threads';
 import { runWorker, stopAll } from './workers.mjs';
 import { BOTS, BOT_NAMES } from '../src/lab/bots.js';
-import { FIGHTS, GUARDIAN_MOVES, LOADOUTS, guardianBlows, limitsOf, playFight, playLevel } from '../src/lab/fights.js';
+import { FIGHTS, GUARDIAN_MOVES, LOADOUTS, guardianBlows, kingAtRange, limitsOf, playFight, playLevel } from '../src/lab/fights.js';
+import { step } from '../src/sim.js';
 import { LEVELS } from '../src/levels/index.js';
 import { wayBack } from '../src/lab/reach.js';
 import { playOrder, ROUTE } from '../src/lab/travel.js';
@@ -151,6 +152,21 @@ function summarize(report) {
     for (const key of ['taken', 'given', 'threat']) row[key] = mean(runs.map(r => r[key]));
     if (!coverage.has(name)) coverage.set(name, new Set());
     for (const r of runs) for (const key of Object.keys(r.seen)) coverage.get(name).add(key);
+  }
+  const king = coverage.get('summit-king');
+  if (king && !king.has('guardian:rush')) {
+    const { run, inspector } = kingAtRange(), start = run.tick, cast = run.enemies[0].cast;
+    let impact = false;
+    for (let i = 1; i <= 48; i++) {
+      const events = step(run);
+      inspector.look(events);
+      if (run.tick === start + 48 && events.some(e => e.type === 'strike' && e.cast === cast && e.move === 'rush')) impact = true;
+    }
+    for (const fault of inspector.faults) report.faults.push({ ...fault, scenario: 'summit-king', seed: 5, bot: 'retreat' });
+    if (impact && inspector.seen['guardian:rush']) {
+      king.add('guardian:rush');
+      report.seen['summit-king:retreat:rush+48'] = 1;
+    }
   }
   for (const [scenario, seen] of coverage) for (const move of FIGHTS[scenario].seen ?? []) {
     if (!seen.has(move)) report.missing.push({ scenario, move });
