@@ -10,10 +10,40 @@ import { FIRE_LIGHT, PLANK_BOARDS, SHELLS, TOWER_SHELL, out } from '../src/level
 import { FIGURES, HOUSES, PAVING, SEATS, SQUARE, TREE, WAKE } from '../src/levels/isle/hearth/village.js';
 import { MAP_QUARTERS, doorBlocks, staticBlocks } from '../src/view/stages/isle/hearth/blocks.js';
 import { hearthView } from '../src/view/stages/isle/hearth/index.js';
+import { CROWNS, makeBodyLand } from '../src/view/stages/isle/hearth/land.js';
 import { makePeople } from '../src/view/stages/isle/hearth/people.js';
 import { makePillars } from '../src/view/stages/isle/pillars.js';
 import { groundPoints } from '../tools/ground-points.mjs';
 import { toon } from '../src/view/light.js';
+
+test('the Hearth keeps the same 210 trees for the eye and both distances, off the wreck coast', () => {
+  const { group, update } = makeBodyLand(() => new MeshLambertMaterial(), {});
+  const near = group.getObjectByName('body-trees'), far = group.getObjectByName('body-far-trees');
+  assert.equal(near.count, 210);
+  assert.equal(CROWNS.length, near.count);
+  const poses = CROWNS.map(([x, z, lo, hi], i) => {
+    const pose = near.instanceMatrix.array.slice(i * 16, i * 16 + 16);
+    assert.ok(z >= -334);
+    assert.equal(pose[12], Math.fround(x));
+    assert.equal(pose[14], Math.fround(z));
+    assert.ok(hearthView.eyeBlock(x, (lo + hi) / 2, z));
+    return pose;
+  });
+  // Only a crown poked out of the cliff above the ship, hiding the rest of the tree.
+  assert.ok(!hearthView.eyeBlock(-151.736, 10.2, -364.964));
+  for (const eye of [new Vector3(-46, 10, -321), new Vector3(200, 10, -270)]) {
+    update(eye, eye);
+    const rows = { near: [], far: [] };
+    for (const pose of poses) {
+      const at = new Vector3().fromArray(pose, 12);
+      rows[at.distanceTo(eye) < 100 ? 'near' : 'far'].push(...pose);
+    }
+    for (const [mesh, expected] of [[near, rows.near], [far, rows.far]]) {
+      assert.equal(mesh.count * 16, expected.length);
+      assert.deepEqual([...mesh.instanceMatrix.array.subarray(0, expected.length)], expected);
+    }
+  }
+});
 
 const file = await readFile(new URL('../public/hearth.glb', import.meta.url));
 

@@ -213,7 +213,7 @@ export function makeBodyLand(toon, pools) {
     key: 'isle-trees', vertexHead: 'attribute vec3 _tint; varying vec3 vTint;\n', vertex: 'vTint = _tint;\n', albedo: 'diffuseColor.rgb = vTint * (.85 + .3 * vnoise(vAt.xz * .4 + vAt.y));\n'
   }), TREES);
   trees.material.onBeforeCompile = (compile => shader => { compile(shader); shader.fragmentShader = 'varying vec3 vTint;\n' + shader.fragmentShader; })(trees.material.onBeforeCompile);
-  n = 0; CROWNS.length = 0;
+  n = kept = 0; CROWNS.length = 0;
   for (let guard = 0; n < TREES && guard < TREES * 20; guard++) {
     // Clumps: a centre, then a few round it.
     const cx = -40 - next() * 200, cz = -130 - next() * 230, many = 3 + Math.floor(next() * 6);
@@ -225,12 +225,15 @@ export function makeBodyLand(toon, pools) {
       // Its turn is drawn before the road may skip it, so every other tree keeps its place and turn.
       const k = .8 + next() * .7, tall = k * (.85 + next() * .4), turn = next() * 6.28;
       if (fromRoad(x, z) < 5 + 2.7 * k) continue;
-      trees.setMatrixAt(n++, m.compose(p.set(x, y - .3, z), q.setFromAxisAngle(Y, turn), s.set(k, tall, k)));
+      // Count the original pose even where the shore replaces the ground. Do not reseed the slope.
+      n++;
+      if (z < -334) continue;
+      trees.setMatrixAt(kept++, m.compose(p.set(x, y - .3, z), q.setFromAxisAngle(Y, turn), s.set(k, tall, k)));
       // where its crowns are, for the eye (hearthView.eyeBlock): round the trunk out to 2.6 m, 2.2 to 6.8 m up
       CROWNS.push([x, z, y - .3 + 2.2 * tall, y - .3 + 6.8 * tall, 2.7 * k]);
     }
   }
-  trees.count = n;
+  trees.count = kept;
   trees.castShadow = true;
   trees.frustumCulled = false;
   trees.name = 'body-trees';
