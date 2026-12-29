@@ -43,18 +43,15 @@ function piece(parts) {
 const cylinder = (r, length, sides = 7) => new THREE.CylinderGeometry(r, r, length, sides);
 const box = (x, y, z) => new THREE.BoxGeometry(x, y, z);
 
-/** The spear, its butt at 0 and its head up +Y: 1.75 m. */
-const spear = () => piece([
-  { g: cylinder(.022, 1.5), tint: BROWN, at: [0, .75, 0] },
-  { g: cylinder(.03, .05), tint: GOLD, at: [0, .02, 0] },
-  { g: cylinder(.03, .05), tint: GOLD, at: [0, 1.48, 0] },
-  { g: new THREE.OctahedronGeometry(.07), tint: GOLD, part: 4, at: [0, 1.62, 0], turn: [0, Math.PI / 4, 0] },
-  { g: new THREE.ConeGeometry(.045, .2, 4), tint: GOLD, part: 4, at: [0, 1.74, 0] }
-]);
-// The octahedron is stretched into a leaf: done on the merged piece below.
+/** Stretch the leaf about its own centre into the socket. The cone still spans 1.658–1.84 m. */
 function spearGeometry() {
-  const g = spear(), p = g.attributes.position;
-  for (let i = 0; i < p.count; i++) if (p.getY(i) > 1.55 && p.getY(i) < 1.7) p.setY(i, 1.62 + (p.getY(i) - 1.62) * 1.9);
+  const g = piece([
+    { g: cylinder(.022, 1.5), tint: BROWN, at: [0, .75, 0] },
+    { g: cylinder(.03, .05), tint: GOLD, at: [0, .02, 0] },
+    { g: cylinder(.03, .05), tint: GOLD, at: [0, 1.48, 0] },
+    { g: new THREE.OctahedronGeometry(.07).scale(1, 1.9, 1), tint: GOLD, part: 4, at: [0, 1.62, 0], turn: [0, Math.PI / 4, 0] },
+    { g: new THREE.ConeGeometry(.045, .182, 4), tint: GOLD, part: 4, at: [0, 1.749, 0] }
+  ]);
   g.computeVertexNormals();
   return g;
 }
