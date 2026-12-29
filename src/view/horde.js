@@ -296,7 +296,8 @@ export function makeHorde(file, count, ground) {
         }
         const hang = juggleLift(s, e.juggle ?? 0, run.tick + mix, e.state === 'dead', dt);
         if (hang > 0) lifted.set(e.id, hang); else lifted.delete(e.id);
-        at.set(x, (ground(x, z) ?? 0) + lift + hang, z);
+        // The stage's ground search stops just above Tavi. A higher ramp can still support the foe.
+        at.set(x, (ground(x, z) ?? e.y ?? 0) + lift + hang, z);
         matrix.compose(at, turn.setFromAxisAngle(up, s.yaw), scale.set(size, size, size));
         mesh.setMatrixAt(n, matrix);
         life[n * 4] = e.state === 'dead' ? smoothstep(.35, 1, k) * 1.05 : 0;
