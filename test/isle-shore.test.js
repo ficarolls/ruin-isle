@@ -237,6 +237,10 @@ test('no level strands the hero: what he reaches at low, middle or high has a wa
 
 test('the Dawn: its scene under 6 s holds the sea a minute; skip gives it at once; its light burns the mist and the shades; kept after a reload', async () => {
   const { DAWN, DAWN_SCENE, MIST } = await import('../src/levels/isle/shore/script.js');
+  const { LEGS } = await import('../src/lab/shore.js');
+  const { isle } = await import('../src/view/stages/isle/index.js');
+  assert.ok(isle.foes.husk >= MIST.shades);
+  assert.ok(isle.foes.soldier >= 1, 'room for a soldier as well as the shades');
   const { keepIsle } = await import('../src/story.js');
   const { SPOTS: S } = await import('../src/levels/isle/shore/land.js');
   const run = onShore(S.ledge.x, S.ledge.z);
@@ -258,14 +262,40 @@ test('the Dawn: its scene under 6 s holds the sea a minute; skip gives it at onc
   assert.equal(run.powers.dawn, true);
   assert.ok(during.some(e => e.type === 'power' && e.name === 'dawn'));
   assert.ok(during.some(e => e.type === 'dawnReady'), 'full at once for its first trial');
-  // The mist closes the ramp with its shades; one burst near it burns both.
-  const notes = notesOf(run);
-  assert.equal(notes.mist, 'standing');
-  assert.equal(run.enemies.filter(e => notes.shades.includes(e.id)).length, MIST.shades);
-  put(run, MIST.x - 2, MIST.z + 2.5, floor(run, MIST.x - 2, MIST.z + 2.5, 0)?.y);
-  const burst = play(run, { power: true }, 1).concat(play(run, {}, 90));
-  assert.ok(burst.some(e => e.type === 'mist' && e.state === 'gone'), 'the mist burned');
-  assert.equal(run.enemies.filter(e => notes.shades.includes(e.id) && e.hp > 0).length, 0, 'the shades burned');
+  // Count living bodies, not the corpses still in the list for the death animation.
+  function trial(game) {
+    const notes = notesOf(game), shades = game.enemies.filter(e => notes.shades.includes(e.id)), h = game.hero;
+    assert.equal(notes.mist, 'standing');
+    assert.equal(shades.length, 3);
+    for (const e of shades) {
+      assert.ok(e.hp > 0 && !e.falling, `shade ${e.id} must survive until the flash`);
+      assert.equal(e.y, floor(game, e.x, e.z, 0)?.y);
+      assert.ok(e.z - e.radius > MIST.z + MIST.hz, 'room on the approach side of the mist');
+    }
+    assert.ok(game.solids.some(c => c.name === 'dawn-mist'));
+    // Follow the same spiral as the walk, then try to walk straight into the mist.
+    for (const p of LEGS.find(l => l.name === 'up').points) {
+      for (let i = 0; i < 100; i++) {
+        const dx = p.x - h.x, dz = p.z - h.z, d = Math.hypot(dx, dz);
+        if (d < .35) break;
+        step(game, { x: dx / d, z: dz / d });
+      }
+    }
+    play(game, { z: -1 }, 6);
+    assert.ok(Math.abs(h.x - MIST.x) < MIST.hx);
+    assert.ok(Math.abs(h.z - MIST.z - MIST.hz - game.tuning.hero.radius) < .02, 'blocked at the mist');
+    assert.ok(shades.every(e => e.hp > 0), 'all three still alive at the top');
+    const burst = play(game, { power: true }, 1).concat(play(game, {}, 90));
+    assert.equal(burst.filter(e => e.type === 'swing' && e.weapon === 'dawn').length, 1);
+    assert.equal(burst.filter(e => e.type === 'mist' && e.state === 'gone').length, 1);
+    assert.ok(!game.solids.some(c => c.name === 'dawn-mist'));
+    for (const shade of shades) {
+      assert.ok(burst.some(e => e.type === 'hit' && e.id === shade.id && e.move === 'dawn' && e.killed));
+      assert.equal(shade.diedBy?.way, 'blow');
+      assert.equal(shade.diedBy?.source, 'hero');
+    }
+  }
+  trial(run);
   // Kept: a reload has the power and no mist; the scene never comes again.
   const loaded = createRun({ checkpoint: JSON.parse(JSON.stringify(keepIsle(run))), gifts: run.gifts });
   assert.equal(loaded.powers.dawn, true);
@@ -278,6 +308,8 @@ test('the Dawn: its scene under 6 s holds the sea a minute; skip gives it at onc
   play(quick, {}, 2);
   play(quick, { powerHeld: true }, DAWN_SCENE.skip + 1);
   assert.equal(quick.powers.dawn, true, 'skipped: the power at once');
+  play(quick, {}, 5);
+  trial(quick);
 });
 
 test('the four cannons: lit by any flame; with the hero inside each lands on its own mark, clear of everything, dry at high water', async () => {

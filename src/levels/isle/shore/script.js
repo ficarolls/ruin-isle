@@ -3,7 +3,7 @@
 import { CABIN, DOOR, PLUG, breakIn } from './secrets.js';
 import { folkStep, freeHands, touchNib } from './folk.js';
 import { doors } from '../make.js';
-import { HALL, HOLE, SHELL, TOWER } from './land.js';
+import { HALL, HOLE, SHELL, TOWER, land } from './land.js';
 import { distance, position, touches as reaches } from '../../../enemies.js';
 import { heal, offer } from '../../../script.js';
 import { MARKS, MIREL_HULL } from './toys.js';
@@ -18,7 +18,7 @@ export const DAWN_SCENE = { near: 1.8, ticks: 5 * SECOND, rise: 60, skip: 30 };
 export const DAWN = { x: HOLE.x, z: HOLE.z, y: HOLE.y };
 /** Taking it, the sea holds its breath: this long of the ebb is left, at most. */
 export const BREATH = 60 * SECOND;
-/** The black mist on the ramp near its top: a wall the Dawn's light burns away, three small shades in it. */
+/** The black mist on the ramp near its top: a wall the Dawn's light burns away, three small shades before it. */
 export const MIST = { x: HOLE.x + 6.45, z: HOLE.z + 2.7, hx: 1.6, hz: 1.6, low: HOLE.rim - 3, high: HOLE.rim + 4, shades: 3 };
 
 /** The three chests (plan.md section 7): the mast's nest, the sunken hall behind its mist, Mirel's cabin on her hull. */
@@ -143,11 +143,14 @@ function dawnStep(run, events) {
       // Full at once, so the first trial below is the Dawn's own.
       doors.fillDawn(run, events);
     }
-    // The first trial at once: black mist closes the ramp's way up, three small shades in it.
+    // On the centreline of the spiral, just down the ramp from the solid mist.
     if (s.mist === 'none') {
       s.mist = 'standing';
-      s.shades = Array.from({ length: MIST.shades }, (_, k) => doors.addEnemy(run, 'husk',
-        { x: MIST.x - 1 + k, z: MIST.z + 1.5 - k * 1.5, y: HOLE.rim - 1.5 }, 'spawn', events).id);
+      const r = (HOLE.inner + HOLE.r) / 2;
+      s.shades = Array.from({ length: MIST.shades }, (_, k) => {
+        const a = .81 + k * .19, x = HOLE.x + r * Math.cos(a), z = HOLE.z + r * Math.sin(a);
+        return doors.addEnemy(run, 'husk', { x, z, y: land(x, z) }, 'spawn', events).id;
+      });
     }
     events.push({ type: 'dawnLight', state: 'taken', skipped: s.dawnTick < DAWN_SCENE.ticks, x: DAWN.x, z: DAWN.z },
       { type: 'scene', name: 'dawn', on: false }, { type: 'say', line: 'dawnTaken', always: true }, { type: 'save', why: 'power' });
