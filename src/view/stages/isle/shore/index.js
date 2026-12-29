@@ -1401,7 +1401,7 @@ export const shoreView = {
         // beacon are visible over the roofs before the sand needs its detail.
         crossing.visible = group.visible || aboveBank < 250;
         lantern.visible = name.visible = crossing.visible;
-        if (sea) sea.geometry = distant.visible ? farSea : closeSea;
+        if (sea) sea.geometry = s?.tide?.phase === 'middle' ? farSea : closeSea;
         const pose = placeHull(floater, s, run.tick);
         floater.visible = ramp.visible = bowRamp.visible = !!pose;
         mooring.visible = !!pose && !s.floater.floated && s.floater.share === 0;
