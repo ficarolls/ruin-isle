@@ -764,6 +764,7 @@ function nameBoards() {
   c.fillText('PATIENCE', 128, 26);
   const texture = new THREE.CanvasTexture(canvas);
   texture.colorSpace = THREE.SRGBColorSpace;
+  texture.anisotropy = 4;
   const L = FLOATER.long / 2, W = FLOATER.beam / 2, boards = [];
   for (const side of [-1, 1]) {
     const g = new THREE.PlaneGeometry(1.9, .36);
@@ -771,7 +772,11 @@ function nameBoards() {
     g.translate(side * (W + .02), SHIP.sheer * .3, -L + 2.4);
     boards.push(g);
   }
-  const mesh = new THREE.Mesh(mergeGeometries(boards), new THREE.MeshLambertMaterial({ map: texture }));
+  // The lee board gets no direct sun. Keep the pale paint readable there
+  // with a fill from the same map, leaving the dark wood dark.
+  const mesh = new THREE.Mesh(mergeGeometries(boards), new THREE.MeshLambertMaterial({
+    map: texture, emissiveMap: texture, emissive: 0xffffff, emissiveIntensity: .52
+  }));
   mesh.name = 'shore-ship-name';
   return mesh;
 }
