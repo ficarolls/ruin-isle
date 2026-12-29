@@ -16,6 +16,7 @@ import { MOUTH } from '../../../../levels/isle/shore/mouth.js';
 import { CENTER, WRECKS, inset, rise } from '../../../../levels/isle/shore/narrow.js';
 import { TIDE_HITS } from '../../../../levels/isle/shore/tide-guardian.js';
 import { shoreFolk } from './folk.js';
+import { BEACH_PATH } from '../trail.js';
 import { strandRock } from './headlands.js';
 import { makeMotherTide } from './mother.js';
 
@@ -426,7 +427,8 @@ if (seaFloor > .01 && under < .99 && pXZ.x > -27. && pXZ.x < 29. &&
 diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.05, .055, .07), shoreWater);
 // Under the water now: dark. Sand the water left lately: dark, drying.
 float drying = (1. - smoothstep(level, max(level + .05, uWetMax * tideMask(pXZ) + .1), vAt.y)) * (1. - under) * (1. - seaFloor);
-diffuseColor.rgb *= mix(1., .62, max(under, drying * .9));`;
+diffuseColor.rgb *= mix(1., .62, max(under, drying * .9));
+${BEACH_PATH}`;
 
 /** After the light: the wet floor and its water mirror the sky and the sun; the Dawn lights its hole, in rays. */
 const FLOOR_LIGHT = /* glsl */`

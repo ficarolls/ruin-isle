@@ -42,3 +42,29 @@ if (vAt.x < -31. && vAt.x > -95. && vAt.z < -183. && vAt.z > -222. && vAt.y < 11
     diffuseColor.rgb = mix(diffuseColor.rgb*(1. - .22*shoulder*reach), earth, printMask*reach);
   }
 }`;
+
+// On the path down from the Hearth, sample the same grass edge and dry
+// sand in world space on both grids. Leave the cliff and wet sand alone.
+export const BEACH_PATH = /* glsl */ `
+if (abs(vAt.z+334.) < 10. && abs(vAt.x-20.) < 19. && vAt.y > 2.2 && vAt.y < 6.) {
+  vec2 beach = vAt.xz;
+  float along = beach.y + 334.;
+  float side = beach.x - 21. + 1.38 * along;
+  float coarse = vnoise(beach * vec2(.48, .67) + 5.);
+  float tuft = vnoise(beach * 2.2);
+  float bits = vnoise(beach * 8.);
+  float grain = vnoise(beach * 29.);
+  float path = 1. - smoothstep(.75, 3.7, abs(side) + 1.1*(tuft-.5) + .45*(bits-.5));
+  float edge = along + 3.1*(coarse-.5) + 1.4*(tuft-.5) + .65*(bits-.5) + .31*(grain-.5) - 1.85*path;
+  float grass = smoothstep(-.36,.43,edge);
+  float fringe = 1. - smoothstep(.04,.6,abs(edge));
+  vec3 blades = mix(vec3(.11,.19,.05),vec3(.245,.29,.085),.35*coarse+.4*tuft+.25*bits);
+  vec3 sand = mix(vec3(.34,.27,.19),vec3(.51,.455,.35),coarse*.64+tuft*.36);
+  sand *= .86 + .19*bits + .14*grain + .15*smoothstep(.75,.93,grain);
+  vec3 beachTint = mix(sand, blades, grass) * (1. - .21*fringe - .11*path);
+  float coverage = (1.-smoothstep(8.,19.,abs(beach.x-20.))) * (1.-smoothstep(2.3,along>0.?5.:10.,abs(along)));
+  coverage *= smoothstep(2.2,3.1,vAt.y)*(1.-smoothstep(4.6,6.,vAt.y))*smoothstep(.48,.87,n.y);
+  diffuseColor.rgb = mix(diffuseColor.rgb, beachTint, coverage);
+  ao = mix(ao,1.,coverage);
+}
+`;

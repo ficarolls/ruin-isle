@@ -1,4 +1,4 @@
-import { FOOTPATH, worn } from '../trail.js';
+import { BEACH_PATH, FOOTPATH, worn } from '../trail.js';
 // The isle's body north of the meadow, asleep: the meadow's own ground (its greens, its rock, its sand) on the land of
 // body.js, which the ash makes pale until a fire wakes it; soft tufts of grass on the plateau, dark clumps of trees
 // on the forest side, foothill rock on the other. Always drawn, a few draws: it is in every picture of the north.
@@ -133,7 +133,8 @@ c = mix(c, pave, paved);
 diffuseColor.rgb = c;
 ${FOOTPATH}
 ${NIGHT_WARMTH}
-ao = mix(1., .82, (1. - paved) * (1. - steep) * smoothstep(.6, .2, g2));`;
+ao = mix(1., .82, (1. - paved) * (1. - steep) * smoothstep(.6, .2, g2));
+${BEACH_PATH}`;
 
 /** A tuft: seven narrow blades fanned out of one root, about .5 m. */
 function tuft() {
