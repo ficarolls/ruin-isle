@@ -47,13 +47,16 @@ export function frames(run, e, cast) {
 
 const attack = (far, open, near = 0) => ({ far, near, open, paced: false });
 export const teacher = {
-  name: 'halden', hp: 930, radius: .35, tall: 2, speed: 3.6, shift: 90, rest: 72, armor: .1,
+  name: 'halden', hp: 930, radius: .35, tall: 2, speed: 3.6, shift: 90, armor: .1,
+  // A light series ends in a short guard. Every third completed series leaves
+  // him open, as do both heavy moves. A counter still wins the full opening.
+  link: 0, recover: 12, rest: 54,
   parts: [
     { moves: ['pair', 'rush'] },
     { below: 2 / 3, moves: ['pair', 'exchange', 'rush'] },
     { below: 1 / 3, moves: ['exchange', 'plunge', 'dawn', 'rush'] }
   ],
-  moves: { pair: attack(3, 32), exchange: attack(3.5, 38), rush: attack(7.5, 30, 3), plunge: attack(3.6, 52), dawn: attack(9, 60) },
+  moves: { pair: attack(3, 0), exchange: attack(3.5, 0), rush: attack(7.5, 0, 3), plunge: attack(3.6, 32), dawn: attack(9, 32) },
   frames,
   drive(run, e) {
     const p = e.path[e.stateTick];
