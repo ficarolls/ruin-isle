@@ -1352,8 +1352,20 @@ export const shoreView = {
     const e = run.enemies.find(f => f.id === run.story.fight.id);
     if (!e?.tide) return null;
     if (e.part === 2 || e.part === 1 && e.state === 'shift') {
-      const target = e.move === 'burst' && e.tide.out ? e : MOUTH;
-      return { aim: Math.atan2(target.x - h.x, Math.min(-2, target.z - h.z)), lens: 14 };
+      const burst = e.move === 'burst', target = burst && e.tide.out ? e : MOUTH;
+      // Hold the mouth through the bite or stun. Follow her return under the sand,
+      // then frame the wall the burst started from, even if she crosses to the other one.
+      const back = e.move === 'gulp' && e.state === 'move';
+      const wall = back ? THREE.MathUtils.smoothstep(e.stateTick, 0, 20)
+        : burst && e.state === 'tell' ? 1 - THREE.MathUtils.smoothstep(e.stateTick, TIDE_HITS.burst / 2, e.stateTicks) : 0;
+      if (!wall) return { aim: Math.atan2(target.x - h.x, Math.min(-2, target.z - h.z)), lens: 14 };
+      // Blend angles about north so the eye never swings round the long way.
+      // Off the line he needs less turn and more room ahead for the landing.
+      const aim = Math.atan2(target.x - h.x, Math.max(2, h.z - target.z));
+      const x = (back ? e.tide.side < 0 : e.from.x < CENTER.x) ? TRENCH.x0 : TRENCH.x1;
+      const gap = h.z - (back ? e.z : e.tide.landZ);
+      const toWall = Math.atan2(x - h.x, Math.max(2, gap)) * (.9 - .24 * THREE.MathUtils.smoothstep(gap, 2, 5));
+      return { aim: Math.PI - THREE.MathUtils.lerp(aim, toWall, wall), lens: 14 + 17 * wall };
     }
     if (run.story.fight.reached) {
       // From a deck, look back along the barrels. During the squeeze leave both ramps in sight.

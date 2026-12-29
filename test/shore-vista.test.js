@@ -267,6 +267,39 @@ function crosses(a, b, box) {
 }
 
 for (const size of [[1280, 720], [390, 844]]) {
+  test(`Dark Mouth: see either burst coming after the bite or a Dawn stun, ${size.join('x')}`, () => {
+    for (const side of [-1, 1]) {
+      const r = FIGHTS['tide-1'].setup({ seed: 7 }), h = r.hero, e = r.enemies.find(f => f.guard === 'tide');
+      // Start the seventh bite on the left, the eighth on the right. Run into the coming line.
+      const flash = side > 0, z = flash ? -451.27 : -454.47;
+      Object.assign(h, { x: 48, px: 48, z: -445, pz: -445 });
+      Object.assign(e, { part: 2, hp: e.maxHp / 3, calm: 0, lesson: false });
+      Object.assign(e.tide, { side, gulps: flash ? 7 : 6 });
+      const rig = createCamera(), p = new THREE.Vector3();
+      rig.resize(...size);
+      rig.place(eyeFor(isle, [shoreView]), (x, z) => floor(r, x, z, h.y + .6)?.y ?? null);
+      rig.reset(h);
+      rig.settleTo(Math.PI);
+      let stunned = false, warned = 0, hit = false;
+      for (let i = 0; i < 300 && !hit; i++) {
+        const approach = flash ? e.state === 'stun' && e.stateTick > 20 : i > 120;
+        const events = step(r, { power: flash && i === 3, z: approach && h.z > z + .06 ? -1 : 0, run: true });
+        rig.update(r, h.x, h.y, h.z, 1 / 60, false);
+        rig.camera.updateMatrixWorld();
+        if (e.state === 'stun') stunned = true;
+        if (e.move !== 'burst') continue;
+        if (e.stateTick >= 12 && e.stateTick <= TIDE_HITS.burst - 12) {
+          const m = r.marks.find(mark => mark.cast === e.cast);
+          p.set(m.x, FIELD.y + 2.4, m.z).project(rig.camera);
+          assert.ok(Math.abs(p.x) < .92 && Math.abs(p.y) < .92 && p.z < 1, 'wall at ' + e.stateTick);
+          warned++;
+        }
+        hit = events.some(a => a.type === 'hurt' && a.by === 'guardian');
+      }
+      assert.deepEqual([stunned, warned, hit], [flash, 25, true]);
+    }
+  });
+
   test(`Mother Tide: the eye keeps Tavi in view and finds the other wall before the tail, ${size.join('x')}`, () => {
     const run = FIGHTS['tide-1'].setup({ seed: 7 }), memory = newMemory(7), rig = createCamera();
     const h = run.hero, cam = rig.camera, point = new THREE.Vector3();
