@@ -1,5 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { floor } from '../src/levels/ground.js';
+import { root, barriers, bridgeWalls } from '../src/levels/summit/bridge.js';
 import { LEVELS } from '../src/levels/index.js';
 import { createRun, readCheckpoint, step } from '../src/sim.js';
 import { endMemory, keepIsle, talePhase } from '../src/story.js';
@@ -293,7 +295,7 @@ test('fourKeepersNoFolk', () => {
   }
   assert.deepEqual(visits, ['king', 'halden']);
   assert.equal(r.stepName, 'free');
-  assert.deepEqual(helpers, new Set(['watcher', 'antler', 'tide', 'listener']));
+  assert.deepEqual(helpers, new Set(['watcher', 'antler', 'tide', 'listener', 'latch']));
 });
 
 test('allFriendSubsets', () => {
@@ -307,8 +309,14 @@ test('allFriendSubsets', () => {
       for (let i = 0; i < 185; i++) {
         for (const event of step(r)) if (event.type === 'aid' && folk.includes(event.name)) seen.push(event.name);
       }
+      if (r.stepName === 'wave2') {
+        r.enemies = [];
+        r.marks = [];
+        r.hero.z = 30;
+        for (const event of step(r)) if (event.type === 'aid' && folk.includes(event.name)) seen.push(event.name);
+      }
     }
-    assert.deepEqual(seen, invited);
+    assert.deepEqual(seen.sort(), invited.sort());
   }
 });
 
@@ -325,5 +333,120 @@ test('crowdCapAndEscape', () => {
   assert.deepEqual(peak, { wave1: 12, wave2: 22 });
   assert.equal(r.stepName, 'king');
   assert.equal(new Set(events).size, events.length);
-  assert.deepEqual(new Set(events.map(s => s.split('/')[1])), new Set(['odd', 'pip', 'dorn', 'mirel', 'antler', 'tide', 'listener', 'watcher']));
+  assert.deepEqual(new Set(events.map(s => s.split('/')[1])), new Set(['odd', 'pip', 'dorn', 'mirel', 'antler', 'tide', 'listener', 'watcher', 'latch']));
+});
+
+test('Antler spans a real break and a fall returns to the nearest stone', () => {
+  const r = camp(), m = newMemory(7);
+  assert.equal(floor(r, 0, 79, 0), null);
+  let acts = 0;
+  for (let i = 0; i < 360 && r.hero.z > 79.5; i++) {
+    acts += step(r, LAB_BOTS.summitWalker(r, m)).filter(a => a.type === 'aid' && a.name === 'antler').length;
+  }
+  assert.equal(acts, 1);
+  assert.equal(r.hero.on, root.id);
+  assert.equal(floor(r, 2.6, 79, 0), null);
+  assert.equal(floor(r, 0, 79, 0).id, root.id);
+  for (let i = 0; i < 260; i++) {
+    if (step(r, { x: 1 }).some(e => e.type === 'back')) break;
+  }
+  assert.equal(r.hero.hearts, 8);
+  assert.equal(r.hero.x, 0);
+  assert.ok(r.hero.z === 83 || r.hero.z === 75);
+  assert.equal(floor(r, r.hero.x, r.hero.z, 0).id, 0);
+  walk(r, -1, 110);
+  assert.equal(r.stepName, 'wave1');
+  assert.ok(r.story.started);
+});
+
+test('The two doors hold against jumps and rolls and the central shortcut belongs to Dorn', () => {
+  for (const [name, block] of [['wave1', barriers.door], ['wave2', barriers.leaf]]) {
+    for (const x of [0, -3, 3]) {
+      const r = fromStep(name);
+      Object.assign(r.hero, { x, z: block.z + 2 });
+      for (let i = 0; i < 54; i++) {
+        step(r, { z: -1, jump: i === 1, dash: i === 10, run: true });
+        assert.ok(r.hero.z > block.z);
+      }
+      assert.equal(r.stepName, name);
+    }
+  }
+  for (const dorn of [false, true]) {
+    const r = fromStep('wave2');
+    if (dorn) r.friends.dorn = 'helped';
+    assert.ok(bridgeWalls(r).includes(barriers.stone));
+    step(r);
+    assert.ok(bridgeWalls(r).includes(barriers.stone));
+    walk(r, 0, 31);
+    assert.ok(!bridgeWalls(r).includes(barriers.stone));
+    assert.ok(bridgeWalls(r).includes(barriers.rubble));
+    assert.ok(bridgeWalls(r).includes(barriers.leaf));
+    r.enemies = [];
+    r.marks = [];
+    r.hero.z = 30;
+    walk(r, -1, 115);
+    assert.equal(bridgeWalls(r).includes(barriers.rubble), !dorn);
+    if (dorn) assert.ok(r.hero.z < 20);
+    else {
+      assert.ok(r.hero.z > 21);
+      for (let i = 0; i < 32; i++) step(r, { x: -1 });
+      walk(r, -1, 55);
+      assert.equal(r.stepName, 'king');
+    }
+  }
+});
+
+test('Two friends, the inside latch and both wave retries use one action per encounter', () => {
+  const r = fromStep('wave1'), m = newMemory(7);
+  Object.assign(r.friends, { nib: 'awake', pip: 'helped', mirel: 'helped' });
+  const actions = [];
+  for (let i = 0; i < 4200 && r.stepName !== 'king'; i++) {
+    const name = r.stepName;
+    const events = step(r, LAB_BOTS.summitWalker(r, m));
+    for (const a of events.filter(a => a.type === 'aid')) actions.push(name + '/' + a.name);
+    if (!events.some(e => e.type === 'aid' && ['pip', 'mirel'].includes(e.name))) continue;
+    const copy = reload(r);
+    assert.equal(copy.stepName, name);
+    assert.deepEqual(copy.story.assists, {});
+    step(copy);
+    assert.ok(copy.story.started);
+    copy.hero.hearts = 0;
+    step(copy);
+    assert.equal(copy.status, 'down');
+    copy.downTick = copy.tuning.stage.retry - 1;
+    step(copy);
+    assert.equal(copy.stepName, name);
+    assert.equal(copy.hero.hearts, 9);
+    const names = [];
+    for (let t = 0; t < 210; t++) for (const e of step(copy)) if (e.type === 'aid') names.push(e.name);
+    assert.equal(names.filter(n => n === (name === 'wave1' ? 'pip' : 'mirel')).length, 1);
+  }
+  assert.equal(r.stepName, 'king');
+  assert.equal(r.story.nib, false);
+  assert.equal(new Set(actions).size, actions.length);
+  for (const key of ['wave1/door', 'wave1/pip', 'wave2/mirel', 'wave2/watcher']) assert.ok(actions.includes(key), key);
+  assert.ok(!actions.includes('wave1/latch'));
+});
+
+test('A closed latch has a timed fallback and an open door never spends the rescue', () => {
+  for (const [nib, key, delay] of [['gone', 'latch', 60], ['awake', 'door', 18]]) {
+    const r = fromStep('wave1');
+    r.friends.nib = nib;
+    step(r);
+    r.enemies = [];
+    r.marks = [];
+    r.hero.z = 56;
+    assert.deepEqual(step(r).filter(e => e.type === 'aid').map(e => e.name), [key]);
+    walk(r, 0, delay - 1);
+    assert.ok(bridgeWalls(r).includes(barriers.door));
+    step(r);
+    assert.ok(!bridgeWalls(r).includes(barriers.door));
+    assert.equal(r.story.nib, false);
+    walk(r, -1, 73);
+    assert.equal(r.stepName, 'wave2');
+    const next = reload(r);
+    assert.equal(next.friends.nib, nib);
+    assert.equal(next.story.nib, false);
+    assert.ok(!step(next).some(e => e.type === 'aid' && e.name === key));
+  }
 });

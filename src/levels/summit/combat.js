@@ -1,14 +1,15 @@
 import { doors, wall } from '../isle/make.js';
+import { aid, arrive, bridgeWalls, progress } from './bridge.js';
 import { teacherAnswer, partBodies } from './teacher.js';
 import { at } from './route.js';
 import { advance } from './choice.js';
 
 const barriers = {
-  wave1: [48, 100], wave2: [15, 51], king: [-14, 18], halden: [-65, -51]
+  king: [-14, 18], halden: [-65, -51]
 };
 const bars = Object.fromEntries(Object.entries(barriers).map(([name, limits]) =>
   [name, limits.map(z => wall(-16, 16, z - .15, z + .15, { low: -2, high: 36, name: 'seal' }))]));
-export const gates = run => bars[run.stepName] ?? [];
+export const gates = run => run.stepName === 'wave1' || run.stepName === 'wave2' ? bridgeWalls(run) : bars[run.stepName] ?? [];
 
 function group(run, events, second) {
   const count = second ? 22 : 12, soldiers = second ? 4 : 2;
@@ -33,33 +34,30 @@ export function setup(run, events) {
     if (run.tale.fights[name]?.help) run.help = true;
   }
 }
-function aid(run, events, name, targets) {
-  if (run.story.assists[name]) return;
-  run.story.assists[name] = true;
-  events.push({ type: 'aid', name, x: run.hero.x, z: run.hero.z, y: run.hero.y });
-  for (const e of targets) doors.harm(run, e, { amount: e.hp, by: 'friend', source: name, way: 'blow', x: e.x, z: e.z }, events);
-}
 function wave(run, events, second) {
   const s = run.story, z = run.hero.z, friends = run.friends;
+  if (!second && z <= 87) aid(run, events, 'antler');
   if (!s.started) {
     if (z > (second ? 45 : 75)) return;
     group(run, events, second);
     s.started = true;
-    aid(run, events, second ? 'listener' : 'antler', []);
+    if (second) aid(run, events, 'listener');
     if (!second && friends.odd === 'helped') {
-      aid(run, events, 'odd', []);
+      aid(run, events, 'odd', run.enemies.filter(e => e.type === 'soldier'));
       for (const e of run.enemies) if (e.type === 'soldier') Object.assign(e, { state: 'dizzy', stateTicks: 360 });
     }
     if (!second && friends.pip === 'helped') aid(run, events, 'pip', run.enemies.slice(-5));
-    if (second && friends.dorn === 'helped') aid(run, events, 'dorn', run.enemies.slice(0, 3));
   }
+  arrive(run, events);
   const alive = run.enemies.filter(e => e.hp > 0);
   if (second && friends.mirel === 'helped' && run.stepTick >= 180) aid(run, events, 'mirel', alive.slice(-4));
   const near = alive.filter(e => Math.hypot(e.x - run.hero.x, e.z - z) < 5);
   if (near.length >= 4) aid(run, events, 'tide', near.slice(0, 4));
-  if (alive.length || run.marks.length) return;
-  if (second) aid(run, events, 'watcher', []);
-  if (z > (second ? 17 : 50)) return;
+  if (alive.length || run.marks.length || z > (second ? 31 : 59)) return;
+  const passage = second ? 'watcher' : friends.nib === 'gone' ? 'latch' : 'door';
+  aid(run, events, passage);
+  if (second && friends.dorn === 'helped') aid(run, events, 'dorn');
+  if (progress(run, passage) < 1 || z > (second ? 17 : 50) || run.hero.air || run.hero.state === 'fallen') return;
   run.enemies = [];
   advance(run, second ? 'king' : 'wave2', events);
   setup(run, events);

@@ -1,3 +1,4 @@
+import { boards, backAt } from './bridge.js';
 import { king } from './king.js';
 import { teacher } from './teacher.js';
 import { fight, gates, intercept, setup } from './combat.js';
@@ -6,7 +7,7 @@ import { warning, consent, advance } from './choice.js';
 
 const slab = (x, w, z0, z1, y = 0) => ({ x, w, z0, z1, y });
 export const slabs = [
-  slab(0, 18, 88, 113), slab(2, 12, 74, 88), slab(0, 8, 15, 74),
+  slab(0, 18, 88, 113), slab(2, 12, 82, 88), slab(0, 8, 74, 76), slab(0, 8, 15, 74),
   slab(0, 30, -15, 15),
   ...Array.from({ length: 36 }, (_, i) => slab(0, 10, -16 - i, -15 - i, (i + 1) / 2)),
   slab(0, 26, -65, -51, 18)
@@ -53,6 +54,6 @@ const script = {
   }
 };
 
-const part = { name: 'summit', guardians: [king, teacher], script, land, edges: rails, bounds: { x0: -15, x1: 15, z0: -65, z1: 113 },
+const part = { name: 'summit', guardians: [king, teacher], script, land, boards, backAt, edges: rails, bounds: { x0: -15, x1: 15, z0: -65, z1: 113 },
   anchor: { x: 0, z: 108, y: 0, fx: 0, fz: -1 } };
 export const summit = makeIsle({ name: 'summit', parts: [part], first: 'summit', extra: { intercept } });
