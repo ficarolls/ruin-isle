@@ -145,6 +145,33 @@ function keepAll(mesh) {
   for (let i = 0; i < mesh.count; i++) at.push(all[i * 16 + 12], all[i * 16 + 13], all[i * 16 + 14]);
   return { all, at, n: mesh.count };
 }
+
+// A turn can put an entire hillside behind the eye without moving far enough to
+// rewrite the instance lists. Bound the original poses, including each crown's
+// full width, so these strips also cover every later distance selection.
+function cullHillside(mesh, kept) {
+  const shape = new THREE.Box3().setFromBufferAttribute(mesh.geometry.attributes.position);
+  const bins = new Map(), pose = new THREE.Matrix4(), box = new THREE.Box3();
+  for (let i = 0; i < kept.n; i++) {
+    const x = Math.floor(kept.at[i * 3] / 32);
+    if (!bins.has(x)) bins.set(x, new THREE.Box3());
+    pose.fromArray(kept.all, i * 16);
+    bins.get(x).union(box.copy(shape).applyMatrix4(pose));
+  }
+  const strips = [...bins.values()].map(b => b.expandByScalar(.5));
+  const clip = new THREE.Matrix4(), eye = new THREE.Frustum();
+  let count;
+  mesh.onBeforeRender = (_renderer, _scene, camera) => {
+    count = mesh.count;
+    if (!count) return;
+    clip.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse).multiply(mesh.matrixWorld);
+    eye.setFromProjectionMatrix(clip);
+    for (const strip of strips) if (eye.intersectsBox(strip)) return;
+    mesh.count = 0;
+  };
+  mesh.onAfterRender = () => { mesh.count = count; };
+}
+
 /** Writes into `mesh` the kept instances `pick(i)` chooses; returns how many. */
 function writeSome(mesh, kept, pick) {
   const out = mesh.instanceMatrix.array;
@@ -271,6 +298,10 @@ export function makeBodyLand(toon, pools) {
   group.add(rocks);
 
   const keptTufts = keepAll(tufts), keptTrees = keepAll(trees), keptRocks = keepAll(rocks);
+  cullHillside(tufts, keptTufts);
+  cullHillside(trees, keptTrees);
+  cullHillside(farTrees, keptTrees);
+  cullHillside(rocks, keptRocks);
   const seen = new THREE.Vector3(Infinity, 0, 0);
   const near = (kept, p, r) => { for (let i = 0; i < kept.n; i++) if (distance(kept, i, p) < r) return true; return false; };
   return {

@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import test from 'node:test';
-import { AnimationClip, Box3, Group, Mesh, MeshLambertMaterial, NumberKeyframeTrack, Raycaster, Vector3 } from 'three';
+import { AnimationClip, Box3, Group, Matrix4, Mesh, MeshLambertMaterial, NumberKeyframeTrack, PerspectiveCamera, Raycaster, Vector3 } from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { heightAt, world } from '../src/board.js';
@@ -15,6 +15,43 @@ import { makePeople } from '../src/view/stages/isle/hearth/people.js';
 import { makePillars } from '../src/view/stages/isle/pillars.js';
 import { groundPoints } from '../tools/ground-points.mjs';
 import { toon } from '../src/view/light.js';
+
+test('turning on the gorge rim culls only the draw, preserving the filtered instance lists and shadows', () => {
+  const { group, update } = makeBodyLand(() => new MeshLambertMaterial(), {});
+  const camera = new PerspectiveCamera(60, 430 / 932, .1, 1000);
+  const at = camera.position.set(0, 7, -140);
+  update(at, at);
+  const draw = (mesh, target) => {
+    camera.lookAt(target);
+    camera.updateMatrixWorld();
+    const count = mesh.count;
+    mesh.onBeforeRender(null, null, camera);
+    const drawn = mesh.count;
+    mesh.onAfterRender();
+    mesh.onBeforeShadow();
+    assert.equal(mesh.count, count);
+    return drawn;
+  };
+  for (const name of ['body-grass', 'body-trees', 'body-far-trees', 'body-rocks']) {
+    const mesh = group.getObjectByName(name), matrix = new Matrix4();
+    const { count, castShadow } = mesh, { version, array } = mesh.instanceMatrix, copy = array.slice();
+    assert.ok(count > 0, name);
+    assert.equal(draw(mesh, new Vector3(0, 4, -130)), 0, name);
+    mesh.getMatrixAt(count - 1, matrix);
+    const corner = new Box3().setFromBufferAttribute(mesh.geometry.attributes.position).max.applyMatrix4(matrix);
+    update(at, at);  // no translation since the last view
+    assert.equal(draw(mesh, corner), count);
+    assert.equal(mesh.instanceMatrix.version, version);
+    assert.deepEqual(array, copy);
+    assert.equal(mesh.castShadow, castShadow);
+  }
+  update(at.set(0, 10, 300), at);
+  const grass = group.getObjectByName('body-grass');
+  assert.equal(grass.count, 0);
+  assert.equal(draw(grass, new Vector3(0, 10, 400)), 0);
+  update(at.set(-130, 14, -201), at);
+  assert.ok(!group.getObjectByName('body-trees').visible && !group.getObjectByName('body-far-trees').visible);
+});
 
 test('the Hearth keeps the same 210 trees for the eye and both distances, off the wreck coast', () => {
   const { group, update } = makeBodyLand(() => new MeshLambertMaterial(), {});
