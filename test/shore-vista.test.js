@@ -9,16 +9,51 @@ import { floor } from '../src/levels/ground.js';
 import { LEVELS } from '../src/levels/index.js';
 import { createCamera } from '../src/camera.js';
 import { eyeFor } from '../src/view/stages/isle/camera.js';
-import { shoreView, GALLOWS, cullShoreLand, shorePicture } from '../src/view/stages/isle/shore/index.js';
+import { shoreView, GALLOWS, cullShoreLand, shorePicture, landGeometry } from '../src/view/stages/isle/shore/index.js';
+import { makeBodyLand } from '../src/view/stages/isle/hearth/land.js';
+import { drawnBody } from '../src/levels/isle/body.js';
 import { SECOND, step as stepTide } from '../src/levels/isle/shore/tide.js';
 import { makeTwin } from '../src/view/shadows.js';
 import { BELLS, floaterPose, keepShore, notesOf, rampPose, readShore, shore } from '../src/levels/isle/shore/index.js';
-import { FLOATER, HOLE } from '../src/levels/isle/shore/land.js';
+import { BOUNDS, FLOATER, HOLE, land, rawLand } from '../src/levels/isle/shore/land.js';
 import { FIELD, TIDE_HITS } from '../src/levels/isle/shore/tide-guardian.js';
 import { BOTS, newMemory } from '../src/lab/bots.js';
 import { FIGHTS } from '../src/lab/fights.js';
 
 const isle = LEVELS.isle, eye = eyeFor(isle, [shoreView]);
+
+test('the last body triangles and both beach grids reach the seam without moving the feet or cliffs', () => {
+  const body = () => makeBodyLand(() => new THREE.MeshBasicMaterial(), {}).group.getObjectByName('isle-body');
+  const bank = body(), ray = new THREE.Raycaster(), z = BOUNDS.z1;
+  const down = (mesh, x, at, height) => {
+    ray.set(new THREE.Vector3(x, height + .25, at), new THREE.Vector3(0, -1, 0));
+    const hit = ray.intersectObject(mesh)[0];
+    assert.ok(hit && Math.abs(hit.point.y - height) < .00001, `${x},${at} expected ${height}, saw ${hit?.point.y}`);
+  };
+  const near = new THREE.Mesh(landGeometry()), far = new THREE.Mesh(landGeometry(true));
+  for (const x of [-64.1, -6.2, 1.5, 18.5, 20.4, 21.039626, 22.4, 62.1, 63.7]) {
+    for (const dz of [.006436, .7, 1.8]) {
+      down(bank, x, z + dz, drawnBody(x, z + dz));
+      down(near, x, z - dz, land(x, z - dz));
+    }
+    const i = Math.floor(x / 2) * 2, h = THREE.MathUtils.lerp(rawLand(i, z), rawLand(i + 2, z), (x - i) / 2);
+    down(far, x, z - 1e-7, h);
+    const y = drawnBody(x, z), sign = Math.sign(h - y);
+    if (Math.abs(h - y) < .00001) continue;
+    ray.set(new THREE.Vector3(x, (h + y) / 2, z + .1 * sign), new THREE.Vector3(0, 0, -sign));
+    assert.ok(Math.abs(ray.intersectObject(bank)[0]?.distance - .1) < .00001, `open rim at ${x}`);
+  }
+  for (const mesh of [near, far]) {
+    const p = mesh.geometry.attributes.position, edge = new Set();
+    for (let i = 0; i < p.count; i++) {
+      const x = p.getX(i), at = p.getZ(i);
+      if (x === BOUNDS.x1) assert.equal(p.getY(i), rawLand(x, at));
+      if (at === z && x % 2 === 0 && p.getY(i) === Math.fround(rawLand(x, z))) edge.add(x);
+    }
+    assert.equal(edge.size, 241);
+  }
+  assert.deepEqual(body().geometry.index.array, bank.geometry.index.array);
+});
 
 test('the long coast can miss a diagonal sun box even when it meets each plane, but enter the sunrise box', () => {
   const land = new THREE.BoxGeometry(490, 40, 166).toNonIndexed();

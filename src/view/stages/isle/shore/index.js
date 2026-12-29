@@ -6,7 +6,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { makeFires } from '../../vigil/fire.js';
-import { SPOTS, BOUNDS, CROWN, FLOATER, FLOATER_AT, GRID, GUT, HALL, HOLE, LEDGE, MAST, RAMPS, REEF, RING, RUNNEL, TOWER, TRENCH, fineAt, land, pondAt, rampAt, ringCorner } from '../../../../levels/isle/shore/land.js';
+import { SPOTS, BOUNDS, CROWN, FLOATER, FLOATER_AT, GRID, GUT, HALL, HOLE, LEDGE, MAST, RAMPS, REEF, RING, RUNNEL, TOWER, TRENCH, fineAt, land, rawLand, pondAt, rampAt, ringCorner } from '../../../../levels/isle/shore/land.js';
 import { BELLS, FIXED, RAMP_RUN, floaterPose, notesOf, rampPose } from '../../../../levels/isle/shore/index.js';
 import { SECOND, TIMES, keepTide, levels, stage, step as stepTide } from '../../../../levels/isle/shore/tide.js';
 const TIMES_WARN = TIMES.warn;
@@ -30,7 +30,7 @@ const roleAt = (x, y, z) => y > 4.5 ? 'rock' : y > -.2 ? 'sand' : y > -3 ? 'floo
   : Math.abs(x - HOLE.x) < 9 && Math.abs(z - HOLE.z) < 9 ? 'coral' : 'reef';
 
 /** The land as the rules walk it: GRID's own corners and triangles, 2 m and half a metre where the rules are fine. */
-function landGeometry(distant = false) {
+export function landGeometry(distant = false) {
   const parts = [];
   const cells = (x0, x1, z0, z1, step, skip, extraX = [], extraZ = []) => {
     const axis = (a, b, extra) => {
@@ -39,18 +39,37 @@ function landGeometry(distant = false) {
     };
     const xs = axis(x0, x1, extraX), zs = axis(z0, z1, extraZ);
     const nx = xs.length - 1, nz = zs.length - 1, pos = [], tint = [], pond = [], index = [];
-    for (let j = 0; j <= nz; j++) for (let i = 0; i <= nx; i++) {
-      const x = xs[i], z = zs[j], y = land(x, z) ?? -20;
+    const put = (x, z) => {
+      // At the last grid line land() looks into the next (outside) cell.
+      // Read its inside edge, including the extra distant skyline vertices.
+      let y;
+      if (x === BOUNDS.x1) y = rawLand(x, z);
+      else if (z === BOUNDS.z1) {
+        const left = Math.floor(x / GRID.step) * GRID.step;
+        y = THREE.MathUtils.lerp(rawLand(left, z), rawLand(left + GRID.step, z), (x - left) / GRID.step);
+      } else y = land(x, z) ?? -20;
       pos.push(x, y, z);
       pond.push(pondAt(x, z) ?? -99);
       tint.push(...TINT[roleAt(x, y, z)]);
-    }
+      return pos.length / 3 - 1;
+    };
+    for (const z of zs) for (const x of xs) put(x, z);
     for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) {
       const cx = (xs[i] + xs[i + 1]) / 2, cz = (zs[j] + zs[j + 1]) / 2;
       if (skip?.(cx, cz)) continue;
       const a = j * (nx + 1) + i, b = a + 1, c = a + nx + 1, d = c + 1;
       // The rules' triangles: (a, b, c) where u + v <= 1, then (d, c, b) (land.js triangle).
-      index.push(a, c, b, b, c, d);
+      index.push(a, c, b);
+      let left = c;
+      if (distant && j === nz - 1) {
+        // Keep the two-metre join even where the interior uses six metres.
+        for (let x = (Math.floor(xs[i] / GRID.step) + 1) * GRID.step; x < xs[i + 1]; x += GRID.step) {
+          const next = put(x, z1);
+          index.push(b, left, next);
+          left = next;
+        }
+      }
+      index.push(b, left, d);
     }
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
@@ -1379,19 +1398,6 @@ export const shoreView = {
       tideSea(sea, depthOnce());
       sea.material.userData.sightCut = true;
     }
-    // The isle's body lays a sea floor of its own over the bay (hearth's drawing): the shore's land takes its box.
-    const root = () => { let r = group; while (r.parent) r = r.parent; return r; };
-    const hideBody = () => root().traverse(o => {
-      if (o.name !== 'isle-body' || o.userData.shoreCut) return;
-      const p = o.geometry.attributes.position, v = new THREE.Vector3();
-      o.updateWorldMatrix(true, false);
-      for (let i = 0; i < p.count; i++) {
-        v.fromBufferAttribute(p, i).applyMatrix4(o.matrixWorld);
-        if (v.z < BOUNDS.z1 - .5 && v.z > BOUNDS.z0 && Math.abs(v.x) < BOUNDS.x1) p.setY(i, p.getY(i) - 40);
-      }
-      p.needsUpdate = true;
-      o.userData.shoreCut = true;
-    });
     // The Dawn on its stone at the bottom of its hole: a small sun, warm gold, until it is taken.
     const dawnBody = makeDawn(shared), dawn = dawnBody.group;
     group.add(dawn);
@@ -1460,7 +1466,6 @@ export const shoreView = {
         }
       },
       update(run, frame) {
-        hideBody();
         const s = shorePicture(run);
         // A twelve-metre overlap keeps a turn on the bank from flipping detail.
         // The two sea grids coincide at mean tide. Keep the fine band throughout

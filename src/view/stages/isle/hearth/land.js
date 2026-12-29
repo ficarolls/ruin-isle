@@ -10,6 +10,7 @@ import { PAVING, ROADS, SQUARE } from '../../../../levels/isle/hearth/village.js
 import { POOL_HEAD, POOL_LIGHT } from './pools.js';
 import { drawnByCave, reachesHall } from '../cave/index.js';
 import { BOUNDS as FOREST } from '../../../../levels/isle/forest/land.js';
+import { BOUNDS as SHORE, rawLand as beach } from '../../../../levels/isle/shore/land.js';
 
 // The grid the rules read the Hearth's floor from (levels/isle/body.js): the same corners and triangles; what grows on
 // it stands on the drawn height.
@@ -57,12 +58,39 @@ function groundGeometry() {
     // paving it is not drawn at all (the shader leaves it out), so nothing of it shows through the steps down.
     positions.push(x, bodyCorner(i, j), z);
   }
+  // The beach starts halfway through a body cell. Cut its two triangles on
+  // their diagonal as well as their sides, keeping both original slopes.
+  const edge = x => positions.push(x, drawnBody(x, SHORE.z1), SHORE.z1) / 3 - 1;
   for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) {
+    const x = AREA.x0 + i * STEP, z = AREA.z0 + j * STEP;
+    const bay = x >= SHORE.x0 && x < SHORE.x1 && z >= SHORE.z0 && z < SHORE.z1;
+    if (bay && z + STEP <= SHORE.z1) continue;
     const a = j * row + i, ys = [a, a + 1, a + row, a + row + 1].map(k => positions[k * 3 + 1]);
     if (Math.max(...ys) < -2) continue;
     // The cave and the forest draw their own land (view/stages/isle/cave, forest): the body is not drawn there.
     if (drawnByCave(AREA.x0 + (i + .5) * STEP, AREA.z0 + (j + .5) * STEP) || inForest(AREA.x0 + (i + .5) * STEP, AREA.z0 + (j + .5) * STEP)) continue;
-    index.push(a, a + row, a + 1, a + 1, a + row, a + row + 1);
+    if (bay) {
+      const left = edge(x), mid = edge(x + STEP / 2), right = edge(x + STEP), c = a + row;
+      index.push(left, c, mid, mid, c, c + 1, mid, c + 1, right);
+    } else index.push(a, a + row, a + 1, a + 1, a + row, a + row + 1);
+  }
+  // Even the walkable rim can differ by a few centimetres: the beach
+  // samples the bank just inland. Join the heights without moving either.
+  const join = (x, h, y, end, k, v) => {
+    if ((h - y) * (k - v) < 0) {
+      const t = (h - y) / (h - y + v - k), cut = x + t * (end - x), at = h + t * (k - h);
+      join(x, h, y, cut, at, at);
+      join(cut, at, at, end, k, v);
+      return;
+    }
+    const a = positions.length / 3;
+    positions.push(x, h, SHORE.z1, x, y, SHORE.z1, end, k, SHORE.z1, end, v, SHORE.z1);
+    if (h !== y) index.push(a, a + 2, a + 1);
+    if (k !== v) index.push(a + 1, a + 2, a + 3);
+  };
+  for (let x = SHORE.x0; x < SHORE.x1; x += STEP / 2) {
+    const end = x + STEP / 2;
+    join(x, drawnBody(x, SHORE.z1), beach(x, SHORE.z1), end, drawnBody(end, SHORE.z1), beach(end, SHORE.z1));
   }
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
