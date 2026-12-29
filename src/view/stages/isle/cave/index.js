@@ -405,7 +405,29 @@ export const caveView = {
     // The last fire. A low rim catches the light, then the flame rises out of it.
     const bowl = new THREE.Mesh(new THREE.CylinderGeometry(1.15, .45, .85, 12).translate(BOWL.x, HALL.y + .425, BOWL.z),
       toon({ key: 'listener-bowl', ash: false, albedo: 'diffuseColor.rgb = vec3(.28, .22, .25); glow += vec3(1., .65, .14) * smoothstep(.72, .79, vAt.y - 12.);' }));
-    const fire = new THREE.Mesh(new THREE.OctahedronGeometry(.68), new THREE.MeshBasicMaterial({ color: new THREE.Color(3, 1.8, .46) }));
+    // When looking back through the flame, leave its bright edge around him.
+    // Project into the plane of his chest so the opening follows his size in both formats.
+    const chest = new THREE.Vector3();
+    const fire = new THREE.Mesh(new THREE.OctahedronGeometry(.68), new THREE.ShaderMaterial({
+      transparent: true, uniforms: { uChest: { value: chest } },
+      vertexShader: `varying vec3 vEye;
+void main() {
+  vec4 p = modelViewMatrix * vec4(position, 1.);
+  vEye = p.xyz;
+  gl_Position = projectionMatrix * p;
+}`,
+      fragmentShader: `uniform vec3 uChest;
+varying vec3 vEye;
+void main() {
+  vec3 hero = (viewMatrix * vec4(uChest, 1.)).xyz;
+  vec2 off = vEye.xy * (hero.z / vEye.z) - hero.xy;
+  float rim = smoothstep(.91, 1.22, length(off / vec2(.53, 1.04)));
+  float alpha = mix(1., rim, smoothstep(-.1, .25, vEye.z - hero.z));
+  if (alpha < .01) discard;
+  gl_FragColor = vec4(3., 1.8, .46, alpha);
+}`
+    }));
+    fire.material.userData.sightCut = true;
     group.add(bowl, fire);
     // The lake's water: dark teal with a slow shimmer and a pale line where it meets the shore and the fords.
     const water = new THREE.Mesh(new THREE.PlaneGeometry(DEEP.x1 - DEEP.x0, DEEP.z1 - DEEP.z0, 1, 1).rotateX(-Math.PI / 2)
@@ -640,6 +662,7 @@ diffuseColor.rgb = vec3(.25, .25, .29) * (.85 + .3 * vnoise(vAt.xz * 2. + vAt.y 
         bowl.visible = indoor && s?.listener?.mode === 'healed';
         fire.visible = bowl.visible && run.lit?.includes('cave');
         if (fire.visible) {
+          chest.set(run.hero.x, run.hero.y + .84, run.hero.z);
           const h = 1.3 + .14 * Math.sin(run.tick * .19);
           fire.scale.set(.9, h, .9);
           fire.position.set(BOWL.x, HALL.y + .78 + .68 * h, BOWL.z);
