@@ -13,9 +13,10 @@ import { addGuardian, defineGuardian, moveGuardians } from './guardian.js';
 import { bindIsle } from './levels/isle/make.js';
 import { harm, settleHarm } from './harm.js';
 import { bindRules, softSupport } from './toys.js';
-import { endMemory, found, initIsle, readIsle, restoreIsle, talePhase } from './story.js';
+import { endMemory, found, initIsle, keepIsle, readIsle, restoreIsle, talePhase } from './story.js';
 import { lostPhase } from './lost.js';
 import { addEnemy } from './enemies.js';
+import { route, landing } from './levels/summit/route.js';
 import { PARTS } from './levels/isle/index.js';
 import { ARMOR, SMALL, guardianReaction } from './reactions.js';
 import {
@@ -76,8 +77,9 @@ export function readCheckpoint(value) {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
   // The isle's save, version 2 (src/story.js): the parts it can stand in, and every gift the isle knows.
   if (value.v === 2) {
-    return readIsle(value, { parts: PARTS, stand: PARTS.filter(p => LEVELS.isle.anchor(p)), cards: ALL_CARDS.map(card => card.id),
+    const saved = readIsle(value, { parts: PARTS, stand: PARTS.filter(p => LEVELS.isle.anchor(p)), cards: ALL_CARDS.map(card => card.id),
       needs: Object.fromEntries(POWER_CARDS.map(card => [card.id, card.needs])) });
+    return saved && route(saved) ? saved : null;
   }
   const { v, level, seed, step, cards } = value;
   // A level of the lab (the yard) is never restored from a save.
@@ -106,7 +108,10 @@ export function createRun({ seed = 1, level = 'meadow', step, from, firstVisit =
   };
   run.story = levelSpec.story?.(run, { from, firstVisit, checkpoint: saved }) ?? {};
   if (levelSpec.isle) initIsle(run);
-  if (saved?.v === 2) restoreIsle(run, saved);
+  if (saved?.v === 2) {
+    restoreIsle(run, saved);
+    applyRoute(run, route(saved));
+  }
   if (loadout && !saved) run.cards = [...loadout];
   resetEncounter(run, [], from);
   return run;
@@ -1504,10 +1509,42 @@ export const ISLE_PHASES = {
   marks: fromLevel('marks')
 };
 
+function applyRoute(run, target) {
+  run.level = target.level;
+  const level = levelOf(run);
+  if (target.part !== run.part) level.enter(run, target.part);
+  if (target.anchor) {
+    run.parts[target.part].anchor = { ...target.anchor };
+    run.tale.back = run.tale.entry = run.tale.anchor = null;
+    if (target.level === 'summit') run.stepName = target.step;
+  }
+}
+
+function cross(run, events) {
+  const way = run.crossing, from = run.part, hearts = run.hero.hearts;
+  delete run.crossing;
+  if (way === 'camp') {
+    run.parts.hearth.anchor = { ...landing, y: LEVELS.isle.land(landing.x, landing.z) };
+    run.parts.summit = { step: 'camp', stepTick: 0, anchor: null, done: false, gates: {},
+      story: { n: 0, met: [], nib: false, introduced: false, offer: 0 } };
+  } else if (way === 'back') {
+    LEVELS.isle.enter(run, 'hearth');
+    delete run.parts.summit;
+  }
+  const target = route(readCheckpoint(keepIsle(run)));
+  if (way === 'back') target.anchor = run.parts.hearth.anchor;
+  applyRoute(run, target);
+  resetEncounter(run, events);
+  if (way === 'back') Object.assign(run.hero, { fx: 0, fz: 1 });
+  run.hero.hearts = hearts;
+  events.push({ type: 'part', from, to: run.part }, { type: 'save', why: way });
+}
+
 function stepIsle(run, input) {
   const at = { input, events: [], firstActive: false, landed: false };
   if (run.status === 'choosing' || run.status === 'won') return at.events;
   for (const name of ISLE_STEP) if (ISLE_PHASES[name](run, at) === false) break;
+  if (run.crossing) cross(run, at.events);
   return at.events;
 }
 

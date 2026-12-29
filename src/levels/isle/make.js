@@ -373,7 +373,7 @@ export function makeIsle({ name, parts, first, lab = false, kept, extra = {} }) 
     foeStep: (run, e, events) => scriptOf(run)?.foeStep?.(run, e, events) ?? false,
     // Warm air: the parts' own, and what a part's story adds (the meadow's lit bowl).
     warm: run => { const more = run ? ready.flatMap(p => p.warmOf?.(run) ?? []) : []; return more.length ? [...WARM, ...more] : WARM; },
-    closedGap, goTo,
+    closedGap, goTo, enter,
     /** Where the first flight's caught cloak brings him (a part's `firstLanding`: the Hearth's fire place), or null. */
     firstLanding: ready.find(p => p.firstLanding)?.firstLanding ?? null,
     // Slopes too steep to stand on (over 45°): the part under (x, z) gives the way down, or null.

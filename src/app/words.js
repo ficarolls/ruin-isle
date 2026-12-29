@@ -110,6 +110,8 @@ export const LINES = {
   huntNoIdea: story('FLICK', '...No idea.'),
   notWhileLooking: story('FLICK', 'Not while he\'s looking.'),
   // 5. The night at the bridge.
+  bridgeLast: story('FLICK', "Once we cross, there's no turning back."),
+  lanternWait: story('FLICK', "I'm ready, Tavi."),
   bridgeOdd: story('ODD', 'The bees voted. They\'re coming.'),
   bridgePip: story('PIP', 'I\'m not hiding tonight.'),
   bridgeDorn: story('DORN', 'Me and the echo talked. We\'re in.'),
@@ -175,7 +177,6 @@ export const LINES = {
   // Clues on the main road (story.md): the scenes of the places say them, at least three before M3, never banter.
   clueWe: story('FLICK', 'We kept these lit. I mean, someone did.'),
   // New line for the author to read (isle-meadow): on the Hearth's square, the end of what can be played for now.
-  hearthEnd: story('FLICK', 'One fire lit. Three still cold. We\'ll find them.'),
   // Said only once a bridge stands on a road out of the Hearth (the Hearth's own lane).
   clueRoad: story('FLICK', 'Left at the bridge. How do I know that?'),
   clueFlame: story('FLICK', 'Hello? Nothing. Rude. Flames used to talk.'),
@@ -364,7 +365,7 @@ export const MOOD_OF = {
   lanternBye: 'proud', dawnAgain: 'idle', dawnPrettier: 'laugh', nibGone: 'sad', dawnTaken: 'proud', waveLine: 'scared', floaterHint: 'idle', bellsHint: 'idle', bellOther: 'idle', tideHolds: 'scared', tideMouth: 'idle', shellWho: 'sad', closed: 'scared', m3Warm: 'idle',
   burn: 'scared', pots: 'laugh', timber: 'laugh', goat: 'laugh', idle: 'idle', high: 'proud', secret: 'proud', edge: 'laugh',
   low: 'scared', death: 'idle', sea: 'sad', counter: 'proud', kindle: 'laugh', glide: 'laugh', clear: 'idle', hearth: 'idle',
-  temple: 'idle', guardAngry: 'scared', heapUp: 'proud', firstLook: 'proud', goatHead: 'scared', help: 'proud', spark: 'idle', clueWe: 'sad', clueRoad: 'scared', clueFlame: 'sad', hearthEnd: 'proud',
+  temple: 'idle', guardAngry: 'scared', heapUp: 'proud', firstLook: 'proud', goatHead: 'scared', help: 'proud', spark: 'idle', clueWe: 'sad', clueRoad: 'scared', clueFlame: 'sad',
   hearthKindle: 'proud', hearthBack: 'laugh', hearthRoof: 'laugh', hearthBook: 'laugh', cloakAgain: 'shout', wayHint: 'idle', lost: 'idle', stoneNotYet: 'sad',
   bridgeFoot1: 'idle', bridgeFoot2: 'idle', bridgeFoot3: 'proud',
   ...FOREST_MOODS

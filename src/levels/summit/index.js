@@ -1,0 +1,51 @@
+import { makeIsle, wall } from '../isle/make.js';
+import { enterTemple } from '../../story.js';
+
+const slab = (x, w, z0, z1, y = 0) => ({ x, w, z0, z1, y });
+export const slabs = [
+  slab(0, 18, 88, 113), slab(2, 12, 74, 88), slab(0, 8, 15, 74),
+  slab(0, 30, -15, 15),
+  ...Array.from({ length: 36 }, (_, i) => slab(0, 10, -16 - i, -15 - i, (i + 1) / 2)),
+  slab(0, 26, -65, -51, 18)
+];
+export const rails = [-1, 1].flatMap(side => [[15, 34], [40, 58], [64, 74]].map(([a, b]) =>
+  wall(side * 4 - .16, side * 4 + .16, a, b, { low: 0, high: 1, name: 'parapet' })));
+export function land(x, z) {
+  let y = null;
+  for (const s of slabs) if (Math.abs(x - s.x) <= s.w / 2 && z >= s.z0 && z <= s.z1) y = Math.max(y ?? -1, s.y);
+  return y;
+}
+export const seats = ['odd', 'pip', 'dorn', 'mirel'].map((name, i) => ({ name, x: -6 + i * 1.6, z: 96 }));
+const ready = run => run.hero.z < 92 && run.tale.mended && !run.hero.air;
+const script = {
+  steps: ['camp'],
+  acts: run => run.stepName === 'camp' && ready(run),
+  actWord: run => script.acts(run) ? 'Cross' : null,
+  solids(run) {
+    return run.stepName === 'camp' ? [wall(-12, 12, 86, 88, { low: -1, high: 30, name: 'threshold' })] : [];
+  },
+  update(run, events) {
+    if (run.status !== 'play' || run.stepName !== 'camp') return;
+    const { hero, story } = run;
+    if (hero.z >= 111 && !hero.air) { run.crossing = 'back'; return; }
+    if (!run.tale.mended) return;
+    const friends = seats.filter(p => run.friends[p.name] === 'helped');
+    const say = line => events.push({ type: 'say', line, always: true });
+    if (!friends.length && !story.met.length) { say('bridgeAlone'); story.met.push('alone'); }
+    for (const p of friends) if (!story.met.includes(p.name) && Math.hypot(hero.x - p.x, hero.z - p.z) < 2) {
+      say('bridge' + p.name[0].toUpperCase() + p.name.slice(1));
+      story.met.push(p.name);
+      break;
+    }
+    if (!story.introduced && hero.z < 99) { story.introduced = true; say('bridgeMe'); }
+    if (ready(run) && !story.warned) { story.warned = true; say('bridgeLast'); }
+    if (run.act === run.tick && ready(run) && enterTemple(run, events)) {
+      run.stepName = 'wave1';
+      run.stepTick = 0;
+    }
+  }
+};
+
+const part = { name: 'summit', script, land, edges: rails, bounds: { x0: -15, x1: 15, z0: -65, z1: 113 },
+  anchor: { x: 0, z: 108, y: 0, fx: 0, fz: -1 } };
+export const summit = makeIsle({ name: 'summit', parts: [part], first: 'summit' });

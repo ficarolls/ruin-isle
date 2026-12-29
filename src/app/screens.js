@@ -278,7 +278,7 @@ export function createScreens(ui, { send, pick, guard, onHover, changeSettings, 
       hidden(ui.power, !ready);
       inert(ui.power, !ready);
       // Its word: the nearby action's (Open, Read, Talk) unless the Dawn, help or the bowl take the key.
-      const word = ready && !dawnReady(run) && !run.tale?.offer && !atColdBowl(run) ? levelOf(run).actWord?.(run) ?? 'Dawn' : 'Dawn';
+      const word = ready && (levelOf(run).actWord?.(run) === 'Cross' || !dawnReady(run)) && !run.tale?.offer && !atColdBowl(run) ? levelOf(run).actWord?.(run) ?? 'Dawn' : 'Dawn';
       const label = ui.power.querySelector?.('span');
       if (label && label.textContent !== word) { label.textContent = word; ui.power.setAttribute?.('aria-label', word); }
       // The vigil's Dawn sign (taken, empty, its ring) is not Tavi's: none of it stays after the prologue.

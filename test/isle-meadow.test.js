@@ -651,8 +651,8 @@ test('the Hearth before the meadow\'s fire (one who leapt the chasm): nobody, no
   const warm = visit(['meadow']);
   const warmLines = warm.seen.filter(e => e.type === 'say').map(e => e.line);
   // On the square the end of what can be played for now; no word of a bridge while there is none.
-  assert.ok(warmLines.includes('hearthEnd') && warmLines.includes('clueFlame') && !warmLines.includes('clueRoad'), warmLines.join());
-  assert.ok(warm.seen.some(e => e.type === 'chapterEnd'), 'the card');
+  assert.ok(!warmLines.includes('hearthEnd') && warmLines.includes('clueFlame') && !warmLines.includes('clueRoad'), warmLines.join());
+  assert.ok(!warm.seen.some(e => e.type === 'chapterEnd'));
   assert.ok(warm.seen.some(e => e.type === 'bench'));
 });
 

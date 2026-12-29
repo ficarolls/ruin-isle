@@ -1,3 +1,4 @@
+import { spans } from '../../../../levels/summit/route.js';
 // The foot of the bridge of light: its eight panels carry four signs, one for each place's fire (tools/hearth.py
 // bridge_drum: the relief of panel i is design i/2 mod 4, in the order of the isle's parts). Within a few metres they
 // show their state: gold for each fire that burns, nothing for the others. Struck or leapt at while the bridge is shut,
@@ -43,7 +44,7 @@ void main() {
   return built = {
     mesh,
     update(run, dt) {
-      for (let k = 0; k < 4; k++) uLit.value[k] = run.lit?.includes(PARTS[k]) ? 1 : 0;
+      for (let k = 0; k < 4; k++) uLit.value[k] = run.lit?.slice(0, spans(run)).includes(PARTS[k]) ? 1 : 0;
       const gap = run.hero ? Math.hypot(run.hero.x - BRIDGE_FOOT.x, run.hero.z - BRIDGE_FOOT.z) - BRIDGE_FOOT.r : Infinity;
       const want = 1 - Math.min(1, Math.max(0, (gap - NEAR) / (FAR - NEAR)));
       uNear.value += (want - uNear.value) * Math.min(1, (dt ?? 0) * 2.5);

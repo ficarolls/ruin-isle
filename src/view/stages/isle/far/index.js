@@ -1,3 +1,4 @@
+import { spans } from '../../../../levels/summit/route.js';
 // The parts not built yet, seen from afar: each one good low shape (models.js) behind its black wall. The temple's
 // peak also carries what the sky of the whole hour turns round: the storm, the bitten moon, a thread of smoke.
 import { BRIDGE_FOOT } from '../../../../levels/isle/hearth/village.js';
@@ -278,11 +279,11 @@ void main() {
     return {
       group,
       // What is lit at a start is lit already: its spans stand.
-      reset(run) { const lit = run.lit?.length ?? 0; bridge.forEach((b, i) => { b.grown = i < lit ? 1 : 0; b.mesh.count = Math.round(b.grown * b.total); }); },
+      reset(run) { const lit = spans(run); bridge.forEach((b, i) => { b.grown = i < lit ? 1 : 0; b.mesh.count = Math.round(b.grown * b.total); }); },
       update(run, { camera, dt: frameDt, calm }) {
         // A memory is the past: no storm, no bitten moon, no bridge over it.
         group.visible = run.part !== 'terrace';
-        BRIDGE_LIGHT.uBridgeLit.value = .55 + .15 * Math.min(4, run.lit?.length ?? 0);
+        BRIDGE_LIGHT.uBridgeLit.value = .55 + .15 * Math.min(4, spans(run));
         BRIDGE_LIGHT.uBridgeDim.value += (1 - BRIDGE_LIGHT.uBridgeDim.value) * Math.min(1, (frameDt ?? 0) * 1.1);
         // The bitten moon and smoke face the eye. The storm fades out with the final dawn.
         storm.moon.lookAt(camera.position);
@@ -292,7 +293,7 @@ void main() {
         storm.moon.visible = eye > 0 && shared.uNight.value.y < 1;
         storm.uniforms.uMotion.value = calm ? 0 : 1;
         // A span for each fire: it rises out of the clouds over 8 s, the sky's own time to turn.
-        const lit = run.lit?.length ?? 0;
+        const lit = spans(run);
         // The meadow's film builds its span at its own beat, out of the clouds.
         const waiting = run.part === 'meadow' && run.story?.bowl === 'film' && run.story.film < FILM.bridge;
         // The storm draws back to the temple as the fires are lit.

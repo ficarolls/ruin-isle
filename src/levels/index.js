@@ -1,3 +1,4 @@
+import { summit } from './summit/index.js';
 import { meadow } from './meadow/script.js';
 import { vigil } from './vigil/script.js';
 import { isle } from './isle/index.js';
@@ -8,6 +9,7 @@ import { yard } from './isle/yard/index.js';
 // A test may set a level in their place (a small isle, a playground); a level it sets is read before the built one.
 const set = {};
 export const LEVELS = {
+  get summit() { return summit; },
   get meadow() { return set.meadow ?? meadow; }, set meadow(level) { set.meadow = level; },
   get vigil() { return set.vigil ?? vigil; }, set vigil(level) { set.vigil = level; },
   get isle() { return set.isle ?? isle; }, set isle(level) { set.isle = level; },

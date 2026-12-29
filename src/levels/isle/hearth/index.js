@@ -1,9 +1,10 @@
+import { spans, byFoot } from '../../summit/route.js';
 // The Hearth as a part of the isle (see make.js for what a part gives): home, which wakes with every fire. One lands on
 // its square from the meadow's crag; the camp fire takes from Flick's lantern at the first rest on the bench and grows
 // with every fire lit (its look, by run.lit); plinths, stairs, roofs and the belfry are walked; three doors open (two to
 // the power key, one to a blow of fire on its window lamp); a lectern holds the Book of Falls; two chests; no foe.
 import { BOX, GROUND, SPOT, WARM, land } from './land.js';
-import { BENCH, BRIDGE_FOOT, CHILD, CHILD_PERIOD, FIGURES, FIRE_PLACE, HOUSES, SQUARE, WAKES, childOnLoop, folkNow } from './village.js';
+import { BENCH, BRIDGE_FOOT, CHILD, CHILD_PERIOD, FIGURES, FIRE_PLACE, HOUSES, WAKES, childOnLoop, folkNow } from './village.js';
 import { BOARDS, CHESTS, DOORS, LAMP, LECTERN, SHELLS, into, out } from './shell.js';
 import { villageColliders } from './solids.js';
 import { SECRET_CHESTS } from '../meadow/land.js';
@@ -91,7 +92,7 @@ function keepBack(run, place) {
   const y = land(place.x, place.z) ?? GROUND;
   run.tale.anchor = { part: 'hearth', x: place.x, z: place.z, y, fx: place.fx, fz: place.fz };
 }
-const newStory = () => ({ landed: false, resting: false, smoke: false, flame: false, flameWait: 0, ended: false,
+const newStory = () => ({ landed: false, resting: false, smoke: false, flame: false, flameWait: 0,
   kindled: false, quiet: 0, seen: 0, roof: false, book: false, found: [] });
 
 const lampTarget = { ...LAMP, low: LAMP.y - .4, high: LAMP.y + .4 };
@@ -144,8 +145,8 @@ const script = {
   story: newStory,
   setup: setupStory,
   enter: setupStory,
-  acts: run => actionAt(run) !== null,
-  actWord: run => { const a = actionAt(run); return !a ? null : a.door ? 'Open' : a.lectern ? 'Read' : a.talk ? 'Talk' : 'Knock'; },
+  acts: run => byFoot(run) || actionAt(run) !== null,
+  actWord: run => { if (byFoot(run)) return 'Cross'; const a = actionAt(run); return !a ? null : a.door ? 'Open' : a.lectern ? 'Read' : a.talk ? 'Talk' : 'Knock'; },
   update(run, events) {
     const { hero } = run, story = run.story;
     if (run.status !== 'play') return;
@@ -154,21 +155,12 @@ const script = {
     const warm = !!run.lit?.includes('meadow');
     if (warm && !story.landed && !hero.air) story.landed = true;
     // Back after another fire: the square has changed; Flick says so once a look.
-    // (Not on the tick the chapter's card comes: its own line goes first, one after the other.)
-    const look = lookOf(run), ending = warm && story.landed && !story.ended && !hero.air && flat(hero, SQUARE) < SQUARE.r;
+    const look = lookOf(run);
     if (story.landed && look > story.seen && !hero.air) {
-      if (story.seen > 0 && !ending) {
+      if (story.seen > 0) {
         events.push({ type: 'say', line: 'hearthBack' }, { type: 'hearthLook', x: FIRE_PLACE.x, y: GROUND + 1.6, z: FIRE_PLACE.z });
       }
       story.seen = look;
-    }
-    // On the Hearth's square: the end of what can be played for now. Flick's line, and a quiet card over the living
-    // picture (main.js). (isle-forest moves it to the last fire that can be lit.)
-    // Not while the King's hand hunts, nor in the calm after it (its own words go first: isle-hunt).
-    const hunted = run.tale?.hunt === 'active' || run.tale?.backAt != null && run.tale.clock - run.tale.backAt < 8 * 60;
-    if (warm && story.landed && !story.ended && !hunted && !hero.air && flat(hero, SQUARE) < SQUARE.r) {
-      story.ended = true;
-      events.push({ type: 'say', line: 'hearthEnd', always: true }, { type: 'chapterEnd', lit: run.lit.length });
     }
     // At the cold fire place: Flick calls into it, and nothing answers.
     if (warm && !story.flame && flat(hero, FIRE_PLACE) < FIRE_PLACE.r + 2 && !hero.air) {
@@ -201,7 +193,7 @@ const script = {
     }
     // The bridge's foot: within FOOT_NEAR of its stone Flick says how many of its four stones burn, once for each count
     // (its signs show the same: view/stages/isle/hearth/foot.js). A leap against it: the dull answer of something shut.
-    const count = Math.min(4, run.lit?.length ?? 0), footGap = flat(hero, BRIDGE_FOOT) - BRIDGE_FOOT.r;
+    const count = spans(run), footGap = flat(hero, BRIDGE_FOOT) - BRIDGE_FOOT.r;
     // Flick's silence (story.js silent: from the end of M3 until the reconciliation) holds the count back for a later visit.
     const quiet = !!run.film || (run.tale?.quietUntil ?? null) !== null && !run.tale?.mended;
     if (warm && !quiet && !hero.air && footGap < FOOT_NEAR && count < 4 && (story.footSaid ?? 0) < count) {
@@ -227,6 +219,7 @@ const script = {
     } else if (story.resting && d > AWAY) story.resting = false;
     // The power key by a door or the lectern (sim.js reads it as the part's action: run.act).
     if (run.act === run.tick) {
+      if (byFoot(run)) { run.crossing = 'camp'; return; }
       const act = actionAt(run);
       if (act?.door) {
         run.gates[`door-${act.door}`] = 'open';
@@ -276,7 +269,7 @@ const script = {
       events.push({ type: 'hearthDoor', name: 'lamp' }, { type: 'lamp', x: LAMP.x, z: LAMP.z, y: LAMP.y }, { type: 'save', why: 'door' });
     }
     if (run.story.kindled && reachesRing(shape, fireTarget)) kindle(run, events);
-    if ((run.lit?.length ?? 0) < 4 && touches(shape, footTarget, BRIDGE_FOOT.r)) footShut(run, events);
+    if (spans(run) < 4 && touches(shape, footTarget, BRIDGE_FOOT.r)) footShut(run, events);
     // A blow by a living villager: she only startles (no line).
     for (const f of folkNow(run)) {
       if (f.awake && flat(hero, f) < f.r + 2.4) { events.push({ type: 'folkStartle', name: f.name }); break; }

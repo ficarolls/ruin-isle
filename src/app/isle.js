@@ -131,6 +131,7 @@ export function createIsle({ ui, storage, settings, cue = () => {}, report = () 
       for (const [name, has] of [...Object.entries(run.powers ?? {}), ...Object.entries(run.arts ?? {})]) if (has) teach(name);
       // Story lines owed when the page closed are said again (Flick's revelation, the reconciliation).
       for (const id of save.owed ?? []) {
+        if (id === 'hearthEnd') continue;
         // The lesson starts over on Continue, including the exchange at the sword.
         if (run.tale?.memory === 3 && id.startsWith('m3')) continue;
         if (hushOf(run) === 'quiet' && pause(run) && id === 'm3Tavi') reveal = exchangeOf(id).map(line => line.name);
@@ -235,7 +236,7 @@ export function createIsle({ ui, storage, settings, cue = () => {}, report = () 
         mark();
       }
       watch.tick(run);
-      if (run.tick % SEE_EVERY === 0 && see(save.map, run.hero.x, run.hero.z)) mark();
+      if (run.level !== 'summit' && run.tick % SEE_EVERY === 0 && see(save.map, run.hero.x, run.hero.z)) mark();
       // Standing still a long while; high above the sea; a long glide; a group beaten.
       const moved = Math.hypot(run.hero.x - run.hero.px, run.hero.z - run.hero.pz) > 1e-4;
       still = moved || run.status !== 'play' ? 0 : still + real;

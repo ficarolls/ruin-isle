@@ -677,7 +677,7 @@ function startRun(effect) {
     syncSoundScene(true);
     return;
   }
-  if (loadedRun?.level === effect.level) {
+  if (loadedRun?.level === effect.level || loadedRun?.level === 'summit' && effect.level === HOME && effect.checkpoint) {
     run = loadedRun;
     loadedRun = null;
   } else run = createRun(optionsFor(effect));
@@ -727,20 +727,14 @@ function resultScreen() {
   announce('One fire of four. The temple waits.');
 }
 
-// The chapter's card on the Hearth's square, in the player's time (never in a pause): it waits until Flick's line has
-// been said and gone, then comes in over 1.2 s, stays 4.5 s to be read, and goes over 1.8 s (two blind players found
-// 7.5 s too long over the picture).
-const CHAPTER = { after: .8, in: 1.2, hold: 4.5, out: 1.8, lineWait: 9 };
-const chapter = { state: null, t: 0, heard: false };
-function showChapterCard() { Object.assign(chapter, { state: 'wait', t: 0, heard: false }); }
-// The flight's title, the chapter's card and a caption with Flick's face are drawn once, all but unseen, in the first
+// The flight's title, a caption with Flick's face are drawn once, all but unseen, in the first
 // frames of play: the browser makes their kinds of paint (soft shadows, the dusk, the round glowing face) there and not
 // later in the game, where the first raster of a new kind of paint held a frame 100-270 ms (Chrome's trace: the GPU
 // process rastering the page). His six faces are fetched and decoded then too, so no mood comes late.
 let paintWarm = 0;
 function warmPaint() {
   if (paintWarm > 3 || document.body.dataset.state !== 'playing') return;
-  const pieces = ['flight-title', 'chapter-card'].map(id => document.getElementById(id));
+  const pieces = ['flight-title'].map(id => document.getElementById(id));
   const caption = document.getElementById('caption'), face = document.getElementById('caption-mood');
   if (paintWarm === 0) {
     for (const el of pieces) if (el.hidden) { el.hidden = false; el.style.opacity = '.004'; el.dataset.warm = '1'; }
@@ -757,26 +751,6 @@ function warmPaint() {
     if (caption.dataset.warm) { caption.classList.remove('on', 'face'); caption.style.opacity = ''; delete caption.dataset.warm; }
   }
 }
-function chapterCard(line, seconds) {
-  if (!chapter.state) return;
-  const card = document.getElementById('chapter-card');
-  chapter.t += seconds;
-  if (chapter.state === 'wait') {
-    // (a line that is never shown, muted or dropped, keeps it back no more than a few seconds)
-    // It waits for the line on screen to end (Flick's own for the card, or any other): one after the other.
-    if (line) { if (line.name === 'hearthEnd') chapter.heard = true; chapter.t = 0; return; }
-    if (chapter.heard ? chapter.t < CHAPTER.after : chapter.t < CHAPTER.lineWait) return;
-    Object.assign(chapter, { state: 'on', t: 0 });
-    card.style.opacity = '0';
-    card.hidden = false;
-    return;
-  }
-  const { t } = chapter, end = CHAPTER.in + CHAPTER.hold;
-  if (t >= end + CHAPTER.out) { card.hidden = true; chapter.state = null; return; }
-  const k = t < CHAPTER.in ? t / CHAPTER.in : t < end ? 1 : 1 - (t - end) / CHAPTER.out;
-  card.style.opacity = (k * k * (3 - 2 * k)).toFixed(3);
-}
-
 function showFlightTitle() {
   const title = document.getElementById('flight-title');
   title.hidden = false;
@@ -793,7 +767,10 @@ function filming() {
   return now && now.t < now.beats.out ? now.name : null;
 }
 function happen(events) {
-  if (isIsle(run.level)) isleOf().events(events, run);
+  if (isIsle(run.level)) {
+    isleOf().events(events, run);
+    if (events.some(e => e.type === 'save')) isleOf().flush();
+  }
   const film = events.some(e => e.type === 'catch');
   for (const e of events) {
     teacher.event(e, run);
@@ -829,7 +806,6 @@ function happen(events) {
       // The first flight off the meadow's crag: the name of the game once more, small, over the open island.
       case 'title': showFlightTitle(); break;
       // The end of what can be played for now (the Hearth's square): a quiet card, the game goes on under it.
-      case 'chapterEnd': showChapterCard(); break;
       // The Hearth's lectern: the Book of Falls opens over the game, as from the pause.
       case 'lectern': send({ type: 'lectern' }); break;
       // A weapon won (the spear drawn in the court): it stands by the hearts at once.
@@ -864,7 +840,12 @@ function tick(order) {
   lab?.stepping?.(run);
   const { x, z } = run.hero;
   for (const name in run.gates) gatesWere[name] = run.gates[name];
+  const before = run.level;
   const events = step(run, order);
+  if (run.level !== before) {
+    view.reset(run, true);
+    heldWay = null;
+  }
   // A gate that starts to sink sends no event of its own (only when it is open): its stone grinds as it goes.
   const distance = Math.hypot(run.hero.x - x, run.hero.z - z);
   let walked = distance <= 1 ? distance : 0;
@@ -1145,7 +1126,6 @@ export function advance(ms, draw = true) {
   const speaking = playable(flow) || flow.state === 'shore';
   // In Flick's silence after the isle's memory 3 no face is shown either.
   const line = speaking ? captions.advance(real) : null;
-  chapterCard(line, speaking ? real : 0);
   warmPaint();
   screens.caption(line?.mood && run?.level === 'isle' && isle?.quiet ? { ...line, mood: undefined } : line);
   // Flick in his lantern speaks with his line's mood (view/flick.js).
@@ -1154,7 +1134,7 @@ export function advance(ms, draw = true) {
   const mix = run.freeze || !playable(flow) || run.status === 'won' ? 1 : pile / DT;
   if (flow.state === 'menu') {
     // The end of the shore scene is also the menu's resting picture.
-    if (run.hero.z > 90) view.stage.shore.frame(view.stage.shore.long, 0, run, rig, true, view.heroBones); else if (!rig.shot.on) titleShot();
+    if (run.level !== 'summit' && run.hero.z > 90) view.stage.shore.frame(view.stage.shore.long, 0, run, rig, true, view.heroBones); else if (!rig.shot.on) titleShot();
     if (!calm) {
       if (run.hero.z <= 90) titleShot();
       rig.shot.at.x += Math.sin(now * .00011) * .7;
