@@ -67,6 +67,19 @@ export function partBodies(run, e) {
   }
 }
 
+// M3 belongs to the player who rolled through this Dawn. A ward, Nib,
+// a previous wound or simply being outside the light never earns it.
+export function dawnAnswer(run, e, events) {
+  if (e.move !== 'dawn') return;
+  const h = run.hero;
+  if (e.state === 'tell' && h.state === 'dash' && h.roll && h.stateTick < run.tuning.dash.guard &&
+      !h.immune && events.some(a => a.type === 'contactEnd' && a.cast === e.cast)) e.rolledAt = e.moveTick;
+  if (e.state === 'open' && !e.stateTick && e.stateTicks === teacher.moves.dawn.open && e.rolledAt === e.moveTick) {
+    e.state = 'stun';
+    events.push({ type: 'kneel', id: e.id, enemyType: 'guardian' });
+  }
+}
+
 const attack = (far, open, near = 0) => ({ far, near, open, paced: false });
 export const teacher = {
   name: 'halden', hp: 930, radius: .35, tall: 2, speed: 3.6, shift: 90, armor: .1,

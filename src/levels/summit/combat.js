@@ -1,5 +1,5 @@
 import { doors, wall } from '../isle/make.js';
-import { partBodies } from './teacher.js';
+import { dawnAnswer, partBodies } from './teacher.js';
 import { at } from './route.js';
 import { advance } from './choice.js';
 
@@ -78,6 +78,7 @@ export function fight(run, events) {
     return;
   }
   if (name !== 'king' && name !== 'halden') return;
+  if (e?.guard === 'halden') dawnAnswer(run, e, events);
   if (name === 'halden' && !run.story.prettier && events.some(a => a.type === 'counter')) {
     run.story.prettier = true;
     events.push({ type: 'say', line: 'teacherPrettier', always: true });

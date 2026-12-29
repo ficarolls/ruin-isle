@@ -278,3 +278,46 @@ test('A spent lunge cannot ferry Tavi to the edge or into the hammer', () => {
     }
   }
 });
+
+test('Only rolling through Dawn earns M3 in its normal opening', () => {
+  for (const answer of ['roll', 'outside', 'hit', 'ward', 'nib', 'immune', 'rest']) {
+    const r = tell('dawn', 4), h = r.hero, [g] = r.enemies;
+    g.part = 2;
+    g.hp = g.maxHp / 3;
+    r.charge = 0;
+    if (answer === 'ward') r.cards.push('ward');
+    if (answer === 'nib') r.friends.nib = 'awake';
+    if (answer === 'rest') g.moves = 2;
+    until(r, 43);
+    if (answer === 'immune') h.immune = 30;
+    if (answer === 'outside') h.x = 12.5;
+    if (['roll', 'immune', 'rest'].includes(answer)) step(r, { dash: true, z: -1 });
+    const events = until(r, 88);
+    if (answer === 'ward') assert.ok(events.some(e => e.type === 'ward'));
+    if (answer === 'nib') assert.ok(r.story.nib);
+    if (answer === 'hit') assert.equal(h.hearts, 7);
+    assert.equal(g.stateTicks, answer === 'rest' ? 54 : 32);
+    if (answer !== 'roll') {
+      assert.equal(g.state, 'open', answer);
+      continue;
+    }
+    assert.equal(g.state, 'stun');
+    assert.ok(Math.hypot(g.x - h.x, g.z - h.z) < 1);
+    step(r);
+    const attacks = step(r, { strike: true });
+    assert.equal(h.move.name, 'finish');
+    assert.ok(!attacks.some(e => e.type === 'hit'));
+    attacks.push(...until(r, 173));
+    assert.deepEqual(attacks.filter(e => e.type === 'hit').map(e => e.move), ['finish']);
+    assert.equal(r.charge, 1);
+    assert.equal(h.hearts, 9);
+    assert.equal(g.state, 'tell');
+    assert.equal(h.state, 'strike');
+    const before = h.x;
+    step(r, { x: 1 });
+    assert.equal(h.state, 'move');
+    assert.ok(h.x > before);
+    harm(r, h, { amount: 1, way: 'blow', source: 'halden' }, []);
+    assert.equal(h.hearts, 8);
+  }
+});
