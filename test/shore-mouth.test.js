@@ -8,6 +8,8 @@ import { createRun, readCheckpoint, step } from '../src/sim.js';
 import { keepIsle, silent } from '../src/story.js';
 import { createTalk, exchangeOf } from '../src/app/talk.js';
 import { hurtGuardian, movesFor } from '../src/guardian.js';
+import { body, hittable } from '../src/enemies.js';
+import { fightStep } from '../src/levels/isle/shore/fight.js';
 import { heroBlows } from '../src/blows.js';
 import { dawnReady, record } from '../src/arsenal.js';
 import { hit, whole } from '../src/toys.js';
@@ -158,13 +160,14 @@ test('Dark Mouth: even the longest open burst returns to the wall before coil, a
   stand(slide, edge, CENTER.z);
   until(slide, () => other.move === 'burst' && other.state !== 'tell');
   assert.deepEqual([other.tide.reach, other.tide.out, other.tide.side, other.state], [LEAD.far, false, -side, 'recover']);
+  assert.deepEqual([other.passHero, other.lift], [false, 0]);
   const end = slide.tick;
   until(slide, () => other.move === 'coil');
   assert.equal(slide.tick - end, 90 + LEAD.stalk);
 
   stand(r, edge + side * .01, CENTER.z);
   until(r, () => e.move === 'burst' && e.state === 'open');
-  assert.ok(Math.abs(e.tide.reach - (LEAD.far - .01)) < 1e-8);
+  assert.ok(Math.abs(e.tide.reach - (LEAD.far - .01 + 5.5 * .01 / 7)) < 1e-8);
   const opened = r.tick;
   until(r, () => e.state === 'move');
   assert.equal(r.tick - opened, 90);
@@ -175,18 +178,18 @@ test('Dark Mouth: even the longest open burst returns to the wall before coil, a
   const surfaced = r.tick, z = e.z;
   until(r, () => e.move === 'coil');
   assert.equal(r.tick - opened, 90 + 60);
-  assert.ok(r.tick > surfaced && Math.abs(e.z - r.hero.z) < Math.abs(z - r.hero.z));
+  assert.ok(r.tick > surfaced && Math.abs(e.z - r.hero.z) <= Math.abs(z - r.hero.z));
 });
 
-test('Dark Mouth: seven far returns, then a closer eighth even after a stun, all fixed at the warning', () => {
+test('Dark Mouth: diagonal return, shorter eighth leap even after a stun, all fixed at the warning', () => {
   const r = gulp(), e = mother(r);
   r.hero.immune = 10000;
   function burst(run, cycle) {
     const foe = mother(run);
     until(run, () => foe.move === 'burst' && foe.state === 'tell');
     const mark = run.marks.find(m => m.cast === foe.cast);
-    const z = MOUTH.z + 4 * LEAD.pace + (cycle >= 8 ? 32 * .75 * LEAD.pace : 0);
-    assert.ok(Math.abs(mark.z - z) < 1e-8, 'return ' + cycle);
+    assert.ok(Math.abs(mark.z - run.hero.z) < 1e-8, 'return ' + cycle);
+    assert.equal(foe.tide.reach, cycle >= 8 ? 20 : 23.5);
     assert.deepEqual([mark.length, mark.due - run.tick], [28, 48]);
     const end = mark.x + mark.fx * foe.tide.reach;
     const events = until(run, () => run.tick === mark.due, { z: 1 });
@@ -216,6 +219,108 @@ test('Dark Mouth: seven far returns, then a closer eighth even after a stun, all
   retry(r);
   assert.equal(mother(r).part, 1);
   assert.equal(mother(r).tide.gulps, 0);
+});
+
+function leapFrom(side) {
+  const r = gulp(), e = mother(r);
+  r.hero.immune = 2000;
+  until(r, () => e.move === 'gulp' && e.state === 'move');
+  stand(r, CENTER.x, CENTER.z);
+  e.tide.side = side;
+  until(r, () => e.move === 'burst');
+  r.hero.immune = 0;
+  stand(r, CENTER.x, e.tide.landZ);
+  return r;
+}
+
+test('Dark Mouth: the head passes over a jump, hits once at +48 and lands solid on either side', () => {
+  for (const side of [-1, 1]) {
+    const start = leapFrom(side), wall = side < 0 ? FIELD.west : FIELD.east;
+    for (const jump of [0, 21, 31, 39]) for (const near of [false, true]) {
+      const r = structuredClone(start), e = mother(r), h = r.hero;
+      const x = near ? wall - side * (e.tide.reach - .4) : CENTER.x;
+      stand(r, x, h.z);
+      const hits = [];
+      for (let t = 1; t <= 49; t++) {
+        const before = h.x;
+        for (const a of step(r, { jump: t === jump })) if (a.type === 'hurt') hits.push([t, a.amount]);
+        if (t < 48 || t === 49) assert.equal(h.x, before);
+        if (t < 36) continue;
+        assert.ok(body(e) && hittable(e) && !e.airy);
+        assert.equal(e.passHero, t < 48);
+        assert.equal(e.lift, t > 36 && t < 48 ? 2.1 * Math.sin(Math.PI * ((t - 36) / 12)) : 0);
+      }
+      assert.deepEqual(hits, [[48, 1]]);
+      if (near) assert.ok(Math.abs(h.x - e.x) >= e.radius + r.tuning.hero.radius - 1e-8);
+      else assert.ok(Math.abs(Math.abs(h.x - x) - .45) < 1e-8);
+    }
+  }
+});
+
+test('Dark Mouth: each guarded strike earns one charge increment, roll and lunge exit freely', () => {
+  for (const side of [-1, 1]) {
+    const start = leapFrom(side);
+    for (const at of [36, 37, 38, 40]) {
+      const r = structuredClone(start);
+      // Meet the departing head a step farther along the line.
+      if (at === 40) stand(r, CENTER.x - side * .2, r.hero.z);
+      r.charge = .5;
+      const hits = [];
+      for (let t = 1; t <= 47; t++) {
+        const events = step(r, t === at ? { x: at === 40 ? -side : side, strike: true } : {});
+        for (const a of events) if (a.type === 'hit') hits.push([t, a.damage, a.guarded]);
+      }
+      assert.deepEqual(hits, [[Math.max(42, at + 5), 0, true]]);
+      assert.equal(r.charge, .5 + 1 / r.tuning.keeper.dawn.hits);
+    }
+    for (const roll of [true, false]) {
+      const r = structuredClone(start), e = mother(r), h = r.hero;
+      const cross = (side < 0 ? FIELD.west : FIELD.east) - side * e.tide.reach * 7 / 12;
+      stand(r, cross + side * (roll ? 3.6 : 9), h.z);
+      for (let t = 1; t <= 42; t++) {
+        if (roll) step(r, t === 14 ? { x: -side, dash: true } : {});
+        else step(r, t <= 21 ? { x: -side, run: true, strike: t === 21 } : {});
+      }
+      const safe = roll ? h.dashSafe : h.lungeSafe;
+      step(r, {});
+      assert.ok(Math.abs(h.x - e.x) < e.radius);
+      assert.equal(roll ? h.dashSafe : h.lungeSafe, safe);
+      const before = h.x;
+      step(r, {});
+      assert.equal(h.x, before);
+    }
+  }
+});
+
+test('Dark Mouth: losing the leap clears contact and height even on victory, retry and departure', () => {
+  const start = leapFrom(1), at = start.tick + 43;
+  until(start, () => start.tick === at, {});
+  const clear = e => assert.ok(!e.passHero && !e.lift);
+  assert.ok(mother(start).passHero && mother(start).lift > 0);
+  for (const win of [false, true]) {
+    const r = structuredClone(start), e = mother(r), events = [];
+    if (win) e.hp = 1;
+    hurtGuardian(r, e, { way: 'fall', source: 'dawn', by: 'hero' }, events);
+    fightStep(r, events);
+    assert.equal(e.state, win ? 'awake' : 'stun');
+    clear(e);
+  }
+  for (const patch of [{ part: 1 }, { move: 'coil' }, { state: 'recover' }]) {
+    const r = structuredClone(start);
+    Object.assign(mother(r), patch);
+    fightStep(r, []);
+    clear(mother(r));
+  }
+  const r = structuredClone(start);
+  retry(r);
+  assert.equal(mother(r).part, 1);
+  clear(mother(r));
+  LEVELS.isle.goTo(start, 'hearth', []);
+  LEVELS.isle.goTo(start, 'shore', []);
+  stand(start, CENTER.x, CENTER.z);
+  until(start, () => !!mother(start));
+  assert.equal(mother(start).part, 0);
+  clear(mother(start));
 });
 
 test('Dark Mouth: Dawn at both 30 degree edges and 12 m, just outside and after the bite', () => {

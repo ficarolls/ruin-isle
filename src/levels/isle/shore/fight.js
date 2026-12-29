@@ -66,6 +66,10 @@ export function fightStep(run, events) {
   // Hear the next part as the walls start moving. Both shifts pass
   // the same widths, and the guardian's counter changes at their end.
   f.part = her.part + (her.state === 'shift' ? 1 : 0);
+  if (her.passHero && (her.part !== 2 || her.move !== 'burst' || her.state !== 'tell')) {
+    her.passHero = false;
+    her.lift = 0;
+  }
   if (woken(her)) {
     her.fireWeak = false;
     beginLift(run, f, events);

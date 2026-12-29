@@ -2,8 +2,8 @@
 // src/guardian.js and its place hooks (walk, drive, mark, immune). The one idea: she is the water itself; nothing
 // reaches her while she swims in the walls of water either side of the trench, and he can only hurt her when she has
 // come out at him. Her shadow follows HIM along her wall, so he chooses where the wall swells and where she lands:
-//   burst  she lunges across the trench at the height he stood 30 ticks before; her length reaches as far as he stood
-//          and 4 m on. He led her from the middle: her head lies on the floor, open (90 ticks). He hugged the far side:
+//   burst  she lunges along the marked line, 4 m past him (farther in the Dark Mouth). He led her from the middle:
+//          her head lies on the floor, open (90 ticks). He hugged the far side:
 //          her head reaches the other wall and she slides into it, no opening (and swims there now).
 //   snap   he stands close under her wall: her head comes out at him (white: answered, the counter stuns her open).
 //   tail   from the other wall, low along the floor (violet: jump it); it opens nothing.
@@ -29,6 +29,7 @@ export const LESSON = { moves: ['burst', 'snap', 'tail'], stalk: 110, afterHit: 
 
 // The picture reads these too: the lunge, closing jaw and low sweep land on the engine's ticks.
 export const TIDE_HITS = { burst: 48, snap: 46, tail: 56, cross: 70, wave: 64 };
+export const burstLift = share => share > 0 && share < 1 ? 2.1 * Math.sin(Math.PI * share) : 0;
 
 const faceX = (side, e) => (side < 0 ? FIELD.west : FIELD.east) - (e.part === 1 ? side * PUSH : 0);
 const bodyX = (side, e) => faceX(side, e) + side * FIELD.deep;
@@ -47,8 +48,8 @@ function follow(run, e) {
     t.out = false;
     delete e.hitParts;
     const dx = bodyX(t.side, e) - e.x, go = Math.sign(dx) * Math.min(Math.abs(dx), LEAD.back);
-    // After seven cycles she cuts the return short, surfacing nearer him before the line is marked.
-    if (e.move === 'gulp' && t.gulps >= 8) e.z += alongWall(clampZ(run.hero.z) - e.z, .75 * LEAD.pace);
+    // Return diagonally before the tell. On the wall, keep the usual pace.
+    if (e.part === 2 && e.move === 'gulp') e.z += alongWall(clampZ(run.hero.z) - e.z, .30);
     Object.assign(e, { x: e.x + go, y: Math.abs(dx) > LEAD.back ? FIELD.y - 4 : FIELD.y, fx: -t.side, fz: 0 });
     return;
   }
@@ -101,6 +102,11 @@ export function tideGuardian() {
     if (e.move === 'burst') {
       if (tick >= at - LEAD.lunge && tick <= at) {
         const share = (tick - (at - LEAD.lunge)) / LEAD.lunge;
+        if (e.part === 2) {
+          // The leap crosses him even in mid-jump. His blade still meets her at its true height.
+          e.passHero = share < 1;
+          e.lift = burstLift(share);
+        }
         Object.assign(e, { x: faceX(t.side, e) - t.side * t.reach * share, z: t.landZ, y: FIELD.y });
         t.out = true;
         if (tick === at && t.reach >= LEAD.far) {
@@ -145,8 +151,14 @@ export function tideGuardian() {
       e.hitParts = []; // The crossing opens only after the impact, including for a ball already in flight.
       return { x: faceX(t.side, e), z: CENTER.z, y: FIELD.y, fx: dir, fz: 0 };
     }
-    // The burst's landing is fixed as it begins: where he stands, and how far she reaches (to him and 4 m on).
-    if (shape.on === 'burst') Object.assign(t, { landZ: e.z, reach: Math.min(FIELD.east - FIELD.west, Math.abs(run.hero.x - faceX(t.side, e)) + LEAD.past) });
+    if (shape.on === 'burst') {
+      const width = FIELD.east - FIELD.west, half = width / 2;
+      const d = Math.abs(run.hero.x - faceX(t.side, e)), slideAt = LEAD.far - LEAD.past;
+      // Taper the extra reach to zero at the original slide boundary, even as she tires.
+      const share = Math.max(0, Math.min(1, (slideAt - d) / (slideAt - half)));
+      const extra = e.part === 2 ? (t.gulps >= 8 ? 2 : 5.5) * share : 0;
+      Object.assign(t, { landZ: e.z, reach: Math.min(width, d + LEAD.past + extra) });
+    }
     if (shape.on === 'tail') return { x: faceX(-t.side, e), length: e.part === 1 ? 2 * HALF : shape.length, z: clampZ(run.hero.z), y: FIELD.y, fx: -dir, fz: 0 };
     return { x: faceX(t.side, e), z: e.z, y: FIELD.y, fx: dir, fz: 0 };
   },

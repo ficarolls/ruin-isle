@@ -3,7 +3,7 @@
 import * as THREE from 'three';
 import { depth } from '../../../light.js';
 import { clone } from 'three/addons/utils/SkeletonUtils.js';
-import { FIELD, LEAD, TIDE_HITS } from '../../../../levels/isle/shore/tide-guardian.js';
+import { FIELD, LEAD, TIDE_HITS, burstLift } from '../../../../levels/isle/shore/tide-guardian.js';
 import { LIFT, saddle } from '../../../../levels/isle/shore/lift.js';
 import { glintOf } from '../../../../blows.js';
 import { BITE, COIL, COIL_RADIUS, MOUTH, RAIN } from '../../../../levels/isle/shore/mouth.js';
@@ -179,8 +179,8 @@ function serpent(file, toon, uniforms) {
       group.position.set(0, 0, 0);
       group.updateMatrixWorld(true);
       p.setFromMatrixPosition(bones.Jaw.matrixWorld);
-      const leap = e.move === 'burst' && e.state === 'tell' ? Math.sin(Math.PI * clamp((tick - lungeAt) / LEAD.lunge)) : 0;
-      const y = FIELD.y + (biting ? 1.7 : 1.12) + leap * 2.1 - back * 2.7;
+      const leap = e.move === 'burst' && e.state === 'tell' ? burstLift((tick - lungeAt) / LEAD.lunge) : 0;
+      const y = FIELD.y + (biting ? 1.7 : 1.12) + leap - back * 2.7;
       group.position.set(e.x - p.x, y - p.y, e.z - p.z);
       group.updateMatrixWorld(true);
       list[0].set(e.x - side * 1.8, y, e.z, .75);
