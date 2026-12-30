@@ -1,6 +1,7 @@
 // Both plain pictures live in the same loaded island. Full pictures can
 // finish or fail behind the hidden island without changing any inputs.
 import * as THREE from 'three';
+import { LEVELS } from '../../../levels/index.js';
 import { summit, slabs, rails, seats, land } from '../../../levels/summit/index.js';
 import { crossing, vista } from './bridge.js';
 import { root as span, boards } from '../../../levels/summit/bridge.js';
@@ -11,6 +12,8 @@ import { eyeFor } from '../isle/camera.js';
 import { camp, campShot, resting } from './cast.js';
 import { bridgeBeacons, leadOf, squareFires, stoneStream } from './stone.js';
 import { headlands, morning, frameMorning, dawnCut } from './landscape.js';
+import { hearthShot } from './hearth-shot.js';
+import { crownView } from './closing.js';
 
 export function withSummit(base) {
   // The view already fetches hero.glb. Take copies for the seated poses
@@ -21,6 +24,8 @@ export function withSummit(base) {
       const root = new THREE.Group(), home = stage.group, temple = new THREE.Group();
       const mountain = new THREE.Group();
       root.add(home, mountain);
+      const evening = await hearthShot(root, home, files, LEVELS.isle.fireAt, seats, breathe);
+      const kingShot = crownView();
       mountain.visible = false;
       mountain.add(temple, new THREE.HemisphereLight(0xfff2ea, 0xb3a1b6, 1.75));
       const { roof, dissolve } = morning(mountain, files);
@@ -31,7 +36,14 @@ export function withSummit(base) {
       temple.add(plain);
       const scenery = stoneStream(temple, plain, roof, kit.disposeModel);
       const atFire = campShot();
-      let pair = null, seated = false, player;
+      let pair = null, seated = false, player, hidden;
+      function showPlayer() {
+        if (hidden && hidden.body === player) {
+          player.group.visible = hidden.group;
+          player.world.visible = hidden.world;
+        }
+        hidden = null;
+      }
       const dawn = dawnCut(), gifts = handover();
       function releaseShot() {
         if (!pair && !seated) return;
@@ -95,11 +107,20 @@ export function withSummit(base) {
       };
       return Object.assign(stage, {
         group: root,
-        dispose() { scenery.dispose(); dispose(); },
+        dispose() {
+          showPlayer();
+          evening.dispose();
+          kingShot.reset();
+          scenery.dispose();
+          dispose();
+        },
         ground: (x, z) => mountain.visible ? surface(x, z) : ground(x, z),
         floor: (x, z) => mountain.visible ? surface(x, z) ?? -6 : floor(x, z),
         reset(run, fresh) {
           releaseShot();
+          showPlayer();
+          evening.reset();
+          kingShot.reset();
           dawn.reset();
           gifts.reset();
           actors.reset();
@@ -117,7 +138,16 @@ export function withSummit(base) {
         },
         update(run, frame) {
           refresh(run);
-          if (!mountain.visible) return update(run, frame);
+          if (!mountain.visible) {
+            update(run, frame);
+            if (!evening.active) return showPlayer();
+            if (player) {
+              if (!hidden) kit.effects.reset();
+              if (hidden?.body !== player) hidden = { body: player, group: player.group.visible, world: player.world.visible };
+              player.group.visible = player.world.visible = false;
+            }
+            return;
+          }
           // The seated and handover poses have their own body. The fighting
           // kit, its halo and sword trail stay with the playable body.
           if (player && (seated || pair)) player.group.visible = player.world.visible = false;
@@ -135,9 +165,18 @@ export function withSummit(base) {
           if (!mountain.visible) return heroPose(run, at, mix, hero);
           return seated || run.stepName === 'dawn' ? { sheathed: true } : pair?.hero;
         },
-        spoken(name) { gifts.spoken(name); dawn.spoken(name); },
+        spoken(name, run) {
+          if (run.level === 'summit') {
+            gifts.spoken(name);
+            dawn.spoken(name);
+            if (run.stepName === 'crown') kingShot.spoken(name);
+          }
+          evening.spoken(run, name);
+        },
         shot(run, rig, ...args) {
+          if (run.stepName !== 'crown') kingShot.reset();
           if (run.stepName !== 'dawn') dawn.reset();
+          if (!mountain.visible && evening.frame(run, rig, args[2])) return;
           if (!mountain.visible) return shot(run, rig, ...args);
           if (atFire(run, rig)) {
             if (!seated) kit.effects.reset();
@@ -149,6 +188,7 @@ export function withSummit(base) {
           // Do not carry the winning sword trail into the new picture.
           if (!pair) kit.effects.reset();
           pair = next;
+          pair.crownAge = kingShot.age(run);
           pair.gifts = plan;
           if (run.stepName === 'dawn' && !plan) {
             const wide = dawn.frame(run.story.age ?? 0);

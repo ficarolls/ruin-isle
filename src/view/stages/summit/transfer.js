@@ -287,7 +287,7 @@ export function transfer(parent, files, teacher) {
       stage.rotation.y = -Math.atan2(pair.zAxis, pair.xAxis);
       farewell.visible = pair.king;
       release.visible = !pair.king;
-      if (pair.king) pass(run.stepName === 'crown' ? run.story.age ?? 0 : 0);
+      if (pair.king) pass(pair.crownAge);
       else give(run.story.n, pair.gifts, run.buffer.holdTicks ?? 0);
     }
   };

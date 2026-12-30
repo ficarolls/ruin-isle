@@ -94,7 +94,7 @@ export function duel(temple, files, teacher) {
   function draw(run, pair, shadow) {
     story.draw(run, pair);
     const g = !pair && run.enemies.find(e => e.guardian && e.hp > 0);
-    const monarch = pair ? pair.king && (run.stepName !== 'crown' || run.story.age < 222) : g?.guard === 'king';
+    const monarch = pair ? pair.king && pair.crownAge < 222 : g?.guard === 'king';
     const tell = g?.state === 'tell', smoke = tell && g.move === 'smoke';
     const body = monarch && !g?.airy && !smoke;
     if (shadow) shadow.group.visible = !!body;

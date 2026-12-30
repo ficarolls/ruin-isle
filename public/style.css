@@ -522,6 +522,15 @@ body:not([data-state="playing"]) #flight-title { display: none; }
   font:700 clamp(18px,2.1vw,28px)/1.2 Almendra,serif; pointer-events:none; }
 #summit-prompt::after { content:""; position:absolute; inset:auto 0 0; height:3px; background:#ffce79;
   transform:scaleX(var(--held,0)); transform-origin:left; }
+#summit-prompt.roll-card {
+  white-space:pre-line; opacity:var(--shown,1); top:18%;
+  background:transparent; color:#fff4d5; max-width:90%;
+  text-shadow:0 2px 5px #180f29,0 0 16px #180f29;
+  font:600 clamp(15px,2.2vw,23px)/1.28 "Alegreya Sans",sans-serif;
+}
+#summit-prompt.roll-card::first-line {
+  font:700 clamp(24px,4.2vw,52px)/1.35 Almendra,serif;
+}
 [data-device="touch"] #power:is([aria-label="Hold"],[aria-label="Release"]) { padding:0; }
 [data-device="touch"] #power:is([aria-label="Hold"],[aria-label="Release"]) svg:not(.ring) { display:none; }
 [data-device="touch"] #power:is([aria-label="Hold"],[aria-label="Release"]) span {

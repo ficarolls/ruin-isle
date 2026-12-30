@@ -12,6 +12,7 @@ import { createView } from './view/view.js';
 import { createPace } from './view/pace.js';
 import { createLessons } from './app/lessons.js';
 import { createIsle, summitPrompt, summitSpeakers } from './app/isle.js';
+import { creditAt, ending } from './view/stages/summit/closing.js';
 import { openBook } from './app/journal.js';
 import { DRAWING, openMap } from './app/mapDrawing.js';
 import { see } from './app/map.js';
@@ -391,7 +392,12 @@ function hud(real) {
   screens.power(run, keeper && promptNow(), message?.action);
   if (message || !summitBanner.hidden) {
     summitBanner.hidden = !message;
-    const text = message?.text ?? '';
+    const finale = ending(run);
+    const card = finale?.step === 'credits' ? creditAt(finale.story.age ?? 0) : null;
+    const text = card ? [card.heading, card.names].filter(Boolean).join('\n') : message?.text ?? '';
+    summitBanner.classList.toggle('roll-card', !!card);
+    if (card) summitBanner.style.setProperty('--shown', String(card.opacity));
+    else summitBanner.style.removeProperty('--shown');
     if (summitBanner.textContent !== text) summitBanner.textContent = text;
     const progress = String(message?.progress ?? '');
     if (summitBanner.style.getPropertyValue('--held') !== progress) summitBanner.style.setProperty('--held', progress);
@@ -1159,10 +1165,12 @@ export function advance(ms, draw = true) {
   const speaking = playable(flow) || flow.state === 'shore';
   // In Flick's silence after the isle's memory 3 no face is shown either.
   const line = speaking ? captions.advance(real) : null;
-  if (speaking && run.level === 'summit') view.stage?.spoken?.(line?.name);
+  if (speaking && isIsle(run.level)) view.stage?.spoken?.(line?.name, run);
   warmPaint(line);
   const compact = line?.mood && run?.level === 'summit' && run.enemies.some(e => e.hp > 0);
-  screens.caption(line?.mood && run?.level === 'isle' && isle?.quiet ? { ...line, mood: undefined } : line, compact);
+  const last = line?.name === 'dawnAgain' || line?.name === 'dawnPrettier';
+  screens.caption(last ? { ...line, speaker: '', mood: undefined } :
+    line?.mood && run?.level === 'isle' && isle?.quiet ? { ...line, mood: undefined } : line, compact);
   // Flick in his lantern speaks with his line's mood (view/flick.js).
   flickTalk.speaking = line?.who === 'flick';
   flickTalk.mood = line?.who === 'flick' ? line.mood ?? 'idle' : 'idle';
