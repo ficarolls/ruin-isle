@@ -623,6 +623,82 @@ test('bridgeCaption makes room mid-line without restarting the entrance or losin
 import { createCamera } from '../src/camera.js';
 import { eyeFor } from '../src/view/stages/isle/camera.js';
 import { vista } from '../src/view/stages/summit/bridge.js';
+import { pairFor, framePair } from '../src/view/stages/summit/pair.js';
+import { bridgeBeacons, leadOf, squareFires } from '../src/view/stages/summit/stone.js';
+import { Box3, Group, Vector3 } from 'three';
+
+test('the choice cuts to both faces on the same slab, with or without the defeated enemy', () => {
+  const rig = createCamera();
+  rig.place(eyeFor(LEVELS.summit, [{ vista }]), LEVELS.summit.land);
+  for (const name of ['lantern', 'crown', 'let', 'dawn']) {
+    const r = fromStep(name, name === 'dawn' ? 4 : 0);
+    const king = name === 'lantern' || name === 'crown';
+    for (const [w, h] of [[1280, 720], [390, 844]]) {
+      rig.resize(w, h);
+      for (const side of [-1, 0, 1]) {
+        const hero = r.hero;
+        hero.x = side * (king ? 14.6 : 12.6);
+        const original = { ...hero };
+        const pair = pairFor(r);
+        const other = pair.other;
+        assert.equal(LEVELS.summit.land(other.x, other.z), hero.y);
+        rig.reset(hero);
+        framePair(pair, rig);
+        rig.update(r, hero.x, hero.y, hero.z, 1 / 60, false);
+        rig.camera.updateMatrixWorld();
+        const point = (p, rise) => new Vector3(p.x, p.y + rise, p.z).project(rig.camera);
+        const a = point(hero, 1.4), b = point(other, king ? 2.3 : 1.15);
+        assert.ok(a.x < -.08 && b.x > .08 && a.x > -.85 && b.x < .85);
+        for (const p of [a, b]) assert.ok(Math.abs(p.y) < .43 && Math.abs(p.z) < 1);
+        // Reserve the top third for the prompt and the bottom quarter for
+        // captions. The live lab also measures the actual HTML and poses.
+        for (const [actor, top] of [[hero, 1.75], [other, king ? 3.05 : 2.16]]) {
+          assert.ok(point(actor, top).y < .333 && point(actor, 0).y > -.5);
+        }
+        assert.deepEqual(hero, original);
+      }
+    }
+  }
+  for (const stepName of ['king', 'halden', 'ascent']) assert.equal(pairFor({ stepName }), null);
+});
+
+test('summitView keeps a beacon beyond each opened way in both pictures', () => {
+  assert.equal(leadOf(), null);
+  for (const name of ['door', 'latch']) assert.equal(leadOf({ [name]: { at: 0 } }), 42);
+  assert.ok(bridgeBeacons.includes(42));
+  assert.ok(bridgeBeacons.every(z => z > 15));
+  const square = new Group(), light = squareFires(square);
+  const [entry, exit] = square.children;
+  light(23, null);
+  const dark = entry.material.color.getHex();
+  light(23, leadOf({ watcher: { at: 0 } }));
+  assert.notEqual(entry.material.color.getHex(), dark);
+  assert.equal(exit.material.color.getHex(), dark);
+  light(11, null);
+  assert.notEqual(entry.material.color.getHex(), dark);
+  assert.equal(exit.material.color.getHex(), dark);
+});
+
+test('summitView lets Tavi walk through all four flush lights on the King’s square', () => {
+  const square = new Group();
+  squareFires(square);
+  assert.deepEqual(square.children.map(o => o.position.z), [12, -12]);
+  for (const mark of square.children) {
+    const bounds = new Box3().setFromObject(mark);
+    assert.ok(bounds.min.y >= 0 && bounds.max.y < .04);
+    const z = mark.position.z;
+    for (const x of [-11, 11]) {
+      const r = fromStep('king'), h = r.hero;
+      Object.assign(h, { x, px: x, z: z + 1.3, pz: z + 1.3 });
+      walk(r, -1, 30);
+      assert.ok(h.z < z - 1 && Math.abs(h.x - x) < .01);
+      assert.equal(h.y, 0);
+      assert.ok(!h.air);
+    }
+    mark.material.dispose();
+  }
+  square.children[0].geometry.dispose();
+});
 
 test('summitView finds the passage and the stairs, yielding to a hand turn', () => {
   const wave = fromStep('wave2');

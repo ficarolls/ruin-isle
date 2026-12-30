@@ -1,0 +1,164 @@
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
+import { slabs, rails } from '../../../levels/summit/index.js';
+import { kitGeometry } from '../vigil/bridge.js';
+import { createStream } from '../isle/stream.js';
+import { cast } from './cast.js';
+
+// Upright beacons belong off the narrow bridge, never on the King's floor.
+export const bridgeBeacons = [74, 56, 42, 28];
+export function leadOf(assists) {
+  if (assists?.watcher) return 12;
+  return assists?.door || assists?.latch ? 42 : null;
+}
+
+// One inlay per end of the square, shared across the change of scenery.
+// The two arms reach in from the old bowls to mark the way even in portrait.
+export function squareFires(parent) {
+  const wings = [-1, 1].map(side => {
+    const points = [[11.78, 0], [11, .67], [10.22, .08], [3.55, .17], [2.4, 1.06],
+      [2.58, -.51], [3.55, -.13], [10.22, -.08], [11, -.67]];
+    return new THREE.Shape(points.map(([x, y]) => new THREE.Vector2(side * x, y)));
+  });
+  const inlay = new THREE.ShapeGeometry(wings).rotateX(-Math.PI / 2);
+  const lights = [12, -12].map(z => {
+    const mark = new THREE.Mesh(inlay, new THREE.MeshBasicMaterial());
+    mark.name = 'Summit inlay ' + z;
+    // Clear the slab's 2.5 cm surface variation without a raised rim.
+    mark.position.set(0, .035, z);
+    parent.add(mark);
+    return mark;
+  });
+  return (closest, lead) => {
+    for (const mark of lights) {
+      const z = mark.position.z;
+      mark.material.color.setHex(z === lead ? 0xffe68a : closest < z + 5 ? 0xffb54a : 0x554969);
+    }
+  };
+}
+
+// Same masonry as the prologue, laid on the present square and 36 risers.
+// Its round floor, its old stair and the fallen metres never cover this path.
+function masonry(vigil, guardian) {
+  const group = new THREE.Group();
+  group.name = 'Summit stone';
+  const stone = new THREE.MeshStandardMaterial({ roughness: .94 });
+  const part = name => kitGeometry(vigil.scene.getObjectByName(name));
+  const tile = part('k_slab0'), lamp = part('k_lantern'), temple = part('temple');
+  const statue = kitGeometry(guardian.scene.getObjectByName('statue_far'));
+  const bowl = guardian.scene.getObjectByName('bowl').position;
+  const box = new THREE.BoxGeometry(), rock = new THREE.IcosahedronGeometry(1, 1);
+  const batches = new Map(), pose = new THREE.Object3D(), fires = [];
+  function put(shape, color, x, y, z, w = 1, h = 1, d = 1, yaw = 0) {
+    if (!batches.has(shape)) batches.set(shape, []);
+    pose.position.set(x, y, z);
+    pose.rotation.y = yaw;
+    pose.scale.set(w, h, d);
+    pose.updateMatrix();
+    batches.get(shape).push([pose.matrix.clone(), new THREE.Color(color)]);
+  }
+  for (const { x, w, z0, z1, y } of slabs) {
+    const camp = z0 >= 82;
+    put(box, camp ? 0x607346 : 0x484468, x, y - 1 - (camp ? 0 : .21), (z0 + z1) / 2, w, 2, z1 - z0);
+    if (camp) continue;
+    const count = Math.ceil(w / 1.63);
+    for (let z = z0; z < z1; z++) for (let i = 0; i < count; i++) {
+      put(tile, (z + i) % 3 ? 0xb7a59e : 0xa7979c, x + w * ((i + .5) / count - .5), y, z + .5,
+        w / (count * 1.62), 1, .997);
+    }
+  }
+  for (const r of rails) put(box, 0x79738d, r.x, .5, r.z, r.hx * 2, 1, r.hz * 2);
+  put(temple, 0x9286a7, 0, 0, -3.3);
+  put(rock, 0x494365, 0, -16, -70, 29, 33, 19);
+  put(box, 0xffca68, 0, 21.7, -66.17, 4.8, 7.4, .24);
+  for (const side of [-1, 1]) {
+    // The dais and the long stair need bearing rock even when seen side-on.
+    put(rock, 0x47405e, side * 4, -17, 0, 11, 16.8, 17);
+    for (let i = 0; i < 6; i++) {
+      put(rock, 0x59506a, side * 2, 3 * i - 14, -18 - i * 6, 4, 14.3, 5.8);
+    }
+    for (const z of [56, 42, 28, -29, -46]) {
+      const x = side * (z > 0 ? 11 : 13), y = z > 0 ? 0 : (-z - 15) / 2;
+      put(statue, 0x8f86a1, x, y, z, 1, 1, 1, -side * Math.PI / 2);
+      put(rock, 0x494365, x, y - 13, z, 4.85, 13.4, 5.2);
+      fires.push({ x: x - side * bowl.z, y: y + bowl.y, z: z + side * bowl.x, station: z });
+    }
+    // The first lamp at z=15 would straddle the playable edge of the square.
+    for (let z = 18; z <= 72; z += 3) put(lamp, 0xb8a68e, side * 4.34, 0, z, .72, .72, .72);
+    const x = side * 4.9;
+    put(rock, 0x655776, x, -5.3, 74, 1.2, 6.2, 1.4);
+    put(lamp, 0xb8a68e, x, .65, 74);
+    fires.push({ x, y: 1.35, z: 74 });
+  }
+  for (const [geometry, entries] of batches) {
+    const batch = new THREE.InstancedMesh(geometry, stone, entries.length);
+    entries.forEach(([matrix, color], index) => {
+      batch.setMatrixAt(index, matrix);
+      batch.setColorAt(index, color);
+    });
+    batch.receiveShadow = true;
+    group.add(batch);
+  }
+  const fire = new THREE.InstancedMesh(new THREE.ConeGeometry(.48, 1.15, 8),
+    new THREE.MeshBasicMaterial({ color: 0xffbf49 }), fires.length);
+  fire.frustumCulled = false;
+  group.add(fire);
+  return { group, light(closest, lead) {
+    let n = 0;
+    for (const { x, y, z, station = z } of fires) if (closest < station + 5 || lead === station) {
+      const scale = station === lead ? 1.85 : 1;
+      fire.setMatrixAt(n++, pose.matrix.makeScale(1, scale, 1).setPosition(x, y + .5 * scale, z));
+    }
+    fire.count = n;
+    fire.instanceMatrix.needsUpdate = true;
+  } };
+}
+
+// The three existing prologue files are optional on the road to the summit.
+// A late or failed fetch leaves the plain walk and every input intact.
+export function stoneStream(parent, plain, disposeModel) {
+  const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
+  let shown = null, gone = false;
+  const stream = createStream({
+    settle: 0,
+    async load() {
+      const vigil = await loader.loadAsync('./vigil.glb');
+      const guardian = await loader.loadAsync('./guardian.glb');
+      const picture = masonry(vigil, guardian);
+      try {
+        const file = await loader.loadAsync('./shadow.glb');
+        const king = cast(file, 'shadow', 'Kneel', .94).group;
+        king.scale.setScalar(3.65);
+        king.visible = false;
+        picture.group.add(king);
+        picture.king = king;
+        return picture;
+      } catch (error) {
+        disposeModel(picture.group);
+        throw error;
+      }
+    },
+    show(_, picture) {
+      plain.visible = !picture;
+      shown = picture;
+      if (picture) parent.add(picture.group);
+    },
+    drop(picture) {
+      // The stage owner already frees the attached group on disposal.
+      if (!gone || !picture.group.parent) disposeModel(picture.group);
+      picture.group.removeFromParent();
+    }
+  });
+  return {
+    update(run, closest, lead) {
+      const near = run.level === 'summit' || run.part === 'hearth' && run.tale?.phase === 'bridge';
+      const now = performance.now();
+      stream.want(near ? 'summit' : null, now);
+      stream.update(now);
+      if (shown && run.level === 'summit') shown.light(closest, lead);
+      return shown?.king;
+    },
+    dispose() { gone = true; stream.dispose(); }
+  };
+}

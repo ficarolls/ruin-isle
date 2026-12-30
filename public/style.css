@@ -527,6 +527,8 @@ body:not([data-state="playing"]) #flight-title { display: none; }
 [data-device="touch"] #power:is([aria-label="Hold"],[aria-label="Release"]) span {
   display:block; font:700 14px/1 Almendra,serif; pointer-events:none; }
 body:not([data-state="playing"]) #summit-prompt { display:none; }
+/* The cut to the kneeling pair is immediate. Keep the warmed bar at its hidden opacity. */
+body[data-state="playing"]:has(#summit-prompt:not([hidden])) #boss[hidden] { transition: none; }
 /* A soft shadow under the words, no box: it fades out on every side. */
 body:not([data-state="playing"]) #fall-card { display: none; }
 /* Flick's face beside his words in the captions: he lives in a lantern on the belt where nobody sees him. */

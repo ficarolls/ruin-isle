@@ -27,20 +27,19 @@ export function duel(temple, block) {
   const tip = block(0, 0, 0, .21, .21, .42, 0x8cecff, true, body);
   tip.rotation.z = Math.PI / 4;
   const open = block(0, 2.24, 0, .66, .09, .14, 0x77ffe6, true, body);
-  return run => {
+  return (run, pair, posed) => {
     const g = run.enemies.find(e => e.guardian);
-    const wait = ['lantern', 'crown', 'let', 'dawn'].includes(run.stepName);
-    const king = g ? g.guard === 'king' : ['lantern', 'crown'].includes(run.stepName);
+    const wait = !!pair;
+    const king = pair ? pair.king : g?.guard === 'king';
     const smoke = g?.state === 'tell' && g.move === 'smoke';
-    body.visible = !!(g || wait) && !g?.airy && !smoke;
+    body.visible = !posed && !!(g || wait) && !g?.airy && !smoke;
     trail.visible = !!g?.airy;
     veil.visible = smoke;
     if (!g && !wait) return;
-    const x = g?.x ?? 0, y = (g?.y ?? (king ? 0 : 18)) + (g?.lift ?? 0);
-    const z = g?.z ?? (king ? 0 : -56);
+    const { x, y, z } = pair?.other ?? g;
     for (const group of [body, trail, veil]) {
-      group.position.set(x, y, z);
-      group.rotation.y = g ? Math.atan2(g.fx, g.fz) : 0;
+      group.position.set(x, y + (wait ? 0 : g.lift ?? 0), z);
+      group.rotation.y = wait ? pair.other.yaw : Math.atan2(g.fx, g.fz);
     }
     sun.rotation.z = run.tick * .05;
     const scale = king ? 2 : 1;

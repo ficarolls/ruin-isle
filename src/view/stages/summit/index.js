@@ -1,12 +1,15 @@
-// Both plain pictures live in the same loaded island. The one stream can finish
-// or fail behind the hidden island without changing a single simulation step.
+// Both plain pictures live in the same loaded island. Full pictures can
+// finish or fail behind the hidden island without changing any inputs.
 import * as THREE from 'three';
 import { summit, slabs, rails, seats, land } from '../../../levels/summit/index.js';
 import { crossing, vista } from './bridge.js';
 import { root as span, boards } from '../../../levels/summit/bridge.js';
 import { topOf } from '../../../board.js';
 import { duel } from './duel.js';
+import { pairFor, framePair } from './pair.js';
 import { eyeFor } from '../isle/camera.js';
+import { camp, resting } from './cast.js';
+import { bridgeBeacons, leadOf, squareFires, stoneStream } from './stone.js';
 
 export function withSummit(base) {
   return { ...base, foes: { ...base.foes, husk: 18, soldier: 4 },
@@ -16,9 +19,19 @@ export function withSummit(base) {
       root.add(home, temple);
       temple.visible = false;
       const camera = eyeFor(summit, [{ vista }]), normal = stage.camera;
-      const { ground, floor, update, event, shot, reset } = stage;
+      const { ground, floor, update, event, shot, reset, heroPose, dispose } = stage;
+      const plain = new THREE.Group();
+      temple.add(plain);
+      const scenery = stoneStream(temple, plain, kit.disposeModel);
+      let pair = null;
+      function releaseShot() {
+        if (!pair) return;
+        kit.rig.shot.free = false;
+        kit.rig.shot.on = 0;
+        pair = null;
+      }
       const box = new THREE.BoxGeometry(), colors = new Map();
-      function block(x, y, z, w, h, d, color, glow = false, group = temple) {
+      function block(x, y, z, w, h, d, color, glow = false, group = plain) {
         if (!colors.has(color)) colors.set(color, glow ? new THREE.MeshBasicMaterial({ color }) :
           new THREE.MeshStandardMaterial({ color, emissive: color, emissiveIntensity: .27, roughness: .9 }));
         const m = new THREE.Mesh(box, colors.get(color));
@@ -30,18 +43,20 @@ export function withSummit(base) {
       }
       for (const s of slabs) block(s.x, s.y - 2, (s.z0 + s.z1) / 2, s.w, 2, s.z1 - s.z0, 0x918198);
       for (const w of rails) block(w.x, 0, w.z, 2 * w.hx, 1, 2 * w.hz, 0x6a627e);
-      const bowls = [];
-      for (const z of [74, 56, 42, 28, 12, -12]) for (const side of [-1, 1]) {
-        const x = side * (z > 12 ? 4.9 : 11);
+      const bowls = [], lightSquare = squareFires(temple);
+      for (const z of bridgeBeacons) for (const side of [-1, 1]) {
+        const x = side * 4.9;
         block(x, -10, z, 1.6, 10.75, 1.6, 0x413750);
         block(x, .75, z, 1.75, .28, 1.75, 0x806781);
         const flame = block(x, 1, z, .69, 1.24, .69, 0xffbf49, true);
         flame.rotation.z = .3 * side;
         bowls.push({ z, flame });
       }
-      block(-4, 0, 98, 1, 1.35, 1, 0xffbf49, true);
-      const folk = seats.map(p => block(p.x, 0, p.z, .8, 1.65, .75, 0x52bba7));
-      const gate = block(0, 0, 87.9, 18, .6, .2, 0x504067);
+      const company = camp(temple, files, seats);
+      const teacher = resting(files.keeper, 'keeper', { kneel: true });
+      const cloak = teacher.getObjectByName('Cape');
+      temple.add(teacher);
+      const gate = block(0, 0, 87.9, 18, .6, .2, 0x504067, false, temple);
       const sky = new THREE.Mesh(new THREE.SphereGeometry(220, 24, 12),
         new THREE.MeshBasicMaterial({ color: 0x392e5c, side: THREE.BackSide }));
       temple.add(sky);
@@ -51,13 +66,24 @@ export function withSummit(base) {
       let supported = false, closest = Infinity;
       const surface = (x, z) => land(x, z) ?? (supported ? topOf(span, x, z) : null);
       const refresh = run => {
+        const lead = leadOf(run.story?.assists);
+        if (temple.visible) closest = Math.min(closest, run.hero.z);
+        const king = scenery.update(run, closest, lead);
         if (temple.visible) {
-          actors(run);
+          const other = pair && (pair.king ? king : teacher);
+          teacher.visible = other === teacher;
+          if (cloak) cloak.visible = run.stepName === 'dawn' || run.story.n === 4;
+          if (king) king.visible = other === king;
+          if (other) {
+            const { x, y, z, yaw } = pair.other;
+            other.position.set(x, y, z);
+            other.rotation.y = yaw;
+          }
+          actors(run, pair, other);
+          company(run);
+          lightSquare(closest, lead);
           bridge.draw(run);
           supported = boards(run).length > 0;
-          closest = Math.min(closest, run.hero.z);
-          const lit = run.story.assists;
-          const lead = lit?.door || lit?.latch ? 42 : lit?.watcher ? 12 : null;
           for (const { z, flame } of bowls) {
             flame.visible = closest < z + 5 || z === lead;
             flame.scale.y = z === lead ? 2.1 + .3 * Math.cos(run.tick / 8) : 1.24;
@@ -65,13 +91,14 @@ export function withSummit(base) {
         }
         path.visible = run.tale?.phase === 'bridge';
         gate.visible = run.stepName === 'camp';
-        folk.forEach((m, i) => { m.visible = run.friends?.[seats[i].name] === 'helped'; });
       };
       return Object.assign(stage, {
         group: root,
+        dispose() { scenery.dispose(); dispose(); },
         ground: (x, z) => temple.visible ? surface(x, z) : ground(x, z),
         floor: (x, z) => temple.visible ? surface(x, z) ?? -6 : floor(x, z),
         reset(run, fresh) {
+          releaseShot();
           const up = run.level === 'summit';
           bridge.reset();
           closest = Infinity;
@@ -88,7 +115,18 @@ export function withSummit(base) {
           if (temple.visible) bridge.event(e, run);
           else event(e, run, calm);
         },
-        shot(...args) { if (!temple.visible) shot(...args); }
+        heroPose(run, ...args) {
+          return temple.visible ? pair?.hero : heroPose(run, ...args);
+        },
+        shot(run, rig, ...args) {
+          if (!temple.visible) return shot(run, rig, ...args);
+          const next = pairFor(run);
+          if (!next) return releaseShot();
+          // Do not carry the winning sword trail into the new picture.
+          if (!pair) kit.effects.reset();
+          pair = next;
+          framePair(pair, rig);
+        }
       });
     }
   };
