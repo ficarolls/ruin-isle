@@ -524,6 +524,15 @@ body:not([data-state="playing"]) #flight-title { display: none; }
   transform:scaleX(var(--held,0)); transform-origin:left; }
 /* Skip stays usable even with the combat HUD put away. */
 #hud.evening :is(#hearts, #fires) { visibility: hidden; }
+/* Keep the speaker beside the reply, below the broken blade and above Skip. */
+@media (min-width: 800px) and (orientation: landscape) {
+  body:not([data-device="touch"]) #hud.evening ~ #caption[data-cue="dawnLantern"] {
+    grid-template-columns: auto auto;
+    align-items: center;
+    column-gap: 12px;
+    padding-bottom: 15px;
+  }
+}
 #caption:is([data-cue="dawnAgain"], [data-cue="dawnPrettier"]) #caption-who { display: none; }
 #summit-prompt.roll-card {
   white-space:pre-line; opacity:var(--shown,1); top:18%;

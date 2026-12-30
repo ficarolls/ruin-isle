@@ -35,7 +35,7 @@ export function withSummit(base) {
       const { ground, floor, update, event, shot, reset, heroPose, dispose } = stage;
       const plain = new THREE.Group();
       temple.add(plain);
-      const scenery = stoneStream(temple, plain, roof, kit.disposeModel);
+      const scenery = stoneStream(temple, plain, kit.disposeModel);
       const atFire = campShot();
       let pair = null, seated = false, player, hidden;
       function showPlayer() {
@@ -196,7 +196,7 @@ export function withSummit(base) {
           pair.gifts = plan;
           if (run.stepName === 'dawn' && !plan) {
             const wide = dawn.frame(run.story.age ?? 0);
-            dissolve(wide);
+            dissolve(wide, rig.camera.aspect);
             frameMorning(rig, wide);
           } else framePair(pair, rig);
         }

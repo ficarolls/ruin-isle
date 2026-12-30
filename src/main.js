@@ -391,7 +391,7 @@ function hud(real) {
   const message = summitPrompt(run, device, run.buffer === heldPowerBuffer);
   screens.power(run, keeper && promptNow(), message?.action);
   const finale = ending(run);
-  ui.hud.classList.toggle('evening', !!finale);
+  ui.hud.classList.toggle('evening', !!finale || (run.level === 'summit' && run.stepName === 'dawn'));
   if (message || !summitBanner.hidden) {
     summitBanner.hidden = !message;
     const card = finale?.step === 'credits' ? creditAt(finale.story.age ?? 0) : null;

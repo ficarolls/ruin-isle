@@ -1711,6 +1711,153 @@ def watch_first_supper(page):
     }""")
 
 
+def watch_dawn(page):
+    """Observe actual world draws on the regular build, including the first one after Continue."""
+    page.evaluate("""() => {
+      let scene = __faces.live.tavi.mesh;
+      while (scene.parent) scene = scene.parent;
+      const roof = scene.getObjectByName('Summit dawn');
+      const tiles = roof.getObjectByName('Summit landing tiles');
+      const orrin = roof.getObjectByName('Summit orrin');
+      const bay = roof.getObjectByName('Four fires at dawn');
+      const state = window.dawnDraw = { cues: [], missed: 0 };
+      const before = tiles.onBeforeRender, after = tiles.onAfterRender, end = scene.onAfterRender;
+      let calls, triangles, drawn, eye;
+      tiles.onBeforeRender = function(r, ...args) {
+        before.call(this, r, ...args);
+        calls = r.info.render.calls;
+        triangles = r.info.render.triangles;
+      };
+      tiles.onAfterRender = function(r, world, camera, g, m, ...args) {
+        after.call(this, r, world, camera, g, m, ...args);
+        if (m === this.material && r.info.render.calls === calls + 1 && this.count === 210 &&
+            r.info.render.triangles - triangles === 3780) {
+          drawn = r.info.render.frame;
+          eye = camera;
+        }
+      };
+      scene.onAfterRender = function(r, world, camera, ...args) {
+        end.call(this, r, world, camera, ...args);
+        if (!camera.isPerspectiveCamera || (camera.layers.mask >>> 0) === 0x80000000 || scene.overrideMaterial ||
+            (state.first ? document.body.dataset.state : __game.state) !== 'playing') return;
+        if (!roof.visible || !roof.parent.visible) {
+          if (!state.first) state.missed++;
+          else {
+            tiles.onBeforeRender = before;
+            tiles.onAfterRender = after;
+            scene.onAfterRender = end;
+            state.left = true;
+          }
+          return;
+        }
+        const cue = document.querySelector('#caption.on:not([data-warm])')?.dataset.cue;
+        if (cue && state.cues.at(-1) !== cue) state.cues.push(cue);
+        if (drawn !== r.info.render.frame || camera !== eye) state.missed++;
+        state.first ??= { cue, orrin: orrin.visible };
+        state.shot = { aspect: camera.aspect, orrin: orrin.visible, island: bay.uuid,
+                       matrix: bay.matrixWorld.toArray(), pose: camera.position.toArray() };
+        // Read the actual sword batch just once on the fully open answering shot.
+        if (!orrin.visible && cue === 'dawnLantern' && !state.reply) {
+          const p = roof.position.clone(), mat = roof.matrix.clone(), colour = tiles.material.color.clone();
+          let bottom = 0;
+          for (const mesh of roof.children) {
+            if (!mesh.isInstancedMesh || !mesh.instanceColor) continue;
+            for (let i = 0; i < mesh.count; i++) {
+              mesh.getColorAt(i, colour);
+              if (![0xeaa246, 0x713e27, 0xffbb47, 0xf4e3cc, 0x796c88].includes(colour.getHex())) continue;
+              mesh.getMatrixAt(i, mat);
+              const a = mesh.geometry.attributes.position;
+              for (let j = 0; j < a.count; j++) {
+                p.fromBufferAttribute(a, j).applyMatrix4(mat).applyMatrix4(mesh.matrixWorld).project(camera);
+                bottom = Math.max(bottom, (1 - p.y) * innerHeight / 2);
+              }
+            }
+          }
+          state.reply = { bottom };
+        }
+      };
+    }""")
+
+
+def check_dawn_skip(page):
+    # On the island __game.step belongs to the Hearth, not the film. Observe
+    # the actual change of set and the visible credit card before pressing again.
+    page.evaluate("""() => {
+      let scene = __faces.live.tavi.mesh;
+      while (scene.parent) scene = scene.parent;
+      const supper = scene.getObjectByName('Summit epilogue');
+      const room = supper.getObjectByName('Evening square');
+      window.dawnPhase = () => {
+        const { state, step } = __game;
+        const card = document.querySelector('#summit-prompt.roll-card:not([hidden])');
+        const opacity = card ? Number(getComputedStyle(card).opacity) : 0;
+        const cue = document.querySelector('#caption.on:not([data-warm])')?.dataset.cue;
+        const left = !!dawnDraw.left;
+        const table = supper.visible && room.visible;
+        let phase;
+        if (!left) phase = 'dawn';
+        else if (table && !card) phase = 'epilogue';
+        else if (!supper.visible && opacity > .5 && card.textContent.trim()) phase = 'credits';
+        else if (!supper.visible && !card && step === 'free' && !document.querySelector('#hud.evening')) phase = 'free';
+        return { phase, state, step, left, table, cue, opacity, title: card?.textContent.trim() };
+      };
+    }""")
+    initial = page.evaluate('dawnPhase()')
+    print('summit Skip', initial, flush=True)
+    assert initial['phase'] == 'dawn' and initial['state'] == 'playing', initial
+    for target in ('epilogue', 'credits', 'free'):
+        page.keyboard.down('KeyF')
+        try:
+            reached = page.wait_for_function("""target => {
+              const view = dawnPhase();
+              return view.state === 'playing' && view.phase === target && view;
+            }""", arg=target, timeout=6000).json_value()
+        finally:
+            page.keyboard.up('KeyF')
+            print('summit Skip to', target, page.evaluate('dawnPhase()'), flush=True)
+        if target == 'epilogue':
+            assert reached['step'] == 'play', reached
+        if target != 'free':
+            # Films advance story.age, not run.tick. Leave F up across real
+            # animation frames so even a high-refresh display processes release.
+            page.evaluate('window.releaseGap = { start: performance.now(), frames: 0 }')
+            page.wait_for_function("""() => document.body.dataset.state === 'playing' &&
+                ++releaseGap.frames >= 3 && performance.now() - releaseGap.start >= 50""", timeout=4000)
+    assert page.evaluate("""() => ['hearts','fires'].every(id =>
+        getComputedStyle(document.getElementById(id)).visibility === 'visible')""")
+
+
+def check_dawn_cut(page, cue, out):
+    page.wait_for_function('dawnDraw.reply && !dawnDraw.shot.orrin', timeout=10000)
+    view = page.evaluate("""() => {
+      const rect = id => document.getElementById(id).getBoundingClientRect();
+      const power = document.getElementById('power');
+      return { ...dawnDraw, name: rect('caption-who').top, words: rect('caption-said').bottom,
+               caption: document.querySelector('#caption.on')?.dataset.cue,
+               skip: power.getAttribute('aria-label'), top: rect('power').top,
+               hidden: ['hearts','fires'].every(id => getComputedStyle(document.getElementById(id)).visibility === 'hidden') };
+    }""")
+    assert view['first']['cue'] == cue and view['first']['orrin'], view
+    assert view['cues'] == (['dawnFunny', 'dawnLantern'] if cue == 'dawnFunny' else ['dawnLantern']), view
+    assert view['hidden'] and view['skip'] == 'Skip' and view['caption'] == 'dawnLantern', view
+    assert 0 < view['reply']['bottom'] < view['name'] < view['words'] < view['top'], view
+    if cue == 'dawnFunny':
+        if out:
+            page.screenshot(path=out / 'summit-reply.png')
+        for w, h in [(390, 844), (1280, 720)]:
+            page.set_viewport_size(dict(width=w, height=h))
+            page.wait_for_function('a => Math.abs(dawnDraw.shot.aspect - a) < .001', arg=w / h, timeout=4000)
+            shot = page.evaluate('dawnDraw.shot')
+            assert shot['island'] == view['shot']['island'] and not shot['orrin'], shot
+            if w == 1280:
+                assert shot == view['shot'], shot
+            elif out:
+                page.screenshot(path=out / 'summit-turned.png')
+    else:
+        check_dawn_skip(page)
+    assert page.evaluate('dawnDraw.missed') == 0, 'missing landing draw'
+
+
 def check_summit_caption(browser, url, out):
     """The first restored line must survive the three warm-up frames on a real Continue."""
     for cue, text in [('dawnFunny', 'I used to be funny, you know.'), ('dawnLantern', 'I know. I had you in a lantern.'),
@@ -1718,6 +1865,8 @@ def check_summit_caption(browser, url, out):
         page = open_page(browser, url, size=(1280, 720), states=('menu',), init=isle_init(cue))
         if cue == 'dawnTurns':
             watch_first_supper(page)
+        else:
+            watch_dawn(page)
         # Sample the same line through the screenshot. A slow first frame can swallow
         # the entire container transition, and the words have their own animation.
         page.evaluate("""([cue, text]) => {
@@ -1753,6 +1902,8 @@ def check_summit_caption(browser, url, out):
             page.screenshot(path=out / f'summit-{cue}.png')
         after = page.evaluate("() => (firstCaption.read(), firstCaption.error)")
         assert not before and not after, (before, after)
+        if cue != 'dawnTurns':
+            check_dawn_cut(page, cue, out)
         done(page, 'summit_caption', cue=cue, text=text)
 
 
