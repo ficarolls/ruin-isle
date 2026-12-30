@@ -31,8 +31,9 @@ const turnToward = (hero, x, z, most) => {
   let d = want - now;
   d = Math.atan2(Math.sin(d), Math.cos(d));
   const a = now + Math.max(-most, Math.min(most, d));
-  hero.fx = Math.sin(a);
-  hero.fz = Math.cos(a);
+  // Keep engine-specific last bits out of the stride and the next turn.
+  hero.fx = Math.round(Math.sin(a) * 1e10) / 1e10;
+  hero.fz = Math.round(Math.cos(a) * 1e10) / 1e10;
 };
 
 /**

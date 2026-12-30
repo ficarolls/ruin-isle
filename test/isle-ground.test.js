@@ -480,3 +480,15 @@ test('the first flight by an unpractised hand: with a wrong heading and a slip o
   }
   assert.ok(reached >= 9, `${reached} of 10: ${flights.join('; ')}`);
 });
+
+test('replay precision of a cloak turn before a steered stride', () => {
+  const run = isle();
+  const h = put(run, 0, 38, GROUND + 40, [0, 1]);
+  h.vy = -.1;
+  step(run, glideOrder(0, 1));
+  assert.ok(h.cloak);
+  step(run, glideOrder(1, 0));
+  // One tick at 120 degrees per second, stored before it drives the flight.
+  assert.deepEqual([h.fx, h.fz], [.0348994967, .999390827]);
+  assert.ok(Math.abs(h.x - h.fx * h.glideSpeed / 60) < 1e-15);
+});

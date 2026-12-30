@@ -40,14 +40,17 @@ function offWalls(x, z) {
   }
   return [x, z];
 }
+// Trigonometry in the wall frames differs by a few last bits between
+// engines. Store the same derived solids when a replay enters the Hearth.
+const fixed = n => Math.round(n * 1e10) / 1e10;
 export const THINGS = FROM_FILE.map(([kind, x0, z0], i) => {
   const [x, z] = offWalls(x0, z0);
-  return { id: 1000 + i, kind, x, z, y: land(x, z) ?? GROUND };
+  return { id: 1000 + i, kind, x: fixed(x), z: fixed(z), y: fixed(land(x, z) ?? GROUND) };
 });
 // The cracked stone in the walled garden's west wall (the hammer opens the way to its chest): it fills the gap the
 // garden's land leaves in that wall.
 const gapAt = out(GARDEN, GARDEN.gap.a + GARDEN.wall / 2, GARDEN.gap.f);
-THINGS.push({ id: 1013, kind: 'wallstone', ...gapAt, y: GROUND, hx: .75, hz: .33, turn: GARDEN.yaw - Math.PI / 2 });
+THINGS.push({ id: 1013, kind: 'wallstone', x: fixed(gapAt.x), z: fixed(gapAt.z), y: GROUND, hx: .75, hz: .33, turn: fixed(GARDEN.yaw - Math.PI / 2) });
 // Three loaves on the market stall before the south gap: they crumble at a blow, and are there again after a rest.
 for (const [i, a] of [-.8, .05, .75].entries()) THINGS.push({ id: 1014 + i, kind: 'loaf', ...out(STALL, a, .05), y: GROUND + STALL.h });
 NAMES.push('garden-stone-1');

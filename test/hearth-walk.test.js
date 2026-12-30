@@ -4,7 +4,7 @@ import { kindle } from '../src/arsenal.js';
 import { heightAt, world } from '../src/board.js';
 import { LEVELS } from '../src/levels/index.js';
 import { BOARDS, CHESTS, DOORS, LAMP, LECTERN, PLINTH, SHELLS, TOWER_SHELL, into, out } from '../src/levels/isle/hearth/shell.js';
-import { ROAD } from '../src/levels/isle/hearth/toys.js';
+import { ROAD, THINGS } from '../src/levels/isle/hearth/toys.js';
 import { FIRE_PLACE, HOUSES, ROADS } from '../src/levels/isle/hearth/village.js';
 import { SECRET_CHESTS } from '../src/levels/isle/meadow/land.js';
 import { createRun, step } from '../src/sim.js';
@@ -582,4 +582,16 @@ test('a broken save does not pin the child, skip the tall one\'s waking or mute 
   assert.equal(run.story.footSaid, 0);
   assert.equal(run.story.childTalks, 0);
   assert.equal(run.story.footShutAt, undefined);
+});
+
+test('replay precision of the Hearth solids derived from walls', () => {
+  const unstable = [];
+  for (const thing of THINGS) {
+    if (thing.kind === 'loaf') continue;
+    for (const key of ['x', 'y', 'z', 'turn']) {
+      const n = thing[key];
+      if (n !== undefined && n !== Math.round(n * 1e10) / 1e10) unstable.push([thing.kind, key, n]);
+    }
+  }
+  assert.deepEqual(unstable, []);
 });
