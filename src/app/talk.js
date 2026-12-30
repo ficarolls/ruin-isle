@@ -8,6 +8,9 @@ import { createCaptions } from './captions.js';
 import { LINES, OCCASIONS, SPARK, VOICES, moodOf, nameOf, wordsOf } from './words.js';
 
 const banter = line => line.who === 'flick' && !line.important;
+// While Tavi holds the lantern, leave the story and its reminder alone.
+// An aside can include a reply from Tavi, so filter both speakers.
+const aside = line => !line.important;
 const revelation = new Set(['m3Tavi', 'm3Know', 'm3Quiet']);
 const hushed = line => line.who === 'flick' && !revelation.has(line.name);
 
@@ -55,8 +58,8 @@ export function createTalk({ rate = () => 'often', said = {}, captions = null } 
     clock = clock === null ? now : Math.max(clock, now);
   };
   let silent = null;
-  function silence(on, away = false) {
-    const filter = away ? departed : on ? hushed : null;
+  function silence(on, away = false, opening = false) {
+    const filter = away ? departed : on ? hushed : opening ? aside : null;
     if (filter === silent) return;
     silent = filter;
     captions.mute = filter;
@@ -117,7 +120,8 @@ export function createTalk({ rate = () => 'often', said = {}, captions = null } 
       sync(now);
       const occasion = OCCASIONS[name];
       if (!occasion || silent === departed) return 'busy';
-      if (silent || hush === 'quiet') return 'quiet';
+      if (silent === hushed || hush === 'quiet') return 'quiet';
+      if (silent === aside && occasion.weight !== 'story') return 'busy';
       // A hunt or a film: only what the story needs is said.
       if (hush && occasion.weight !== 'story') return 'busy';
       if (over) {
@@ -142,8 +146,8 @@ export function createTalk({ rate = () => 'often', said = {}, captions = null } 
       return 'said';
     },
     /** After each frame: what shows now, or null. `quiet`: Flick's banter is not said; `memories` done. */
-    tick(now, { quiet = false, hush = quiet ? 'quiet' : null, memories = 0, away = false } = {}) {
-      silence(hush === 'quiet', away);
+    tick(now, { quiet = false, hush = quiet ? 'quiet' : null, memories = 0, away = false, opening = false } = {}) {
+      silence(hush === 'quiet', away, opening);
       if (!silent) {
         captions.mute = hush ? banter : null;
         if (hush) captions.drop(banter);

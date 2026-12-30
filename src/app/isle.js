@@ -59,13 +59,32 @@ const skippedLines = {
   dawn: new Set([...returned, 'dawnFunny', 'dawnLantern']),
   epilogue: new Set(['dawnWho', 'dawnWhoHalden', 'dawnTurns', 'dawnAgain', 'dawnPrettier'])
 };
-function restoredOpening(run, owed) {
-  if (beat(run) === 'dawn' && (owed.includes('dawnFunny') || owed.includes('dawnLantern'))) return 'dawnFunny';
-  if (beat(run) === 'let') {
-    if (run.story.n === 4 && owed.includes('letCloak')) return 'letCloak';
-    if (!run.story.n && owed.includes('crownHold')) return 'crownHold';
+// Each row starts with the event id, followed by the other lines it queues.
+function restoredOpening(run, owed, step) {
+  let rows;
+  switch (step) {
+    case 'lantern':
+      // The old wait covers the opening only. A fresh 30s wait still reminds.
+      rows = [['lanternOpen', 'lanternWait']];
+      break;
+    case 'crown':
+      rows = [['lanternBye'], ['orrinWarm', 'orrinDone', 'orrinLong']];
+      break;
+    case 'let':
+      rows = run.story.n === 4 ? [['letCloak']] : !run.story.n ? [['crownHold']] : [];
+      break;
+    case 'dawn':
+      rows = [['dawnFunny', 'dawnLantern']];
+      break;
+    case 'epilogue':
+      rows = [[run.friends.pip === 'helped' ? 'dawnWho' : 'dawnWhoHalden', 'dawnTurns'],
+        ['dawnAgain', 'dawnPrettier']];
+      break;
+    default: return null;
   }
-  return null;
+  const last = rows.findLastIndex(group => group.some(name => owed.includes(name)));
+  if (last < 0) return null;
+  return { step, skip: new Set(rows.slice(0, last + 1).map(group => group[0])) };
 }
 const flickAway = run => withoutLantern.has(beat(run));
 const noLessons = new Set(['let', 'dawn', 'epilogue', 'credits']);
@@ -135,7 +154,7 @@ export function createIsle({ ui, storage, settings, cue = () => {}, report = () 
   function filterQuiet(run) {
     const silentNow = hushOf(run) === 'quiet';
     const away = flickAway(run);
-    talk.silence(silentNow, away);
+    talk.silence(silentNow, away, beat(run) === 'lantern');
     if (!silentNow && !away) return;
     waiting.length = 0;
     for (const e of held) talk.say(e.line, now());
@@ -195,7 +214,7 @@ export function createIsle({ ui, storage, settings, cue = () => {}, report = () 
       // Story lines owed when the page closed are said again (Flick's revelation, the reconciliation).
       // A restored film begins at age zero. Its opening say is already
       // covered by the saved suffix, including a lone answer without Orrin.
-      restoredCue = restoredOpening(run, save.owed ?? []);
+      restoredCue = restoredOpening(run, save.owed ?? [], beat(run));
       for (const id of save.owed ?? []) {
         if (id === 'hearthEnd') continue;
         // The lesson starts over on Continue, including the exchange at the sword.
@@ -222,6 +241,7 @@ export function createIsle({ ui, storage, settings, cue = () => {}, report = () 
     /** The events of one step of the isle. */
     events(events, run) {
       current = run;
+      if (restoredCue && beat(run) !== restoredCue.step) restoredCue = null;
       filterQuiet(run);
       for (const e of events) {
         watch.event(e, run);
@@ -233,7 +253,7 @@ export function createIsle({ ui, storage, settings, cue = () => {}, report = () 
             mark(); break;
           case 'card': case 'hunt': mark(); break;
           case 'say':
-            if (e.line === restoredCue) { restoredCue = null; break; }
+            if (restoredCue?.skip.delete(e.line)) break;
             if (e.line === 'm3Tavi' && hushOf(run) === 'quiet' && pause(run)) {
               reveal = exchangeOf(e.line).map(line => line.name);
               mark();
@@ -325,7 +345,8 @@ export function createIsle({ ui, storage, settings, cue = () => {}, report = () 
       if (!hush && waiting.length) { const names = waiting; waiting = []; for (const name of names) notice(name, run); }
       if (!hush && held.length) { const lines = held; held = []; for (const e of lines) talk.say(e.line, now(), {}); }
       // The calm keeps what waits (it is said after); the other reasons drop banter.
-      const line = talk.tick(t, { hush: hush === 'calm' ? null : hush, away: flickAway(run), memories: memoriesDone(run) });
+      const line = talk.tick(t, { hush: hush === 'calm' ? null : hush, away: flickAway(run),
+        opening: beat(run) === 'lantern', memories: memoriesDone(run) });
       // The captions show the line (and Flick's face); here only its voice is heard, once per new line.
       const heard = line ? `${line.who}|${line.text}` : '';
       if (heard !== lastHeard) {
