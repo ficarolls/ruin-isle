@@ -1,3 +1,6 @@
+import { FIRE_PLACE } from '../../../levels/isle/hearth/village.js';
+import { BOWL } from '../../../levels/isle/meadow/crag.js';
+
 // The credits use the gameplay hour, water and live island. No extra island load.
 const clamp = t => Math.min(1, Math.max(0, t));
 function ease(value) {
@@ -75,20 +78,37 @@ export function crownView() {
   };
 }
 
-export function vista(rig, age, calm, fire) {
-  const { shot, camera } = rig, portrait = camera.aspect < 1;
-  const t = calm ? .52 : ease(age / 600);
-  // From above the square towards the south landing and the returning fire.
-  shot.at.set(-21 + 46 * t, 29 + 31 * t, -208 + 82 * t);
+export function vista({ shot, camera }, age, calm) {
+  // The first two cards keep the fire and the smoking roofs. Let the eye
+  // rise before it crosses the square, then follow the light across the bay.
+  // In portrait the type credits span the far light's path. Linger on
+  // the roofs until the names fade, then reach the same last mark.
+  const portrait = camera.aspect < 1, linger = portrait ? 42 : 0;
+  const t = calm ? 210 : age - linger * ease((age - 210) / 138);
+  const back = ease(t / 264), rise = ease((t - 228) / 248);
+  const turn = ease((t - 240) / 116), tilt = ease((t - 270) / 132);
+  const travel = ease((t - 276) / (324 - linger));
+  // In portrait, come from the east so the bakery smoke clears the right edge.
+  const startX = portrait ? 5 + 2 * back : -6 + 5 * back;
+  const x = FIRE_PLACE.x + startX + (25 - startX) * travel;
+  const y = FIRE_PLACE.high + 22 + 7 * back + 30 * rise;
+  const z = FIRE_PLACE.z - 30 - 8 * back + 92 * travel;
+  shot.at.set(x, y, z);
   shot.lens = portrait ? 65 : 44;
-  // Bank out over the water. Keep the tall column to the right of the
-  // centre titles, including the still view used with reduced motion.
-  const toward = Math.atan2(fire.x - shot.at.x, fire.z - shot.at.z);
-  const side = Math.atan(.89 * Math.min(camera.aspect, 1.8) * Math.tan(shot.lens * Math.PI / 360));
-  const yaw = .46 + (toward + side - .46) * ease(t * 1.7);
-  const distance = 48 + 69 * t;
-  shot.to.set(shot.at.x + Math.sin(yaw) * distance, 3 + ((fire.y ?? 46) - 3) * t,
-    shot.at.z + Math.cos(yaw) * distance);
+
+  // Angles rather than a linear target through the cliff. The square
+  // sits below the titles, the far column to their right. fireAt() is
+  // the player's landing, not the centre or the height of the column.
+  const tan = Math.tan(shot.lens * Math.PI / 360);
+  const a = Math.atan2(FIRE_PLACE.x - x, FIRE_PLACE.z - z);
+  const d = Math.hypot(FIRE_PLACE.x - x, FIRE_PLACE.z - z);
+  const down = Math.atan2(y - FIRE_PLACE.high, d) - Math.atan(.29 * tan);
+  const side = Math.atan(.69 * Math.min(camera.aspect, 1.9) * tan);
+  const b = Math.atan2(BOWL.x - x, BOWL.z - z) + side;
+  const range = Math.hypot(BOWL.x - x, BOWL.z - z) * Math.cos(side);
+  const end = Math.atan2(y - (BOWL.y + 1.55), range) - Math.atan(.24 * tan);
+  const yaw = a + turn * (b - a), pitch = down + tilt * (end - down);
+  shot.to.set(x + Math.sin(yaw) * 48, y - Math.tan(pitch) * 48, z + Math.cos(yaw) * 48);
   shot.free = true;
   shot.on = 1;
 }

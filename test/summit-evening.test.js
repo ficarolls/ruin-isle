@@ -132,7 +132,7 @@ test('five in-game credits share the existing ten seconds', () => {
 });
 
 // Stub meshes test ownership and cleanup. Character silhouettes need real frames.
-async function tableFixture(fireAt = () => ({ x: 0, y: 46, z: 0 })) {
+async function tableFixture() {
   const root = new Group(), home = new Group(), floor = new Mesh(new BoxGeometry());
   floor.name = 'plain-hearth';
   home.add(floor);
@@ -143,7 +143,7 @@ async function tableFixture(fireAt = () => ({ x: 0, y: 46, z: 0 })) {
     scene.add(new Mesh(new BoxGeometry()));
     files[key] = { scene, animations: [] };
   }
-  const shot = await hearthShot(root, home, files, fireAt, seats, async () => {});
+  const shot = await hearthShot(root, home, files, seats, async () => {});
   return { root, home, floor, files, shot };
 }
 
@@ -201,7 +201,7 @@ test('one table and one lamp survive a late island, Skip, free and a second visi
 
 for (const resume of [false, true]) for (const skip of [false, true]) {
   test(`credits cut once to the meadow fire (Continue ${resume}, Skip ${skip})`, async t => {
-    const { shot } = await tableFixture(LEVELS.isle.fireAt);
+    const { shot } = await tableFixture();
     t.after(() => shot.dispose());
     for (const [width, height] of [[1280, 720], [390, 844]]) {
       const checkpoint = keepIsle(FIGHTS['summit-halden'].setup({ seed: 7 }));

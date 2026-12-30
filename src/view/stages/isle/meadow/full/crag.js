@@ -1,6 +1,7 @@
 // The crag's picture: its rock and grass from public/crag.glb (tools/rock), the waterfall and pool, the bowl (the
 // court's breach wall and its heap are in breach.js). The rules (levels/isle/meadow/crag.js) say where one walks; the rock was cut to them.
 import * as THREE from 'three';
+import { bowlLathe, bowlStep } from '../bowl-shapes.js';
 import { buildDrawnRock } from './eyerock.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { FALL, POOL, crag, nearCrag } from '../../../../../levels/isle/meadow/crag.js';
@@ -160,16 +161,14 @@ const SMOKE_TALL = 34, SMOKE_LEAN = 10;
 
 export function makeBowl(stoneMaterial, kit) {
   const group = new THREE.Group();
-  const profile = [[0, 0], [1.25, 0], [1.4, .35], [1.1, .6], [1.25, .75], [2.1, 1.25], [2.25, 1.5], [2.0, 1.55], [1.6, 1.25], [0, 1.15]]
-    .map(([r, y]) => new THREE.Vector2(r, y));
   // Its stone carries its colour (stone(): r light, g warmth, b the burnt tint and the glow): the rim and the drum the
   // court's stone, the inside burnt black with ash, its embers glowing the sacred gold while the fire burns (uCarve).
-  const lathe = new THREE.LatheGeometry(profile, 12), colour = new Float32Array(lathe.attributes.position.count * 4);
-  for (let i = 0; i < lathe.attributes.position.count; i++) colour.set(i % profile.length >= 8 ? [.08, .15, .7, 1] : [1, .45, 0, 1], i * 4);
+  const lathe = bowlLathe(), colour = new Float32Array(lathe.attributes.position.count * 4);
+  for (let i = 0; i < lathe.attributes.position.count; i++) colour.set(i % lathe.parameters.points.length >= 8 ? [.08, .15, .7, 1] : [1, .45, 0, 1], i * 4);
   lathe.setAttribute('color', new THREE.BufferAttribute(colour, 4));
   const bowl = new THREE.Mesh(lathe, stoneMaterial);
   bowl.castShadow = bowl.receiveShadow = true;
-  const drum = new THREE.CylinderGeometry(2.9, 3.2, .5, 8).translate(0, -.2, 0);
+  const drum = bowlStep();
   drum.setAttribute('color', new THREE.BufferAttribute(new Float32Array(drum.attributes.position.count * 4).map((_, i) => [1, .45, 0, 1][i % 4]), 4));
   const step = new THREE.Mesh(drum, stoneMaterial);
   step.receiveShadow = true;

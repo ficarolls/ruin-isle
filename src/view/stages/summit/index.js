@@ -1,7 +1,6 @@
 // Both plain pictures live in the same loaded island. Full pictures can
 // finish or fail behind the hidden island without changing any inputs.
 import * as THREE from 'three';
-import { LEVELS } from '../../../levels/index.js';
 import { summit, slabs, rails, seats, land } from '../../../levels/summit/index.js';
 import { crossing, vista } from './bridge.js';
 import { root as span, boards } from '../../../levels/summit/bridge.js';
@@ -25,7 +24,7 @@ export function withSummit(base) {
       const root = new THREE.Group(), home = stage.group, temple = new THREE.Group();
       const mountain = new THREE.Group();
       root.add(home, mountain);
-      const evening = await hearthShot(root, home, files, LEVELS.isle.fireAt, seats, breathe);
+      const evening = await hearthShot(root, home, files, seats, breathe);
       const village = kit.credits && warmVillage(kit.credits, stage.creditsHearth, stage.plainHearth, evening.group);
       const kingShot = crownView();
       mountain.visible = false;

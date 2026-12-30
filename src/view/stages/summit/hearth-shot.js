@@ -5,6 +5,7 @@ import { SQUARE, PAVING } from '../../../levels/isle/hearth/village.js';
 import { backcloth, boards, setting } from './evening-set.js';
 import { cast, resting, wrapOf, dressAtDawn } from './cast.js';
 import { cues, ending, vista } from './closing.js';
+import { landing } from './plain-landing.js';
 import { chairs, dinnerCamera } from './chairs.js';
 
 const { PI, sin } = Math;
@@ -223,17 +224,18 @@ async function build(parent, home, files, seats, breathe) {
   return { seat, compose };
 }
 
-export async function hearthShot(root, home, files, fireAt, seats, breathe) {
+export async function hearthShot(root, home, files, seats, breathe) {
   const group = at(root, new THREE.Group(), X, Y, Z);
   group.name = 'Summit epilogue';
   group.visible = false;
-  const dialogue = cues();
+  const dialogue = cues(), support = landing(home);
   // All poses and the empty lantern are complete while the source GLBs
   // are clean. Hidden children participate in the normal stage warm-up.
   const shot = await build(group, home, files, seats, breathe);
   let rig, last;
   function reset() {
     dialogue.reset();
+    support?.reset();
     if (rig) { rig.shot.free = false; rig.shot.on = 0; home.visible = true; }
     group.visible = false;
     rig = last = null;
@@ -251,8 +253,10 @@ export async function hearthShot(root, home, files, fireAt, seats, breathe) {
           reset();
           if (returned) cameraRig.reset(run.hero);
         }
+        support?.frame(run, null);
         return false;
       }
+      support?.frame(run, p);
       const age = p.story.age ?? 0;
       rig = cameraRig;
       group.visible = p.step === 'epilogue';
@@ -260,7 +264,7 @@ export async function hearthShot(root, home, files, fireAt, seats, breathe) {
       if (group.visible) {
         if (last !== p) shot.seat(run.friends);
         shot.compose(rig, age, dialogue.frame(age), calm);
-      } else vista(rig, age, calm, fireAt(run, 'meadow'));
+      } else vista(rig, age, calm);
       last = p;
       return true;
     },
