@@ -5,6 +5,7 @@ import { slabs, rails } from '../../../levels/summit/index.js';
 import { kitGeometry } from '../vigil/bridge.js';
 import { createStream } from '../isle/stream.js';
 import { cast } from './cast.js';
+import { lampFlame, stoneLight } from './night.js';
 
 // Upright beacons belong off the narrow bridge, never on the King's floor.
 export const bridgeBeacons = [74, 56, 42, 28];
@@ -129,11 +130,16 @@ function masonry(vigil, guardian) {
       batch.setMatrixAt(index, matrix);
       batch.setColorAt(index, color);
     });
+    // Sorting during warm-up may otherwise cache only the first instance.
+    batch.computeBoundingSphere();
     batch.receiveShadow = true;
     group.add(batch);
   }
-  const fire = new THREE.InstancedMesh(new THREE.ConeGeometry(.48, 1.15, 8),
-    new THREE.MeshBasicMaterial({ color: 0xffbf49 }), fires.length);
+  stoneLight(carved);
+  const fire = new THREE.InstancedMesh(lampFlame(), new THREE.MeshBasicMaterial({
+    vertexColors: true, side: THREE.DoubleSide
+  }), fires.length);
+  fire.name = 'Lit sanctuary bowls';
   fire.frustumCulled = false;
   group.add(fire);
   return { group, light(closest, lead, giving) {

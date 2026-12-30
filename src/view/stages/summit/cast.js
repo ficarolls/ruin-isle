@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { clone } from 'three/addons/utils/SkeletonUtils.js';
+import { lightCamp } from './camp.js';
 
 // A held pose owns its skeleton. Do not turn the bones of a villager who still
 // lives on the island or of the playable Keeper who appears in a memory.
@@ -239,8 +240,8 @@ export const lookout = { x: -12.15, z: 82.25 };
 // Small offsets from the conversation points. Keep Pip on the left of
 // the flame even when looking over Tavi's right shoulder.
 const places = {
-  odd: [-6.31, 96.93, .14], pip: [-5.18, 96.72, .12],
-  dorn: [-3.42, 96.25, .17], mirel: [-2.08, 96.84, .19]
+  odd: [-6.54, 97.28, -.10], pip: [-5.14, 96.53, -.10],
+  dorn: [-3.40, 96.36, -.05], mirel: [-2.13, 96.88, .12]
 };
 
 export function camp(temple, files, seats) {
@@ -252,33 +253,20 @@ export function camp(temple, files, seats) {
   const folk = seats.map(({ name }) => {
     const key = name === 'odd' ? 'granny' : name;
     const [x, z, glance] = places[name];
-    const figure = resting(files[key], key, { facing: .72 * Math.atan2(-4 - x, 98 - z), glance });
+    const figure = resting(files[key], key, { facing: .74 * Math.atan2(-4 - x, 98 - z), glance, dining: key === 'mirel' });
     figure.position.set(x, 0, z);
     group.add(figure);
     return figure;
   });
-  const nib = cast(files.nib, 'nib', 'Peek').group;
-  nib.position.set(-2.87, 0, 98.95);
-  nib.rotation.y = -1.18;
+  const nib = cast(files.nib, 'nib', 'Idle', .30).group;
+  nib.position.set(-2.90, 0, 99.60);
+  nib.rotation.y = -.78;
   const watcher = cast(files.watcher, 'watcher', 'Sitting', .6).group;
   watcher.position.set(lookout.x, 0, lookout.z);
   watcher.rotation.y = .46;
   watcher.scale.setScalar(1.36);
   group.add(nib, watcher);
-  const ring = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(.18),
-    new THREE.MeshStandardMaterial({ color: 0x89798e }), 10);
-  for (let i = 0; i < 10; i++) {
-    const a = i * Math.PI / 5;
-    ring.setMatrixAt(i, new THREE.Matrix4().makeTranslation(-4 + .47 * Math.sin(a), .075, 98 + .47 * Math.cos(a)));
-  }
-  group.add(ring);
-  for (const side of [-1, 0, 1]) {
-    const flame = new THREE.Mesh(new THREE.ConeGeometry(.19, side ? .51 : .83, 7),
-      new THREE.MeshBasicMaterial({ color: side ? 0xf57935 : 0xffd471 }));
-    flame.position.set(-4 + .17 * side, side ? .31 : .47, 98 + .12 * Math.abs(side));
-    flame.rotation.z = -.23 * side;
-    group.add(flame);
-  }
+  const light = lightCamp(group, boy, folk, nib, watcher);
   return (run, seated) => {
     boy.visible = seated;
     if (seated) {
@@ -293,6 +281,7 @@ export function camp(temple, files, seats) {
       const name = seats[i].name;
       m.visible = run.friends[name] === 'helped' && !busy[name];
     });
+    light(run);
   };
 }
 
@@ -311,15 +300,15 @@ export function campShot() {
     if (rig.turns !== turns || run.tick - since < 45) return false;
     const { shot, camera } = rig, portrait = camera.aspect < 1;
     if (portrait) {
-      const eyeZ = Math.max(104.95, h.z + 4.84);
+      const eyeZ = Math.max(105.36, h.z + 5.26);
       shot.at.set(-3.2, 4.15, eyeZ);
-      shot.to.set(-5.28, 3.28, eyeZ - 10);
+      shot.to.set(-5.05, 3.28, eyeZ - 10);
       shot.lens = 83;
     } else {
-      const eyeZ = Math.max(103.85, h.z + 3.72);
-      shot.at.set(-2.55, 2.08, eyeZ);
-      shot.to.set(-5.16, 1.06, eyeZ - 10);
-      shot.lens = 49;
+      const eyeZ = Math.max(104.35, h.z + 4.28 + .31 * Math.max(0, h.x + 5.4));
+      shot.at.set(-2.55, 2.84, eyeZ);
+      shot.to.set(-5.16, 1.54, eyeZ - 10);
+      shot.lens = 53;
     }
     shot.on = 1;
     shot.free = true;

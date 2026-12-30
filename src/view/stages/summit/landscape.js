@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { daybreak, framing } from './daybreak.js';
 import { onLanding, bladeShift } from './dawn-actors.js';
 import { cast, lookout, resting } from './cast.js';
+import { sourceArcs } from './night.js';
 
 const rock = 0x504966, stone = 0xb4a39e;
 const { PI } = Math;
@@ -31,10 +32,8 @@ function relief(parent) {
         mesh.setColorAt(i, color);
       });
       // Warm-up sorts a single instance. Cache bounds for the full static batch first.
-      if (pavers) {
-        if (geometry === pavers) mesh.name = 'Summit landing tiles';
-        mesh.computeBoundingSphere();
-      }
+      if (geometry === pavers) mesh.name = 'Summit landing tiles';
+      mesh.computeBoundingSphere();
       parent.add(mesh);
     }
   }
@@ -47,7 +46,27 @@ export function headlands(parent) {
   put(hill, rock, 0, -11.5, 100, 11, 11.4, 15.5);
   const { x, z } = lookout;
   put(hill, rock, x, -11, z, 7.5, 11, 7.4);
-  put(drum, stone, x, -1.15, z, 6.6, 1.15, 6.2);
+  // The Watcher's mossy seat ends west of the walkable gap.
+  put(drum, 0x49475e, x, -1.34, z, 6.6, 1.23, 6.2);
+  put(drum, 0x496259, x, -.176, z, 5.99, .176, 5.62);
+  for (let j = 0; j < 25; j++) {
+    const a = j * 2 * PI / 25;
+    const px = x + 5.47 * Math.cos(a), pz = z + 5.02 * Math.sin(a);
+    const width = .71 + .17 * Math.cos(2 * j), high = 1.55 + .51 * Math.sin(3 * j);
+    put(hill, 0x45435b, px, -high - .13, pz, width * 1.25, high, width * 1.53, a);
+    put(hill, j % 3 ? 0x425d55 : 0x526a58, px, -.121, pz, width * 1.23, .24, width * 1.42, a);
+  }
+  for (let i = 0; i < 7; i++) {
+    const sx = x + 3.6 + .54 * i, sz = z + 4.2 + .71 * i;
+    put(hill, 0x454259, sx, -4.48, sz, 1.73, 4.16, 1.64);
+    put(hill, i % 2 ? 0x3c554f : 0x455d54, sx, -.44, sz, 1.48, .37, 1.45);
+  }
+  for (let j = 0; j < 10; j++) {
+    const px = x - 5.56 + .84 * j, pz = z - 4.65 - .52 * Math.cos(j);
+    const y = .56 + .64 * Math.cos(2 * j) + .88 * Math.abs(Math.cos(j * .36));
+    put(hill, 0x494961, px, y - 3.7, pz, 1.53, 3.67, 1.58, .24 * j);
+    put(hill, 0x3d554f, px, y - .16, pz, 1.24, .33, 1.31, .24 * j);
+  }
   // Spall along the lip of the seat, with a taller ridge behind the dome.
   for (const [dx, dz, top, w] of [[-4, 4, .6, 2.5], [-1, 5, .2, 1.7], [2, 4.6, .1, 2],
     [-7, 0, 3, 3.3], [-7, -5, 5.7, 4.2], [-4, -8, 4.1, 2.8]]) {
@@ -55,15 +74,24 @@ export function headlands(parent) {
     put(drum, 0x42405d, x + dx, top - 4, z + dz, w * .69, 4, w * .64, dx, .14);
     put(hill, 0x465a56, x + dx - .4, top - .24, z + dz, w * .54, .45, w * .5, dz, -.22);
   }
-  // A worn circle of grass anchors the company without adding a step.
-  put(drum, 0x7a8247, -4, -.012, 98, 3.77, .018, 3.5);
-  put(drum, 0x9e8347, -4, -.008, 98, 1.51, .02, 1.37);
-  const thread = new THREE.MeshBasicMaterial({ color: 0xffc468 });
+  // Recess the buttresses under both edges, leaving air across the break.
+  for (const side of [-1, 1]) {
+    for (let j = 0; j < 6; j++) {
+      const h = 2.4 + (j % 3) * .55;
+      put(hill, 0x494b6a, side * (7.6 + .35 * Math.cos(j)), -h - .18, 90.5 + j * 3.96, 2.2, h, 2.2);
+    }
+    put(hill, 0x474262, side * 3.1, -6.04, 86.5, 4.2, 5.93, 4.1);
+    for (let j = 0; j < 3; j++) {
+      const xx = side * (2.85 - .62 * j), y = -2.55 - 2.1 * j;
+      put(hill, 0x464462, xx, y, 84.55 + j * .39, 2.14, 2.21, 2.44);
+      put(hill, 0x383859, xx, y, 73.57 - j * .36, 1.53, 2.34, 2.34);
+    }
+  }
   // The peaks are spurs of one descending ridge. A bluff and two
   // saddles break the outline behind the four lit shrines.
   put(hill, 0x414060, -19, -3, 47, 11, 12, 27, -.13);
   put(hill, 0x373755, -14.8, -.9, 36, 8.5, 11.8, 16, .34);
-  const sources = [[-18.5, 63, 9.8], [-17.5, 49, 11.4], [-15.2, 35, 13.8], [-9, 34, 12.3]];
+  const arcs = [], sources = [[-18.5, 63, 9.8], [-17.5, 49, 11.4], [-15.2, 35, 13.8], [-9, 34, 12.3]];
   for (let i = 0; i < 4; i++) {
     const [x, z, y] = sources[i];
     put(drum, 0x504c6b, x, y - 7, z, 2.24, 7, 2.64, i);
@@ -84,13 +112,10 @@ export function headlands(parent) {
     // Terminate on the coping, outside the walking line and enemy tells.
     const arc = new THREE.CubicBezierCurve3(
       new THREE.Vector3(x, y + 1, z), new THREE.Vector3(x, 16 + .45 * i, z - 2),
-      new THREE.Vector3(-6, 13.8 - i, end - 8), new THREE.Vector3(-4, 1, end));
-    parent.add(new THREE.Mesh(new THREE.TubeGeometry(arc, 22, .067, 5, false), thread));
+      new THREE.Vector3(-6 + (i - 1.5) * 1.08, 13.8 - i, end - 8), new THREE.Vector3(-4, 1, end));
+    arcs.push(arc);
   }
-  const moon = new THREE.Mesh(new THREE.IcosahedronGeometry(8, 2),
-    new THREE.MeshBasicMaterial({ color: 0xd2e1ff }));
-  moon.position.set(-102, 45, -56);
-  parent.add(moon);
+  parent.add(sourceArcs(arcs));
   finish();
 }
 

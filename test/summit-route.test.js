@@ -6,6 +6,7 @@ import { LEVELS } from '../src/levels/index.js';
 import { createRun, readCheckpoint, step } from '../src/sim.js';
 import { endMemory, keepIsle, talePhase } from '../src/story.js';
 import { landing, spans } from '../src/levels/summit/route.js';
+import { seats } from '../src/levels/summit/index.js';
 
 const reload = run => {
   const checkpoint = JSON.parse(JSON.stringify(keepIsle(run)));
@@ -157,6 +158,26 @@ test('campZeroTwoFour', () => {
       step(r);
     }
     assert.deepEqual(reload(r).story.met, count ? names : ['alone']);
+  }
+});
+
+test('campApproach reaches each speaker first by walking from the Hearth', () => {
+  for (const target of seats) {
+    const r = bridge(), lines = [];
+    for (const { name } of seats) r.friends[name] = 'helped';
+    cross(r);
+    function move(input) {
+      for (const e of step(r, input)) if (e.type === 'say' && /^bridge(Odd|Pip|Dorn|Mirel|Alone)$/.test(e.line)) lines.push(e.line);
+    }
+    // Approach along the seat's axis, before the neighbours' talk radii overlap.
+    for (let i = 0; i < 100 && r.hero.x > target.x; i++) move({ x: -1 });
+    for (let visit = 0; visit < 2; visit++) {
+      for (let i = 0; i < 160 && r.hero.z > target.z + 1.7; i++) move({ z: -1 });
+      assert.ok(Math.hypot(r.hero.x - target.x, r.hero.z - target.z) < 2, target.name);
+      for (let i = 0; i < 20; i++) move({ z: 1 });
+    }
+    assert.deepEqual(r.story.met, [target.name]);
+    assert.deepEqual(lines, ['bridge' + target.name[0].toUpperCase() + target.name.slice(1)]);
   }
 });
 
@@ -633,7 +654,9 @@ test('summitView leaves the seated camp shot on input and respects a hand turn',
   const fire = campShot(), rig = createCamera();
   const r = { tick: 1, stepName: 'camp', hero: { x: -5.4, z: 100, state: 'move', ramp: 0 } };
   assert.equal(fire(r, rig), false);
-  r.tick += 45;
+  r.tick += 44;
+  assert.equal(fire(r, rig), false);
+  r.tick++;
   assert.equal(fire(r, rig), true);
   rig.turn(.1, 0);
   assert.equal(fire(r, rig), false);
@@ -647,6 +670,15 @@ test('summitView leaves the seated camp shot on input and respects a hand turn',
   assert.equal(fire(r, rig), true);
   r.hero.state = 'strike';
   assert.equal(fire(r, rig), false);
+  r.hero.state = 'move';
+  for (const action of ['air', 'ramp']) {
+    assert.equal(fire(r, rig), false);
+    r.tick += 45;
+    assert.equal(fire(r, rig), true);
+    r.hero[action] = 1;
+    assert.equal(fire(r, rig), false);
+    r.hero[action] = 0;
+  }
 });
 
 test('summitView draws each assist and the actual targets before and after impact', () => {
