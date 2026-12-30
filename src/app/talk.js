@@ -11,6 +11,11 @@ const banter = line => line.who === 'flick' && !line.important;
 const revelation = new Set(['m3Tavi', 'm3Know', 'm3Quiet']);
 const hushed = line => line.who === 'flick' && !revelation.has(line.name);
 
+// Opening the lantern may still be on screen when the player finishes holding.
+// Let it end before the farewell. Only the spark speaks again at dawn.
+const lantern = new Set(['lanternOpen', 'lanternWait', 'lanternBye', 'dawnAgain', 'dawnPrettier']);
+const departed = line => line.who === 'flick' && !lantern.has(line.name);
+
 export const SHOW = { base: 1.2, word: .25, wait: 3 };
 export const PAUSE = { often: 25, rarely: 60 };
 
@@ -49,12 +54,13 @@ export function createTalk({ rate = () => 'often', said = {}, captions = null } 
     captions.advance(clock === null ? 0 : Math.max(0, now - clock));
     clock = clock === null ? now : Math.max(clock, now);
   };
-  let silent = false;
-  function silence(on) {
-    if (on === silent) return;
-    silent = on;
-    captions.mute = on ? hushed : null;
-    if (on) captions.drop(hushed, { replies: true });
+  let silent = null;
+  function silence(on, away = false) {
+    const filter = away ? departed : on ? hushed : null;
+    if (filter === silent) return;
+    silent = filter;
+    captions.mute = filter;
+    if (filter) captions.drop(filter, { replies: true });
   }
   const lastOf = {};
   const count = {};
@@ -97,7 +103,7 @@ export function createTalk({ rate = () => 'often', said = {}, captions = null } 
     say(id, now, { quiet = false, only = false, replace = false, interrupt = false } = {}) {
       sync(now);
       const lines = (only ? exchangeOf(id).slice(0, 1) : exchangeOf(id)).filter(line =>
-        silent ? !hushed(line) : !quiet || line.who !== 'flick');
+        silent ? !silent(line) : !quiet || line.who !== 'flick');
       if (!lines.length) return false;
       captions.say(chain(lines), { replace, interrupt });
       return true;
@@ -110,7 +116,7 @@ export function createTalk({ rate = () => 'often', said = {}, captions = null } 
     notice(name, now, { fight = false, quiet = false, hush = quiet ? 'quiet' : null, memories = 0, mended = false, over = false } = {}) {
       sync(now);
       const occasion = OCCASIONS[name];
-      if (!occasion) return 'busy';
+      if (!occasion || silent === departed) return 'busy';
       if (silent || hush === 'quiet') return 'quiet';
       // A hunt or a film: only what the story needs is said.
       if (hush && occasion.weight !== 'story') return 'busy';
@@ -136,8 +142,8 @@ export function createTalk({ rate = () => 'often', said = {}, captions = null } 
       return 'said';
     },
     /** After each frame: what shows now, or null. `quiet`: Flick's banter is not said; `memories` done. */
-    tick(now, { quiet = false, hush = quiet ? 'quiet' : null, memories = 0 } = {}) {
-      silence(hush === 'quiet');
+    tick(now, { quiet = false, hush = quiet ? 'quiet' : null, memories = 0, away = false } = {}) {
+      silence(hush === 'quiet', away);
       if (!silent) {
         captions.mute = hush ? banter : null;
         if (hush) captions.drop(banter);

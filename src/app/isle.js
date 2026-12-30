@@ -1,6 +1,7 @@
 // The page's side of the isle's talk and memory: what Flick notices and says, the card of a fall, the Book of Falls,
 // the map drawn in as Tavi goes, the lessons taught once, and the save of version 2, written at every lasting change,
 // at most once a second, and when the page hides. The rules know none of this (src/story.js is their side).
+import { beat } from '../levels/summit/choice.js';
 import { atColdBowl } from './screens.js';
 import { keepIsle, silent, hushOf, memoriesDone, QUIET } from '../story.js';
 import { LOOSE, PAGES, createFallWatch, pageById, record } from './book.js';
@@ -11,6 +12,8 @@ import { LEVELS, isIsle } from '../levels/index.js';
 
 /** How long the card of a fall stays: it lands a quarter second after the fall and is gone before 3 s. */
 export const CARD = { in: .25, out: 2.6 };
+const withoutLantern = new Set(['crown', 'ascent', 'halden', 'let', 'dawn', 'epilogue', 'credits']);
+const flickAway = run => withoutLantern.has(beat(run));
 const IDLE = 20, HIGH = 30, SEE_EVERY = 20, WRITE_GAP = 1;
 /** Minutes of play since the game began: the tale counts its ticks, also across reloads. */
 const minutesOf = run => Math.floor((run.tale?.clock ?? 0) / 3600);
@@ -72,8 +75,9 @@ export function createIsle({ ui, storage, settings, cue = () => {}, report = () 
   const pause = run => run.tale.clock < run.tale.quietUntil - QUIET + 180;
   function filterQuiet(run) {
     const silentNow = hushOf(run) === 'quiet';
-    talk.silence(silentNow);
-    if (!silentNow) return;
+    const away = flickAway(run);
+    talk.silence(silentNow, away);
+    if (!silentNow && !away) return;
     waiting.length = 0;
     for (const e of held) talk.say(e.line, now());
     held.length = 0;
@@ -94,7 +98,7 @@ export function createIsle({ ui, storage, settings, cue = () => {}, report = () 
     ui['fall-art'].src = `./falls/${page.id}.webp`;
     ui['fall-name'].textContent = page.name;
     // In the silence after M3 the card has no line: the picture and the name only. The player shall miss him.
-    const mute = ['quiet', 'film'].includes(hushOf(run));
+    const mute = flickAway(run) || ['quiet', 'film'].includes(hushOf(run));
     ui['fall-line'].textContent = mute ? '' : page.line;
     ui['fall-line'].hidden = mute;
     ui['fall-card'].dataset.tilt = String((card.at * 7 % 1) * 2 - 1);
@@ -253,7 +257,7 @@ export function createIsle({ ui, storage, settings, cue = () => {}, report = () 
       if (!hush && waiting.length) { const names = waiting; waiting = []; for (const name of names) notice(name, run); }
       if (!hush && held.length) { const lines = held; held = []; for (const e of lines) talk.say(e.line, now(), {}); }
       // The calm keeps what waits (it is said after); the other reasons drop banter.
-      const line = talk.tick(t, { hush: hush === 'calm' ? null : hush, memories: memoriesDone(run) });
+      const line = talk.tick(t, { hush: hush === 'calm' ? null : hush, away: flickAway(run), memories: memoriesDone(run) });
       // The captions show the line (and Flick's face); here only its voice is heard, once per new line.
       const heard = line ? `${line.who}|${line.text}` : '';
       if (heard !== lastHeard) {

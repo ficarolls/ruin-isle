@@ -46,7 +46,7 @@ export function choiceStep(run, input, events) {
   const held = b.holdTicks === 60;
   if (film) {
     const [duration, next, ...cues] = film;
-    for (const [tick, line] of cues) if (tick === age) say(line === 'dawnWho' && run.friends.pip !== 'helped' ? 'dawnTurns' : line);
+    for (const [tick, line] of cues) if (tick === age) say(line === 'dawnWho' && run.friends.pip !== 'helped' ? 'dawnWhoHalden' : line);
     if (held || s.age >= duration) {
       if (next === 'free') { doors.finish(run, events); run.crossing = 'free'; }
       else {

@@ -450,3 +450,63 @@ test('A closed latch has a timed fallback and an open door never spends the resc
     assert.ok(!step(next).some(e => e.type === 'aid' && e.name === key));
   }
 });
+
+import { createIsle } from '../src/app/isle.js';
+import { createCaptions } from '../src/app/captions.js';
+
+test('lanternFarewell keeps the story and stops combat, falls and saved banter through Continue', t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const voices = [], captions = createCaptions();
+  const ui = { 'fall-card': { dataset: {}, classList: { remove() {} } }, 'fall-line': {}, 'fall-name': {}, 'fall-art': {} };
+  const page = createIsle({ ui, storage: () => null, settings: () => ({ flick: 'often' }), captions,
+    cue(e) { if (e.type === 'voice') voices.push(e.who); } });
+  const r = fromStep('lantern');
+  page.start(r);
+  press(r, 59, input => page.events(step(r, input), r));
+  page.events([{ type: 'offerHelp' }], r);
+  assert.deepEqual(page.talk.owed(), ['lanternOpen', 'help']);
+  page.events(step(r, { powerHeld: true }), r);
+  page.events(step(r), r);
+  assert.deepEqual(page.talk.owed(), ['lanternOpen', 'lanternBye']);
+  captions.advance(6);
+  page.tick(r, 1 / 60);
+  assert.equal(page.talk.current.id, 'lanternBye');
+  assert.deepEqual(voices, ['flick']);
+  captions.advance(6);
+  const h = fromStep('halden');
+  page.events([{ type: 'down', way: 'hit', by: 'teacher' }], h);
+  assert.equal(ui['fall-line'].hidden, true);
+  assert.ok(ui['fall-name'].textContent);
+  for (const name of ['ascent', 'halden', 'let', 'dawn', 'epilogue', 'credits']) {
+    const run = reload(fromStep(name, ['dawn', 'epilogue', 'credits'].includes(name) ? 4 : 0));
+    page.save.owed = ['bridgeMe', 'teacherPrettier'];
+    page.start(run);
+    assert.deepEqual(page.talk.owed(), ['teacherPrettier']);
+    captions.advance(8);
+    run.hero.hearts = 1;
+    for (const type of ['counter', 'hurt', 'retry', 'offerHelp', 'back']) {
+      page.events([{ type }], run);
+      page.tick(run, 1 / 60);
+      assert.equal(page.talk.current, null, name + ' ' + type);
+    }
+  }
+  assert.deepEqual(voices, ['flick']);
+  page.events([{ type: 'counter' }], fromStep('king'));
+  assert.equal(page.talk.current.id, 'counter');
+});
+
+test('dawnQuestion before We take turns belongs to a present speaker, then Flick returns', () => {
+  for (const pip of [false, true]) {
+    const r = fromStep('epilogue', 4);
+    if (pip) r.friends.pip = 'helped';
+    const page = createIsle({ ui: {}, storage: () => null, settings: () => ({ flick: 'often' }) });
+    page.events(step(r), r);
+    assert.equal(page.talk.current.who, pip ? 'pip' : 'halden');
+    assert.equal(page.talk.current.text, 'So who keeps the fire now?');
+    page.tick(r, 6);
+    assert.equal(page.talk.current.id, 'dawnTurns');
+    page.tick(r, 6);
+    for (let i = 0; i < 420; i++) page.events(step(r), r);
+    assert.deepEqual(page.talk.owed(), ['dawnAgain', 'dawnPrettier']);
+  }
+});

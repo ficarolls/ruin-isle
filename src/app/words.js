@@ -30,6 +30,7 @@ const story = (who, text, then) => ({ who: who.toLowerCase(), text, important: t
 /** The lines of the story, by scene, in the order they are said. A scene sends the first; `next` brings the rest. */
 import { FOREST_LINES, FOREST_MOODS } from '../levels/isle/forest/words.js';
 
+const dawnQuestion = 'So who keeps the fire now?';
 export const LINES = {
   // 1. The shore: who is the great one here?
   shoreSpark: story('FLICK', 'Warm hands! Rude hands! Where\'s my sword?', ['shoreInIt']),
@@ -144,7 +145,8 @@ export const LINES = {
   // 9. Dawn.
   dawnFunny: story('ORRIN', 'I used to be funny, you know.', ['dawnLantern']),
   dawnLantern: story('TAVI', 'I know. I had you in a lantern.'),
-  dawnWho: story('PIP', 'So who keeps the fire now?', ['dawnTurns']),
+  dawnWho: story('PIP', dawnQuestion, ['dawnTurns']),
+  dawnWhoHalden: story('HALDEN', dawnQuestion, ['dawnTurns']),
   dawnTurns: story('TAVI', 'We take turns.'),
   dawnAgain: story('FLICK', 'Again?', ['dawnPrettier']),
   dawnPrettier: story('FLICK', '...But prettier.'),
