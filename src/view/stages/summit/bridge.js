@@ -7,9 +7,21 @@ const mix = (a, b, t) => a + (b - a) * t;
 
 export function vista(run) {
   const { stepName, story, hero } = run;
+  if (stepName === 'ascent') {
+    // From either far corner, look at the foot of the steps, not across
+    // empty space past the rim. On the stairs look up the flight.
+    const ahead = Math.max(0, 1 - Math.abs(hero.x) / 5);
+    return { aim: Math.atan2(-hero.x, -Math.max(12 * ahead, hero.z + 14)) };
+  }
   if (stepName !== 'wave1' && stepName !== 'wave2') return null;
   const clear = story.started && !run.enemies.some(e => e.hp > 0);
   if (clear) {
+    // Once the Watcher has lifted the grille, frame the path around the
+    // obstruction. Keep the left passage if the player is already there.
+    if (stepName === 'wave2' && progress(run, 'watcher') === 1 && !story.assists.dorn && hero.z > barriers.rubble.z) {
+      const side = hero.x < -barriers.rubble.hx ? -1 : 1;
+      return { aim: Math.atan2(side * 2.8 - hero.x, -Math.max(4, hero.z - barriers.rubble.z)) };
+    }
     const next = stepName === 'wave1' ? barriers.door : barriers.leaf;
     return { aim: Math.atan2(-hero.x, -Math.max(12, hero.z - next.z)) };
   }

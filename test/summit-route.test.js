@@ -619,3 +619,43 @@ test('bridgeCaption makes room mid-line without restarting the entrance or losin
   }
   assert.equal(entrances, 3);
 });
+
+import { createCamera } from '../src/camera.js';
+import { eyeFor } from '../src/view/stages/isle/camera.js';
+import { vista } from '../src/view/stages/summit/bridge.js';
+
+test('summitView finds the passage and the stairs, yielding to a hand turn', () => {
+  const wave = fromStep('wave2');
+  wave.story.started = true;
+  wave.enemies = [];
+  wave.hero.z = 24;
+  wave.story.assists = { watcher: { at: wave.tick - 23 } };
+  assert.equal(Math.cos(vista(wave).aim), -1);
+  wave.tick++;
+  assert.ok(Math.sin(vista(wave).aim) > .4);
+  wave.hero.x = -2;
+  assert.ok(Math.sin(vista(wave).aim) < 0);
+  wave.hero.x = 0;
+  wave.story.assists.dorn = { at: wave.tick - 24 };
+  assert.equal(Math.cos(vista(wave).aim), -1);
+  const run = fromStep('ascent'), h = run.hero;
+  for (const [w, height] of [[1280, 720], [390, 844]]) {
+    const rig = createCamera();
+    rig.resize(w, height);
+    rig.place(eyeFor(LEVELS.summit, [{ vista }]), LEVELS.summit.land);
+    const frames = n => { for (let i = 0; i < n; i++) rig.update(run, h.x, h.y, h.z, 1 / 60, false); };
+    for (const x of [-13, 0, 13]) {
+      Object.assign(h, { x, px: x, z: -10, pz: -10 });
+      rig.reset(h);
+      rig.settleTo(Math.PI / 2);
+      frames(120);
+      assert.ok(Math.cos(rig.yaw - Math.atan2(-x, -5)) > .99);
+      rig.turn(.6, 0);
+      const manual = rig.yaw;
+      frames(90);
+      assert.equal(rig.yaw, manual);
+      frames(150);
+      assert.ok(Math.cos(rig.yaw - vista(run).aim) > .99);
+    }
+  }
+});
