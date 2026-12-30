@@ -510,3 +510,81 @@ test('dawnQuestion before We take turns belongs to a present speaker, then Flick
     assert.deepEqual(page.talk.owed(), ['dawnAgain', 'dawnPrettier']);
   }
 });
+
+import { summitPrompt } from '../src/app/isle.js';
+import { createScreens } from '../src/app/screens.js';
+
+test('giftPrompt follows only counted holds and asks for release on every device', () => {
+  const r = fromStep('let');
+  const gifts = ['Hammer', 'Dawn', 'Flame', 'Spear'];
+  const inputs = [['keys', ' F'], ['pad', ' RB'], ['touch', '']];
+  assert.equal(summitPrompt(fromStep('lantern'), 'pad', false).text, 'Hold RB 1s · Open lantern');
+  for (const [n, gift] of gifts.entries()) {
+    const resumed = reload(r);
+    for (const [device, key] of inputs) {
+      assert.deepEqual(summitPrompt(resumed, device, false),
+        { action: 'Hold', text: `Hold${key} 1s · Return ${gift}`, progress: 0 });
+      assert.equal(summitPrompt(resumed, device, true).action, 'Release');
+    }
+    press(r, 59);
+    assert.equal(summitPrompt(r, 'keys', true).progress, 59 / 60);
+    dropPresses(r);
+    step(r, { powerHeld: true });
+    assert.equal(r.story.n, n);
+    assert.equal(summitPrompt(r, 'keys', true).action, 'Release');
+    step(r);
+    assert.equal(summitPrompt(r, 'keys', false).progress, 0);
+    step(r, { power: true, powerHeld: true });
+    assert.equal(summitPrompt(r, 'pad', true).progress, 1 / 60);
+    for (let i = 1; i < 60; i++) step(r, { powerHeld: true });
+    assert.equal(r.story.n, n + 1);
+    for (const [device, key] of inputs) {
+      assert.deepEqual(summitPrompt(r, device, true), n === 3 ? null :
+        { action: 'Release', text: `Release${key} · ${gifts[n + 1]} next` });
+    }
+    for (let i = 0; i < 65; i++) step(r, { powerHeld: true });
+    assert.equal(r.story.n, n + 1);
+  }
+});
+
+test('giftThumb keeps the pressed button and announces the same action as the banner', t => {
+  const word = { textContent: 'Dawn' };
+  const power = { classList: { remove() {} }, style: { getPropertyValue: () => '' }, querySelector: () => word,
+    setAttribute(name, value) { this[name] = value; } };
+  const before = globalThis.document;
+  const node = { addEventListener() {}, querySelectorAll: () => [], querySelector: () => node };
+  globalThis.document = { ...node, body: { dataset: {} } };
+  t.after(() => { if (before) globalThis.document = before; else delete globalThis.document; });
+  const ui = new Proxy({ power, controls: {} }, { get: (owner, key) => owner[key] ?? node });
+  const screens = createScreens(ui, {});
+  screens.showDevice('touch', true);
+  const check = (run, down, expected) => {
+    screens.power(run, false, summitPrompt(run, 'touch', down)?.action);
+    assert.equal(ui.power, power);
+    assert.equal(power.hidden, false);
+    assert.equal(power.inert, false);
+    assert.equal(word.textContent, expected);
+    assert.equal(power['aria-label'], expected);
+  };
+  const r = fromStep('let');
+  check(r, false, 'Hold');
+  press(r);
+  check(r, true, 'Release');
+  step(r);
+  check(r, false, 'Hold');
+  check(fromStep('let', 4), true, 'Skip');
+  const h = fromStep('halden'), k = fromStep('king');
+  h.tale.offer = { guard: 'halden', until: h.tale.clock + 600 };
+  k.tale.offer = { guard: 'king', until: k.tale.clock + 600 };
+  const page = createIsle({ ui, storage: () => null, settings: () => ({ flick: 'often' }) });
+  ui.hint = { dataset: {} };
+  for (const [device, key] of [['keys', 'F'], ['pad', 'RB'], ['touch', 'Dawn']]) {
+    screens.showDevice(device, true);
+    screens.hint(page.want(k));
+    assert.match(ui.hint.innerHTML, /Flick burns brighter/);
+    screens.hint(page.want(h));
+    assert.equal(ui.hint.dataset.want, 'help');
+    assert.equal(ui.hint.innerHTML.replace(/<[^>]+>/g, ''), `Hold ${key} 1s for help`);
+  }
+  check(h, false, 'Dawn');
+});

@@ -1,7 +1,8 @@
 import { doors } from '../isle/make.js';
 import { dropPresses } from '../../script.js';
 
-const lines = ['letHammer', 'letDawn', 'letFlame', 'letSpear'];
+export const HOLD_TICKS = 60;
+export const gifts = ['Hammer', 'Dawn', 'Flame', 'Spear'];
 const films = {
   crown: [840, 'ascent', [0, 'lanternBye'], [240, 'orrinWarm']],
   cloak: [240, 'dawn', [0, 'letCloak']],
@@ -22,14 +23,6 @@ export function advance(run, name, events) {
   dropPresses(run);
   events.push({ type: 'save', why: name });
 }
-export function prompt(run) {
-  const step = beat(run);
-  if (warning(run)) return 'bridgeLast';
-  if (step === 'lantern') return 'HOLD — OPEN';
-  if (step === 'let' && run.story.n < 4) return 'HOLD — LET GO';
-  if (step === 'credits') return 'Ruin Isle';
-  return null;
-}
 export function choiceStep(run, input, events) {
   const step = beat(run);
   if (!step || run.status !== 'play') return false;
@@ -43,7 +36,7 @@ export function choiceStep(run, input, events) {
   if (b.armed && input.power && input.powerHeld) { b.armed = false; b.holdTicks = 1; }
   else if (input.powerHeld && b.holdTicks) b.holdTicks++;
   else b.holdTicks = 0;
-  const held = b.holdTicks === 60;
+  const held = b.holdTicks === HOLD_TICKS;
   if (film) {
     const [duration, next, ...cues] = film;
     for (const [tick, line] of cues) if (tick === age) say(line === 'dawnWho' && run.friends.pip !== 'helped' ? 'dawnWhoHalden' : line);
@@ -65,7 +58,7 @@ export function choiceStep(run, input, events) {
     if (held) {
       if (step === 'lantern') advance(run, 'crown', events);
       else {
-        say(lines[s.n++]);
+        say('let' + gifts[s.n++]);
         advance(run, 'let', events);
         if (s.n < 4) s.age = age + 1;
       }

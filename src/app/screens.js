@@ -40,13 +40,13 @@ const LESSON = {
 const ISLE_LESSON = {
   keys: { hive: 'Carry it gently', roll: `When it flashes: ${keys('K')} roll`, counter: `White glint: ${keys('J')} strike as it lands`,
     glide: `Jump, then hold ${keys('Space')} to glide`, plunge: `In the air, ${keys('J')} strikes down`, finish: `${keys('J')} by a kneeling guardian ends it`,
-    spear: `Third strike: the spear`, hammer: 'Strike cracked stone: the hammer', dawn: `${keys('F')} the Dawn`, flame: 'Fire lights your blade', help: `Hold ${keys('F')}: Flick burns brighter`, bowl: `${keys('F')} light the fire`, skip: `Hold ${keys('F')} skip` },
+    spear: `Third strike: the spear`, hammer: 'Strike cracked stone: the hammer', dawn: `${keys('F')} the Dawn`, flame: 'Fire lights your blade', help: `Hold ${keys('F')}: Flick burns brighter`, helpAlone: `Hold ${keys('F')} 1s for help`, bowl: `${keys('F')} light the fire`, skip: `Hold ${keys('F')} skip` },
   pad: { hive: 'Carry it gently', roll: `When it flashes: ${keys('B')} roll`, counter: `White glint: ${keys('X')} strike as it lands`,
     glide: `Jump, then hold ${keys('A')} to glide`, plunge: `In the air, ${keys('X')} strikes down`, finish: `${keys('X')} by a kneeling guardian ends it`,
-    spear: `Third strike: the spear`, hammer: 'Strike cracked stone: the hammer', dawn: `${keys('RB')} the Dawn`, flame: 'Fire lights your blade', help: `Hold ${keys('RB')}: Flick burns brighter`, bowl: `${keys('RB')} light the fire`, skip: `Hold ${keys('RB')} skip` },
+    spear: `Third strike: the spear`, hammer: 'Strike cracked stone: the hammer', dawn: `${keys('RB')} the Dawn`, flame: 'Fire lights your blade', help: `Hold ${keys('RB')}: Flick burns brighter`, helpAlone: `Hold ${keys('RB')} 1s for help`, bowl: `${keys('RB')} light the fire`, skip: `Hold ${keys('RB')} skip` },
   touch: { hive: 'Carry it gently', roll: 'When it flashes: roll', counter: 'White glint: tap Strike as it lands',
     glide: 'Jump, then hold Jump to glide', plunge: 'In the air, Strike strikes down', finish: 'Strike by a kneeling guardian ends it',
-    spear: 'Third strike: the spear', hammer: 'Strike cracked stone: the hammer', dawn: 'Tap Dawn: the sun button', flame: 'Fire lights your blade', help: 'Hold Dawn: Flick burns brighter', bowl: 'Tap Dawn: light the fire', skip: 'Hold Dawn: skip' }
+    spear: 'Third strike: the spear', hammer: 'Strike cracked stone: the hammer', dawn: 'Tap Dawn: the sun button', flame: 'Fire lights your blade', help: 'Hold Dawn: Flick burns brighter', helpAlone: 'Hold Dawn 1s for help', bowl: 'Tap Dawn: light the fire', skip: 'Hold Dawn: skip' }
 };
 // Under the controls: what the lessons taught, to read again.
 const TIPS = ['Red on the ground: a blow is coming', 'A roll is safe for its first third of a second'];
@@ -238,7 +238,7 @@ export function createScreens(ui, { send, pick, guard, onHover, changeSettings, 
     if (message === lesson) return;
     lesson = message;
     // Flick's offer of help names its key in the same moment as his line, over a boss bar and a caption too.
-    if (want === 'help') ui.hint.dataset.want = 'help'; else delete ui.hint.dataset.want;
+    if (want === 'help' || want === 'helpAlone') ui.hint.dataset.want = 'help'; else delete ui.hint.dataset.want;
     hidden(ui.hint, !message);
     if (message) html(ui.hint, message);
   }
@@ -265,11 +265,16 @@ export function createScreens(ui, { send, pick, guard, onHover, changeSettings, 
     void ui.caption.offsetWidth;
     ui.caption.classList.add('said');
   }
+  function powerLabel(word) {
+    const label = ui.power.querySelector?.('span');
+    if (label && label.textContent !== word) { label.textContent = word; ui.power.setAttribute?.('aria-label', word); }
+  }
+
   // The power thumb or key cap, called each frame. On the isle (isle-meadow): it shows while the Dawn is full, while
   // Flick offers help (the same key takes it), at the cold bowl, for nearby actions, and on touch for skipping a film. In the
   // vigil (the prologue): on touch the Dawn's sign is always there while he owns it, dim until full, its ring filling;
   // with keys or a pad the sign is the fourth fire (src/app/fires.js), and this big prompt shows only when `prompt` says.
-  function power(run, prompt = false) {
+  function power(run, prompt = false, action = null) {
     if (run && isIsle(run.level)) {
       const skippable = device === 'touch' && (!!run.film || run.part === 'terrace');
       // A nearby action (the Hearth's doors and lectern) shows its key cap on every device: a player with keys tried E
@@ -279,15 +284,15 @@ export function createScreens(ui, { send, pick, guard, onHover, changeSettings, 
       hidden(ui.power, !ready);
       inert(ui.power, !ready);
       // Its word: the nearby action's (Open, Read, Talk) unless the Dawn, help or the bowl take the key.
-      const word = final ? (run.stepName === 'lantern' || run.stepName === 'let' && run.story.n < 4 ? 'Hold' : 'Skip') :
+      const word = final ? action ?? 'Skip' :
         ready && (['Cross', 'Wait'].includes(levelOf(run).actWord?.(run)) || !dawnReady(run)) && !run.tale?.offer && !atColdBowl(run) ? levelOf(run).actWord?.(run) ?? 'Dawn' : 'Dawn';
-      const label = ui.power.querySelector?.('span');
-      if (label && label.textContent !== word) { label.textContent = word; ui.power.setAttribute?.('aria-label', word); }
+      powerLabel(word);
       // The vigil's Dawn sign (taken, empty, its ring) is not Tavi's: none of it stays after the prologue.
       for (const name of ['taken', 'empty', 'prompt']) ui.power.classList.remove(name);
       if (ui.power.style.getPropertyValue('--dawn-left')) ui.power.style.removeProperty('--dawn-left');
       return;
     }
+    powerLabel('Dawn');
     const touch = document.body.dataset.device === 'touch', keeper = Boolean(run) && arsenalOn(run), owned = keeper && has(run, 'dawn');
     const ready = owned && dawnReady(run), shown = touch ? keeper : ready && prompt;
     hidden(ui.power, !shown);

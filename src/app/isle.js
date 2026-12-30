@@ -1,7 +1,8 @@
 // The page's side of the isle's talk and memory: what Flick notices and says, the card of a fall, the Book of Falls,
 // the map drawn in as Tavi goes, the lessons taught once, and the save of version 2, written at every lasting change,
 // at most once a second, and when the page hides. The rules know none of this (src/story.js is their side).
-import { beat } from '../levels/summit/choice.js';
+import { LINES } from './words.js';
+import { HOLD_TICKS, beat, gifts, warning } from '../levels/summit/choice.js';
 import { atColdBowl } from './screens.js';
 import { keepIsle, silent, hushOf, memoriesDone, QUIET } from '../story.js';
 import { LOOSE, PAGES, createFallWatch, pageById, record } from './book.js';
@@ -9,6 +10,23 @@ import { keepMap, see } from './map.js';
 import { createTalk, exchangeOf } from './talk.js';
 import { ISLE_LESSONS, clearIsleSave, emptyIsle, readIsleSave, writeIsleSave } from './save.js';
 import { LEVELS, isIsle } from '../levels/index.js';
+
+// One instruction for the banner, the thumb and its accessible name. A held
+// button without a counting press (after a gift, skip or pause) needs releasing.
+export function summitPrompt(run, device, held) {
+  const step = beat(run);
+  if (warning(run)) return { text: LINES.bridgeLast.text };
+  if (step === 'credits') return { text: 'Ruin Isle' };
+  const gift = step === 'let' && gifts[run.story.n];
+  if (step !== 'lantern' && !gift) return null;
+  const key = device === 'touch' ? '' : device === 'pad' ? ' RB' : ' F';
+  const ticks = run.buffer.holdTicks ?? 0;
+  if (held && !ticks) {
+    return { action: 'Release', text: `Release${key} · ${gift || 'Lantern'} next` };
+  }
+  const what = gift ? `Return ${gift}` : 'Open lantern';
+  return { action: 'Hold', text: `Hold${key} 1s · ${what}`, progress: ticks / HOLD_TICKS };
+}
 
 /** How long the card of a fall stays: it lands a quarter second after the fall and is gone before 3 s. */
 export const CARD = { in: .25, out: 2.6 };
@@ -281,7 +299,7 @@ export function createIsle({ ui, storage, settings, cue = () => {}, report = () 
     },
     /** The lesson to show now on the isle, or '': help first while it is offered. */
     want(run) {
-      if (run?.tale?.offer) return 'help';
+      if (run?.tale?.offer) return flickAway(run) ? 'helpAlone' : 'help';
       // In the lesson of memory 1 its move stands on the screen until it is learned there.
       if (run?.part === 'terrace' && run.story?.phase === 'lesson') return run.story.n === 3 ? 'counter' : run.story.teach ?? 'counter';
       if (run?.part === 'terrace' && run.story.phase === 'kneel') return 'finish';

@@ -520,6 +520,12 @@ body:not([data-state="playing"]) #flight-title { display: none; }
 #summit-prompt { position:absolute; z-index:4; top:24%; margin:0; left:50%; transform:translateX(-50%);
   width:max-content; max-width:84%; padding:8px 14px; text-align:center; color:#ffe5ab; background:#21192ee6;
   font:700 clamp(18px,2.1vw,28px)/1.2 Almendra,serif; pointer-events:none; }
+#summit-prompt::after { content:""; position:absolute; inset:auto 0 0; height:3px; background:#ffce79;
+  transform:scaleX(var(--held,0)); transform-origin:left; }
+[data-device="touch"] #power:is([aria-label="Hold"],[aria-label="Release"]) { padding:0; }
+[data-device="touch"] #power:is([aria-label="Hold"],[aria-label="Release"]) svg:not(.ring) { display:none; }
+[data-device="touch"] #power:is([aria-label="Hold"],[aria-label="Release"]) span {
+  display:block; font:700 14px/1 Almendra,serif; pointer-events:none; }
 body:not([data-state="playing"]) #summit-prompt { display:none; }
 /* A soft shadow under the words, no box: it fades out on every side. */
 body:not([data-state="playing"]) #fall-card { display: none; }

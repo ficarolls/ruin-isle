@@ -8,12 +8,10 @@ import { SOUNDS } from './sound/effects.js';
 import { sceneOf } from './sound/score.js';
 import { bossOf, duelOf } from './metrics/duel.js';
 import { clock } from './clock.js';
-import { prompt as summitPrompt } from './levels/summit/choice.js';
-import { LINES as summitLines } from './app/words.js';
 import { createView } from './view/view.js';
 import { createPace } from './view/pace.js';
 import { createLessons } from './app/lessons.js';
-import { createIsle } from './app/isle.js';
+import { createIsle, summitPrompt } from './app/isle.js';
 import { openBook } from './app/journal.js';
 import { DRAWING, openMap } from './app/mapDrawing.js';
 import { see } from './app/map.js';
@@ -268,6 +266,9 @@ const GUARDIAN_NAMES = { king: 'The Hollow King', halden: 'Halden', watcher: 'Th
 let heldShown = false, rowOnShore = false, rowArrives = false;
 // The four fires (src/app/fires.js): the Keeper's in the vigil, Tavi's on the isle; the row is spear, flame, hammer, Dawn.
 const summitBanner = document.getElementById('summit-prompt');
+// The last simulated hold belongs to this buffer. Pausing or reloading
+// replaces it, so no stale Release instruction can follow the player.
+let heldPowerBuffer = null;
 const weapons = createWeapons(ui.weapons, { now: () => playMs, pick: name => input.weapon(name), lines: linesOf, signs: pressSigns });
 const fires = createFires(ui.fires, { now: () => playMs }), dawnRings = [ui.fires.querySelector('.ring'), ui.power.querySelector('.ring')], FIRE_OF = { spear: 'spear', flame: 'fire', hammer: 'hammer', dawn: 'dawn' };
 const fireInput = { burning: FIRES.map(() => false), dawn: 0, life: null, lost: null, won: null };
@@ -386,11 +387,15 @@ function hud(real) {
   const quiet = flow.state === 'prologue' && !scene && !heldShown && run.stepName !== 'fall' && playMs - playSince > 5000;
   if (document.body.classList.contains('skip-quiet') !== quiet) document.body.classList.toggle('skip-quiet', quiet);
   if (keeper) feedFires();
-  screens.power(run, keeper && promptNow());
-  const message = summitPrompt(run), banner = summitBanner;
-  banner.hidden = !message;
-  const text = summitLines[message]?.text ?? message ?? '';
-  if (banner.textContent !== text) banner.textContent = text;
+  const message = summitPrompt(run, device, run.buffer === heldPowerBuffer);
+  screens.power(run, keeper && promptNow(), message?.action);
+  if (message || !summitBanner.hidden) {
+    summitBanner.hidden = !message;
+    const text = message?.text ?? '';
+    if (summitBanner.textContent !== text) summitBanner.textContent = text;
+    const progress = String(message?.progress ?? '');
+    if (summitBanner.style.getPropertyValue('--held') !== progress) summitBanner.style.setProperty('--held', progress);
+  }
   if (device === 'touch') {
     const wait = String(Math.min(1, h.dashCooldown / dashCooldown(run)));
     if (ui.dash.style.getPropertyValue('--wait') !== wait) ui.dash.style.setProperty('--wait', wait);
@@ -849,6 +854,7 @@ function tick(order) {
   for (const name in run.gates) gatesWere[name] = run.gates[name];
   const before = run.level;
   const events = step(run, order);
+  heldPowerBuffer = order.powerHeld ? run.buffer : null;
   if (run.level !== before) {
     view.reset(run, true);
     owned();
