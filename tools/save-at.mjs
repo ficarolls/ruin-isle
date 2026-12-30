@@ -2,6 +2,7 @@
 // the two localStorage values ({ "ruin-isle.isle-trial": ..., "ruin-isle.save": ... }) as one JSON line.
 // bowl: on the crag's top after memory 1, Flick's "Jump." said, before the first flight. hearth: landed, by the bakery.
 // coldbowl: on the crag's top by the cold bowl, the Watcher behind, its fire not yet lit (the way on without a reload).
+// dawnFunny and dawnLantern: Continue with both lines owed, or just Tavi's answer.
 import { LEVELS } from '../src/levels/index.js';
 import { createRun, step } from '../src/sim.js';
 import { keepIsle } from '../src/story.js';
@@ -10,6 +11,7 @@ import { HOUSES } from '../src/levels/isle/hearth/village.js';
 import { SHELLS, out } from '../src/levels/isle/hearth/shell.js';
 
 const where = process.argv[2] ?? 'bowl', level = LEVELS.isle, run = createRun({ level: 'isle' });
+let game, owed = [];
 Object.assign(run.tale, { phase: 'isle', memory: null });
 if (where !== 'coldbowl') {
   run.lit = ['meadow'];
@@ -46,7 +48,13 @@ if (where === 'bowl') {
   stand(at, { x: 0, z: -1 });
   for (let i = 0; i < 30; i++) step(run, {});
   run.parts.hearth.anchor = { x: run.hero.x, z: run.hero.z, y: run.hero.y, support: 0 };
+} else if (where === 'dawnFunny' || where === 'dawnLantern') {
+  const { FIGHTS } = await import('../src/lab/fights.js');
+  game = keepIsle(FIGHTS['summit-halden'].setup({ seed: 7 }));
+  game.parts.summit.step = 'dawn';
+  game.parts.summit.story.n = 4;
+  owed = where === 'dawnFunny' ? ['dawnFunny', 'dawnLantern'] : ['dawnLantern'];
 } else throw new Error(`No such place: ${where}`);
 const store = new Map(), storage = { getItem: k => store.get(k) ?? null, setItem: (k, v) => store.set(k, String(v)), removeItem: k => store.delete(k) };
-writeIsleSave(storage, { ...emptyIsle(), game: keepIsle(run), lessons: [] });
+writeIsleSave(storage, { ...emptyIsle(), game: game ?? keepIsle(run), lessons: [], owed });
 console.log(JSON.stringify({ [ISLE_KEY]: store.get(ISLE_KEY), [SAVE_KEY]: JSON.stringify({ v: 1, ftue: 'seen' }) }));

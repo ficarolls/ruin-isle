@@ -68,6 +68,8 @@ function restoredOpening(run, owed) {
   return null;
 }
 const flickAway = run => withoutLantern.has(beat(run));
+const noLessons = new Set(['let', 'dawn', 'epilogue', 'credits']);
+const returningGifts = run => run && noLessons.has(beat(run));
 const IDLE = 20, HIGH = 30, SEE_EVERY = 20, WRITE_GAP = 1;
 /** Minutes of play since the game began: the tale counts its ticks, also across reloads. */
 const minutesOf = run => Math.floor((run.tale?.clock ?? 0) / 3600);
@@ -342,11 +344,16 @@ export function createIsle({ ui, storage, settings, cue = () => {}, report = () 
         if (age >= CARD.out) { el.hidden = true; el.classList.remove('in'); card = null; }
       }
       // The blade's fire has no move to do: its line stays a few seconds and goes.
-      if (pending[0] === 'flame') { shownSince ||= t; if (t - shownSince > 6) { learn('flame'); shownSince = 0; } }
+      if (returningGifts(run)) {
+        // The powers remain in v2. Time spent giving them away cannot teach a hidden lesson.
+        shownSince = 0;
+        shownLesson = null;
+      } else if (pending[0] === 'flame') { shownSince ||= t; if (t - shownSince > 6) { learn('flame'); shownSince = 0; } }
       if (dirty && t - wroteAt >= WRITE_GAP) write();
     },
     /** The lesson to show now on the isle, or '': help first while it is offered. */
     want(run) {
+      if (returningGifts(run)) return '';
       if (run?.tale?.offer) return flickAway(run) ? 'helpAlone' : 'help';
       // In the lesson of memory 1 its move stands on the screen until it is learned there.
       if (run?.part === 'terrace' && run.story?.phase === 'lesson') return run.story.n === 3 ? 'counter' : run.story.teach ?? 'counter';
@@ -356,7 +363,7 @@ export function createIsle({ ui, storage, settings, cue = () => {}, report = () 
       // The cloak's lesson only where it is meant: at the crag's edge once Flick has said "Jump.". It is the line he
       // needs there: a lesson taught again after a reload is not shown on the crag's top, nor after it (it stood over
       // the leap, then would stand over the landing by the fire).
-      if (run && run.lit?.length && !taught.has('glide') && !run.hero.air && run.part === 'meadow' && run.hero.y > 40) {
+      if (run && !run.tale?.over && run.lit?.length && !taught.has('glide') && !run.hero.air && run.part === 'meadow' && run.hero.y > 40) {
         pending = []; shownLesson = null;
         return run.story?.jumpTold ? 'glide' : '';
       }

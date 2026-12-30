@@ -5,6 +5,7 @@ import { keepIsle } from '../src/story.js';
 import { beat, maxSpeech } from '../src/levels/summit/choice.js';
 import { createIsle, summitSpeakers } from '../src/app/isle.js';
 import { decodeIsle } from '../src/app/save.js';
+import { createLessons } from '../src/app/lessons.js';
 import { createCaptions, lasts } from '../src/app/captions.js';
 import { LINES } from '../src/app/words.js';
 import { FIGHTS } from '../src/lab/fights.js';
@@ -323,6 +324,43 @@ for (const own of [true, false]) test('summitDialogue explicit skips remove only
   a.press();
   assert.equal(a.run.stepName, 'free');
   assert.ok(replay(a.recording.take()).same);
+});
+
+test('summitDialogue Continue defers unlearned powers through the gifts and credits', t => {
+  const teacher = createLessons();
+  // A roll reminder from a previous fight is the fallback in main.help.
+  const earlier = { level: 'meadow', stepName: 'court', tick: 1, hero: { x: 0, z: 0, px: 0, pz: 0 } };
+  teacher.tick(earlier);
+  for (const cast of [1, 2]) teacher.event({ type: 'hurt', cast }, earlier);
+  assert.equal(teacher.want({ run: earlier, state: 'playing' }), 'roll');
+  const a = start(t);
+  hidden(a, 'let');
+  a.give();
+  a.until('dawn');
+  const saved = JSON.parse(a.save());
+  assert.deepEqual(saved.lessons, []);
+  function hidden(game, step) {
+    const { run, page } = game;
+    assert.equal(beat(run), step);
+    teacher.tick(run);
+    assert.equal(page.want(run) || teacher.want({ run, state: 'playing', lessons: true }), '');
+  }
+  const b = start(t, JSON.stringify(saved));
+  hidden(b, 'dawn');
+  b.until('epilogue');
+  hidden(b, 'epilogue');
+  b.until('credits');
+  hidden(b, 'credits');
+  b.press();
+  assert.ok(b.run.tale.over && b.run.powers.spear);
+  assert.equal(b.page.want(b.run), 'spear');
+  assert.deepEqual(JSON.parse(b.save()).lessons, []);
+
+  // Even when the timed flame lesson is first, no hidden seconds count.
+  const c = start(t, JSON.stringify({ ...saved, lessons: ['spear'] }));
+  c.wait(400);
+  hidden(c, 'dawn');
+  assert.deepEqual(JSON.parse(c.save()).lessons, ['spear']);
 });
 
 test('summitDialogue old v2 remains valid and invalid speech cannot stall the ending', t => {

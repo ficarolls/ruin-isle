@@ -1664,20 +1664,61 @@ SOFT = {
     'forest-small': 'plants walked through',
 }
 
+def isle_init(where):
+    made = subprocess.run(['node', 'tools/save-at.mjs', where], cwd=HERE, capture_output=True, text=True, timeout=60)
+    assert made.returncode == 0, made.stderr[-400:]
+    save = json.loads(made.stdout)
+    return "try { localStorage.setItem('ruin-isle.isle-trial', %s); localStorage.setItem('ruin-isle.save', %s); } catch {}" % (
+        json.dumps(save['ruin-isle.isle-trial']), json.dumps(save['ruin-isle.save']))
+
+
+def check_summit_caption(browser, url, out):
+    """The first restored line must survive the three warm-up frames on a real Continue."""
+    for cue, text in [('dawnFunny', 'I used to be funny, you know.'), ('dawnLantern', 'I know. I had you in a lantern.')]:
+        page = open_page(browser, url, size=(1280, 720), states=('menu',), init=isle_init(cue))
+        # Sample the same line through the screenshot. A slow first frame can swallow
+        # the entire container transition, and the words have their own animation.
+        page.evaluate("""([cue, text]) => {
+          const c = document.querySelector('#caption'), said = document.querySelector('#caption-said');
+          let began = false, since, frames = 0;
+          const check = window.firstCaption = {};
+          function sample() {
+            const on = c.matches('.on:not([data-warm])');
+            if (!on && !began) return;
+            began = true;
+            const opacity = +getComputedStyle(c).opacity, words = +getComputedStyle(said).opacity;
+            const rect = said.getBoundingClientRect();
+            const visible = opacity * words > .98 && getComputedStyle(said).visibility === 'visible' &&
+              rect.width > 0 && rect.height > 0 && rect.left >= 0 && rect.right <= innerWidth && rect.top >= 0 && rect.bottom <= innerHeight;
+            if (!on || c.dataset.cue !== cue || said.textContent !== text || !document.querySelector('#hint').hidden || (frames && !visible))
+              check.error = { on, cue: c.dataset.cue, text: said.textContent, opacity, words, hint: !document.querySelector('#hint').hidden };
+            if (visible && !check.error) {
+              since ??= performance.now();
+              check.stable = ++frames >= 3 && performance.now() - since >= 100;
+            }
+          }
+          check.read = sample;
+          requestAnimationFrame(function frame() { sample(); if (!check.error) requestAnimationFrame(frame); });
+        }""", [cue, text])
+        page.keyboard.press('Enter')
+        wait_state(page, 'playing', timeout=60000)
+        page.wait_for_function("firstCaption.error || firstCaption.stable", timeout=8000)
+        before = page.evaluate("() => (firstCaption.read(), firstCaption.error)")
+        if out:
+            page.screenshot(path=out / f'summit-{cue}.png')
+        after = page.evaluate("() => (firstCaption.read(), firstCaption.error)")
+        assert not before and not after, (before, after)
+        done(page, 'summit_caption', cue=cue, text=text)
+
+
 def check_day(browser, url, out):
     """The isle's hour after the start of a run: Continue at the crag's top and in the Hearth after the first fire. In
     each the air's sun comes to the hour the run wants (a start laid
     the stage's base light over the sky and the hour never came back: a violet haze over the whole first flight). The
     shore's way into play is not here: before the first fire its hour is the base light itself."""
-    def init_of(where):
-        made = subprocess.run(['node', 'tools/save-at.mjs', where], cwd=HERE, capture_output=True, text=True, timeout=60)
-        assert made.returncode == 0, made.stderr[-400:]
-        save = json.loads(made.stdout)
-        return "try { localStorage.setItem('ruin-isle.isle-trial', %s); localStorage.setItem('ruin-isle.save', %s); } catch {}" % (
-            json.dumps(save['ruin-isle.isle-trial']), json.dumps(save['ruin-isle.save']))
     seen = {}
     for where in ['bowl', 'hearth']:
-        page = open_page(browser, url, size=(1280, 720), states=('menu', 'playing'), init=init_of(where))
+        page = open_page(browser, url, size=(1280, 720), states=('menu', 'playing'), init=isle_init(where))
         if page.evaluate('() => __game.state') == 'menu':
             page.keyboard.press('Enter')
         wait_state(page, 'playing', timeout=60000)
@@ -2465,7 +2506,7 @@ def main():
     try:
         with sync_playwright() as p:
             browser = p.chromium.launch(channel='chrome', headless=True, args=[*FLAGS, '--enable-logging', '--v=0', f'--log-file={log}'])
-            for name in args.parts or ['keys', 'sprint', 'pad', 'touch', 'camera', 'focus', 'vigil', 'vigil_touch', 'ftue', 'begin', 'skip', 'second', 'menu', 'pause', 'lost', 'reloads', 'power', 'moves', 'shaders', 'isle', 'glide', 'ground', 'day']:
+            for name in args.parts or ['keys', 'sprint', 'pad', 'touch', 'camera', 'focus', 'vigil', 'vigil_touch', 'ftue', 'begin', 'skip', 'second', 'menu', 'pause', 'lost', 'reloads', 'power', 'moves', 'shaders', 'isle', 'glide', 'ground', 'day', 'summit_caption']:
                 start = time.monotonic()
                 offset = log.stat().st_size if log.exists() else 0
                 for old in (CHECK_LOGS / name).glob('*'):
