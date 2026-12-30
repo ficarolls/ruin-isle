@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { createRun, step } from '../src/sim.js';
 import { SOUNDS } from '../src/sound/effects.js';
 import { createInspector } from '../src/lab/inspect.js';
@@ -16,6 +17,30 @@ import { LEVELS } from '../src/levels/index.js';
 import { eyeFor } from '../src/view/stages/isle/camera.js';
 import { vista } from '../src/view/stages/summit/bridge.js';
 import { frames, STANCE } from '../src/levels/summit/teacher.js';
+import { keeperPose } from '../src/view/stages/summit/duel.js';
+
+test('summitView Halden shows the actual weapon on every frame of each sequence', () => {
+  const r = duel(), [g] = r.enemies;
+  const file = readFileSync(new URL('../public/keeper.glb', import.meta.url));
+  const gltf = JSON.parse(file.subarray(20, 20 + file.readUInt32LE(12)).toString());
+  const { blows } = gltf.scenes[0].extras.keeper;
+  for (const move of ['pair', 'exchange', 'rush', 'plunge', 'dawn']) {
+    g.move = move;
+    const { total, marks } = frames(r, g, 1);
+    for (let stateTick = 0; stateTick < total; stateTick++) {
+      g.stateTick = stateTick;
+      const pose = keeperPose(r, g, blows);
+      assert.equal(pose.weapon, g.path[Math.max(stateTick, STANCE)].weapon);
+      assert.ok(pose.at >= 0 && pose.at <= 1);
+    }
+    for (const mark of marks.filter(m => !m.follow)) {
+      g.stateTick = mark.total;
+      const { clip, at } = keeperPose(r, g, blows);
+      assert.equal(clip.toLowerCase(), mark.move === 'plunge' ? 'plungeland' : mark.move);
+      assert.equal(at, blows[clip].hit);
+    }
+  }
+});
 
 const duel = (name = 'halden') => FIGHTS['summit-' + name].setup({ seed: 7 });
 const reload = run => createRun({ checkpoint: keepIsle(run) });

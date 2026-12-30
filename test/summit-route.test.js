@@ -622,9 +622,9 @@ test('bridgeCaption makes room mid-line without restarting the entrance or losin
 
 import { createCamera } from '../src/camera.js';
 import { eyeFor } from '../src/view/stages/isle/camera.js';
-import { grille, vista } from '../src/view/stages/summit/bridge.js';
+import { crossing, grille, vista } from '../src/view/stages/summit/bridge.js';
 import { campShot } from '../src/view/stages/summit/cast.js';
-import { frameMorning } from '../src/view/stages/summit/landscape.js';
+import { frameMorning, dawnCut } from '../src/view/stages/summit/landscape.js';
 import { pairFor, framePair } from '../src/view/stages/summit/pair.js';
 import { bridgeBeacons, leadOf, squareFires } from '../src/view/stages/summit/stone.js';
 import { Box3, Group, Vector3 } from 'three';
@@ -649,12 +649,64 @@ test('summitView leaves the seated camp shot on input and respects a hand turn',
   assert.equal(fire(r, rig), false);
 });
 
+test('summitView draws each assist and the actual targets before and after impact', () => {
+  // Only the mesh payloads are empty. Exercise the actual stage, batches,
+  // skeleton cloning, wave timings and actors without a WebGL context.
+  const names = ['granny', 'pip', 'mirel', 'tide', 'nib', 'watcher', 'listener', 'antler', 'dorn'];
+  const files = Object.fromEntries(names.map(name => [name, { scene: new Group(), animations: [] }]));
+  const temple = new Group(), stage = crossing(temple, files);
+  const r = fromStep('wave1');
+  for (const name of ['odd', 'pip', 'mirel', 'dorn']) r.friends[name] = 'helped';
+  r.friends.nib = 'awake';
+  const enemy = { id: 72, x: 0, z: 64, hp: 1 };
+  r.enemies = [enemy];
+  for (const [wave, actors] of [['wave1', ['odd', 'pip', 'antler', 'door']], ['wave2', ['mirel', 'listener', 'watcher', 'dorn']]]) {
+    r.stepName = wave;
+    const targets = [{ ...enemy }];
+    r.story.assists = Object.fromEntries([...actors, 'tide'].map(key => [key, { at: 100, z: enemy.z, targets }]));
+    stage.event({ type: 'aid', name: 'nib', x: 0, y: 0, z: 64 }, { tick: 100 });
+    for (const age of [0, 12, 24, 30, 44, 79, 361]) {
+      r.tick = 100 + age;
+      enemy.hp = age < 30 ? 1 : 0;
+      stage.draw(r);
+      for (const mesh of temple.children.filter(o => o.isInstancedMesh)) {
+        assert.ok(mesh.count <= mesh.instanceMatrix.count && mesh.instanceMatrix.array.every(Number.isFinite));
+      }
+      if (age === 12) for (const id of [...actors, 'tide', 'nib']) {
+        const model = ({ odd: 'granny', door: 'nib' })[id] ?? id;
+        assert.ok(temple.children.some(o => o.name === 'Summit ' + model && o.visible), id);
+      }
+    }
+    stage.reset();
+  }
+});
+
 test('summitView the open grille clears the central aisle from either side', () => {
   assert.deepEqual(grille(0), { x: 0, y: 0, scale: 1 });
   const raised = grille(1);
   // Beyond the parapet and the oblique view back towards the right
   // passage, not merely beyond the x=2.8 walking line.
   assert.ok(raised.y > 3 && raised.x - 4 * raised.scale - .075 > 5.4);
+});
+
+test('summitView Orrin stays through the joke and leaves only on the actual reply', () => {
+  const cut = dawnCut();
+  cut.spoken('letCloak');
+  assert.equal(cut.frame(230), 0);
+  cut.spoken('dawnFunny');
+  assert.equal(cut.frame(456), 0);
+  cut.spoken('dawnLantern');
+  cut.spoken(undefined);
+  assert.equal(cut.frame(457), 0);
+  assert.equal(cut.frame(490), .5);
+  assert.equal(cut.frame(490), .5);
+  cut.spoken('dawnLantern');
+  assert.equal(cut.frame(523), 1);
+  cut.spoken('dawnFunny');
+  assert.equal(cut.frame(599), 1);
+  cut.reset();
+  assert.equal(cut.frame(0), 0);
+  assert.equal(cut.frame(599), 0);
 });
 
 test('summitView dawn keeps the landing, lantern and broken blade in the picture', () => {
@@ -678,6 +730,16 @@ test('summitView dawn keeps the landing, lantern and broken blade in the picture
     const tree = new Vector3(-11, 18 - 4.9, -57.7 + 90).project(camera);
     const head = new Vector3(-.07, 19, -57.7 + 5.48).project(camera);
     assert.ok((tree.x - head.x) * w / 2 > 55);
+    frameMorning(rig, 0);
+    camera.position.copy(shot.at);
+    camera.lookAt(shot.to);
+    camera.fov = shot.lens;
+    camera.updateProjectionMatrix();
+    camera.updateMatrixWorld();
+    const faces = [[1.04, 5.12], [-.07, 5.48], [-1.16, 6.59]].map(([x, d]) =>
+      new Vector3(x, 19, -57.7 + d).project(camera));
+    for (const face of faces) assert.ok(Math.abs(face.x) < .85 && Math.abs(face.y) < .5);
+    assert.ok(faces[2].x > faces[1].x + .1 && faces[1].x > faces[0].x + .1);
   }
 });
 

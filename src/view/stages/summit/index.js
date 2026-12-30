@@ -10,7 +10,7 @@ import { pairFor, framePair } from './pair.js';
 import { eyeFor } from '../isle/camera.js';
 import { camp, campShot, resting } from './cast.js';
 import { bridgeBeacons, leadOf, squareFires, stoneStream } from './stone.js';
-import { headlands, morning, frameMorning } from './landscape.js';
+import { headlands, morning, frameMorning, dawnCut } from './landscape.js';
 
 export function withSummit(base) {
   // The view already fetches hero.glb. Take copies for the seated poses
@@ -23,7 +23,7 @@ export function withSummit(base) {
       root.add(home, mountain);
       mountain.visible = false;
       mountain.add(temple, new THREE.HemisphereLight(0xfff2ea, 0xb3a1b6, 1.75));
-      const roof = morning(mountain, files);
+      const { roof, dissolve } = morning(mountain, files);
       headlands(temple);
       const camera = eyeFor(summit, [{ vista }]), normal = stage.camera;
       const { ground, floor, update, event, shot, reset, heroPose, dispose } = stage;
@@ -32,6 +32,7 @@ export function withSummit(base) {
       const scenery = stoneStream(temple, plain, roof, kit.disposeModel);
       const atFire = campShot();
       let pair = null, seated = false, player;
+      const dawn = dawnCut();
       function releaseShot() {
         if (!pair && !seated) return;
         kit.rig.shot.free = false;
@@ -63,15 +64,13 @@ export function withSummit(base) {
       }
       const company = camp(temple, files, seats);
       const teacher = resting(files.keeper, 'keeper', { kneel: true });
-      const cloak = teacher.getObjectByName('Cape');
-      temple.add(teacher);
       const gate = block(0, 0, 87.9, 18, .6, .2, 0x504067, false, temple);
       const sky = new THREE.Mesh(new THREE.SphereGeometry(220, 24, 12),
         new THREE.MeshBasicMaterial({ color: 0x392e5c, side: THREE.BackSide }));
       temple.add(sky);
       block(0, 30, -90, 11, 11, 2, 0xffdc98, true);
       const path = block(-58, 2.95, -253, 4, .24, 1.4, 0xffcb56, true, home);
-      const actors = duel(temple, block), bridge = crossing(temple);
+      const actors = duel(temple, files, teacher), bridge = crossing(temple, files);
       let supported = false, closest = Infinity;
       const surface = (x, z) => land(x, z) ?? (supported ? topOf(span, x, z) : null);
       const refresh = run => {
@@ -81,16 +80,7 @@ export function withSummit(base) {
         if (temple.visible) closest = Math.min(closest, run.hero.z);
         const king = scenery.update(run, closest, lead);
         if (temple.visible) {
-          const other = pair && (pair.king ? king : teacher);
-          teacher.visible = other === teacher;
-          if (cloak) cloak.visible = run.story.n === 4;
-          if (king) king.visible = other === king;
-          if (other) {
-            const { x, y, z, yaw } = pair.other;
-            other.position.set(x, y, z);
-            other.rotation.y = yaw;
-          }
-          actors(run, pair, other);
+          actors.draw(run, pair, king);
           company(run, seated);
           lightSquare(closest, lead);
           bridge.draw(run);
@@ -110,6 +100,8 @@ export function withSummit(base) {
         floor: (x, z) => mountain.visible ? surface(x, z) ?? -6 : floor(x, z),
         reset(run, fresh) {
           releaseShot();
+          dawn.reset();
+          actors.reset();
           atFire(null);
           const up = run.level === 'summit';
           bridge.reset();
@@ -130,7 +122,10 @@ export function withSummit(base) {
           if (player && (seated || roof.visible)) player.group.visible = player.world.visible = false;
         },
         event(e, run, calm) {
-          if (mountain.visible) bridge.event(e, run);
+          if (mountain.visible) {
+            actors.event(e, run);
+            bridge.event(e, run);
+          }
           else event(e, run, calm);
         },
         heroPose(run, at, mix, hero) {
@@ -138,7 +133,9 @@ export function withSummit(base) {
           if (!mountain.visible) return heroPose(run, at, mix, hero);
           return seated || run.stepName === 'dawn' ? { sheathed: true } : pair?.hero;
         },
+        spoken: dawn.spoken,
         shot(run, rig, ...args) {
+          if (run.stepName !== 'dawn') dawn.reset();
           if (!mountain.visible) return shot(run, rig, ...args);
           if (atFire(run, rig)) {
             if (!seated) kit.effects.reset();
@@ -150,8 +147,11 @@ export function withSummit(base) {
           // Do not carry the winning sword trail into the new picture.
           if (!pair) kit.effects.reset();
           pair = next;
-          if (run.stepName === 'dawn') frameMorning(rig);
-          else framePair(pair, rig);
+          if (run.stepName === 'dawn') {
+            const wide = dawn.frame(run.story.age ?? 0);
+            dissolve(wide);
+            frameMorning(rig, wide);
+          } else framePair(pair, rig);
         }
       });
     }

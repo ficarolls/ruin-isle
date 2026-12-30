@@ -1149,6 +1149,7 @@ export function advance(ms, draw = true) {
   const speaking = playable(flow) || flow.state === 'shore';
   // In Flick's silence after the isle's memory 3 no face is shown either.
   const line = speaking ? captions.advance(real) : null;
+  if (speaking && run.level === 'summit') view.stage?.spoken?.(line?.name);
   warmPaint();
   const compact = line?.mood && run?.level === 'summit' && run.enemies.some(e => e.hp > 0);
   screens.caption(line?.mood && run?.level === 'isle' && isle?.quiet ? { ...line, mood: undefined } : line, compact);

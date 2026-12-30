@@ -53,7 +53,7 @@ export function headlands(parent) {
   put(drum, 0x7a8247, -4, -.012, 98, 3.77, .018, 3.5);
   put(drum, 0x9e8347, -4, -.008, 98, 1.51, .02, 1.37);
   const thread = new THREE.MeshBasicMaterial({ color: 0xffc468 });
-  const sources = [[-14.25, 63, 8.6], [-12.2, 49, 7.5], [-10.6, 35, 9.5], [-8.4, 21, 8.8]];
+  const sources = [[-18.5, 63, 10.1], [-17.5, 49, 11.5], [-15.2, 35, 13], [-9, 34, 12.5]];
   for (let i = 0; i < 4; i++) {
     const [x, z, y] = sources[i];
     put(hill, rock, x, y - 14, z, 3, 14, 4);
@@ -64,13 +64,13 @@ export function headlands(parent) {
     const end = 73 - i * 3;
     // Terminate on the coping, outside the walking line and enemy tells.
     const arc = new THREE.CubicBezierCurve3(
-      new THREE.Vector3(x, y + 1, z), new THREE.Vector3(x, 16.8 - i, z + 1),
-      new THREE.Vector3(-5.7, 14.4 - i * 2, end - 6), new THREE.Vector3(-4, 1, end));
+      new THREE.Vector3(x, y + 1, z), new THREE.Vector3(x, 16 + .45 * i, z - 2),
+      new THREE.Vector3(-6, 13.8 - i, end - 8), new THREE.Vector3(-4, 1, end));
     parent.add(new THREE.Mesh(new THREE.TubeGeometry(arc, 22, .067, 5, false), thread));
   }
-  const moon = new THREE.Mesh(new THREE.IcosahedronGeometry(9.6, 2),
+  const moon = new THREE.Mesh(new THREE.IcosahedronGeometry(8, 2),
     new THREE.MeshBasicMaterial({ color: 0xd2e1ff }));
-  moon.position.set(12, 51, -68);
+  moon.position.set(-87, 47, -56);
   parent.add(moon);
   finish();
 }
@@ -79,15 +79,15 @@ export function headlands(parent) {
 // side of the wrecks, round the arch and back behind the great tree.
 // Each bearing has its own cliff height. The central shelf stays level
 // beneath the houses. The last strip continues below the waterline.
-const water = -10.5;
+const water = -9.8;
 function coastline() {
   const shore = [
-    [1, -88, -7.4], [3, -81, -8.1], [2, -76, -8.7], [7, -73, -8.5],
+    [6, -88, -7.4], [6.8, -81, -8.1], [6, -76, -8.7], [8, -73, -8.5],
     [10, -70, -8.9], [13, -74, -9.2], [17, -75, -9.8], [21, -73, -9.5],
     [24, -69, -8.1], [29, -72, -8.5], [29, -77, -7.6], [37, -79, -8.6],
     [41, -85, -7.9], [38, -91, -6.9], [40, -97, -7.1], [34, -102, -6.5],
     [28, -103, -7.7], [24, -99, -7.3], [18, -104, -6.3], [13, -102, -6.5],
-    [9, -105, -7.1], [5, -100, -6.4], [6, -96, -7.1], [2, -94, -7]
+    [9, -105, -7.1], [5, -100, -6.4], [6, -96, -7.1], [5, -94, -7]
   ];
   const centre = [17, -7.45, -84], points = [], colors = [];
   function face(a, b, c, tint) {
@@ -177,7 +177,7 @@ export function morning(parent, files) {
     put(hill, 0x56516d, x, top - 4.4, z, w, 4.35, d);
     put(hill, 0x567d53, x, top - 1.52, z, w * .9, 1.6, d * .91);
   }
-  for (const [x, z, w] of [[3, -74, 1.4], [7, -70, 1], [12, -69, .72], [23, -68, 1.4],
+  for (const [x, z, w] of [[6, -74, 1.4], [8, -70, 1], [12, -69, .72], [23, -68, 1.4],
     [29, -71, 1.72], [31, -73, .88], [34, -75, 1.19]]) {
     put(hill, 0x776c89, x, water - .21, z, w, w * 1.17, w * .74, x);
   }
@@ -188,7 +188,7 @@ export function morning(parent, files) {
   }
   put(far('Mountain'), 0xffffff, 30 - 156 * scale, -6.55, -92 + 225 * scale, scale, scale, scale);
   put(far('Village'), 0xffffff, 17, -7.8, -83 + 180 * .18, .18, .18, .18);
-  put(far('Wrecks'), 0xffffff, 17, water, -62 + 327 * .071, .071, .071, .071);
+  put(far('Wrecks'), 0xffffff, 17, water + .11, -65 + 327 * .084, .084, .114, .084);
   for (let i = -1; i <= 1; i++) {
     put(tip, i ? 0xef6522 : 0xffcc4a, 17 + .47 * i, -6.1, -83, .63, i ? 1.18 : 1.91, .62, 0, -.26 * i);
   }
@@ -207,6 +207,21 @@ export function morning(parent, files) {
   const pane = lamp.getObjectByName('LanternPane');
   if (pane) pane.visible = false;
   roof.add(teacher, boy, lamp);
+  const orrin = resting(files.orrin, 'orrin', { facing: -1.27, glance: -.25, support: true });
+  orrin.position.set(1.16, 0, -6.59);
+  roof.add(orrin);
+  const cloth = [];
+  orrin.traverse(o => {
+    if (!o.isMesh) return;
+    o.material.transparent = true;
+    cloth.push(o.material);
+  });
+  const sparks = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1),
+    new THREE.MeshBasicMaterial({ color: 0xffdf83 }), 132);
+  sparks.name = 'Summit sparks';
+  sparks.frustumCulled = false;
+  const ember = new THREE.Matrix4();
+  roof.add(sparks);
   // The broken edge faces the camera. Two bevels meet at a notch.
   put(hill, 0xeaa246, .024, .061, -4.22, .069, .063, .064);
   put(box, 0x713e27, .17, .055, -4.19, .137, .042, .043, -.18);
@@ -217,17 +232,46 @@ export function morning(parent, files) {
   put(blade, 0xf4e3cc, .32, .061, -4.16, 1, 1, 1, -.18);
   put(box, 0x796c88, .47, .038, -4.13, .151, .021, .072, -.18);
   finish();
-  return roof;
+  return { roof, dissolve(t) {
+    orrin.visible = t < 1;
+    for (const m of cloth) m.opacity = .88 * (1 - t);
+    sparks.visible = t > 0 && t < 1;
+    if (!sparks.visible) return;
+    for (let i = 0; i < sparks.count; i++) {
+      const a = i * 2.4, u = Math.max(0, (t - .003 * i) / (1 - .003 * i));
+      const r = Math.sin(Math.PI * u) * .029 * (1 + 2 * u);
+      const z = 75 * u * u;
+      sparks.setMatrixAt(i, ember.makeScale(r, r, r).setPosition(
+        1.16 + Math.sin(a) * (.28 + z * .18) + z * .19,
+        .16 + i / sparks.count + u * 4 - z * .13 + Math.sin(a + 4 * u) * u, -6.59 - z));
+    }
+    sparks.instanceMatrix.needsUpdate = true;
+  } };
 }
 
-export function frameMorning({ shot, camera }) {
+// The queue can run behind the gifts. Latch the actual reply even on a
+// frame without a draw. A pause, gap or later line cannot bring Orrin back.
+export function dawnCut() {
+  let answered = false, start;
+  return {
+    spoken(name) { if (name === 'dawnLantern') answered = true; },
+    reset() { answered = false; start = undefined; },
+    frame(age) {
+      if (!answered) return 0;
+      start ??= age;
+      return THREE.MathUtils.smoothstep(age, start, start + 66);
+    }
+  };
+}
+
+export function frameMorning({ shot, camera }, wide = 1) {
   const portrait = camera.aspect < 1;
   const height = portrait ? 2.25 : 1.48;
-  const z = portrait ? -59.04 : -58.1;
-  const x = portrait ? .07 : -.49;
+  const z = portrait ? -59.04 : -58.45;
+  const x = portrait ? .07 : -.49 * wide;
   shot.at.set(x, 18 + height, z);
-  shot.to.set(x, 18 + height - (portrait ? 2.5 : 2.25), z + 10);
-  shot.lens = portrait ? 62 : 42;
+  shot.to.set(x - .22 * (1 - wide), 18 + height - (portrait ? 2.5 : 2.25), z + 10);
+  shot.lens = portrait ? 60 + 2 * wide : 35 + 7 * wide;
   shot.free = true;
   shot.on = 1;
 }

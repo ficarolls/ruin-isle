@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { cast } from './cast.js';
 import { barriers, progress, root } from '../../../levels/summit/bridge.js';
 
 const stone = 0x514466, rim = 0xb8b1cd, sun = 0xffce68, foam = 0xc5fffa;
@@ -39,14 +40,35 @@ export function vista(run) {
   return { aim: null, up: -3 };
 }
 
-// One batch for the block helpers and their work. The simulation owns the
-// clock and the impacts, including if a picture is missing during a rescue.
-export function crossing(temple) {
-  const mesh = new THREE.InstancedMesh(new THREE.BoxGeometry(), new THREE.MeshBasicMaterial(), 192);
-  mesh.frustumCulled = false;
-  temple.add(mesh);
+// The simulation drives the poses, even if no picture was drawn during a rescue.
+export function crossing(temple, files) {
+  function batch(geometry, count, material = new THREE.MeshStandardMaterial()) {
+    const mesh = new THREE.InstancedMesh(geometry, material, count);
+    mesh.frustumCulled = false;
+    temple.add(mesh);
+    return mesh;
+  }
+  const stonework = batch(new THREE.BoxGeometry(), 80);
+  const round = batch(new THREE.IcosahedronGeometry(.5, 1), 96);
+  const shine = batch(new THREE.IcosahedronGeometry(.5), 96, new THREE.MeshBasicMaterial());
+  const rod = batch(new THREE.CylinderGeometry(.47, .5, 1, 9), 24);
+  const batches = [stonework, round, shine, rod], company = new Map();
+  function act(name, clip, at, x, y, z, yaw, scale = 1, key = name) {
+    if (!company.has(key)) {
+      const actor = cast(files[name], name, clip, at);
+      temple.add(actor.group);
+      company.set(key, actor);
+    }
+    const actor = company.get(key);
+    actor.pose(clip, at);
+    const { group } = actor;
+    group.visible = true;
+    group.position.set(x, y, z);
+    group.rotation.y = yaw;
+    group.scale.setScalar(scale);
+  }
   const pose = new THREE.Object3D(), color = new THREE.Color();
-  function put(x, y, z, w, h, d, tint, roll = 0, yaw = 0) {
+  function put(x, y, z, w, h, d, tint, roll = 0, yaw = 0, mesh = stonework) {
     pose.position.set(x, y, z);
     pose.scale.set(w, h, d);
     pose.rotation.set(0, yaw, roll);
@@ -54,24 +76,23 @@ export function crossing(temple) {
     mesh.setMatrixAt(mesh.count, pose.matrix);
     mesh.setColorAt(mesh.count++, color.setHex(tint));
   }
-  function figure(x, y, z, size, tint) {
-    put(x, y + .52 * size, z, .67 * size, 1.04 * size, .54 * size, tint);
-    put(x, y + 1.28 * size, z, .51 * size, .5 * size, .51 * size, night);
-    put(x, y + 1.3 * size, z + .26 * size, .38 * size, .1 * size, .06 * size, foam);
+  function fleck(x, y, z, w, h, d, tint, roll = 0) {
+    put(x, y, z, w, h, d, tint, roll, 0, shine);
   }
   function roots(t) {
     if (!t) return;
-    const length = 2 * root.hw * t;
+    const length = 2 * root.hw * t, z = root.pose.z + root.hw - length / 2;
     for (let i = -2; i <= 2; i++) {
-      const z = root.pose.z + root.hw - length / 2;
       put(i, -.27, z, 1, .54, length, i % 2 ? moss : 0x367860);
-      put(i, .012, z, .13, .024, length, leaf);
+      put(i, -.32, z, 1.18, .68, length * 1.12, moss, 0, .06 * i, round);
+      for (let j = 0; j < 4; j++) {
+        const phase = i + j * 1.8, end = z + (.36 - .24 * j) * length;
+        fleck(i + .2 * Math.sin(phase), .025, end, .21, .052, .38 * length, leaf);
+        put(i + .28 * Math.cos(phase), .047, end, .47, .11, .22, moss, 0, phase, round);
+      }
     }
-    figure(3.55, -.7, 79, 1.75, moss);
-    for (const side of [-1, 1]) {
-      put(3.55 + side * .67, 2.28, 79, .16, 1.5, .16, leaf, -.58 * side);
-      put(3.55 + side, 2.52, 79, .7, .13, .14, leaf);
-    }
+    act('antler', 'Roots', .22 + .58 * t, 5.6, -.94, 79, -1.1, .31);
+    put(5.6, -5.4, 79, 5.3, 9.8, 5.8, stone, 0, 0, round);
   }
   function opening(run, second) {
     const z = second ? barriers.leaf.z : barriers.door.z;
@@ -88,18 +109,7 @@ export function crossing(temple) {
       // Keep even the low elbow outside the playable rail.
       put(pier, -6.3, z + .7, 2.6, 12, 3.4, stone);
       put(pier, -.21, z + .7, 3.2, .42, 3.7, rim);
-      figure(pier, 0, z + .7, 2.1, rim);
-      for (const side of [-1, 1]) {
-        const shoulder = pier + side * .66;
-        const grip = mix(3.63, pier, x / pier) + side * .47;
-        const high = y + 1.05 - .89 * u;
-        const elbow = (grip + shoulder) / 2 + side * .37;
-        const bend = (high + 1.91) / 2 - .65 * (1 - u);
-        for (const [a, b, c, d] of [[shoulder, 1.91, elbow, bend], [elbow, bend, grip, high]]) {
-          put((a + c) / 2, (b + d) / 2, z + .32, .44, Math.hypot(c - a, d - b) + .16, .52, stone, -Math.atan2(c - a, d - b));
-        }
-        put(grip, high, z + .14, .59, .56, .74, rim);
-      }
+      act('watcher', 'TearColumn', .39 + .37 * u, pier, 0, z + .7, -1.18, .74);
       return;
     }
     for (const side of [-1, 1]) {
@@ -108,7 +118,7 @@ export function crossing(temple) {
       for (const y of [.31, 1.88]) put(x, y, z + .26, 4, .12, .08, rim);
       put(x - side * 1.78, 1.1, z + .3, .15, 2.2, .12, u ? sun : rim);
     }
-    if (nib) figure(-.65 - 2.6 * u, 1.87 - 1.87 * u, z - .32, .73, night);
+    if (nib) act('nib', 'Peek', .15 + .7 * u, -.65 - 2.6 * u, 2.16 * (1 - u), z + .28, .45, 1.15, 'door');
     else put(0, 1.2, z + .4, Math.max(.01, 3.6 * (1 - u)), .25, .23, sun);
   }
   function breach(run, name, obstruction) {
@@ -126,66 +136,73 @@ export function crossing(temple) {
       } else put(x, 1 - 3 * split * split, z, width * .39, 2.1, .5, i % 2 ? rim : stone, split * i);
     }
     if (name === 'listener') {
-      figure(-4.65, -.45, z, 1.85, 0x937ada);
-      for (const side of [-1, 1]) put(-4.65 + side * .65, 2.28, z, .34, 1.52, .38, rim, -.53 * side);
-      if (u > 0 && u < 1) put(-4.1 + 3.8 * u, 1.5, z + .35, .35, 1.65, .35, foam);
+      put(-6.24, -5.3, z, 4.8, 10.5, 5, stone, 0, 0, round);
+      act('listener', 'Beam', .28 + u * .62, -6.24, -.1, z, 1.45, .74);
+      if (u > 0 && u < 1) {
+        fleck(-4.9 + 4 * u, 1.66, z + .4, 8 * u, .25, .25, foam);
+        fleck(-4.9 + 8 * u, 1.58, z + .4, .47, 2, .5, leaf);
+      }
     } else if (run.friends.dorn === 'helped') {
-      figure(-2.2, 0, z + .64, 1, 0xb98166);
-      put(-2.2, 1.6, z + .64, .82, .19, .72, sun);
-      put(-1.65, 1.37, z + .57, .16, 1.48, .16, rim, -1.6 * u);
-      put(-1.65 + .66 * Math.sin(1.6 * u), 1.37 + .66 * Math.cos(1.6 * u), z + .57, .89, .21, .25, stone, -1.6 * u);
+      act('dorn', 'Salute', .26 + .56 * u, -2.2, 0, z + .64, 1.84);
+      put(-1.65, 1.37, z + .57, .12, 1.48, .12, 0x893d24, -1.6 * u, 0, rod);
+      const a = 1.6 * u;
+      for (const i of [-1, 0, 1]) {
+        put(-1.65 + .66 * Math.sin(a) + i * .31 * Math.cos(a),
+          1.37 + .66 * Math.cos(a) - i * .31 * Math.sin(a) - .08 * i * i,
+          z + .57, .54, .23, .25, rim, -a - .46 * i, 0, round);
+      }
     }
   }
-  function help(run, name, act) {
-    const age = run.tick - act.at, u = progress(run, name);
+  function help(run, name, assist) {
+    const age = run.tick - assist.at, u = progress(run, name);
     if (age > (name === 'odd' ? 360 : 78)) return;
-    const z = act.z, x = name === 'mirel' ? 3.72 : -3.55;
+    const z = assist.z, x = name === 'mirel' ? 3.72 : -3.55;
     if (name === 'tide') {
-      figure(-4.7, -.48, z, 2, sea);
+      act('tide', 'BurstUp', age / 78, -6.8, -1.4 - 5 * (age / 78) ** 4, z, 1.45, .65);
       for (let i = -5; i <= 5; i++) {
         const top = Math.max(0, 1 - age / 50) * (1.1 + .32 * Math.cos(i));
         if (!top) break;
         const front = -4 + 8 * Math.min(1, age / 30) - .06 * i * i;
-        put(front, top / 2, z + i, 1.2, top, 1, sea);
-        put(front + .32, top, z + i, .58, .15, 1, foam);
+        put(front, top / 2, z + i, 1.8, top * 1.4, 1.7, sea, -.42, 0, round);
+        fleck(front + .32, top, z + i, .84, .31, 1.6, foam, -.4);
       }
     } else if (name === 'mirel') {
-      figure(x, .12, z, 1.1, sea);
-      put(x, 1.82, z, 1.1, .2, .5, night);
-      put(x - .67, 1.1, z - .55, 1.32, .56, .69, stone, -.23 * (1 - u));
+      act('mirel', 'Point', age / 78, x, 0, z, -1.68);
+      put(x - .63, .83, z - .55, .5, 1.38, .5, night, 1.32, 0, rod);
+      for (const sign of [-1, 1]) put(x - .51, .39, z - .55 + sign * .31, .74, .13, .74, 0x8b5945, Math.PI / 2, Math.PI / 2, rod);
     } else if (name === 'odd') {
-      figure(x, 0, 67, 1.05, moss);
-      put(x, 1.65, 67, 1.32, .2, .95, sun);
+      act('granny', 'Shoo', Math.min(1, age / 68), x, 0, 67, 1.96);
     } else if (name === 'pip') {
-      figure(-2.5 - age * .05, .18 + .16 * Math.sin(age * .4), 62, .77, leaf);
+      act('pip', 'Run', (age % 24) / 24, -2.5 - Math.min(1.1, age * .045), 0, 62, -1.4);
     } else return;
-    for (const target of act.targets) {
+    for (const target of assist.targets) {
       const e = run.enemies.find(e => e.id === target.id && e.hp > 0) ?? target;
       if (name === 'odd') {
         if (!e.hp) continue;
         const flight = Math.min(1, age / 17);
         for (let i = 0; i < 6; i++) {
           const a = i + age * .21;
-          put(mix(x, e.x, flight) + .56 * Math.sin(a), 1.5 + .19 * Math.cos(a * 2), mix(67, e.z, flight) + .56 * Math.cos(a), .16, .13, .16, sun);
+          fleck(mix(x, e.x, flight) + .56 * Math.sin(a), 1.5 + .19 * Math.cos(a * 2), mix(67, e.z, flight) + .56 * Math.cos(a), .16, .13, .16, sun);
         }
       } else if (name === 'pip') {
         const away = Math.min(1, Math.max(0, (age - 30) / 35));
-        if (u < 1) put(mix(-2.5, e.x, u), 1.2, mix(62, e.z, u), .25, .25, .25, leaf);
-        else if (away < 1) figure(mix(target.x, -6, away), -.63 * away, target.z, .61, night);
+        if (u < 1) fleck(mix(-2.5, e.x, u), 1.2, mix(62, e.z, u), .25, .25, .25, leaf);
+        else if (away < 1) fleck(mix(target.x, -4, away), .82 + Math.sin(away * Math.PI), target.z, .32, .68, .4, leaf, away * 5);
       } else if (name === 'mirel' && u < 1) {
-        put(mix(x - 1, e.x, u), 1.1 + 2 * Math.sin(u * Math.PI), mix(z, e.z, u), .33, .33, .33, foam);
+        fleck(mix(x - 1, e.x, u), 1.1 + 2 * Math.sin(u * Math.PI), mix(z, e.z, u), .33, .33, .33, foam);
       } else if (u === 1 && age < 43) {
-        put(target.x, (age - 15) * .065, target.z, .35, .72, .35, foam, age * .14);
+        fleck(target.x, (age - 15) * .065, target.z, .35, .72, .35, foam, age * .14);
       }
     }
   }
   let rescue;
   function draw(run) {
-    mesh.count = 0;
+    for (const mesh of batches) mesh.count = 0;
+    for (const { group } of company.values()) group.visible = false;
     if (rescue && run.tick - rescue.at < 48) {
       const { x, y, z } = rescue, t = (run.tick - rescue.at) / 48;
-      figure(x + .75, y + .2 + Math.sin(t * Math.PI), z + .42, .76, night);
-      for (let i = -2; i <= 2; i++) put(x + i * .45, y + 1.3 + t, z - .8 + .12 * i * i, .31, 1.4 * (1 - t), .16, foam);
+      act('nib', 'Wave', t, x + .75, y + .2 + Math.sin(t * Math.PI), z + .42, -2.1, 1.3);
+      for (let i = -2; i <= 2; i++) fleck(x + i * .45, y + 1.3 + t, z - .8 + .12 * i * i, .31, 1.4 * (1 - t), .16, foam);
     }
     const step = run.stepName;
     const first = step === 'wave1', second = step === 'wave2';
@@ -196,10 +213,11 @@ export function crossing(temple) {
       breach(run, 'listener', barriers.stone);
       breach(run, 'dorn', barriers.rubble);
     }
-    if (first || second) for (const [name, act] of Object.entries(run.story.assists)) help(run, name, act);
-    mesh.visible = mesh.count > 0;
-    if (!mesh.visible) return;
-    mesh.instanceMatrix.needsUpdate = mesh.instanceColor.needsUpdate = true;
+    if (first || second) for (const [name, assist] of Object.entries(run.story.assists)) help(run, name, assist);
+    for (const mesh of batches) {
+      mesh.visible = mesh.count > 0;
+      if (mesh.visible) mesh.instanceMatrix.needsUpdate = mesh.instanceColor.needsUpdate = true;
+    }
   }
   return {
     draw,

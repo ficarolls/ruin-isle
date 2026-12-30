@@ -168,10 +168,10 @@ export function stoneStream(parent, plain, roof, disposeModel) {
       const picture = masonry(vigil, guardian);
       try {
         const file = await loader.loadAsync('./shadow.glb');
-        const king = cast(file, 'shadow', 'Kneel', .94).group;
-        king.scale.setScalar(3.65);
-        king.visible = false;
-        picture.group.add(king);
+        const king = cast(file, 'shadow', 'Kneel', .94);
+        king.group.scale.setScalar(3.65);
+        king.group.visible = false;
+        picture.group.add(king.group);
         picture.king = king;
         return picture;
       } catch (error) {

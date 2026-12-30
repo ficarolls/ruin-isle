@@ -15,10 +15,10 @@ export function cast(file, name, clip = 'Idle', moment = .25) {
     if (o.isBone) bones[o.name.replace(/^mixamorig:?/, '')] = o;
     if (!o.isMesh) return;
     if (/^(Keeper(Hammer|Spear|Blade|Sword)|OrrinSword|Watcher(Column|Stumps|Dome))/.test(o.name)) o.visible = false;
-    // Unlike a moving fighter, this clone holds one pose. Let three compute
-    // its own bounds on the first draw, including when we look back.
+    // Held poses get bounds of their own. Moving fighters can swing a
+    // weapon or a claw well beyond the first frame's bounds.
     if (o.isSkinnedMesh) {
-      o.frustumCulled = true;
+      o.frustumCulled = name !== 'keeper' && name !== 'shadow';
       o.boundingSphere = null;
     }
     // The file can also supply the playable body. Its materials get replaced on that path.
@@ -31,15 +31,25 @@ export function cast(file, name, clip = 'Idle', moment = .25) {
       if (name === 'keeper') o.material.color.setHex(0xc34452);
     }
   });
-  const action = file.animations.find(c => c.name === clip);
-  if (action) {
-    const mixer = new THREE.AnimationMixer(model);
-    mixer.clipAction(action).play();
-    mixer.setTime(action.duration * moment);
+  const mixer = new THREE.AnimationMixer(model);
+  let current;
+  // Seek from the sim's phase. Pausing, hit-stop and an asset arriving
+  // mid-attack must not introduce a second clock for an impact.
+  function pose(name, fraction) {
+    const take = file.animations.find(c => c.name === name);
+    if (!take) return;
+    if (current?.getClip() !== take) {
+      current?.stop();
+      current = mixer.clipAction(take).reset().play();
+      current.paused = true;
+    }
+    current.time = take.duration * Math.max(0, Math.min(.9999, fraction));
+    mixer.update(0);
   }
+  pose(clip, moment);
   group.updateMatrixWorld(true);
   group.name = 'Summit ' + name;
-  return { group, model, bones };
+  return { group, model, bones, pose };
 }
 
 const point = bone => bone.getWorldPosition(new THREE.Vector3());
@@ -136,8 +146,13 @@ export function camp(temple, files, seats) {
       boy.position.set(x, 0, z);
       boy.rotation.y = Math.atan2(-4 - x, 98 - z);
     }
-    nib.visible = run.friends.nib !== 'gone';
-    folk.forEach((m, i) => { m.visible = run.friends[seats[i].name] === 'helped'; });
+    const busy = run.story.assists ?? {};
+    nib.visible = run.friends.nib !== 'gone' && !busy.door && !busy.nib;
+    watcher.visible = !busy.watcher;
+    folk.forEach((m, i) => {
+      const name = seats[i].name;
+      m.visible = run.friends[name] === 'helped' && !busy[name];
+    });
   };
 }
 
