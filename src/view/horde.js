@@ -240,7 +240,13 @@ export function makeHorde(file, count, ground) {
   mesh.customDepthMaterial = depth({ key: 'horde', vertexHead: ATTRIBUTES + SKIN_HEAD, vertex: SHADOW, uniforms });
   mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
   mesh.castShadow = mesh.receiveShadow = true;
-  mesh.count = 0;
+  // Three can select and link a new lighting variant even for zero instances.
+  // Keep both the world and the sun's pass out of the empty crowd.
+  function show(n) {
+    mesh.count = n;
+    mesh.visible = n > 0;
+  }
+  show(0);
   // The crowd stands all over the square: bounds round one body would cull the rest.
   mesh.frustumCulled = false;
   mesh.name = 'horde';
@@ -259,7 +265,7 @@ export function makeHorde(file, count, ground) {
   }
   return {
     mesh, texture: baked.texture, clips,
-    reset() { shown.clear(); tossed.clear(); lifted.clear(); mesh.count = 0; },
+    reset() { shown.clear(); tossed.clear(); lifted.clear(); show(0); },
     update(run, mix, dt) {
       let n = 0;
       for (const e of run.enemies) {
@@ -313,7 +319,7 @@ export function makeHorde(file, count, ground) {
         n++;
       }
       for (const [id, s] of shown) if (s.tick !== run.tick) { shown.delete(id); lifted.delete(id); }
-      mesh.count = n;
+      show(n);
       mesh.instanceMatrix.needsUpdate = true;
       for (const attribute of attributes) attribute.needsUpdate = true;
     }

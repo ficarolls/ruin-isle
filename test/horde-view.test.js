@@ -97,12 +97,12 @@ test('the crowd is one mesh in one draw, and its shadow takes the same pose from
   for (const shader of [picture, shadow]) {
     assert.ok(shader.vertexShader.includes(SKIN), 'the same skinning');
     assert.ok(shader.vertexShader.includes('transformed = (crowd * vec4(transformed, 1.)).xyz;'), 'places the vertex');
-    assert.equal(shader.uniforms.uBones.value, horde.texture, 'reads the same bones');
+    assert.ok(shader.uniforms.uBones.value === horde.texture, 'reads the same bones');
   }
   assert.ok(picture.vertexShader.indexOf('objectNormal = mat3(crowd)') < picture.vertexShader.indexOf('#include <defaultnormal_vertex>'), 'normals turn with it');
   // The baked bones are found where memory is counted and freed: in the material's own uniforms.
-  assert.equal(mesh.material.userData.uniforms.uBones.value, horde.texture);
-  assert.equal(mesh.customDepthMaterial.userData.uniforms.uBones.value, horde.texture);
+  assert.ok(mesh.material.userData.uniforms.uBones.value === horde.texture, 'body retains the bone texture');
+  assert.ok(mesh.customDepthMaterial.userData.uniforms.uBones.value === horde.texture, 'shadow retains the bone texture');
 });
 
 test('a crowd above Tavi keeps its own footing until the stage can see the ramp', t => {
@@ -133,6 +133,51 @@ test('a crowd above Tavi keeps its own footing until the stage can see the ramp'
   assert.equal(raised[1], Math.fround(heights[1] + lifted.get(foes[1].id)));
   assert.equal(raised[3], 0);
 });
+
+for (const level of ['isle', 'vigil']) {
+  test(`the empty crowd leaves both passes and returns on the next wave in ${level}`, t => {
+    const horde = makeHorde(fakeHusk(), 26, () => 0), { mesh } = horde;
+    t.after(() => horde.reset());
+    const run = createRun({ level, step: level === 'vigil' ? 'horde' : undefined, seed: 4 });
+    const scene = new THREE.Scene().add(mesh), depth = mesh.customDepthMaterial;
+    function check(n) {
+      let world = 0, shadows = 0;
+      scene.traverseVisible(o => {
+        if (o !== mesh) return;
+        world++;
+        if (o.castShadow && o.customDepthMaterial === depth) shadows++;
+      });
+      assert.equal(mesh.count, n);
+      assert.equal(mesh.visible, n > 0);
+      assert.equal(world, Number(n > 0));
+      assert.equal(shadows, world);
+    }
+    function draw(n) {
+      horde.update(run, 1, 1 / 60);
+      check(n);
+    }
+    check(0);
+    run.enemies = [];
+    draw(0);
+    if (level === 'vigil') {
+      Object.assign(run.story, { wave: 2, waveAt: run.tick + 1 });
+      for (let i = 0; i < 90; i++) step(run, {});
+      draw(24);
+    } else {
+      addEnemy(run, 'husk', { x: 2, y: 0, z: 0 }, 'spawn', []);
+      addEnemy(run, 'soldier', { x: 3, y: 0, z: 0 }, 'spawn', []);
+      draw(2);
+    }
+    const wave = run.enemies;
+    run.enemies = [];
+    draw(0);
+    run.enemies = wave;
+    draw(wave.length);
+    horde.reset();
+    check(0);
+    draw(wave.length);
+  });
+}
 
 test('a full third wave fills the instances, and the dead leave them', () => {
   const horde = makeHorde(fakeHusk(), 26, () => 0), run = createRun({ level: 'vigil', step: 'horde', seed: 4 });
