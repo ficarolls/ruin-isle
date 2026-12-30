@@ -6,7 +6,7 @@ import { crossing, vista } from './bridge.js';
 import { root as span, boards } from '../../../levels/summit/bridge.js';
 import { topOf } from '../../../board.js';
 import { duel } from './duel.js';
-import { pairFor, framePair } from './pair.js';
+import { pairFor, framePair, handover } from './pair.js';
 import { eyeFor } from '../isle/camera.js';
 import { camp, campShot, resting } from './cast.js';
 import { bridgeBeacons, leadOf, squareFires, stoneStream } from './stone.js';
@@ -32,7 +32,7 @@ export function withSummit(base) {
       const scenery = stoneStream(temple, plain, roof, kit.disposeModel);
       const atFire = campShot();
       let pair = null, seated = false, player;
-      const dawn = dawnCut();
+      const dawn = dawnCut(), gifts = handover();
       function releaseShot() {
         if (!pair && !seated) return;
         kit.rig.shot.free = false;
@@ -75,14 +75,14 @@ export function withSummit(base) {
       const surface = (x, z) => land(x, z) ?? (supported ? topOf(span, x, z) : null);
       const refresh = run => {
         const lead = leadOf(run.story?.assists);
-        roof.visible = run.stepName === 'dawn';
+        roof.visible = run.stepName === 'dawn' && !pair?.gifts;
         temple.visible = mountain.visible && !roof.visible;
         if (temple.visible) closest = Math.min(closest, run.hero.z);
         const king = scenery.update(run, closest, lead);
         if (temple.visible) {
           actors.draw(run, pair, king);
           company(run, seated);
-          lightSquare(closest, lead);
+          lightSquare(closest, lead, !!pair?.king);
           bridge.draw(run);
           supported = boards(run).length > 0;
           for (const { z, flame } of bowls) {
@@ -101,6 +101,7 @@ export function withSummit(base) {
         reset(run, fresh) {
           releaseShot();
           dawn.reset();
+          gifts.reset();
           actors.reset();
           atFire(null);
           const up = run.level === 'summit';
@@ -117,12 +118,13 @@ export function withSummit(base) {
         update(run, frame) {
           refresh(run);
           if (!mountain.visible) return update(run, frame);
-          // hero.update restores the moving body each picture. In these
-          // two seated poses the stage supplies the body and its equipment.
-          if (player && (seated || roof.visible)) player.group.visible = player.world.visible = false;
+          // The seated and handover poses have their own body. The fighting
+          // kit, its halo and sword trail stay with the playable body.
+          if (player && (seated || pair)) player.group.visible = player.world.visible = false;
         },
         event(e, run, calm) {
           if (mountain.visible) {
+            if (e.type === 'save' && e.skipped === 'cloak') gifts.skip();
             actors.event(e, run);
             bridge.event(e, run);
           }
@@ -133,7 +135,7 @@ export function withSummit(base) {
           if (!mountain.visible) return heroPose(run, at, mix, hero);
           return seated || run.stepName === 'dawn' ? { sheathed: true } : pair?.hero;
         },
-        spoken: dawn.spoken,
+        spoken(name) { gifts.spoken(name); dawn.spoken(name); },
         shot(run, rig, ...args) {
           if (run.stepName !== 'dawn') dawn.reset();
           if (!mountain.visible) return shot(run, rig, ...args);
@@ -142,12 +144,13 @@ export function withSummit(base) {
             seated = true;
             return;
           }
-          const next = pairFor(run);
+          const plan = gifts.frame(run), next = pairFor(run);
           if (!next) return releaseShot();
           // Do not carry the winning sword trail into the new picture.
           if (!pair) kit.effects.reset();
           pair = next;
-          if (run.stepName === 'dawn') {
+          pair.gifts = plan;
+          if (run.stepName === 'dawn' && !plan) {
             const wide = dawn.frame(run.story.age ?? 0);
             dissolve(wide);
             frameMorning(rig, wide);

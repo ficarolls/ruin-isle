@@ -1,10 +1,10 @@
 import * as THREE from 'three';
 import { kitGeometry } from '../vigil/bridge.js';
-import { cast, lookout, resting } from './cast.js';
+import { cast, lookout, resting, wrapOf } from './cast.js';
 
 const rock = 0x504966, moss = 0x658e4c, stone = 0xb4a39e;
 const { PI } = Math;
-export const shoulders = [[-13.4, -20, -5.4], [-16, -33, -4.8]];
+export const shoulders = [[-16.5, -20, -5.4], [-21, -33, -4.8]];
 
 // Distances and half-extents in metres. Batch the repeated rock and steps,
 // keeping the textures and skeletons of the cast out of the scenery batches.
@@ -197,10 +197,9 @@ export function morning(parent, files) {
   teacher.position.set(-1.04, 0, -5.12);
   const boy = resting(files.hero, 'hero', { facing: 2.85, support: true });
   boy.position.set(.07, 0, -5.48);
-  const cape = boy.getObjectByName('Cape');
-  if (cape) cape.visible = false;
+  wrapOf(boy, false);
   const lamp = cast(files.lantern, 'lantern', 'DoorOpen', .995).group;
-  lamp.position.set(1.15, 0, -4.82);
+  lamp.position.set(1.05, 0, -4.82);
   // View into the opening and across the hinged frame, not edge-on to it.
   lamp.rotation.y = -.67;
   lamp.scale.setScalar(1.87);
@@ -266,11 +265,15 @@ export function dawnCut() {
 
 export function frameMorning({ shot, camera }, wide = 1) {
   const portrait = camera.aspect < 1;
-  const height = portrait ? 2.25 : 1.48;
-  const z = portrait ? -59.04 : -58.45;
-  const x = portrait ? .07 : -.49 * wide;
+  // Start over Orrin's side so his silhouette falls on water. The small
+  // orbit brings the village back between the faces and the open lantern.
+  const three = 1 - wide;
+  const height = portrait ? 2.25 + .44 * three : 1.6 + .22 * three;
+  const z = portrait ? -59.04 - .79 * three : -58.45 - .41 * three;
+  const x = portrait ? .07 - 2.08 * three : -.49 - 1.39 * three;
   shot.at.set(x, 18 + height, z);
-  shot.to.set(x - .22 * (1 - wide), 18 + height - (portrait ? 2.5 : 2.25), z + 10);
+  shot.to.set(x + (portrait ? 2.63 : 2.95) * three,
+    18 + height - (portrait ? 2.5 : 2.25) - .33 * three, z + 10);
   shot.lens = portrait ? 60 + 2 * wide : 35 + 7 * wide;
   shot.free = true;
   shot.on = 1;

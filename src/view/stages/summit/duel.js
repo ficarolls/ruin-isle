@@ -3,7 +3,7 @@ import { STANCE } from '../../../levels/summit/teacher.js';
 import { king } from '../../../levels/summit/king.js';
 import { record } from '../../../arsenal.js';
 import { blowPhase, WEAPON_NODES } from '../../arms.js';
-import { cast } from './cast.js';
+import { cast, wrapOf } from './cast.js';
 import { transfer, circlet } from './transfer.js';
 
 const sequences = {
@@ -55,8 +55,7 @@ export function duel(temple, files, teacher) {
     node.traverse(o => { o.visible = true; });
     weapons[weapon] = node;
   }
-  const cape = fighter.model.getObjectByName('Cape');
-  if (cape) cape.visible = false;
+  wrapOf(fighter.group, false);
   const frame = new THREE.Group(), fog = new THREE.Group(), shade = new THREE.Group();
   const crown = circlet();
   temple.add(frame, fighter.group);
@@ -155,7 +154,7 @@ export function duel(temple, files, teacher) {
       if (actor.bones.Head) {
         actor.bones.Head.getWorldPosition(head);
         crown.position.copy(frame.worldToLocal(head));
-        crown.position.y += monarch ? .4 : .17;
+        crown.position.y += monarch ? .4 : .32;
       } else crown.position.set(0, monarch ? 3.74 : 1.85, .05);
     }
   }

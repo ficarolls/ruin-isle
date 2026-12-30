@@ -31,8 +31,9 @@ export function squareFires(parent) {
     parent.add(mark);
     return mark;
   });
-  return (closest, lead) => {
+  return (closest, lead, hidden = false) => {
     for (const mark of lights) {
+      mark.visible = !hidden;
       const z = mark.position.z;
       mark.material.color.setHex(z === lead ? 0xffe68a : closest < z + 5 ? 0xffb54a : 0x554969);
     }
@@ -144,9 +145,10 @@ function masonry(vigil, guardian) {
     guardian.scale.setScalar(.78);
     ridge.add(guardian);
   }
-  return { group, ridge, light(closest, lead) {
+  return { group, ridge, light(closest, lead, giving) {
     let n = 0;
     for (const { x, y, z, station = z } of fires) if (closest < station + 5 || lead === station) {
+      if (giving && station === -46) continue;
       const scale = station === lead ? 1.85 : 1;
       fire.setMatrixAt(n++, pose.matrix.makeScale(1, scale, 1).setPosition(x, y + .5 * scale, z));
     }
@@ -201,7 +203,7 @@ export function stoneStream(parent, plain, roof, disposeModel) {
       const now = performance.now();
       stream.want(near ? 'summit' : null, now);
       stream.update(now);
-      if (shown && run.level === 'summit') shown.light(closest, lead);
+      if (shown && run.level === 'summit') shown.light(closest, lead, run.stepName === 'let' || run.stepName === 'dawn');
       return shown?.king;
     },
     dispose() { gone = true; stream.dispose(); }

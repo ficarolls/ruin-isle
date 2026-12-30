@@ -91,8 +91,8 @@ export function crossing(temple, files) {
         put(i + .28 * Math.cos(phase), .047, end, .47, .11, .22, moss, 0, phase, round);
       }
     }
-    act('antler', 'Roots', .22 + .58 * t, 5.6, -.94, 79, -1.1, .31);
-    put(5.6, -5.4, 79, 5.3, 9.8, 5.8, stone, 0, 0, round);
+    act('antler', 'Roots', .22 + .58 * t, 4.73, -.72, 77.2, -1.1, .26);
+    put(4.73, -5.4, 77.2, 4.2, 9.8, 5.8, stone, 0, 0, round);
   }
   function opening(run, second) {
     const z = second ? barriers.leaf.z : barriers.door.z;
@@ -107,9 +107,9 @@ export function crossing(temple, files) {
       for (let i = -4; i <= 4; i++) put(x + i * scale, y + 1.15, z, .15, 2, .26, stone);
       // The Watcher catches the right end and draws both hands back.
       // Keep even the low elbow outside the playable rail.
-      put(pier, -6.3, z + .7, 2.6, 12, 3.4, stone);
-      put(pier, -.21, z + .7, 3.2, .42, 3.7, rim);
-      act('watcher', 'TearColumn', .39 + .37 * u, pier, 0, z + .7, -1.18, .74);
+      put(pier, -6.3, z - .92, 2.6, 12, 3.4, stone);
+      put(pier, -.21, z - .92, 3.2, .42, 3.7, rim);
+      act('watcher', 'TearColumn', .39 + .37 * u, pier, 0, z - .92, -1.07, .74);
       return;
     }
     for (const side of [-1, 1]) {
@@ -156,15 +156,20 @@ export function crossing(temple, files) {
   function help(run, name, assist) {
     const age = run.tick - assist.at, u = progress(run, name);
     if (age > (name === 'odd' ? 360 : 78)) return;
-    const z = assist.z, x = name === 'mirel' ? 3.72 : -3.55;
+    const z = assist.z - (name === 'mirel' ? 1.45 : 0), x = name === 'mirel' ? 3.16 : -3.55;
     if (name === 'tide') {
-      act('tide', 'BurstUp', age / 78, -6.8, -1.4 - 5 * (age / 78) ** 4, z, 1.45, .65);
+      // The Listener already occupies the near left pier. Mother rises
+      // beyond the right rail and her wave travels from her to the crowd.
+      const crest = Math.min(1, age / 30);
+      act('tide', 'BurstUp', .18 + .82 * age / 78, 4.92,
+        -.52 - 5 * (age / 78) ** 4, z - 5.6, -.94, .57);
       for (let i = -5; i <= 5; i++) {
         const top = Math.max(0, 1 - age / 50) * (1.1 + .32 * Math.cos(i));
         if (!top) break;
-        const front = -4 + 8 * Math.min(1, age / 30) - .06 * i * i;
-        put(front, top / 2, z + i, 1.8, top * 1.4, 1.7, sea, -.42, 0, round);
-        fleck(front + .32, top, z + i, .84, .31, 1.6, foam, -.4);
+        const front = 4 - 8 * crest + .06 * i * i;
+        const span = z - 4 * (1 - crest) + i * (.4 + .6 * crest);
+        put(front, top / 2, span, 1.8, top * 1.4, 1.7, sea, .42, 0, round);
+        fleck(front - .32, top, span, .84, .31, 1.6, foam, .4);
       }
     } else if (name === 'mirel') {
       act('mirel', 'Point', age / 78, x, 0, z, -1.68);
@@ -173,7 +178,7 @@ export function crossing(temple, files) {
     } else if (name === 'odd') {
       act('granny', 'Shoo', Math.min(1, age / 68), x, 0, 67, 1.96);
     } else if (name === 'pip') {
-      act('pip', 'Run', (age % 24) / 24, -2.5 - Math.min(1.1, age * .045), 0, 62, -1.4);
+      act('pip', 'Run', (age % 24) / 24, 3.54, 0, 67 - Math.min(5, age * .09), -1.4);
     } else return;
     for (const target of assist.targets) {
       const e = run.enemies.find(e => e.id === target.id && e.hp > 0) ?? target;
@@ -186,8 +191,8 @@ export function crossing(temple, files) {
         }
       } else if (name === 'pip') {
         const away = Math.min(1, Math.max(0, (age - 30) / 35));
-        if (u < 1) fleck(mix(-2.5, e.x, u), 1.2, mix(62, e.z, u), .25, .25, .25, leaf);
-        else if (away < 1) fleck(mix(target.x, -4, away), .82 + Math.sin(away * Math.PI), target.z, .32, .68, .4, leaf, away * 5);
+        if (u < 1) fleck(mix(3.54, e.x, u), 1.2, mix(67 - age * .09, e.z, u), .25, .25, .25, leaf);
+        else if (away < 1) fleck(mix(target.x, 4, away), .82 + Math.sin(away * Math.PI), target.z, .32, .68, .4, leaf, away * 5);
       } else if (name === 'mirel' && u < 1) {
         fleck(mix(x - 1, e.x, u), 1.1 + 2 * Math.sin(u * Math.PI), mix(z, e.z, u), .33, .33, .33, foam);
       } else if (u === 1 && age < 43) {

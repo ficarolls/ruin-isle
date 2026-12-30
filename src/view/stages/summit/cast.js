@@ -23,8 +23,20 @@ export function cast(file, name, clip = 'Idle', moment = .25) {
     }
     // The file can also supply the playable body. Its materials get replaced on that path.
     o.material = o.material.clone();
-    // Shadow stores the order in which its stones fall apart here.
-    if (name === 'shadow') o.material.vertexColors = false;
+    // The boss files use COLOR_0 for effects masks, not an albedo.
+    if (name === 'shadow' || name === 'antler' && o.material.map) o.material.vertexColors = false;
+    if (name === 'antler' && o.material.name === 'Props') {
+      // Healed forest pose: positive pieces are sick roots, negatives
+      // are their clean stumps. Leave the shared forest skin untouched.
+      const { index, attributes } = o.geometry, kept = [];
+      for (let i = 0; i < index.count; i += 3) {
+        const part = Math.round(attributes._piece.getX(index.getX(i)));
+        if (part >= 1 && part <= 3) continue;
+        kept.push(index.getX(i), index.getX(i + 1), index.getX(i + 2));
+      }
+      o.geometry = o.geometry.clone();
+      o.geometry.setIndex(kept);
+    }
     o.receiveShadow = true;
     if (o.name === 'Cape') {
       o.material.side = THREE.DoubleSide;
@@ -54,6 +66,38 @@ export function cast(file, name, clip = 'Idle', moment = .25) {
 
 const point = bone => bone.getWorldPosition(new THREE.Vector3());
 
+// Both shoulder rolls are painted onto the body, separate from Cape.
+// Change only the material on this copy. The island and the fight share
+// the original garment texture. Keep the gold clasp and the skin.
+export function wrapOf(group, worn) {
+  const cloak = group.getObjectByName('Cape'), bare = { value: !worn };
+  group.traverse(o => {
+    if (!o.isMesh || o === cloak) return;
+    const boy = !!o.geometry.attributes._mantle;
+    if (!boy && !o.name.startsWith('KeeperBody')) return;
+    o.material.customProgramCacheKey = () => boy ? 'summit-mantle' : 'summit-collar';
+    o.material.onBeforeCompile = shader => {
+      shader.uniforms.bare = bare;
+      if (boy) shader.vertexShader = 'attribute float _mantle; varying float collar;\n' +
+        shader.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\ncollar = _mantle;');
+      // Keeper's cloth mask matches the bare shoulders in hero.js.
+      const mask = boy ? 'collar' : 'smoothstep(.38,.5,c.r)*(1.-smoothstep(.16,.26,c.g))*(1.-smoothstep(.18,.30,c.b))';
+      shader.fragmentShader = (boy ? 'varying float collar;\n' : '') + 'uniform bool bare;\n' +
+        shader.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
+          if (bare) {
+            vec3 c = diffuseColor.rgb;
+            diffuseColor.rgb = mix(c, vec3(.17,.14,.18)*(.6+dot(c,vec3(.5,.3,.2))), ${mask});
+          }`);
+    };
+  });
+  function wear(on) {
+    bare.value = !on;
+    if (cloak) cloak.visible = on;
+  }
+  wear(worn);
+  return wear;
+}
+
 // Aim each joint in the seated figure's frame before the figure is placed.
 // The hip, knee and ankle keep the lengths of this person's own legs.
 function aim(bone, child, x, y, z) {
@@ -63,6 +107,29 @@ function aim(bone, child, x, y, z) {
   const parent = bone.parent.getWorldQuaternion(new THREE.Quaternion());
   bone.quaternion.premultiply(parent.clone().invert().multiply(delta).multiply(parent));
   bone.updateMatrixWorld(true);
+}
+
+// Two held arm poses on the same skeleton. Calculate in the actor's own
+// frame, before the actor is placed on the line between the two feet.
+export function giving(file) {
+  const { group, bones } = cast(file, 'hero');
+  const arms = [];
+  for (const [side, sign] of [['Left', 1], ['Right', -1]]) {
+    const arm = bones[side + 'Arm'], elbow = bones[side + 'ForeArm'], hand = bones[side + 'Hand'];
+    if (!arm || !elbow || !hand) continue;
+    aim(arm, elbow, sign * .22, -1, .24);
+    aim(elbow, hand, -sign * .2, -.6, 1);
+    const low = [arm.quaternion.clone(), elbow.quaternion.clone()];
+    aim(arm, elbow, sign * .27, -.32, 1);
+    aim(elbow, hand, -sign * .2, .55, 1);
+    for (const [i, joint] of [arm, elbow].entries()) arms.push({ joint, from: low[i], to: joint.quaternion.clone() });
+  }
+  group.rotation.y = 1.34;
+  const wear = wrapOf(group, true);
+  return { group, pose(lift, worn) {
+    for (const { joint, from, to } of arms) joint.quaternion.slerpQuaternions(from, to, lift);
+    wear(worn);
+  } };
 }
 
 export function resting(file, name, { facing = 0, glance = 0, kneel = false, support = false } = {}) {

@@ -625,7 +625,7 @@ import { eyeFor } from '../src/view/stages/isle/camera.js';
 import { crossing, grille, vista } from '../src/view/stages/summit/bridge.js';
 import { campShot } from '../src/view/stages/summit/cast.js';
 import { frameMorning, dawnCut } from '../src/view/stages/summit/landscape.js';
-import { pairFor, framePair } from '../src/view/stages/summit/pair.js';
+import { pairFor, framePair, flight, handover } from '../src/view/stages/summit/pair.js';
 import { bridgeBeacons, leadOf, squareFires } from '../src/view/stages/summit/stone.js';
 import { Box3, Group, Vector3 } from 'three';
 
@@ -689,6 +689,55 @@ test('summitView the open grille clears the central aisle from either side', () 
   assert.ok(raised.y > 3 && raised.x - 4 * raised.scale - .075 > 5.4);
 });
 
+test('summitView keeps the cloak on Tavi through the four names and cuts on the question', () => {
+  const view = handover();
+  // Actual C7 fast input: fourth action at 244, simulation dawn at 484.
+  function show(t, cue) {
+    const dawn = t >= 484;
+    view.spoken(cue);
+    return view.frame({ stepName: dawn ? 'dawn' : 'let',
+      story: { n: 4, age: t - (dawn ? 484 : 244), speech: dawn ? 633 : 708 } });
+  }
+  assert.equal(show(244, 'letHammer').echo, 0);
+  assert.equal(show(330, 'letHammer').cloth, 0);
+  assert.equal(show(484, 'letDawn').echo, 1);
+  assert.equal(show(580, 'letFlame').echo, 2);
+  assert.equal(show(760, 'letSpear').echo, 3);
+  assert.equal(show(945, 'letSpear').cloth, 0);
+  assert.equal(show(946, 'letCloak').cloth, 0);
+  const held = show(1024, 'letCloak');
+  assert.equal(held.cloth, 78);
+  assert.deepEqual(show(1024), held);
+  assert.equal(show(1103, 'letCloak').cloth, 157);
+  assert.equal(show(1104, 'dawnFunny'), null);
+  assert.equal(show(1105), null);
+  assert.equal(show(1321, 'dawnLantern'), null);
+  view.reset();
+  assert.equal(show(484, 'dawnLantern'), null);
+  view.reset();
+  show(330, 'letHammer');
+  view.skip();
+  assert.equal(show(484), null);
+  view.reset();
+  // No captions on a late view: the saved debt alone bounds the shot.
+  assert.equal(show(484).cloth, 0);
+  assert.equal(show(1030).cloth, 78);
+  assert.equal(show(1117), null);
+  view.reset();
+  assert.equal(view.frame({ stepName: 'let', story: { n: 4, age: 51 } }).cloth, 51);
+  assert.equal(view.frame({ stepName: 'dawn', story: { n: 4, age: 0 } }), null);
+});
+
+test('summitView Flick crosses above the two faces and reaches the cage', () => {
+  const belt = flight(0), cage = flight(200);
+  assert.ok(belt.y < 1 && belt.x < .3 && flight(46).y > 1.9);
+  for (let t = 148; t <= 172; t++) {
+    const p = flight(t);
+    assert.ok(p.y > 2.2 && p.z > .98 && p.size > .6);
+  }
+  assert.ok(Math.hypot(cage.x - 2.28, cage.y - .94, cage.z - .83) < .001);
+});
+
 test('summitView Orrin stays through the joke and leaves only on the actual reply', () => {
   const cut = dawnCut();
   cut.spoken('letCloak');
@@ -720,7 +769,7 @@ test('summitView dawn keeps the landing, lantern and broken blade in the picture
     camera.fov = shot.lens;
     camera.updateProjectionMatrix();
     camera.updateMatrixWorld();
-    for (const [x, d] of [[1.04, 5.12], [1.61, 4.78], [-.07, 5.48], [-1.15, 4.82], [-1.34, 4.67],
+    for (const [x, d] of [[1.04, 5.12], [1.61, 4.78], [-.07, 5.48], [-1.05, 4.82], [-1.34, 4.67],
       [-.32, 4.16], [-.69, 4.04]]) {
       const p = new Vector3(x, 18, -57.7 + d);
       assert.equal(LEVELS.summit.land(x, p.z), 18);
@@ -740,6 +789,10 @@ test('summitView dawn keeps the landing, lantern and broken blade in the picture
       new Vector3(x, 19, -57.7 + d).project(camera));
     for (const face of faces) assert.ok(Math.abs(face.x) < .85 && Math.abs(face.y) < .5);
     assert.ok(faces[2].x > faces[1].x + .1 && faces[1].x > faces[0].x + .1);
+    const hem = new Vector3(1.61, 18, -57.7 + 4.78).project(camera);
+    assert.ok(hem.x > -.91 && hem.y > -.5);
+    const shore = new Vector3(0, 11, -57.7 + 84).project(camera);
+    assert.ok((shore.x - faces[2].x) * w / 2 > 42);
   }
 });
 
