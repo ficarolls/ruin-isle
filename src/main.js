@@ -390,9 +390,10 @@ function hud(real) {
   if (keeper) feedFires();
   const message = summitPrompt(run, device, run.buffer === heldPowerBuffer);
   screens.power(run, keeper && promptNow(), message?.action);
+  const finale = ending(run);
+  ui.hud.classList.toggle('evening', !!finale);
   if (message || !summitBanner.hidden) {
     summitBanner.hidden = !message;
-    const finale = ending(run);
     const card = finale?.step === 'credits' ? creditAt(finale.story.age ?? 0) : null;
     const text = card ? [card.heading, card.names].filter(Boolean).join('\n') : message?.text ?? '';
     summitBanner.classList.toggle('roll-card', !!card);

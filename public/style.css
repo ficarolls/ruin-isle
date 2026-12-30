@@ -522,6 +522,9 @@ body:not([data-state="playing"]) #flight-title { display: none; }
   font:700 clamp(18px,2.1vw,28px)/1.2 Almendra,serif; pointer-events:none; }
 #summit-prompt::after { content:""; position:absolute; inset:auto 0 0; height:3px; background:#ffce79;
   transform:scaleX(var(--held,0)); transform-origin:left; }
+/* Skip stays usable even with the combat HUD put away. */
+#hud.evening :is(#hearts, #fires) { visibility: hidden; }
+#caption:is([data-cue="dawnAgain"], [data-cue="dawnPrettier"]) #caption-who { display: none; }
 #summit-prompt.roll-card {
   white-space:pre-line; opacity:var(--shown,1); top:18%;
   background:transparent; color:#fff4d5; max-width:90%;

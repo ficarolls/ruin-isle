@@ -1,14 +1,14 @@
 // The real island keeps updating behind the dinner shot.
 import * as THREE from 'three';
 import { TINT } from '../isle/hearth/blocks.js';
-import { SQUARE, PAVING, HOUSES } from '../../../levels/isle/hearth/village.js';
-import { GROUND } from '../../../levels/isle/hearth/base.js';
+import { SQUARE, PAVING } from '../../../levels/isle/hearth/village.js';
+import { backcloth, boards, setting } from './evening-set.js';
 import { cast, resting, wrapOf, dressAtDawn } from './cast.js';
 import { cues, ending, vista } from './closing.js';
 import { chairs, dinnerCamera } from './chairs.js';
 
 const { PI, sin } = Math;
-const { x: X, z: Z } = SQUARE, Y = PAVING.y + .018;
+const { x: X, z: Z } = SQUARE, Y = PAVING.steps.at(-1).y + .012;
 const at = (parent, object, x, y, z) => {
   object.position.set(x, y, z);
   parent.add(object);
@@ -21,11 +21,16 @@ function joint(group, suffix) {
 }
 function gaze(group) {
   const bone = joint(group, 'Head'), base = bone?.quaternion.clone();
+  const local = new THREE.Quaternion(), turn = new THREE.Quaternion(), actor = new THREE.Quaternion();
+  const rotation = new THREE.Euler(0, 0, 0, 'YXZ');
   return (yaw, nod) => {
     if (!bone) return;
     bone.quaternion.copy(base);
-    bone.rotateY(yaw);
-    bone.rotateX(nod);
+    // Mixamo's head axes differ between rigs. Turn in the sitting
+    // actor's frame, around the neck, without tilting the whole torso.
+    bone.parent.getWorldQuaternion(local).invert().multiply(group.getWorldQuaternion(actor));
+    turn.setFromEuler(rotation.set(nod, yaw, 0, 'YXZ'));
+    bone.quaternion.premultiply(turn.premultiply(local).multiply(local.invert()));
   };
 }
 
@@ -74,50 +79,26 @@ async function build(parent, home, files, seats, breathe) {
   const wood = new THREE.MeshStandardMaterial({ color: 0x854030, roughness: .95 });
   const brass = new THREE.MeshStandardMaterial({ color: 0xe9ac51, roughness: .48 });
   const glaze = new THREE.MeshStandardMaterial({ color: 0x419695, roughness: .44 });
-  const night = new THREE.MeshBasicMaterial({ color: 0x09081b, side: THREE.BackSide, fog: false });
-  const amber = new THREE.MeshBasicMaterial({ color: 0xffcc65 });
-  const heart = new THREE.MeshBasicMaterial({ color: 0xfff9ca });
+  const night = new THREE.MeshBasicMaterial({ color: 0x182443, side: THREE.BackSide, fog: false });
+  const heart = new THREE.MeshBasicMaterial({ color: new THREE.Color(5, 3.1, 1.28) });
   const cylinder = new THREE.CylinderGeometry(1, 1, 1, 20);
   const bead = new THREE.IcosahedronGeometry(1, 1);
-  const plank = new THREE.BoxGeometry();
   const lip = new THREE.TorusGeometry(1, .12, 6, 18);
   function shape(root, geo, mat, x, y, z, w, h = w, d = w) {
     const o = at(root, new THREE.Mesh(geo, mat), x, y, z);
     o.scale.set(w, h, d);
     return o;
   }
-  function dome(group) {
-    shape(group, new THREE.SphereGeometry(42, 24, 12), night, 0, 0, 0);
-  }
-  // Same square, fire ring, frontages and tower as the real village.
-  // The streamed people and the three default stone figures never share this shot.
-  dome(room);
-  at(room, square(home), -X, -Y, -Z);
-  for (const h of HOUSES) {
-    const face = at(room, new THREE.Group(), h.x - X, GROUND + h.plinth - Y, h.z - Z);
-    face.rotation.y = h.yaw;
-    for (const side of [-1, 1]) shape(face, plank, amber, side * h.w * .29, 1.63, h.d / 2 + .06, .72, .96, .08);
-  }
-  // The warm-up draws the hidden parents of each mesh. Both inserts and
-  // the lantern must have the same light counts then and during play.
-  const warmth = at(parent, new THREE.PointLight(0xff9947, 27, 10), -.68, 2.29, 5.2);
-  const dusk = new THREE.HemisphereLight(0xffdfc6, 0x785879, 1.35);
+  // The front row sits on the lowest step of the amphitheatre.
+  if (files.hearth) backcloth(room, home, files.hearth, new THREE.Vector3(X, Y, Z));
+  else at(room, square(home), -X, -Y, -Z);
+  const warmth = at(parent, new THREE.PointLight(0xffc47b, 16, 8), -.21, 2.46, 5.67);
+  const dusk = new THREE.HemisphereLight(0xadc9ff, 0x65527f, 1.28);
   parent.add(dusk);
-  function flame(root, x, y, z, scale) {
-    const body = at(root, new THREE.Group(), x, y, z);
-    shape(body, bead, amber, 0, .09, 0, .067, .105, .065);
-    const tip = shape(body, new THREE.ConeGeometry(.057, .167, 7), amber, .018, .22, 0, 1);
-    tip.rotation.z = -.25;
-    shape(body, bead, heart, .008, .063, .029, .038, .063, .039);
-    body.scale.setScalar(scale);
-    return body;
-  }
-  const hearth = flame(room, 0, .41, 0, 5.6);
-  // Low table. A shared rail under the individual bowls, below the chins.
-  const table = at(room, new THREE.Group(), 0, 0, 4.65);
-  for (let i = -1; i <= 1; i++) shape(table, plank, wood, 0, .285, i * .258, 2.47, .083, .25);
-  for (const x of [-.95, .95]) shape(table, plank, wood, x, .125, 0, .126, .25, .66);
-  const actors = new Map(), lights = new Map();
+  const table = at(room, new THREE.Mesh(boards(1), wood), 0, 0, 4.65);
+  table.name = 'Supper table';
+  const service = setting(room, wood, brass, seats.length + 2);
+  const actors = new Map();
   for (const id of ['keeper', 'hero', ...seats.map(s => s.name)]) {
     await breathe();
     const key = id === 'odd' ? 'granny' : id;
@@ -126,16 +107,6 @@ async function build(parent, home, files, seats, breathe) {
     actor.name = 'At table ' + id;
     room.add(actor);
     actors.set(id, actor);
-    const bowl = new THREE.Group();
-    bowl.name = 'Own fire ' + id;
-    room.add(bowl);
-    const guest = id !== 'hero' && id !== 'keeper';
-    if (guest) shape(bowl, cylinder, wood, 0, -.15, 0, .15, .30);
-    shape(bowl, cylinder, brass, 0, .034, 0, .115, .068);
-    shape(bowl, lip, brass, 0, .07, 0, .11).rotation.x = PI / 2;
-    const wick = flame(bowl, 0, .074, 0, .85);
-    wick.name = 'Wick ' + id;
-    lights.set(id, { bowl, wick });
   }
   const teacher = actors.get('keeper'), tavi = actors.get('hero');
   wrapOf(tavi, false);
@@ -147,20 +118,28 @@ async function build(parent, home, files, seats, breathe) {
   const hand = joint(teacher, 'RightHand');
   const grip = hand ? teacher.worldToLocal(hand.getWorldPosition(new THREE.Vector3())) :
     new THREE.Vector3(-.28, .49, .37);
-  cup.position.copy(grip).add(new THREE.Vector3(-.106, .054, .055));
+  cup.position.copy(grip).add(new THREE.Vector3(-.108, .019, .029));
   teacher.add(cup);
   shape(cup, cylinder, glaze, 0, 0, 0, .093, .176);
   shape(cup, lip, brass, 0, .088, 0, .094).rotation.x = PI / 2;
-  shape(cup, lip, glaze, .1, -.005, 0, .052, .062, .052);
+  // The inner edge of the handle passes through the curled hand.
+  shape(cup, lip, glaze, .115, -.015, -.008, .062, .069, .062).rotation.y = .25;
 
   // An insert of the same table. Only the empty shell and its hinge, no
   // Flick mesh, portrait or second flame anywhere in this isolated picture.
-  dome(dark);
-  for (let j = -4; j <= 4; j++) shape(dark, plank, wood, 0, -.05, .258 * j, 2.47, .1, .25);
+  shape(dark, new THREE.SphereGeometry(9, 16, 8), night, 0, 0, 0);
+  at(dark, new THREE.Mesh(boards(4), wood), 0, -.327, 0);
   await breathe();
   const lamp = protect(cast(files.lantern, 'lantern', 'DoorOpen', .995).group);
   lamp.rotation.y = .32;
-  lamp.scale.setScalar(.67);
+  // The source includes its actual .28 m height. Keep one physical size
+  // on the tabletop and for the insert, and aim the eye at its doorway.
+  lamp.scale.setScalar(1.38);
+  lamp.traverse(o => {
+    if (!o.isMesh) return;
+    o.material.metalness = .28;
+    o.material.roughness = .53;
+  });
   const pane = lamp.getObjectByName('LanternPane');
   if (pane) pane.visible = false;
   // One physical lamp across the cut. The two shots cannot own copies.
@@ -168,20 +147,38 @@ async function build(parent, home, files, seats, breathe) {
   const socket = lamp.getObjectByName('LanternSeat');
   const seed = socket ? parent.worldToLocal(socket.getWorldPosition(new THREE.Vector3())) :
     new THREE.Vector3(0, .24, 0);
-  const spark = shape(dark, bead, heart, seed.x, seed.y, seed.z, .009);
+  const spark = shape(dark, bead, heart, seed.x, seed.y, seed.z, .011);
+  const glint = shape(dark, new THREE.PlaneGeometry(.145, .145),
+    new THREE.ShaderMaterial({
+      transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
+      uniforms: { heat: { value: 0 } },
+      vertexShader: `varying vec2 delta;
+        void main() {
+          delta = uv * 2. - 1.;
+          vec4 eye = modelViewMatrix * vec4(0., 0., 0., 1.);
+          gl_Position = projectionMatrix * (eye + vec4(position.xy, 0., 0.));
+        }`,
+      fragmentShader: `varying vec2 delta;
+        uniform float heat;
+        void main() {
+          float light = pow(max(0., 1. - length(delta)), 3.);
+          gl_FragColor = vec4(1., .46, .08, light * heat);
+        }`
+    }), seed.x, seed.y, seed.z, 1);
   const ember = at(parent, new THREE.PointLight(0xffad3f, 0, .68), seed.x, seed.y, seed.z);
   const rim = at(parent, new THREE.DirectionalLight(0xb1cbff, 0), 2, 3, -2);
   parent.add(rim.target);
   let places;
   function seat(friends) {
     places = chairs(seats, friends);
-    for (const [id, actor] of actors) actor.visible = lights.get(id).bowl.visible = false;
-    for (const [id, x, z, bx, bz] of places) {
-      const actor = actors.get(id), { bowl } = lights.get(id);
-      actor.visible = bowl.visible = true;
+    service.set(places);
+    for (const actor of actors.values()) actor.visible = false;
+    for (const [id, x, z] of places) {
+      const actor = actors.get(id);
+      actor.visible = true;
       actor.position.set(x, 0, z);
-      actor.rotation.y = Math.atan2(-.54 * x, 5.2 - z);
-      bowl.position.set(bx, Math.abs(x) > 1 ? .30 : .327, bz);
+      actor.rotation.y = id === 'keeper' ? .39 : id === 'hero' ? -.39 :
+        Math.atan2(-x, Math.max(.44, 5.65 - z));
     }
   }
   function compose(rig, age, plan, calm) {
@@ -189,40 +186,35 @@ async function build(parent, home, files, seats, breathe) {
     const t = calm ? 0 : age / 60, wave = sin(t * 4);
     room.visible = !plan.dark;
     dark.visible = plan.dark;
-    rim.intensity = plan.dark ? .81 : 0;
-    dusk.intensity = plan.dark ? .36 : 1.35;
-    dusk.color.setHex(plan.dark ? 0xc6cbff : 0xffdfc6);
+    rim.intensity = plan.dark ? 2.35 : 1.32;
+    dusk.intensity = plan.dark ? 1.06 : 1.28;
     if (!plan.dark) {
       ember.intensity = 0;
-      lamp.position.set(.92, .327, 4.79);
-      lamp.scale.setScalar(.36);
-      look(plan.glance * .48, .055);
-      answer(-.19, plan.nod * .17);
-      ask(-.13, .08 * (1 - plan.glance));
-      warmth.intensity = 27 + 1.2 * wave;
-      hearth.rotation.z = wave * .073;
-      for (const [i, [id]] of places.entries()) {
-        const w = lights.get(id).wick;
-        w.rotation.z = sin(t * 5 + i) * .16;
-        w.scale.y = .89 + .1 * sin(t * 9 + i);
-      }
+      lamp.position.set(.02, .327, 4.84);
+      look(.11 + plan.glance * .73, .066 + plan.glance * .065);
+      answer(-.48 - plan.glance * .24, -.11 + plan.nod * .24);
+      ask(-.18, .08 * (1 - plan.glance));
+      warmth.position.set(-.21, 2.46, 5.67);
+      warmth.intensity = 15.6 + .8 * wave;
+      service.burn(places, t);
       const view = dinnerCamera(places, camera.aspect);
       shot.at.set(X + view.x + .09 * sin(t * .35), Y + view.y, Z + view.z);
-      shot.to.set(X + view.x, Y + .63, Z + 4);
+      shot.to.set(X + view.x, Y + view.aim, Z + view.centre);
       shot.lens = view.lens;
     } else {
-      warmth.intensity = 0;
+      warmth.position.set(.47, .64, .6);
+      warmth.intensity = .9;
       lamp.position.set(0, 0, 0);
-      lamp.scale.setScalar(.67);
-      spark.visible = plan.lit;
+      spark.visible = glint.visible = plan.lit;
       const breath = calm ? 1 : 1 + .14 * sin(plan.since / 19);
-      spark.scale.setScalar(.009 * breath * (1 - plan.dim));
-      ember.intensity = plan.lit ? .012 * breath * (1 - plan.dim) : 0;
+      spark.scale.setScalar(.011 * breath * (1 - plan.dim));
+      glint.material.uniforms.heat.value = .68 * breath * (1 - plan.dim);
+      ember.intensity = plan.lit ? .045 * breath * (1 - plan.dim) : 0;
       // On a restored last answer the original 720 ticks still run.
       // Drift out to reveal the table rim, without replaying the gathering.
       const drift = calm ? 0 : THREE.MathUtils.smoothstep(plan.since, 96, 670);
-      shot.at.set(X + .12 + .25 * drift, Y + .39 + .16 * drift, Z + (narrow ? 1.54 : 1.21) + .43 * drift);
-      shot.to.set(X, Y + .28, Z);
+      shot.at.set(X + .14 + .15 * drift, Y + .31 + .095 * drift, Z + (narrow ? 1.02 : .96) + .31 * drift);
+      shot.to.set(X, Y + .16, Z);
       shot.lens = narrow ? 52 : 44;
     }
     shot.on = 1;

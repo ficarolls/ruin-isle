@@ -80,8 +80,15 @@ export function vista(rig, age, calm, fire) {
   const t = calm ? .52 : ease(age / 600);
   // From above the square towards the south landing and the returning fire.
   shot.at.set(-21 + 46 * t, 29 + 31 * t, -208 + 82 * t);
-  shot.to.set(fire.x * t, 3 + ((fire.y ?? 46) - 3) * t, -165 + (fire.z + 165) * t);
   shot.lens = portrait ? 65 : 44;
+  // Bank out over the water. Keep the tall column to the right of the
+  // centre titles, including the still view used with reduced motion.
+  const toward = Math.atan2(fire.x - shot.at.x, fire.z - shot.at.z);
+  const side = Math.atan(.89 * Math.min(camera.aspect, 1.8) * Math.tan(shot.lens * Math.PI / 360));
+  const yaw = .46 + (toward + side - .46) * ease(t * 1.7);
+  const distance = 48 + 69 * t;
+  shot.to.set(shot.at.x + Math.sin(yaw) * distance, 3 + ((fire.y ?? 46) - 3) * t,
+    shot.at.z + Math.cos(yaw) * distance);
   shot.free = true;
   shot.on = 1;
 }

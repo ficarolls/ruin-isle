@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { BoxGeometry, Group, Mesh, PerspectiveCamera, Vector3 } from 'three';
+import { BoxGeometry, Group, Matrix4, Mesh, PerspectiveCamera, Vector3 } from 'three';
 import { LEVELS } from '../src/levels/index.js';
 import { floor as ground } from '../src/levels/ground.js';
 import { createCamera } from '../src/camera.js';
@@ -36,11 +36,11 @@ for (const friends of sets) {
     }
     for (const [width, height] of [[390, 844], [1280, 720]]) {
       const aspect = width / height;
-      const { x, y, z, lens } = dinnerCamera(places, aspect);
+      const { x, y, z, lens, aim, centre } = dinnerCamera(places, aspect);
       const cam = new PerspectiveCamera(lens, aspect, .01, 150);
       for (const sway of [-.09, 0, .09]) {
         cam.position.set(x + sway, y, z);
-        cam.lookAt(x, .63, 4);
+        cam.lookAt(x, aim, centre);
         cam.updateMatrixWorld();
         const project = (px, py, pz) => new Vector3(px, py, pz).project(cam);
         const centres = new Map(), lights = new Map();
@@ -169,7 +169,19 @@ test('one table and one lamp survive a late island, Skip, free and a second visi
     for (const key of ['hero', 'keeper', ...names]) {
       const here = key === 'hero' || key === 'keeper' || friends[key] === 'helped';
       assert.equal(room.getObjectByName('At table ' + key).visible, here);
-      assert.equal(room.getObjectByName('Own fire ' + key).visible, here);
+    }
+    const places = chairs(seats, friends);
+    const cups = room.getObjectByName('Fire cups'), flames = room.getObjectByName('Supper flames');
+    assert.equal(cups.count, places.length);
+    assert.equal(flames.count, places.length + 3);
+    for (const [i, [id,,, x, z]] of places.entries()) {
+      const cup = new Matrix4(), flame = new Matrix4();
+      cups.getMatrixAt(i, cup);
+      flames.getMatrixAt(i + 3, flame);
+      for (const m of [cup, flame]) {
+        assert.ok(Math.hypot(m.elements[12] - x, m.elements[14] - z) < .001, 'own fire for ' + id);
+      }
+      assert.ok(flame.elements[13] > cup.elements[13], 'wick above cup for ' + id);
     }
     home.add(new Group());
     shot.spoken(run, 'dawnAgain');
