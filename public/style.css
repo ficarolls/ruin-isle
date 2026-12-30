@@ -107,7 +107,8 @@ body:not([data-device="touch"]) #boss:not([hidden]) ~ #hint { bottom: calc(var(-
 [data-device="touch"] #hint { bottom: auto; top: 22%; width: max-content; max-width: calc(100vw - 24px); white-space: normal; text-align: center; }
 /* ---- the spoken line: who speaks in their own colour, what they say beneath. No box: a soft dark pool under the words
    keeps them readable over fire and over the night. It stands clear of the hint, the Dawn, the boss bar and the thumbs. */
-#caption { --voice: #fff4dc; position: absolute; z-index: 3; left: 50%; bottom: calc(var(--bottom) + 52px); translate: -50% 0; width: max-content; max-width: min(720px, calc(100vw - 32px)); display: grid; justify-items: center; gap: 5px; padding: 18px 56px 20px; text-align: center; color: #fff4dc; pointer-events: none; opacity: 0; visibility: hidden; transition: opacity 420ms ease-in, visibility 0s 420ms;
+#game { --caption-fade: 420ms; }
+#caption { --voice: #fff4dc; position: absolute; z-index: 3; left: 50%; bottom: calc(var(--bottom) + 52px); translate: -50% 0; width: max-content; max-width: min(720px, calc(100vw - 32px)); display: grid; justify-items: center; gap: 5px; padding: 18px 56px 20px; text-align: center; color: #fff4dc; pointer-events: none; opacity: 0; visibility: hidden; transition: opacity var(--caption-fade) ease-in, visibility 0s var(--caption-fade);
   background: radial-gradient(closest-side, #0a0912c0, #0a091294 38%, #0a091247 72%, #0a091200); text-shadow: 0 1px 2px #0a0912, 0 0 16px #0a0912d9; }
 /* The first launch's one line while the opening waits for a press (main.js begin): the caption's place and letters, breathing. */
 #begin { position: absolute; z-index: 3; left: 50%; bottom: calc(var(--bottom) + 52px); translate: -50% 0; margin: 0; padding: 18px 56px 20px; font: 500 clamp(23px, 2vw, 34px)/1.28 Alegreya, system-ui, sans-serif; color: #fff4dc; letter-spacing: .02em; white-space: nowrap; pointer-events: auto; cursor: pointer; background: radial-gradient(closest-side, #0a0912c0, #0a091266 60%, #0a091200); text-shadow: 0 1px 12px #000c; animation: begin 2600ms ease-in-out infinite; }
@@ -143,7 +144,9 @@ body:not([data-device="touch"]):has(#hud:not([hidden]) #power:not([hidden])) #ca
 /* With a boss bar the line sits right on it, under the hero's feet; a lesson gives way and waits, the Dawn stands above. */
 body:not([data-device="touch"]):not(.held):has(#hud:not([hidden]) #boss:not([hidden])) #caption { bottom: calc(var(--bottom) + 42px); }
 body:not([data-device="touch"]):has(#caption.on) #boss:not([hidden]) ~ #hint { visibility: hidden; }
-body:not([data-device="touch"]):has(#caption.on) #boss:not([hidden]) ~ #power { visibility: hidden; }
+/* Hide the key immediately. Bring it back when the fading line has cleared its place. */
+body:not([data-device="touch"]) #boss:not([hidden]) ~ #power { transition: visibility 0s var(--caption-fade); }
+body:not([data-device="touch"]):has(#caption.on) #boss:not([hidden]) ~ #power { visibility: hidden; transition: none; }
 /* A scene's bars: the line sits low, over the lower bar. */
 .scene #caption { bottom: max(4px, calc(9vh - 52px)); }
 /* A tall phone: above the thumbs, across the screen. */
