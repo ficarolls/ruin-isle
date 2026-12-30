@@ -63,7 +63,28 @@ function wave(run, events, second) {
   setup(run, events);
   if (second) events.push({ type: 'say', line: 'kingDown', always: true });
 }
-export function fight(run, events) {
+// Choices stop gravity. A last blow can win in mid-air, or a body can
+// push the hero off the slab before the next tick starts his fall.
+function landForChoice(run, boss, next, land) {
+  const h = run.hero;
+  if (!h.air && h.state !== 'fallen' && land(h.x, h.z) === h.y) return;
+  const [back, front] = bars[run.stepName], radius = run.tuning.hero.radius;
+  const z = at[next], y = land(0, z);
+  const clear = p => Math.hypot(p.x - boss.x, p.z - boss.z) >= boss.radius + radius;
+  const safe = h.safe;
+  const here = safe?.support === 0 && safe.y === y && land(safe.x, safe.z) === y &&
+    safe.z > back.z + back.hz + radius && safe.z < front.z - front.hz - radius && clear(safe);
+  // The normal Continue point may itself be occupied by the kneeling boss.
+  const point = here ? safe : { x: 0, z, y, support: 0 };
+  if (!clear(point)) point.x = boss.x > 0 ? -3 : 3;
+  Object.assign(h, { x: point.x, y, z: point.z, px: point.x, py: y, pz: point.z, safe: point, on: 0, top: y,
+    vx: 0, vy: 0, vz: 0, ramp: 0, haste: 0, roll: false, air: 0, leap: false, airDash: false, juggle: null, airCount: 0,
+    cloak: 0, glideSpeed: 0, folded: false, cloakAuto: false, warp: run.tick });
+  delete h.closedAt;
+  delete h.autoPress;
+}
+
+export function fight(run, events, land) {
   const e = run.enemies.find(e => e.guardian);
   if (e?.guard === 'halden') partBodies(run, e);
   if (e?.guard === 'king' && (e.state !== 'tell' || run.status !== 'play')) e.airy = false;
@@ -86,7 +107,9 @@ export function fight(run, events) {
     events.push({ type: 'say', line: 'teacherAgain', always: true });
   }
   if (e?.state === 'awake' && !run.marks.length) {
-    advance(run, name === 'king' ? 'lantern' : 'let', events);
+    const next = name === 'king' ? 'lantern' : 'let';
+    landForChoice(run, e, next, land);
+    advance(run, next, events);
     // Choice ticks bypass the combat clock, including its hit-stop countdown.
     run.freeze = 0;
     Object.assign(run.hero, { state: 'move', stateTick: 0, move: null, finishId: null });

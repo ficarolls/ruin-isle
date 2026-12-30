@@ -10,6 +10,11 @@ import { harm } from '../src/harm.js';
 import { answerHelp, keepIsle, talePhase } from '../src/story.js';
 import { nameFall } from '../src/app/book.js';
 import { FIGHTS, kingAtRange } from '../src/lab/fights.js';
+import { Vector3 } from 'three';
+import { createCamera } from '../src/camera.js';
+import { LEVELS } from '../src/levels/index.js';
+import { eyeFor } from '../src/view/stages/isle/camera.js';
+import { vista } from '../src/view/stages/summit/bridge.js';
 import { frames, STANCE } from '../src/levels/summit/teacher.js';
 
 const duel = (name = 'halden') => FIGHTS['summit-' + name].setup({ seed: 7 });
@@ -491,4 +496,104 @@ test('Only two completed counters in the second part prompt one hammer, with a f
   until(r, r.tick + 1);
   assert.equal(e.state, 'shift');
   assert.ok(!e.answered && !e.parries);
+});
+
+test('a victory on the rim lands the hero before the lantern or the gifts', () => {
+  let inspector;
+  const tick = (r, input) => {
+    const events = step(r, input);
+    inspector.look(events);
+    assert.ok(!events.some(e => ['land', 'back', 'hurt', 'fell'].includes(e.type)));
+  };
+  const hold = r => {
+    tick(r);
+    for (let i = 0; i < 60; i++) tick(r, { power: !i, powerHeld: true });
+  };
+  for (const guard of ['king', 'halden']) for (const pose of ['standing', 'jump', 'fall', 'occupied', 'outside']) {
+    const r = duel(guard), [g] = r.enemies, h = r.hero, king = guard === 'king';
+    const x = king ? 15.38 : 13.38, z = king ? 2 : -53.9, y = king ? 0 : 18;
+    const standing = pose === 'standing', jump = pose === 'jump';
+    const safe = { x: x - 2, y, z, support: 0 };
+    Object.assign(h, { hearts: 1, x: standing ? safe.x : x, z, y: y + (standing ? 0 : jump ? 1 : -.3),
+      air: standing ? 0 : 2, vy: standing ? 0 : jump ? 3 : -3, safe });
+    if (pose === 'occupied') Object.assign(g, { x: safe.x, z: safe.z });
+    if (!standing) Object.assign(h, { vx: 4, vz: -1, airDash: true, leap: true, glideSpeed: 5 });
+    if (pose === 'outside') h.safe = { x: 0, z: king ? 19 : -50, y, support: 0 };
+    if (pose === 'outside') Object.assign(g, { x: 0, z: king ? 3 : -53 });
+    const rig = createCamera();
+    rig.resize(390, 844);
+    rig.place(eyeFor(LEVELS.summit, [{ vista }]), LEVELS.summit.land);
+    rig.reset(h);
+    rig.update(r, h.x, h.y, h.z, 1 / 60, false);
+    g.part = 2;
+    harm(r, g, { amount: 1e6, by: 'hero', way: 'blow', move: 'dawn' }, []);
+    assert.equal(g.state, 'awake');
+    const charge = r.charge, powers = { ...r.powers }, warp = h.warp;
+    inspector = createInspector(r);
+    tick(r);
+    assert.equal(r.stepName, king ? 'lantern' : 'let');
+    assert.equal(h.air, 0, guard + ' ' + pose);
+    assert.equal(h.on, 0);
+    assert.equal(h.y, y);
+    assert.equal(LEVELS.summit.land(h.x, h.z), h.y);
+    rig.update(r, h.x, h.y, h.z, 1 / 60, false);
+    rig.camera.updateMatrixWorld();
+    const chest = new Vector3(h.x, h.y + 1, h.z).project(rig.camera);
+    assert.ok(Math.abs(chest.x) < .8 && Math.abs(chest.y) < .8 && Math.abs(chest.z) < 1, pose);
+    assert.equal(h.hearts, 1);
+    assert.equal(r.charge, charge);
+    assert.deepEqual(r.powers, powers);
+    assert.equal(r.story.n, 0);
+    assert.ok(Math.hypot(h.x - g.x, h.z - g.z) >= g.radius + r.tuning.hero.radius);
+    assert.deepEqual([h.px, h.py, h.pz], [h.x, h.y, h.z]);
+    assert.equal(h.warp, standing ? warp : r.tick);
+    assert.deepEqual([h.vx, h.vy, h.vz, h.glideSpeed, h.airDash, h.leap, h.cloak], [0, 0, 0, 0, false, false, 0]);
+    if (pose === 'outside') assert.equal(h.z, king ? 3 : -53);
+    else if (pose !== 'occupied') assert.deepEqual([h.x, h.z], [safe.x, safe.z]);
+    const loaded = reload(r);
+    assert.equal(loaded.stepName, r.stepName);
+    assert.equal(loaded.hero.air, 0);
+    assert.equal(loaded.hero.hearts, 9);
+    assert.equal(LEVELS.summit.land(loaded.hero.x, loaded.hero.z), loaded.hero.y);
+    hold(r);
+    if (king) {
+      assert.equal(r.stepName, 'crown');
+      if (jump) for (let i = 0; i < 840; i++) tick(r);
+      else hold(r);
+      assert.equal(r.stepName, 'ascent');
+      const before = h.z;
+      for (let i = 0; i < 10; i++) tick(r, { z: -1 });
+      assert.ok(h.z < before);
+      for (let i = 0; i < 180; i++) tick(r);
+      assert.equal(r.stepName, 'ascent');
+      assert.equal(r.status, 'play');
+    } else assert.equal(r.story.n, 1);
+    assert.equal(h.hearts, 1);
+    assert.equal(h.air, 0);
+    assert.deepEqual(inspector.faults, []);
+  }
+});
+
+test('a real cut can win after a push off the slab and before the fall', () => {
+  for (const guard of ['king', 'halden']) {
+    const r = duel(guard), [g] = r.enemies, h = r.hero, king = guard === 'king';
+    // A displacement at the end of parts: no support now, air starts on the next hero phase.
+    const x = king ? 15.38 : 13.38, z = king ? 2 : -53.9;
+    Object.assign(h, { x, z, fx: -1, fz: 0, hearts: 1, safe: { x: x - 2, z, y: h.y, support: 0 } });
+    Object.assign(g, { x: x - (king ? 2.55 : 1.55), z, fx: 1, fz: 0, hp: 1, part: 2 });
+    const inspector = createInspector(r);
+    for (let i = 0; i < 6; i++) {
+      const events = step(r, { strike: i === 0 });
+      inspector.look(events);
+      if (i === 4) assert.ok(h.air && !h.warp);
+      if (i === 5) assert.deepEqual(events.filter(e => ['hit', 'awake', 'fightWon'].includes(e.type)).map(e => e.type),
+        ['hit', 'awake', 'fightWon']);
+    }
+    assert.equal(r.stepName, king ? 'lantern' : 'let');
+    assert.equal(h.warp, 6);
+    assert.equal(h.air, 0);
+    assert.equal(h.hearts, 1);
+    assert.equal(LEVELS.summit.land(h.x, h.z), h.y);
+    assert.deepEqual(inspector.faults, []);
+  }
 });
