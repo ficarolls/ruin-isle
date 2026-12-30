@@ -12,7 +12,8 @@ import { choose, createRun, dropPresses, step } from '../src/sim.js';
 import { box, makeGround } from '../src/geometry.js';
 import { LEVELS } from '../src/levels/index.js';
 import { grounds } from '../src/levels/ground.js';
-import { describe } from '../src/lab/look.js';
+import { keepIsle } from '../src/story.js';
+import { describe, keeperOf } from '../src/lab/look.js';
 import { TUNING } from '../src/tuning.js';
 
 const json = value => JSON.parse(JSON.stringify(value));
@@ -477,4 +478,44 @@ test('look tells the Keeper\'s blow, weapon, Dawn charge and the powers left', (
   run.story.powers.hammer = false;
   assert.match(describe(run), /Dawn taken\. Powers left: spear, fire; taken: hammer, dawn\./);
   assert.doesNotMatch(describe(createRun({ step: 'puzzle' })), /Keeper/);
+});
+
+test('look reads Tavi’s fires from v2, including charge and each gift returned', () => {
+  const h = FIGHTS['summit-halden'].setup({ seed: 7 });
+  const checkpoint = json(keepIsle(h));
+  const r = createRun({ checkpoint });
+  assert.equal(keeperOf(r), null);
+  assert.doesNotMatch(describe(r), /Keeper:|Dawn taken/);
+  assert.match(describe(r), /Tavi: Dawn 100%. Powers: spear, flame, hammer, dawn\./);
+  r.charge = .45;
+  assert.match(describe(r), /Tavi: Dawn 45%/);
+  checkpoint.parts.summit.step = 'let';
+  for (const [n, powers] of ['spear, flame, hammer, dawn', 'spear, flame, dawn', 'spear, flame', 'spear', 'none'].entries()) {
+    checkpoint.parts.summit.story.n = n;
+    const text = describe(createRun({ checkpoint: json(checkpoint) }));
+    assert.ok(text.includes(`Tavi: Dawn ${n < 2 ? '0%' : 'unavailable'}. Powers: ${powers}.`), text);
+  }
+});
+
+test('look ignores only the hidden boss during warm-up', t => {
+  const before = globalThis.window;
+  globalThis.window = {};
+  t.after(() => { if (before) globalThis.window = before; else delete globalThis.window; });
+  const game = { run: FIGHTS['summit-halden'].setup({ seed: 7 }), state: 'playing', rig: { yaw: 0 } };
+  createLab(game);
+  const boss = { hidden: true, textContent: 'Halden', querySelector: () => ({ style: { transform: 'scaleX(0.5)' } }),
+    getClientRects: () => [{}], closest: () => null, classList: { contains: () => false } };
+  const { document, getComputedStyle } = globalThis;
+  try {
+    globalThis.document = { querySelectorAll: () => [], getElementById: id => id === 'boss' ? boss : null };
+    globalThis.getComputedStyle = () => ({ visibility: 'visible', opacity: '.004' });
+    assert.doesNotMatch(window.__lab.look(), /Halden bar/);
+    boss.hidden = false;
+    assert.match(window.__lab.look(), /Halden bar 50%/);
+  } finally {
+    if (document) globalThis.document = document;
+    else delete globalThis.document;
+    if (getComputedStyle) globalThis.getComputedStyle = getComputedStyle;
+    else delete globalThis.getComputedStyle;
+  }
 });

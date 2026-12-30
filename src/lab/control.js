@@ -78,7 +78,7 @@ function screenOf(game) {
     headings: seen('h1, h2, h3, h4, h5, h6, [role="heading"]').map(nameOf),
     hints: seen('.hint, #label, [role="status"], [role="alert"]').map(textOf).map(s => s.replace(/\bWASD\b/g, 'W A S D')),
     buttons: seen(buttons).map(el => `${el === document.activeElement ? '[focused] ' : ''}${nameOf(el)}`),
-    boss: visible(boss) ? `${textOf(boss)} bar${Number.isFinite(part) ? ' ' + Math.round(part * 100) + '%' : ''}${boss.classList.contains('open') ? ' (open to attack)' : ''}` : ''
+    boss: !boss?.hidden && visible(boss) ? `${textOf(boss)} bar${Number.isFinite(part) ? ' ' + Math.round(part * 100) + '%' : ''}${boss.classList.contains('open') ? ' (open to attack)' : ''}` : ''
   };
 }
 

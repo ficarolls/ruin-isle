@@ -1,6 +1,6 @@
 import { dashLength, dashPath, dashProtected } from '../sim.js';
 import { levelOf } from '../levels/index.js';
-import { POWERS, arsenalOn, dawnReady, gaitOf } from '../arsenal.js';
+import { FIRE_ROW, POWERS, arsenalOn, dawnReady, firesOf, gaitOf, taviOn } from '../arsenal.js';
 import { PLACES } from '../levels/meadow/land.js';
 import { body, distance, lowBlow, rayDisc, touches } from '../enemies.js';
 import { goalOf } from './places.js';
@@ -108,7 +108,7 @@ function escape(run, mark, yaw, ways, marks) {
 
 /** The Keeper's line: the blow and its phase, the weapon in hand, the Dawn and the powers the Hollow King has left. */
 export function keeperOf(run) {
-  if (!arsenalOn(run)) return null;
+  if (taviOn(run) || !arsenalOn(run)) return null;
   const { hero, story } = run, move = hero.state === 'strike' && hero.move ? hero.move : null;
   return {
     move: move?.name ?? null, phase: move ? hero.strikePhase : null, weapon: move?.weapon ?? hero.weapon ?? 'sword',
@@ -117,7 +117,14 @@ export function keeperOf(run) {
   };
 }
 
-function keeperText(run) {
+function powerText(run) {
+  if (taviOn(run)) {
+    const fires = firesOf(run);
+    const powers = FIRE_ROW.filter((_, i) => fires.burning[i]);
+    const ready = fires.ready[FIRE_ROW.indexOf('dawn')];
+    const dawn = !powers.includes('dawn') ? 'Dawn unavailable' : ready ? 'Dawn 100%' : `Dawn ${Math.min(99, Math.round(fires.dawn * 100))}%`;
+    return [`Tavi: ${dawn}. Powers: ${powers.join(', ') || 'none'}.`];
+  }
   const k = keeperOf(run);
   if (!k) return [];
   const blow = k.move ? `${k.move} (${k.phase}), ` : '';
@@ -176,7 +183,7 @@ export function describe(run, { yaw = 0, state = 'playing', screen = {} } = {}) 
   const heroLine = `Hero: ${hearts}${hero.air ? 'in the air' : 'on the ground'}, ${action}, body faces ${clock(bearing(hero.fx, hero.fz, yaw))} (forward walks to 12). Dash ${hero.dashCooldown ? 'in ' + time(hero.dashCooldown) : 'ready'}.${hero.immune ? ' Immune for ' + time(hero.immune) + '.' : ''}${roll} Haste ${hero.haste.toFixed(2)}.`;
   const goal = goalOf(run);
   const next = goal ? `Next: ${goal.name}, ${where(hero, goal, yaw)}. ${goal.do ?? ''}`.trimEnd() : 'Next: no active goal.';
-  const lines = [title, heroLine, ...isleText(run), ...keeperText(run), ...huntText(run, yaw), next];
+  const lines = [title, heroLine, ...isleText(run), ...powerText(run), ...huntText(run, yaw), next];
   if (run.cards.includes('ward')) lines.push(`Ward Stone: ${hero.ward > tick ? 'ready in ' + time(hero.ward - tick) : 'ready'}.`);
   for (const heart of run.pickups) lines.push(`Heart: ${where(hero, heart, yaw)}, fades in ${time(Math.max(0, heart.until - tick))}.`);
   if (pace !== 1) lines.push(`Slow time: ${Math.round(pace * 100)}% speed. Warning times below use game ticks.`);
