@@ -1,3 +1,5 @@
+import { maxSpeech } from './choice.js';
+
 // A checkpoint always has a real island landing. The summit keeps only durable beats.
 export const landing = { x: -58, z: -249, y: 3.5, support: 0 };
 export const at = {
@@ -16,6 +18,8 @@ export function route(save) {
   if (!s || !Object.hasOwn(at, step) || save.part !== 'hearth' || !save.parts.hearth ||
       p.done || p.anchor || spans(save) !== 4 || (step === 'camp' ? !open(save) : save.tale.phase !== 'temple' || !save.tale.mended) ||
       !Number.isInteger(s.n) || s.n < 0 || s.n > 4 ||
+      s.speech !== undefined && (step !== 'let' && step !== 'dawn' ||
+        !Number.isInteger(s.speech) || s.speech < 0 || s.speech > maxSpeech) ||
       step !== 'let' && s.n !== (['dawn', 'epilogue', 'credits'].includes(step) ? 4 : 0) ||
       !Array.isArray(s.met) || s.met.length > 4 || s.met.some(id => id !== 'alone' && !['odd','pip','dorn','mirel'].includes(id)) ||
       typeof s.introduced !== 'boolean' || typeof s.nib !== 'boolean' || s.nib && save.friends.nib === 'gone' ||

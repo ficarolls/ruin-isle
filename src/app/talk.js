@@ -156,6 +156,7 @@ export function createTalk({ rate = () => 'often', said = {}, captions = null } 
       if (!story) { silence(false); captions.mute = null; captions.reset(); }
       else captions.drop(line => !line.important);
     },
+    drop(names) { captions.drop(line => names.has(line.name), { replies: true }); },
     /** The story lines not yet heard to their end, in order: what a save keeps so a reload says them. */
     owed() { return captions.pending(); },
     get current() { return shown(captions.line, 0); },

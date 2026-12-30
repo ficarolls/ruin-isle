@@ -5,6 +5,7 @@
 // one, its stand-in ends the moment it begins, so every order of the story can be played and tested now.
 import * as arsenal from './arsenal.js';
 import { levelOf } from './levels/index.js';
+import { savedSpeech } from './levels/summit/choice.js';
 import { keep as toyKeep, restore as toyRestore } from './toys.js';
 // The level of the isle reads only `tale.back`, so the levels never import this file (sim.js calls `talePhase`).
 
@@ -373,7 +374,9 @@ export function keepIsle(run) {
     const p = parts.summit, { n, nib, met = [], introduced = false } = p.story;
     p.anchor = null;
     p.gates = {};
+    const speech = savedSpeech(p.step, p.story);
     p.story = { n, nib, met, introduced, offer: Math.max(0, (run.tale.offer?.until ?? 0) - run.tale.clock) };
+    if (speech) p.story.speech = speech;
     part = 'hearth';
   }
   const back = run.memoryBack, from = back?.part ?? 'meadow';

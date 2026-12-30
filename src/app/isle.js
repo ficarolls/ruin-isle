@@ -31,6 +31,21 @@ export function summitPrompt(run, device, held) {
 /** How long the card of a fall stays: it lands a quarter second after the fall and is gone before 3 s. */
 export const CARD = { in: .25, out: 2.6 };
 const withoutLantern = new Set(['crown', 'ascent', 'halden', 'let', 'dawn', 'epilogue', 'credits']);
+const returned = ['crownHold', ...gifts.map(gift => 'let' + gift), 'letCloak'];
+const skippedLines = {
+  crown: new Set(['lanternOpen', 'lanternWait', 'lanternBye', 'orrinWarm', 'orrinDone', 'orrinLong']),
+  cloak: new Set(returned),
+  dawn: new Set([...returned, 'dawnFunny', 'dawnLantern']),
+  epilogue: new Set(['dawnWho', 'dawnWhoHalden', 'dawnTurns', 'dawnAgain', 'dawnPrettier'])
+};
+function restoredOpening(run, owed) {
+  if (beat(run) === 'dawn' && (owed.includes('dawnFunny') || owed.includes('dawnLantern'))) return 'dawnFunny';
+  if (beat(run) === 'let') {
+    if (run.story.n === 4 && owed.includes('letCloak')) return 'letCloak';
+    if (!run.story.n && owed.includes('crownHold')) return 'crownHold';
+  }
+  return null;
+}
 const flickAway = run => withoutLantern.has(beat(run));
 const IDLE = 20, HIGH = 30, SEE_EVERY = 20, WRITE_GAP = 1;
 /** Minutes of play since the game began: the tale counts its ticks, also across reloads. */
@@ -79,6 +94,7 @@ export function createIsle({ ui, storage, settings, cue = () => {}, report = () 
   });
   // Banter that came in the calm after a memory waits for its end (the last two, in order), then is said.
   let waiting = [], held = [], reveal = [];
+  let restoredCue;
   // Only the last exchange is consumed on its voice cue. Ordinary dialogue
   // keeps the current subtitle on Continue as before.
   function owed() {
@@ -152,6 +168,9 @@ export function createIsle({ ui, storage, settings, cue = () => {}, report = () 
       // What was won but not yet tried is taught again after a reload.
       for (const [name, has] of [...Object.entries(run.powers ?? {}), ...Object.entries(run.arts ?? {})]) if (has) teach(name);
       // Story lines owed when the page closed are said again (Flick's revelation, the reconciliation).
+      // A restored film begins at age zero. Its opening say is already
+      // covered by the saved suffix, including a lone answer without Orrin.
+      restoredCue = restoredOpening(run, save.owed ?? []);
       for (const id of save.owed ?? []) {
         if (id === 'hearthEnd') continue;
         // The lesson starts over on Continue, including the exchange at the sword.
@@ -182,8 +201,14 @@ export function createIsle({ ui, storage, settings, cue = () => {}, report = () 
       for (const e of events) {
         watch.event(e, run);
         switch (e.type) {
-          case 'save': case 'card': case 'hunt': mark(); break;
+          case 'save':
+            // Only the choice's save carries skipped. The route's second
+            // save must not clear the next scene or an unrelated reply.
+            if (e.skipped && skippedLines[e.skipped]) talk.drop(skippedLines[e.skipped]);
+            mark(); break;
+          case 'card': case 'hunt': mark(); break;
           case 'say':
+            if (e.line === restoredCue) { restoredCue = null; break; }
             if (e.line === 'm3Tavi' && hushOf(run) === 'quiet' && pause(run)) {
               reveal = exchangeOf(e.line).map(line => line.name);
               mark();
