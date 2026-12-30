@@ -83,28 +83,38 @@ export function resting(file, name, { facing = 0, glance = 0, kneel = false, sup
   return group;
 }
 
+// The same outcrop supports the seated Watcher in the wide and narrow views.
+export const lookout = { x: -12.15, z: 82.25 };
+
+// Small offsets from the conversation points. Keep Pip on the left of
+// the flame even when looking over Tavi's right shoulder.
+const places = {
+  odd: [-6.31, 96.93, .14], pip: [-5.18, 96.72, .12],
+  dorn: [-3.42, 96.25, .17], mirel: [-2.08, 96.84, .19]
+};
+
 export function camp(temple, files, seats) {
   const group = new THREE.Group();
   temple.add(group);
-  const folk = seats.map(({ name, x, z }) => {
+  const boy = resting(files.hero, 'hero', { support: true, glance: -.3 });
+  boy.visible = false;
+  group.add(boy);
+  const folk = seats.map(({ name }) => {
     const key = name === 'odd' ? 'granny' : name;
-    const figure = resting(files[key], key, { facing: Math.atan2(-4 - x, 98 - z) });
-    // Curve round the fire, within a step of the conversation points.
-    figure.position.set(x, 0, z + .1 * (x + 4) ** 2);
+    const [x, z, glance] = places[name];
+    const figure = resting(files[key], key, { facing: .72 * Math.atan2(-4 - x, 98 - z), glance });
+    figure.position.set(x, 0, z);
     group.add(figure);
     return figure;
   });
   const nib = cast(files.nib, 'nib', 'Peek').group;
-  nib.position.set(-2.53, 0, 98.76);
-  nib.rotation.y = -1.91;
+  nib.position.set(-2.87, 0, 98.95);
+  nib.rotation.y = -1.18;
   const watcher = cast(files.watcher, 'watcher', 'Sitting', .6).group;
-  watcher.position.set(-15, 0, 93);
-  watcher.rotation.y = .94;
-  const spur = new THREE.Mesh(new THREE.IcosahedronGeometry(1, 1),
-    new THREE.MeshStandardMaterial({ color: 0x726882 }));
-  spur.scale.set(5.7, 10.2, 5.6);
-  spur.position.set(-15, -10, 93);
-  group.add(nib, watcher, spur);
+  watcher.position.set(lookout.x, 0, lookout.z);
+  watcher.rotation.y = .46;
+  watcher.scale.setScalar(1.36);
+  group.add(nib, watcher);
   const ring = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(.18),
     new THREE.MeshStandardMaterial({ color: 0x89798e }), 10);
   for (let i = 0; i < 10; i++) {
@@ -113,14 +123,51 @@ export function camp(temple, files, seats) {
   }
   group.add(ring);
   for (const side of [-1, 0, 1]) {
-    const flame = new THREE.Mesh(new THREE.ConeGeometry(.21, side ? .68 : 1.13, 7),
+    const flame = new THREE.Mesh(new THREE.ConeGeometry(.19, side ? .51 : .83, 7),
       new THREE.MeshBasicMaterial({ color: side ? 0xf57935 : 0xffd471 }));
-    flame.position.set(-4 + .17 * side, side ? .34 : .56, 98 + .12 * Math.abs(side));
+    flame.position.set(-4 + .17 * side, side ? .31 : .47, 98 + .12 * Math.abs(side));
     flame.rotation.z = -.23 * side;
     group.add(flame);
   }
-  return run => {
+  return (run, seated) => {
+    boy.visible = seated;
+    if (seated) {
+      const { x, z } = run.hero;
+      boy.position.set(x, 0, z);
+      boy.rotation.y = Math.atan2(-4 - x, 98 - z);
+    }
     nib.visible = run.friends.nib !== 'gone';
     folk.forEach((m, i) => { m.visible = run.friends[seats[i].name] === 'helped'; });
+  };
+}
+
+// Only a player who stops on the near side of the fire sees this view.
+// A turn cancels it for this stop. A step, attack or jump releases it at once.
+export function campShot() {
+  let since = null, turns;
+  return (run, rig) => {
+    const h = run?.hero;
+    if (!run || run.stepName !== 'camp' || h.air || h.ramp || h.state !== 'move' ||
+        h.z < 99.35 || h.z > 101 || h.x < -6 || h.x > -4.45) {
+      since = null;
+      return false;
+    }
+    if (since === null) { since = run.tick; turns = rig.turns; }
+    if (rig.turns !== turns || run.tick - since < 45) return false;
+    const { shot, camera } = rig, portrait = camera.aspect < 1;
+    if (portrait) {
+      const eyeZ = Math.max(104.95, h.z + 4.84);
+      shot.at.set(-3.2, 4.15, eyeZ);
+      shot.to.set(-5.28, 3.28, eyeZ - 10);
+      shot.lens = 83;
+    } else {
+      const eyeZ = Math.max(103.85, h.z + 3.72);
+      shot.at.set(-2.55, 2.08, eyeZ);
+      shot.to.set(-5.16, 1.06, eyeZ - 10);
+      shot.lens = 49;
+    }
+    shot.on = 1;
+    shot.free = true;
+    return true;
   };
 }

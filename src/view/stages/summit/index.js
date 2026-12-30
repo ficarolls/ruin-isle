@@ -8,27 +8,36 @@ import { topOf } from '../../../board.js';
 import { duel } from './duel.js';
 import { pairFor, framePair } from './pair.js';
 import { eyeFor } from '../isle/camera.js';
-import { camp, resting } from './cast.js';
+import { camp, campShot, resting } from './cast.js';
 import { bridgeBeacons, leadOf, squareFires, stoneStream } from './stone.js';
+import { headlands, morning, frameMorning } from './landscape.js';
 
 export function withSummit(base) {
-  return { ...base, foes: { ...base.foes, husk: 18, soldier: 4 },
+  // The view already fetches hero.glb. Take copies for the seated poses
+  // before makeHero joins the skins of the playable model.
+  return { ...base, files: [...base.files, 'hero'], foes: { ...base.foes, husk: 18, soldier: 4 },
     async build(kit, files, breathe) {
       const stage = await base.build(kit, files, breathe);
       const root = new THREE.Group(), home = stage.group, temple = new THREE.Group();
-      root.add(home, temple);
-      temple.visible = false;
+      const mountain = new THREE.Group();
+      root.add(home, mountain);
+      mountain.visible = false;
+      mountain.add(temple, new THREE.HemisphereLight(0xfff2ea, 0xb3a1b6, 1.75));
+      const roof = morning(mountain, files);
+      headlands(temple);
       const camera = eyeFor(summit, [{ vista }]), normal = stage.camera;
       const { ground, floor, update, event, shot, reset, heroPose, dispose } = stage;
       const plain = new THREE.Group();
       temple.add(plain);
-      const scenery = stoneStream(temple, plain, kit.disposeModel);
-      let pair = null;
+      const scenery = stoneStream(temple, plain, roof, kit.disposeModel);
+      const atFire = campShot();
+      let pair = null, seated = false, player;
       function releaseShot() {
-        if (!pair) return;
+        if (!pair && !seated) return;
         kit.rig.shot.free = false;
         kit.rig.shot.on = 0;
         pair = null;
+        seated = false;
       }
       const box = new THREE.BoxGeometry(), colors = new Map();
       function block(x, y, z, w, h, d, color, glow = false, group = plain) {
@@ -67,12 +76,14 @@ export function withSummit(base) {
       const surface = (x, z) => land(x, z) ?? (supported ? topOf(span, x, z) : null);
       const refresh = run => {
         const lead = leadOf(run.story?.assists);
+        roof.visible = run.stepName === 'dawn';
+        temple.visible = mountain.visible && !roof.visible;
         if (temple.visible) closest = Math.min(closest, run.hero.z);
         const king = scenery.update(run, closest, lead);
         if (temple.visible) {
           const other = pair && (pair.king ? king : teacher);
           teacher.visible = other === teacher;
-          if (cloak) cloak.visible = run.stepName === 'dawn' || run.story.n === 4;
+          if (cloak) cloak.visible = run.story.n === 4;
           if (king) king.visible = other === king;
           if (other) {
             const { x, y, z, yaw } = pair.other;
@@ -80,7 +91,7 @@ export function withSummit(base) {
             other.rotation.y = yaw;
           }
           actors(run, pair, other);
-          company(run);
+          company(run, seated);
           lightSquare(closest, lead);
           bridge.draw(run);
           supported = boards(run).length > 0;
@@ -95,14 +106,15 @@ export function withSummit(base) {
       return Object.assign(stage, {
         group: root,
         dispose() { scenery.dispose(); dispose(); },
-        ground: (x, z) => temple.visible ? surface(x, z) : ground(x, z),
-        floor: (x, z) => temple.visible ? surface(x, z) ?? -6 : floor(x, z),
+        ground: (x, z) => mountain.visible ? surface(x, z) : ground(x, z),
+        floor: (x, z) => mountain.visible ? surface(x, z) ?? -6 : floor(x, z),
         reset(run, fresh) {
           releaseShot();
+          atFire(null);
           const up = run.level === 'summit';
           bridge.reset();
           closest = Infinity;
-          temple.visible = up;
+          mountain.visible = up;
           home.visible = !up;
           stage.camera = up ? camera : normal;
           kit.rig.place(stage.camera, stage.ground);
@@ -110,22 +122,36 @@ export function withSummit(base) {
           if (!up) reset(run, fresh);
           else kit.shared.uAsh.value.set(0, 0, 0, 0);
         },
-        update(run, frame) { refresh(run); if (!temple.visible) update(run, frame); },
+        update(run, frame) {
+          refresh(run);
+          if (!mountain.visible) return update(run, frame);
+          // hero.update restores the moving body each picture. In these
+          // two seated poses the stage supplies the body and its equipment.
+          if (player && (seated || roof.visible)) player.group.visible = player.world.visible = false;
+        },
         event(e, run, calm) {
-          if (temple.visible) bridge.event(e, run);
+          if (mountain.visible) bridge.event(e, run);
           else event(e, run, calm);
         },
-        heroPose(run, ...args) {
-          return temple.visible ? pair?.hero : heroPose(run, ...args);
+        heroPose(run, at, mix, hero) {
+          player = hero;
+          if (!mountain.visible) return heroPose(run, at, mix, hero);
+          return seated || run.stepName === 'dawn' ? { sheathed: true } : pair?.hero;
         },
         shot(run, rig, ...args) {
-          if (!temple.visible) return shot(run, rig, ...args);
+          if (!mountain.visible) return shot(run, rig, ...args);
+          if (atFire(run, rig)) {
+            if (!seated) kit.effects.reset();
+            seated = true;
+            return;
+          }
           const next = pairFor(run);
           if (!next) return releaseShot();
           // Do not carry the winning sword trail into the new picture.
           if (!pair) kit.effects.reset();
           pair = next;
-          framePair(pair, rig);
+          if (run.stepName === 'dawn') frameMorning(rig);
+          else framePair(pair, rig);
         }
       });
     }

@@ -622,16 +622,70 @@ test('bridgeCaption makes room mid-line without restarting the entrance or losin
 
 import { createCamera } from '../src/camera.js';
 import { eyeFor } from '../src/view/stages/isle/camera.js';
-import { vista } from '../src/view/stages/summit/bridge.js';
+import { grille, vista } from '../src/view/stages/summit/bridge.js';
+import { campShot } from '../src/view/stages/summit/cast.js';
+import { frameMorning } from '../src/view/stages/summit/landscape.js';
 import { pairFor, framePair } from '../src/view/stages/summit/pair.js';
 import { bridgeBeacons, leadOf, squareFires } from '../src/view/stages/summit/stone.js';
 import { Box3, Group, Vector3 } from 'three';
 
+test('summitView leaves the seated camp shot on input and respects a hand turn', () => {
+  const fire = campShot(), rig = createCamera();
+  const r = { tick: 1, stepName: 'camp', hero: { x: -5.4, z: 100, state: 'move', ramp: 0 } };
+  assert.equal(fire(r, rig), false);
+  r.tick += 45;
+  assert.equal(fire(r, rig), true);
+  rig.turn(.1, 0);
+  assert.equal(fire(r, rig), false);
+  r.tick += 90;
+  assert.equal(fire(r, rig), false);
+  r.hero.ramp = 1;
+  assert.equal(fire(r, rig), false);
+  r.hero.ramp = 0;
+  assert.equal(fire(r, rig), false);
+  r.tick += 45;
+  assert.equal(fire(r, rig), true);
+  r.hero.state = 'strike';
+  assert.equal(fire(r, rig), false);
+});
+
+test('summitView the open grille clears the central aisle from either side', () => {
+  assert.deepEqual(grille(0), { x: 0, y: 0, scale: 1 });
+  const raised = grille(1);
+  // Beyond the parapet and the oblique view back towards the right
+  // passage, not merely beyond the x=2.8 walking line.
+  assert.ok(raised.y > 3 && raised.x - 4 * raised.scale - .075 > 5.4);
+});
+
+test('summitView dawn keeps the landing, lantern and broken blade in the picture', () => {
+  const rig = createCamera();
+  for (const [w, h] of [[390, 844], [1280, 720]]) {
+    rig.resize(w, h);
+    frameMorning(rig);
+    const { camera, shot } = rig;
+    camera.position.copy(shot.at);
+    camera.lookAt(shot.to);
+    camera.fov = shot.lens;
+    camera.updateProjectionMatrix();
+    camera.updateMatrixWorld();
+    for (const [x, d] of [[1.04, 5.12], [1.61, 4.78], [-.07, 5.48], [-1.15, 4.82], [-1.34, 4.67],
+      [-.32, 4.16], [-.69, 4.04]]) {
+      const p = new Vector3(x, 18, -57.7 + d);
+      assert.equal(LEVELS.summit.land(x, p.z), 18);
+      p.project(camera);
+      assert.ok(Math.abs(p.x) < .91 && Math.abs(p.y) < .5 && Math.abs(p.z) < 1);
+    }
+    const tree = new Vector3(-11, 18 - 4.9, -57.7 + 90).project(camera);
+    const head = new Vector3(-.07, 19, -57.7 + 5.48).project(camera);
+    assert.ok((tree.x - head.x) * w / 2 > 55);
+  }
+});
+
 test('the choice cuts to both faces on the same slab, with or without the defeated enemy', () => {
   const rig = createCamera();
   rig.place(eyeFor(LEVELS.summit, [{ vista }]), LEVELS.summit.land);
-  for (const name of ['lantern', 'crown', 'let', 'dawn']) {
-    const r = fromStep(name, name === 'dawn' ? 4 : 0);
+  for (const name of ['lantern', 'crown', 'let']) {
+    const r = fromStep(name);
     const king = name === 'lantern' || name === 'crown';
     for (const [w, h] of [[1280, 720], [390, 844]]) {
       rig.resize(w, h);

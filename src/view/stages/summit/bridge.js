@@ -4,6 +4,16 @@ import { barriers, progress, root } from '../../../levels/summit/bridge.js';
 const stone = 0x514466, rim = 0xb8b1cd, sun = 0xffce68, foam = 0xc5fffa;
 const moss = 0x479776, leaf = 0xa0f2a6, sea = 0x368bdc, night = 0x28213f;
 const mix = (a, b, t) => a + (b - a) * t;
+const rubble = [1.16, 1.73, 2.05, 1.52, 1.08];
+
+// As the eye turns back towards the square it looks through x=4 from
+// behind the right lane. Carry the grille onto the pier beyond that ray.
+const pier = 6.35;
+export function grille(u) {
+  const fold = Math.max(0, (u - .6) / .4);
+  const t = fold * fold * (3 - 2 * fold);
+  return { y: 3.55 * u, scale: 1 - .84 * t, x: pier * t };
+}
 
 export function vista(run) {
   const { stepName, story, hero } = run;
@@ -70,14 +80,25 @@ export function crossing(temple) {
     if (second) {
       // The portcullis rises in the Watcher's hands. Through the bars the
       // miner is already raising his pick at the smaller wall behind it.
-      const y = 3.55 * u;
-      put(0, y + 2.22, z, 8, .32, .54, stone);
-      put(0, y + .16, z, 8, .28, .54, sun);
-      for (let i = -4; i <= 4; i++) put(i, y + 1.15, z, .15, 2, .26, stone);
-      figure(3.82, 0, z + .7, 2.1, rim);
-      for (const x of [3.04, 4.44]) {
-        put(x, 1.14 + y * .49, z + .49, .44, 2.05, .55, stone, .28);
-        put(x, y + .16, z + .14, .59, .56, .74, rim);
+      const { x, y, scale } = grille(u);
+      put(x, y + 2.22, z, 8 * scale, .32, .54, stone);
+      put(x, y + .16, z, 8 * scale, .28, .54, sun);
+      for (let i = -4; i <= 4; i++) put(x + i * scale, y + 1.15, z, .15, 2, .26, stone);
+      // The Watcher catches the right end and draws both hands back.
+      // Keep even the low elbow outside the playable rail.
+      put(pier, -6.3, z + .7, 2.6, 12, 3.4, stone);
+      put(pier, -.21, z + .7, 3.2, .42, 3.7, rim);
+      figure(pier, 0, z + .7, 2.1, rim);
+      for (const side of [-1, 1]) {
+        const shoulder = pier + side * .66;
+        const grip = mix(3.63, pier, x / pier) + side * .47;
+        const high = y + 1.05 - .89 * u;
+        const elbow = (grip + shoulder) / 2 + side * .37;
+        const bend = (high + 1.91) / 2 - .65 * (1 - u);
+        for (const [a, b, c, d] of [[shoulder, 1.91, elbow, bend], [elbow, bend, grip, high]]) {
+          put((a + c) / 2, (b + d) / 2, z + .32, .44, Math.hypot(c - a, d - b) + .16, .52, stone, -Math.atan2(c - a, d - b));
+        }
+        put(grip, high, z + .14, .59, .56, .74, rim);
       }
       return;
     }
@@ -95,7 +116,14 @@ export function crossing(temple) {
     const width = Math.min(4, obstruction.hx);
     const split = Math.max(0, (u - .7) / .3);
     if (u < 1) for (let i = -2; i <= 2; i++) {
-      put(i * width * .4 + split * i, 1 - 3 * split * split, z, width * .39, 2.1, .5, i % 2 ? rim : stone, split * i);
+      const x = i * width * .4 + split * i;
+      if (name === 'dorn') {
+        // A fallen arch, not another striped gate. The feet still mark
+        // the full width of the obstruction and both clear side paths.
+        const h = rubble[i + 2], y = -3 * split * split;
+        put(x, y + .36, z, width * .395, .72, .5, i % 2 ? 0x6f5c68 : 0x806b72, split * i);
+        put(x, y + (h + .72) / 2, z, width * .365, h - .68, .47, i ? 0xa08a89 : 0xbca086, i * (.08 + split));
+      } else put(x, 1 - 3 * split * split, z, width * .39, 2.1, .5, i % 2 ? rim : stone, split * i);
     }
     if (name === 'listener') {
       figure(-4.65, -.45, z, 1.85, 0x937ada);

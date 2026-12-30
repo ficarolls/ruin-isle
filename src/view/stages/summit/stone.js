@@ -5,6 +5,7 @@ import { slabs, rails } from '../../../levels/summit/index.js';
 import { kitGeometry } from '../vigil/bridge.js';
 import { createStream } from '../isle/stream.js';
 import { cast } from './cast.js';
+import { shoulders } from './landscape.js';
 
 // Upright beacons belong off the narrow bridge, never on the King's floor.
 export const bridgeBeacons = [74, 56, 42, 28];
@@ -46,6 +47,22 @@ function masonry(vigil, guardian) {
   const stone = new THREE.MeshStandardMaterial({ roughness: .94 });
   const part = name => kitGeometry(vigil.scene.getObjectByName(name));
   const tile = part('k_slab0'), lamp = part('k_lantern'), temple = part('temple');
+  lamp.computeBoundingBox();
+  lamp.translate(0, -lamp.boundingBox.min.y, 0);
+  // The kit stores a stone tint and a window mask, not RGB. Use them to
+  // separate the caps, recesses and archways even before lighting the road.
+  const carved = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .94 });
+  const tint = new THREE.Color();
+  for (const geometry of [lamp, temple]) {
+    const { color } = geometry.attributes;
+    const low = new THREE.Color(geometry === lamp ? 0x685365 : 0x645979);
+    const high = new THREE.Color(geometry === lamp ? 0xd9bc96 : 0xb2a4ba);
+    const window = new THREE.Color(0xffce82);
+    for (let i = 0; i < color.count; i++) {
+      tint.copy(low).lerp(high, color.getY(i)).multiplyScalar(color.getX(i)).lerp(window, color.getZ(i));
+      color.setXYZW(i, tint.r, tint.g, tint.b, 1);
+    }
+  }
   const statue = kitGeometry(guardian.scene.getObjectByName('statue_far'));
   const bowl = guardian.scene.getObjectByName('bowl').position;
   const box = new THREE.BoxGeometry(), rock = new THREE.IcosahedronGeometry(1, 1);
@@ -68,11 +85,19 @@ function masonry(vigil, guardian) {
         w / (count * 1.62), 1, .997);
     }
   }
-  for (const r of rails) put(box, 0x79738d, r.x, .5, r.z, r.hx * 2, 1, r.hz * 2);
-  put(temple, 0x9286a7, 0, 0, -3.3);
+  for (const r of rails) {
+    put(box, 0x79738d, r.x, .39, r.z, r.hx * 2, .78, r.hz * 2);
+    put(box, 0xaaa0a2, r.x, .89, r.z, r.hx * 2, .22, r.hz * 2);
+  }
+  put(temple, 0xffffff, 0, 0, -3.3);
   put(rock, 0x494365, 0, -16, -70, 29, 33, 19);
   put(box, 0xffca68, 0, 21.7, -66.17, 4.8, 7.4, .24);
   for (const side of [-1, 1]) {
+    // Silhouette of the mountain below the two outer towers. Leave the
+    // opening and the whole top landing clear.
+    for (const [x, y, z, w, h] of [[10, 11, -79, 9, 24], [18, 8, -74, 7, 20], [24, 1, -71, 6, 21]]) {
+      put(rock, 0x5b536f, side * x, y, z, w, h, 7, side * .28);
+    }
     // The dais and the long stair need bearing rock even when seen side-on.
     put(rock, 0x47405e, side * 4, -17, 0, 11, 16.8, 17);
     for (let i = 0; i < 6; i++) {
@@ -81,18 +106,25 @@ function masonry(vigil, guardian) {
     for (const z of [56, 42, 28, -29, -46]) {
       const x = side * (z > 0 ? 11 : 13), y = z > 0 ? 0 : (-z - 15) / 2;
       put(statue, 0x8f86a1, x, y, z, 1, 1, 1, -side * Math.PI / 2);
-      put(rock, 0x494365, x, y - 13, z, 4.85, 13.4, 5.2);
+      put(rock, 0x494365, x, y - 13, z, 5.3, 13.4, 5.8);
+      put(box, 0x756d87, x, y - .56, z, 6.1, 1.12, 6.3);
       fires.push({ x: x - side * bowl.z, y: y + bowl.y, z: z + side * bowl.x, station: z });
     }
-    // The first lamp at z=15 would straddle the playable edge of the square.
-    for (let z = 18; z <= 72; z += 3) put(lamp, 0xb8a68e, side * 4.34, 0, z, .72, .72, .72);
+    // Each lamp stands on a rail, never over a gap or on the square.
+    for (const r of rails) if (Math.sign(r.x) === side) {
+      for (let z = r.z - r.hz + 2; z < r.z + r.hz - 1; z += 3) {
+        put(box, 0x938091, r.x + side * .1, .61, z, .52, .78, .66);
+        put(lamp, 0xffffff, r.x + side * .1, 1, z, .52, .49, .52);
+      }
+    }
     const x = side * 4.9;
-    put(rock, 0x655776, x, -5.3, 74, 1.2, 6.2, 1.4);
-    put(lamp, 0xb8a68e, x, .65, 74);
-    fires.push({ x, y: 1.35, z: 74 });
+    put(rock, 0x655776, x, -5.3, 74, 1.5, 5.7, 1.65);
+    put(box, 0x796c83, x, -.12, 74, 1.52, 1.54, 1.68);
+    put(lamp, 0xffffff, x, .65, 74);
+    fires.push({ x, y: 2.09, z: 74 });
   }
   for (const [geometry, entries] of batches) {
-    const batch = new THREE.InstancedMesh(geometry, stone, entries.length);
+    const batch = new THREE.InstancedMesh(geometry, geometry === lamp || geometry === temple ? carved : stone, entries.length);
     entries.forEach(([matrix, color], index) => {
       batch.setMatrixAt(index, matrix);
       batch.setColorAt(index, color);
@@ -104,7 +136,15 @@ function masonry(vigil, guardian) {
     new THREE.MeshBasicMaterial({ color: 0xffbf49 }), fires.length);
   fire.frustumCulled = false;
   group.add(fire);
-  return { group, light(closest, lead) {
+  const ridge = new THREE.Group();
+  for (const [x, z, y] of shoulders) {
+    const guardian = new THREE.Mesh(statue, stone);
+    guardian.position.set(x, y, z);
+    guardian.rotation.y = 1.18;
+    guardian.scale.setScalar(.78);
+    ridge.add(guardian);
+  }
+  return { group, ridge, light(closest, lead) {
     let n = 0;
     for (const { x, y, z, station = z } of fires) if (closest < station + 5 || lead === station) {
       const scale = station === lead ? 1.85 : 1;
@@ -117,7 +157,7 @@ function masonry(vigil, guardian) {
 
 // The three existing prologue files are optional on the road to the summit.
 // A late or failed fetch leaves the plain walk and every input intact.
-export function stoneStream(parent, plain, disposeModel) {
+export function stoneStream(parent, plain, roof, disposeModel) {
   const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
   let shown = null, gone = false;
   const stream = createStream({
@@ -142,11 +182,16 @@ export function stoneStream(parent, plain, disposeModel) {
     show(_, picture) {
       plain.visible = !picture;
       shown = picture;
-      if (picture) parent.add(picture.group);
+      if (picture) {
+        parent.add(picture.group);
+        roof.add(picture.ridge);
+      }
     },
     drop(picture) {
       // The stage owner already frees the attached group on disposal.
       if (!gone || !picture.group.parent) disposeModel(picture.group);
+      // The ridge uses the same statue geometry and material as the road.
+      picture.ridge.removeFromParent();
       picture.group.removeFromParent();
     }
   });
