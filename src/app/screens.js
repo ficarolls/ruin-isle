@@ -245,9 +245,12 @@ export function createScreens(ui, { send, pick, guard, onHover, changeSettings, 
   function soundHint(on) { hidden(ui['sound-hint'], !on); }
   // The spoken line: the speaker's name in their colour over what they say. It comes in quietly and fades out;
   // the words stay while it fades, so nothing jumps. A screen reader hears each new line once.
-  function caption(line) {
+  function caption(line, compact = false) {
     // A line is new when who says what changes, or his face: an exchange's lines share one name.
     const name = line ? `${line.who}|${line.speaker}|${line.text}|${line.mood ?? ''}` : '';
+    // The bridge can fill with enemies while Flick is still talking. Make
+    // room without opening the line again or resetting its entrance.
+    if (line) toggle(ui.caption, 'face', !!line.mood && !compact);
     if (name === captionName) return;
     captionName = name;
     toggle(ui.caption, 'on', !!line);
@@ -256,7 +259,6 @@ export function createScreens(ui, { send, pick, guard, onHover, changeSettings, 
     attr(ui.caption, 'data-cue', line.name ?? '');
     attr(ui.caption, 'data-who', line.who);
     // Flick's face beside his words, in the mood of the line (the isle): he lives in a lantern nobody sees into.
-    toggle(ui.caption, 'face', !!line.mood);
     if (line.mood) ui['caption-mood'].src = `./flick/${line.mood}.webp`;
     text(ui['caption-who'], line.speaker);
     text(ui['caption-said'], line.text);

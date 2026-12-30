@@ -50,7 +50,7 @@ export function createLessons() {
           hits++;
           // Two blows in a row that a roll would have missed: teach the roll again for a while. Not on the isle: its
           // white glint asks for the counter, and its own lessons teach that (app/isle.js).
-          if (e.cast !== undefined && run.level !== 'isle' && ++misses >= 2) { misses = 0; againUntil = run.tick + AGAIN; }
+          if (e.cast !== undefined && run.level !== 'isle' && run.level !== 'summit' && ++misses >= 2) { misses = 0; againUntil = run.tick + AGAIN; }
           break;
         case 'strike':
           // The taught blow landed and the hero did not roll: keep the lesson up a little longer. (A blow with no cast

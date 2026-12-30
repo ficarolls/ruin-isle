@@ -1150,7 +1150,8 @@ export function advance(ms, draw = true) {
   // In Flick's silence after the isle's memory 3 no face is shown either.
   const line = speaking ? captions.advance(real) : null;
   warmPaint();
-  screens.caption(line?.mood && run?.level === 'isle' && isle?.quiet ? { ...line, mood: undefined } : line);
+  const compact = line?.mood && run?.level === 'summit' && run.enemies.some(e => e.hp > 0);
+  screens.caption(line?.mood && run?.level === 'isle' && isle?.quiet ? { ...line, mood: undefined } : line, compact);
   // Flick in his lantern speaks with his line's mood (view/flick.js).
   flickTalk.speaking = line?.who === 'flick';
   flickTalk.mood = line?.who === 'flick' ? line.mood ?? 'idle' : 'idle';

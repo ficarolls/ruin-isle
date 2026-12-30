@@ -588,3 +588,34 @@ test('giftThumb keeps the pressed button and announces the same action as the ba
   }
   check(h, false, 'Dawn');
 });
+
+test('bridgeCaption makes room mid-line without restarting the entrance or losing the answer', t => {
+  const before = globalThis.document;
+  const node = { addEventListener() {}, querySelectorAll: () => [], querySelector: () => node };
+  globalThis.document = { ...node, body: { dataset: {} } };
+  t.after(() => { if (before) globalThis.document = before; else delete globalThis.document; });
+  const classes = new Set(), attrs = {};
+  let entrances = 0;
+  const caption = {
+    classList: { contains: name => classes.has(name), toggle: (name, on) => on ? classes.add(name) : classes.delete(name),
+      remove: name => classes.delete(name), add(name) { if (name === 'said') entrances++; classes.add(name); } },
+    getAttribute: key => attrs[key], setAttribute(key, value) { attrs[key] = value; }
+  };
+  const ui = new Proxy({ caption, 'caption-said': {}, 'caption-who': {}, 'caption-mood': {} },
+    { get: (owner, key) => owner[key] ?? node });
+  const screens = createScreens(ui, {}), captions = createCaptions();
+  const page = createIsle({ ui, storage: () => null, settings: () => ({ flick: 'often' }), captions });
+  page.events([{ type: 'say', line: 'bridgeMe', always: true }], camp());
+  screens.caption(captions.line);
+  assert.ok(classes.has('face'));
+  screens.caption(captions.line, true);
+  assert.ok(!classes.has('face'));
+  assert.equal(entrances, 1);
+  assert.equal(ui['caption-said'].textContent, 'If he takes me back, I stop being me.');
+  for (const id of ['bridgeLet', 'bridgeAsk']) {
+    screens.caption(captions.advance(6), true);
+    assert.equal(attrs['data-cue'], id);
+    assert.ok(!classes.has('face'));
+  }
+  assert.equal(entrances, 3);
+});
