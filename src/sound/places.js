@@ -2,6 +2,11 @@ import { AMBIENCE_NOISE, layers } from './engine.js';
 import { PARTS } from './score.js';
 
 const HAND = ['thunder0', 'huntRoar', 'huntRise', 'huntCrumble'];
+const SHADES = ['shadeTell', 'shadeStrike', 'shadeHit', 'shadeKill'];
+// Crossing the bridge keeps Tavi's whole fight, the crowd, the fall card and the book.
+const FIGHT = ['sword*', 'spear*', 'hammer*', 'plunge*', 'dawn*', 'glintWhite', 'glintViolet', 'counterClang',
+  'finishBlow', 'aftershock', 'guardianShift', 'guardianWake', 'cloak', 'slap', 'page', 'waveClear', 'stone',
+  'wake', 'tired', 'tellWarden', 'strikeWarden', 'hitWarden', 'slam', ...SHADES];
 
 // Which sounds belong to one place: they load with it and leave memory when the game goes to another place
 // (they fall silent, leave the memory count, and load again when the place comes back). A sound named in no
@@ -18,21 +23,17 @@ export const PLACES = {
   vigil: ['sword*', 'spear*', 'hammer*', 'plunge*', 'dawn*', 'shade*', 'waveClear', 'shadow*', 'thunder*', 'door', 'rise',
     'broken', 'slam', 'sweep', 'sweepTell', 'lastTell', 'lastBlow', 'stone', 'tired', 'tellWarden', 'strikeWarden', 'hitWarden',
     'glint*', 'crumble', 'dark'],
-  // Tavi's fight on the isle: the weapons he wins back, the glints, the counter, the finish, the guardians.
-  isle: ['sword*', 'spear*', 'hammer*', 'plunge*', 'dawn*', 'glintWhite', 'glintViolet', 'counterClang', 'finishBlow', 'aftershock',
-    'guardianShift', 'guardianWake', 'grow', 'toy*', 'cloak',
-    // Who speaks on the isle, the card of a fall and a new page of the book: they load with the isle only.
-    'voice*', 'slap', 'page',
+  // Kneeling uses the second Shadow grunt with the slam, even after a clean dodge.
+  summit: [...FIGHT, 'shadowHurt1', 'voiceFlick*', 'voiceTavi*', 'voiceHalden*', 'voiceOrrin*', 'voiceKing*', 'voiceOdd*',
+    'voicePip', 'voiceDorn', 'voiceMirel'],
+  isle: [...FIGHT, 'grow', 'toy*', 'voice*',
     // The meadow as the isle's first part (isle-meadow): its bushes, hearts, chest and secrets, birds and water, its
     // puzzle, and its foes, who speak with the old meadow's blob, raider and tusker sounds.
     'bushCut', 'swingCut', 'heartDrop', 'heartTake', 'seeker', 'birds', 'splash', 'mirror', 'fed', 'fedEye', 'solved',
-    'chest', 'waveClear', 'stone', 'tellBlob', 'tellRaider', 'tellTusker', 'strikeBlob', 'strikeRaider', 'strikeTusker',
-    'hitBlob', 'hitRaider', 'wake', 'tired', 'tellWarden', 'strikeWarden', 'hitWarden',
+    'chest', 'tellBlob', 'tellRaider', 'tellTusker', 'strikeBlob', 'strikeRaider', 'strikeTusker', 'hitBlob', 'hitRaider',
     // Its folk, the Hearth's bell in the wind and the gulls.
     'bees', 'hive', 'goatBleat', 'goatButt', 'goatBell', 'nibWave', 'nibGone', 'bell', 'gulls', 'fireBreath', 'fireTake', 'waveWind',
-    // The isle's shades (forest, cave, shore) and the forest's foes who speak with the vigil's voices: until these lines
-    // they played silent on the isle, as their sounds were the vigil's alone.
-    'shadeTell', 'shadeStrike', 'shadeHit', 'shadeKill', 'slam', 'shadowHurt*',
+    'shadowHurt*',
     ...HAND,
     // The shore's bells and its sea going out (isle-shore).
     'shoreBell*', 'surge']
@@ -51,7 +52,6 @@ PLACES.yard = PLACES.isle;
 // The hand can begin on the very tick he crosses the line. Keep the same set on both sides of every exit,
 // including in the village after the sounds of the road have left memory.
 const HUNT = [...HAND, 'slam', 'shadowHurt0', 'shadowHurt1', 'toyHiss'];
-const SHADES = ['shadeTell', 'shadeStrike', 'shadeHit', 'shadeKill'];
 export const ISLE_PARTS = {
   meadow: ['bushCut', 'swingCut', 'seeker', 'birds', 'mirror', 'fed', 'fedEye', 'solved', 'tellBlob', 'tellRaider', 'tellTusker',
     'strikeBlob', 'strikeRaider', 'strikeTusker', 'hitBlob', 'hitRaider', 'bees', 'hive', 'goatBleat', 'goatButt', 'goatBell',

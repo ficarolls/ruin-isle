@@ -222,7 +222,7 @@ export function createSound({ music = .8, effects = .8 } = {}) {
   }
   /** Where the hero is: the parts of the isle he is in or near (where.js), or null. Their sounds load, the others go. */
   function where(parts) { queue.reach(parts); }
-  return { unlock, probe, prepareHunt: queue.prepareHunt, scene, event, air, hidden, reset, say, where, gaps: () => ({ ...gaps }), loadVoices, keepVoices, voiceBytes, hush: () => { cut('hush'); engine.hush(); }, voiced: name => !!voices.get(name),
+  return { unlock, probe, prepareHunt: queue.prepareHunt, prepareSummit: queue.prepareSummit, scene, event, air, hidden, reset, say, where, gaps: () => ({ ...gaps }), loadVoices, keepVoices, voiceBytes, hush: () => { cut('hush'); engine.hush(); }, voiced: name => !!voices.get(name),
     get speaking() { return engine.speaking; },
     get state() { return engine.state; },
     music: () => score.music?.state() ?? {}, slowestCall: () => slowestCall, slowestPlay: () => slowestPlay, heard: engine.heard,

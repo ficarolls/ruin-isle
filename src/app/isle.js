@@ -1,8 +1,9 @@
 // The page's side of the isle's talk and memory: what Flick notices and says, the card of a fall, the Book of Falls,
 // the map drawn in as Tavi goes, the lessons taught once, and the save of version 2, written at every lasting change,
 // at most once a second, and when the page hides. The rules know none of this (src/story.js is their side).
-import { LINES } from './words.js';
+import { LINES, VOICES } from './words.js';
 import { HOLD_TICKS, beat, gifts, warning } from '../levels/summit/choice.js';
+import { open as bridgeOpen } from '../levels/summit/route.js';
 import { atColdBowl } from './screens.js';
 import { keepIsle, silent, hushOf, memoriesDone, QUIET } from '../story.js';
 import { LOOSE, PAGES, createFallWatch, pageById, record } from './book.js';
@@ -10,6 +11,26 @@ import { keepMap, see } from './map.js';
 import { createTalk, exchangeOf } from './talk.js';
 import { ISLE_LESSONS, clearIsleSave, emptyIsle, readIsleSave, writeIsleSave } from './save.js';
 import { LEVELS, isIsle } from '../levels/index.js';
+
+// A checked v2 still names the Hearth while the player is in the temple.
+// Restored lines speak first, even when they belong to the preceding shot.
+export function summitSpeakers({ game, owed = [] }) {
+  if (game?.part !== 'hearth') return [];
+  const step = game.parts.summit?.step;
+  if (!step && !bridgeOpen(game)) return [];
+  const lines = [...owed];
+  const question = game.friends.pip === 'helped' ? 'dawnWho' : 'dawnWhoHalden';
+  switch (step) {
+    case undefined: case 'camp': lines.push('mend', 'bridgeMe'); break;
+    case 'king': case 'wave2': lines.push('kingDown'); break;
+    case 'lantern': case 'crown': lines.push('lanternBye', 'orrinWarm'); break;
+    case 'ascent': case 'halden': lines.push('teacherAgain'); break;
+    case 'let': lines.push('crownHold', 'letCloak'); break;
+    case 'dawn': lines.push('dawnFunny', question); break;
+    case 'epilogue': lines.push(question, 'dawnAgain'); break;
+  }
+  return [...new Set(lines.flatMap(exchangeOf).map(line => VOICES[line.who]).filter(Boolean))];
+}
 
 // One instruction for the banner, the thumb and its accessible name. A held
 // button without a counting press (after a gift, skip or pause) needs releasing.

@@ -699,11 +699,18 @@ function anyTake(names, random) {
   };
 }
 const voiceRandom = randomFrom(0x51c3a7e5);
-const takesOf = name => TAKES[name] ? anyTake(PITCHES.slice(0, TAKES[name][0]).map((_, i) => name + i), voiceRandom) : () => name;
 // Who speaks: the keeper and the crown are Halden and the King by the time a line reaches the sound (words.js VOICES).
-const VOICE_OF = Object.fromEntries(Object.entries({ flick: 'voiceFlick', tavi: 'voiceTavi', orrin: 'voiceOrrin', halden: 'voiceHalden',
-  keeper: 'voiceHalden', king: 'voiceKing', crown: 'voiceKing', odd: 'voiceOdd', pip: 'voicePip', dorn: 'voiceDorn', mirel: 'voiceMirel', child: 'voiceChild', heart: 'voiceHeart' })
-  .map(([who, name]) => [who, takesOf(name)]));
+const voices = { flick: 'voiceFlick', tavi: 'voiceTavi', orrin: 'voiceOrrin', halden: 'voiceHalden',
+  keeper: 'voiceHalden', king: 'voiceKing', crown: 'voiceKing', odd: 'voiceOdd', pip: 'voicePip', dorn: 'voiceDorn', mirel: 'voiceMirel', child: 'voiceChild', heart: 'voiceHeart' };
+// Preparing a speaker must not draw from the sequence of takes.
+export function voiceTakes(who) {
+  const name = voices[who] ?? voices.flick;
+  return TAKES[name] ? PITCHES.slice(0, TAKES[name][0]).map((_, i) => name + i) : [name];
+}
+const VOICE_OF = Object.fromEntries(Object.keys(voices).map(who => {
+  const names = voiceTakes(who);
+  return [who, names.length === 1 ? () => names[0] : anyTake(names, voiceRandom)];
+}));
 
 export const SOUNDS = {
   voice: sound(e => (VOICE_OF[e.who] ?? VOICE_OF.flick)(), 2), slap: fixed('slap', 3, 'menu'), page: fixed('page', 2, 'menu'),

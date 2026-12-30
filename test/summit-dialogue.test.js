@@ -3,7 +3,8 @@ import assert from 'node:assert/strict';
 import { createRun, dropPresses, readCheckpoint, step } from '../src/sim.js';
 import { keepIsle } from '../src/story.js';
 import { beat, maxSpeech } from '../src/levels/summit/choice.js';
-import { createIsle } from '../src/app/isle.js';
+import { createIsle, summitSpeakers } from '../src/app/isle.js';
+import { decodeIsle } from '../src/app/save.js';
 import { createCaptions, lasts } from '../src/app/captions.js';
 import { LINES } from '../src/app/words.js';
 import { FIGHTS } from '../src/lab/fights.js';
@@ -59,6 +60,34 @@ function start(t, raw, own = false, batch = 1, battle) {
   function save() { page.flush(); return raw; }
   return { run, page, tick, wait, press, give, until, save, recording, heard, spoken, saves };
 }
+
+test('summitSound reads the checked Hearth v2, including the speaker of the restored suffix', () => {
+  const game = keepIsle(FIGHTS['summit-halden'].setup({ seed: 7 }));
+  const p = game.parts.summit;
+  const speakers = (...owed) => summitSpeakers(decodeIsle(JSON.stringify({ v: 2, game, owed })));
+  assert.equal(game.level, 'isle');
+  assert.equal(game.part, 'hearth');
+  p.step = 'crown';
+  assert.deepEqual(speakers('lanternOpen'), ['flick', 'orrin', 'tavi']);
+  p.step = 'let';
+  assert.deepEqual(speakers('teacherPrettier', 'crownHold'), ['halden', 'king', 'tavi']);
+  p.step = 'dawn';
+  p.story.n = 4;
+  assert.deepEqual(speakers('dawnFunny', 'dawnLantern'), ['orrin', 'tavi', 'halden']);
+  assert.deepEqual(speakers('dawnLantern'), ['tavi', 'orrin', 'halden']);
+  game.friends.pip = 'helped';
+  assert.deepEqual(speakers(), ['orrin', 'tavi', 'pip']);
+  p.step = 'epilogue';
+  assert.deepEqual(speakers('dawnPrettier'), ['flick', 'pip', 'tavi']);
+  p.step = 'not-a-beat';
+  assert.deepEqual(speakers('dawnFunny'), []);
+  delete game.parts.summit;
+  game.tale.phase = 'bridge';
+  assert.deepEqual(speakers(), ['tavi', 'flick']);
+  game.tale.memory = 4;
+  assert.deepEqual(speakers(), []);
+  assert.deepEqual(summitSpeakers({ game: keepIsle(createRun({ level: 'isle' })) }), []);
+});
 
 test('summitDialogue the timed lines still match the reading budget', () => {
   const ticks = id => Math.round(lasts(LINES[id]) * 60) + 3;

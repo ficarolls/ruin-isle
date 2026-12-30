@@ -1,4 +1,4 @@
-import { RECIPES } from './effects.js';
+import { RECIPES, voiceTakes } from './effects.js';
 import { AMBIENCE_NOISE, NOISE_RATE, NOISE_SECONDS, layers } from './engine.js';
 import { FILES } from './files.js';
 import { belongs, placesOf } from './places.js';
@@ -86,8 +86,8 @@ async function renderJob(engine, name, recipe, pace, measure) {
   if (FILES[name]) {
     try { return await load(engine, FILES[name]); }
     catch (error) {
-      if (!recipe) throw error;
-      console.warn(`${error.message}; the ${name} recipe plays instead`);
+      if (!recipe || engine.stopped) throw error;
+      if (engine.open) console.warn(`${error.message}; the ${name} recipe plays instead`);
     }
   }
   if (typeof recipe !== 'string') return render(recipe, recipe.draw, pace, measure);
@@ -121,20 +121,24 @@ export function createQueue(engine, onReady, { every = false } = {}) {
     }
     return name;
   }
-  async function work(pace, name = nextJob()) {
+  async function work(pace, name = nextJob(), preparation = null) {
     const recipe = jobs.get(name);
     jobs.delete(name);
     making = name;
     let slice = 0, buffer;
     const measure = elapsed => { slice = Math.max(slice, elapsed); };
     try {
-      buffer = await (name === AMBIENCE_NOISE ? noise(pace, measure) : renderJob(engine, name, recipe, pace, measure));
+      const job = name === AMBIENCE_NOISE ? noise(pace, measure) : renderJob(preparation ?? engine, name, recipe, pace, measure);
+      // Only this continuation owns making/jobs. A late fetch or decode
+      // cannot publish a buffer or remove the next request for that take.
+      buffer = await (preparation ? Promise.race([job, preparation.end]) : job);
     } finally {
       longest = Math.max(longest, slice);
       making = undefined;
     }
     // The game left this sound's place while it was being made: it never enters memory, and loads again on return.
     if (!allowed(name)) return;
+    if (preparation?.stopped) { want(name); return; }
     engine.keep(name, buffer);
     onReady?.(name);
   }
@@ -186,11 +190,54 @@ export function createQueue(engine, onReady, { every = false } = {}) {
     }
   }
   function start() {
+    if (engine.open || place !== 'isle') cancelPreparation?.();
     if (!running && !jobs.size) releaseNoise();
     if (!running && (!engine.open || !jobs.size)) settle();
     if (running || !engine.open || !jobs.size) return;
     running = true;
     idle(idleWork);
+  }
+  let cancelPreparation;
+  // One deadline for the entire saved opening. Neither loading the view
+  // nor entering play waits for the network or an offline decoder.
+  async function prepareSummit(speakers) {
+    const Offline = globalThis.OfflineAudioContext || globalThis.webkitOfflineAudioContext;
+    if (running || engine.open || place !== 'isle' || !Offline || !(globalThis.AudioContext || globalThis.webkitAudioContext)) return;
+    let decoder, finish;
+    const preparation = {
+      stopped: false,
+      end: new Promise(resolve => { finish = resolve; }),
+      async decode(data) {
+        if (this.stopped) return null;
+        decoder ??= new Offline(1, 1, 48000);
+        const buffer = await decoder.decodeAudioData(data);
+        // Before a press the output context cannot mix a replacement
+        // recording down to mono. Use the speaker's recipe in that case.
+        if (buffer.numberOfChannels !== 1) throw new Error('Expected a mono voice');
+        return buffer;
+      }
+    };
+    cancelPreparation = () => { preparation.stopped = true; finish(); };
+    const timer = setTimeout(cancelPreparation, 2000);
+    running = true;
+    try {
+      for (const name of ['confirm', 'start', ...speakers.flatMap(voiceTakes)]) {
+        if (preparation.stopped) break;
+        if (!jobs.has(name) || !allowed(name)) continue;
+        try { await work(null, name, preparation); }
+        catch {
+          // Even offline rendering may require a gesture. Leave this
+          // request to the normal worker, without replaying any cue.
+          if (allowed(name)) want(name);
+          break;
+        }
+      }
+    } finally {
+      clearTimeout(timer);
+      cancelPreparation = null;
+      running = false;
+      start();
+    }
   }
   // Continue can start the hand on the first tick, before the first idle callback. Let the same worker
   // draw its short effects while the saved scene loads. No output device or file decoder is opened here.
@@ -243,6 +290,6 @@ export function createQueue(engine, onReady, { every = false } = {}) {
       start();
     });
   }
-  return { start, drain, prepareHunt, prioritize, terrain, settled, reach, allowed, done: () => !jobs.size && !running, slowest: () => longest,
+  return { start, drain, prepareHunt, prepareSummit, prioritize, terrain, settled, reach, allowed, done: () => !jobs.size && !running, slowest: () => longest,
     place: () => place, parts: () => parts, pending: () => [...jobs.keys()] };
 }

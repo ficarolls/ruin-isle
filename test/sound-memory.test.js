@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict';
 import { readdir, readFile } from 'node:fs/promises';
 import test from 'node:test';
+import { LINES, VOICES } from '../src/app/words.js';
 
 const folder = new URL('../public/sound/', import.meta.url);
 const names = (await readdir(folder)).sort();
@@ -73,7 +74,7 @@ globalThis.fetch = async url => {
 };
 
 const { createSound } = await import('../src/sound/index.js');
-const { RECIPES } = await import('../src/sound/effects.js');
+const { RECIPES, SOUNDS, voiceTakes } = await import('../src/sound/effects.js');
 const { AMBIENCE_NOISE, NOISE_RATE, NOISE_SECONDS, PCM_LIMIT } = await import('../src/sound/engine.js');
 const { FILES } = await import('../src/sound/files.js');
 const { PLACES, belongs, placesOf } = await import('../src/sound/places.js');
@@ -337,6 +338,175 @@ test('a press during the first render shares the worker and never catches up a m
   assert.equal(sound.heard().huntRise, 1);
   assert.equal(sound.gaps().late, 1);
   assert.ok(sound.memory() <= PCM_LIMIT);
+});
+
+test('summitSound keeps the voices and actual fight choices on both sides of the bridge', () => {
+  function check(type, event) {
+    const sounds = [SOUNDS[type].choose(event)].flat();
+    assert.ok(sounds.length, type);
+    for (const name of sounds) {
+      assert.ok(name in sizes, `${type} chose ${name}`);
+      for (const place of ['summit', 'isle', 'yard']) assert.ok(belongs(name, place), `${place} lost ${name}`);
+    }
+    return sounds[0];
+  }
+  for (const line of ['bridgeAlone', 'bridgeOdd', 'bridgePip', 'bridgeDorn', 'bridgeMirel',
+    'kingDown', 'crownHold', 'teacherPrettier', 'dawnFunny', 'dawnLantern']) {
+    const who = VOICES[LINES[line].who];
+    assert.ok(who, line);
+    const family = check('voice', { who }).replace(/\d+$/, '');
+    assert.equal(family.toLowerCase(), 'voice' + who);
+    for (const name of Object.keys(sizes).filter(k => k.startsWith(family))) {
+      for (const place of ['summit', 'isle', 'yard']) assert.ok(belongs(name, place), `${place} lost ${name}`);
+    }
+  }
+  for (const enemyType of ['husk', 'soldier', 'guardian']) {
+    for (const type of ['tell', 'strike', 'hit', 'kill']) check(type, { enemyType, index: 0, fire: true });
+  }
+  for (const color of ['white', 'violet']) check('glint', { enemyType: 'guardian', color });
+  for (const move of ['slash', 'backslash', 'whirl', 'lunge', 'plunge']) check('swing', { move, fire: true });
+  for (const move of ['smash', 'dawn', 'plunge']) check('windup', { move });
+  for (const type of ['counter', 'kneel', 'finish', 'aftershock', 'guardianPart', 'awake', 'waveClear']) check(type, { tavi: true });
+  for (const name of ['huntRoar', 'surge', 'toyHiss', 'voiceChild0', 'voiceHeart0']) {
+    assert.ok(belongs(name, 'isle') && belongs(name, 'yard') && !belongs(name, 'summit'), name);
+  }
+});
+
+const openingSize = speakers => ['confirm', 'start', ...speakers.flatMap(voiceTakes)]
+  .reduce((total, name) => total + sizes[name], 0);
+
+for (const speakers of [['tavi', 'flick'], ['orrin', 'tavi', 'halden'], ['tavi', 'orrin', 'pip']]) {
+  test('summitSound prepares every take before Enter for ' + speakers.join('/'), async () => {
+    const sound = fromHunt();
+    await sound.prepareSummit(speakers);
+    await sound.prepareSummit(speakers);
+    assert.equal(sound.state, 'waiting');
+    assert.equal(sound.memory(), openingSize(speakers));
+    assert.deepEqual(sound.heard(), {});
+    sound.unlock(true);
+    assert.ok(plays(sound, 'confirm') && plays(sound, 'start'));
+    for (const [i, who] of speakers.entries()) {
+      const level = speakers.includes('flick') ? (i ? 'summit' : 'isle') : (i === 2 ? 'isle' : 'summit');
+      sound.scene(null, { level });
+      const first = sources.length;
+      sound.event({ type: 'voice', who });
+      assert.ok(voiceTakes(who).some(name => sound.heard()[name] === 1));
+      assert.ok(sources.slice(first).some(s => Number.isFinite(s.at)));
+    }
+    assert.deepEqual(sound.gaps(), { missing: 0, late: 0, last: null });
+    await sound.settled();
+    assert.ok(sound.memory() <= PCM_LIMIT);
+  });
+}
+
+for (const why of ['refused', 'stereo']) test('summitSound uses the recipe before Enter for ' + why + ' audio', async t => {
+  t.after(() => { globalThis.OfflineAudioContext = Device; });
+  globalThis.OfflineAudioContext = class extends Device {
+    async decodeAudioData() {
+      if (why === 'stereo') return buffer(2, 100, 48000);
+      throw new Error('no Vorbis');
+    }
+  };
+  const sound = fromHunt();
+  await sound.prepareSummit(['orrin']);
+  const size = voiceTakes('orrin').reduce((total, name) => {
+    const recipe = RECIPES[name];
+    return total + Math.ceil(recipe.seconds * recipe.rate) * 4;
+  }, openingSize([]));
+  assert.equal(sound.memory(), size);
+  assert.equal(sound.state, 'waiting');
+  globalThis.OfflineAudioContext = Device;
+  sound.unlock(true);
+  sound.event({ type: 'voice', who: 'orrin' });
+  assert.equal(sound.gaps().late, 0);
+  await sound.settled();
+  assert.ok(sound.memory() <= PCM_LIMIT);
+});
+
+for (const why of ['leave', 'deadline', 'press']) test('summitSound releases a pending decode on ' + why, async t => {
+  const sound = fromHunt();
+  const old = Promise.withResolvers(), entered = Promise.withResolvers();
+  const newer = Promise.withResolvers(), reentered = Promise.withResolvers();
+  let calls = 0;
+  t.after(() => { globalThis.OfflineAudioContext = Device; });
+  if (why === 'deadline') t.mock.timers.enable({ apis: ['setTimeout'] });
+  globalThis.OfflineAudioContext = class extends Device {
+    async decodeAudioData(data) {
+      if (why === 'deadline' && filesOf.get(data) === 'voiceTavi0.ogg') t.mock.timers.tick(1500);
+      if (filesOf.get(data) === 'voiceTavi1.ogg') {
+        if (++calls === 1) { entered.resolve(); await old.promise; }
+        else { reentered.resolve(); await newer.promise; }
+      }
+      return super.decodeAudioData(data);
+    }
+  };
+  const drawing = sound.prepareSummit(['tavi']);
+  await entered.promise;
+  if (why === 'leave') sound.scene('silence', { level: 'vigil' });
+  if (why === 'deadline') t.mock.timers.tick(500); // A single 2 s budget, including the first take.
+  if (why === 'press') {
+    globalThis.OfflineAudioContext = Device;
+    sound.unlock(true);
+    await drawing;
+    sound.event({ type: 'voice', who: 'orrin' });
+    assert.equal(sound.gaps().late, 1);
+    await sound.settled();
+    old.resolve();
+    await wait();
+    assert.ok(voiceTakes('orrin').every(name => !sound.heard()[name]));
+    assert.ok(sound.memory() <= PCM_LIMIT);
+    return;
+  }
+  await drawing;
+  if (why === 'leave') {
+    assert.equal(sound.memory(), openingSize([]));
+    sound.scene(null, { level: 'isle' });
+  } else {
+    assert.equal(sound.memory(), openingSize([]) + sizes.voiceTavi0);
+    t.mock.timers.reset();
+  }
+  const next = sound.prepareSummit(['tavi']);
+  await reentered.promise;
+  old.resolve();
+  await wait();
+  assert.equal(sound.memory(), openingSize([]) + sizes.voiceTavi0);
+  newer.resolve();
+  await next;
+  assert.equal(calls, 2);
+  assert.equal(sound.memory(), openingSize(['tavi']));
+  assert.deepEqual(sound.heard(), {});
+});
+
+for (const from of ['Continue', 'Hearth']) test('summitSound starts both voices from ' + from + ' and back', async () => {
+  const sound = open();
+  if (from === 'Hearth') {
+    sound.scene('silence', { level: 'isle' });
+    sound.where(new Set(['hearth']));
+    await sound.settled();
+  }
+  sound.scene(null, { level: 'summit' });
+  await sound.settled();
+  assert.equal(sound.memory(), expected('summit'));
+  assert.ok(sound.memory() < expected('isle') && sound.memory() <= PCM_LIMIT);
+  function speak(who, family) {
+    assert.equal(sound.state, 'running');
+    const count = () => Object.entries(sound.heard()).reduce((n, [k, v]) => n + (k.startsWith(family) ? v : 0), 0);
+    const before = count(), first = sources.length;
+    sound.event({ type: 'voice', who, words: 7 });
+    assert.equal(count(), before + 1);
+    assert.ok(sources.slice(first).some(s => Number.isFinite(s.at)));
+    assert.deepEqual(sound.gaps(), { missing: 0, late: 0, last: null });
+  }
+  speak('orrin', 'voiceOrrin');
+  speak('tavi', 'voiceTavi');
+  sound.event({ type: 'kneel', enemyType: 'guardian' });
+  assert.equal(sound.heard().slam, 1);
+  assert.equal(sound.heard().shadowHurt1, 1);
+  sound.scene('silence', { level: 'isle' });
+  sound.where(new Set(['hearth']));
+  // Returning to the Hearth cannot evict these voices, even for one frame.
+  speak('halden', 'voiceHalden');
+  await sound.settled();
 });
 
 test('The active frames after a spear strike neither start voices nor ask for missing sounds', async () => {

@@ -11,7 +11,7 @@ import { clock } from './clock.js';
 import { createView } from './view/view.js';
 import { createPace } from './view/pace.js';
 import { createLessons } from './app/lessons.js';
-import { createIsle, summitPrompt } from './app/isle.js';
+import { createIsle, summitPrompt, summitSpeakers } from './app/isle.js';
 import { openBook } from './app/journal.js';
 import { DRAWING, openMap } from './app/mapDrawing.js';
 import { see } from './app/map.js';
@@ -638,8 +638,12 @@ async function loadStage(stage) {
     // A saved hunt starts on the first tick of Continue. Its first effects can render during the load,
     // even if the checkpoint has crossed into the village and the hand restarts on the earlier road.
     const saved = stage === HOME && flow.checkpoint ? isleOf().game : null;
-    if (!quiet && settings.effects > 0 && saved?.tale?.hunt === 'active') {
-      sound.prepareHunt(new Set([saved.part, saved.tale.huntFrom]));
+    if (!quiet && settings.effects > 0 && saved) {
+      if (saved.tale.hunt === 'active') sound.prepareHunt(new Set([saved.part, saved.tale.huntFrom]));
+      else {
+        const speakers = summitSpeakers(isleOf().save);
+        if (speakers.length) sound.prepareSummit(speakers);
+      }
     }
     await view.load(stage, value => { if (active()) progress(value); });
     if (!active()) return;
