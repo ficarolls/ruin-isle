@@ -7,6 +7,33 @@ const moss = 0x479776, leaf = 0xa0f2a6, sea = 0x368bdc, night = 0x28213f;
 const mix = (a, b, t) => a + (b - a) * t;
 const rubble = [1.16, 1.73, 2.05, 1.52, 1.08];
 
+// One curling sheet, with the lip turned back over a thin leading edge.
+// Its local X points back towards Mother. The feet stay on the causeway.
+function breaker(parent) {
+  const profile = [[1.54, 0, sea], [.49, .47, 0x2674b9], [.09, .95, 0x39bea9],
+    [-.36, 1.13, 0x86e9da], [-.66, .99, foam], [-.74, .72, foam],
+    [-.46, .86, 0x51d9d6], [-.23, .7, 0x148fc0], [-.32, .21, sea], [-1.32, 0, 0x95e8e7]];
+  const points = [], colors = [], triangles = [];
+  for (let j = -20; j <= 20; j++) {
+    const z = j / 4, h = (1 - (j / 21) ** 4) * (1.18 + .16 * Math.sin(z * 2.3) + .09 * Math.cos(z * 5));
+    for (let i = 0; i < profile.length; i++) {
+      const [x, y, tint] = profile[i], a = points.length / 3, b = a - profile.length;
+      points.push(x + .06 * z * z, h * y, z);
+      colors.push(...new THREE.Color(tint).toArray());
+      if (j > -20 && i) triangles.push(b - 1, b, a, a, a - 1, b - 1);
+    }
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(points, 3));
+  geo.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+  geo.setIndex(triangles);
+  const sheet = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide }));
+  sheet.name = 'Summit breaker';
+  sheet.visible = false;
+  parent.add(sheet);
+  return sheet;
+}
+
 // As the eye turns back towards the square it looks through x=4 from
 // behind the right lane. Carry the grille onto the pier beyond that ray.
 const pier = 6.35;
@@ -42,6 +69,7 @@ export function vista(run) {
 
 // The simulation drives the poses, even if no picture was drawn during a rescue.
 export function crossing(temple, files) {
+  const wave = breaker(temple);
   function batch(geometry, count, material = new THREE.MeshStandardMaterial()) {
     const mesh = new THREE.InstancedMesh(geometry, material, count);
     mesh.frustumCulled = false;
@@ -163,14 +191,9 @@ export function crossing(temple, files) {
       const crest = Math.min(1, age / 30);
       act('tide', 'BurstUp', .18 + .82 * age / 78, 4.92,
         -.52 - 5 * (age / 78) ** 4, z - 5.6, -.94, .57);
-      for (let i = -5; i <= 5; i++) {
-        const top = Math.max(0, 1 - age / 50) * (1.1 + .32 * Math.cos(i));
-        if (!top) break;
-        const front = 4 - 8 * crest + .06 * i * i;
-        const span = z - 4 * (1 - crest) + i * (.4 + .6 * crest);
-        put(front, top / 2, span, 1.8, top * 1.4, 1.7, sea, .42, 0, round);
-        fleck(front - .32, top, span, .84, .31, 1.6, foam, .4);
-      }
+      wave.visible = age < 50;
+      wave.position.set(4 - 8 * crest, .02, z - 4 * (1 - crest));
+      wave.scale.set(1, Math.max(.01, 1 - age / 50), .4 + .6 * crest);
     } else if (name === 'mirel') {
       act('mirel', 'Point', age / 78, x, 0, z, -1.68);
       put(x - .63, .83, z - .55, .5, 1.38, .5, night, 1.32, 0, rod);
@@ -202,6 +225,7 @@ export function crossing(temple, files) {
   }
   let rescue;
   function draw(run) {
+    wave.visible = false;
     for (const mesh of batches) mesh.count = 0;
     for (const { group } of company.values()) group.visible = false;
     if (rescue && run.tick - rescue.at < 48) {

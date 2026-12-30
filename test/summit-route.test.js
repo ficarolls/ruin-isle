@@ -669,6 +669,9 @@ test('summitView draws each assist and the actual targets before and after impac
       r.tick = 100 + age;
       enemy.hp = age < 30 ? 1 : 0;
       stage.draw(r);
+      const crest = temple.getObjectByName('Summit breaker');
+      assert.equal(crest.visible, age < 50);
+      assert.ok(crest.geometry.attributes.position.array.every(Number.isFinite));
       for (const mesh of temple.children.filter(o => o.isInstancedMesh)) {
         assert.ok(mesh.count <= mesh.instanceMatrix.count && mesh.instanceMatrix.array.every(Number.isFinite));
       }
@@ -731,6 +734,7 @@ test('summitView keeps the cloak on Tavi through the four names and cuts on the 
 test('summitView Flick crosses above the two faces and reaches the cage', () => {
   const belt = flight(0), cage = flight(200);
   assert.ok(belt.y < 1 && belt.x < .3 && flight(46).y > 1.9);
+  assert.ok(flight(172).y > 3, 'clear the crown before diving to the cage');
   for (let t = 148; t <= 172; t++) {
     const p = flight(t);
     assert.ok(p.y > 2.2 && p.z > .98 && p.size > .6);
@@ -769,14 +773,14 @@ test('summitView dawn keeps the landing, lantern and broken blade in the picture
     camera.fov = shot.lens;
     camera.updateProjectionMatrix();
     camera.updateMatrixWorld();
-    for (const [x, d] of [[1.04, 5.12], [1.61, 4.78], [-.07, 5.48], [-1.05, 4.82], [-1.34, 4.67],
-      [-.32, 4.16], [-.69, 4.04]]) {
+    for (const [x, d] of [[1.04, 5.12], [1.71, 4.58], [-.07, 5.48], [-1.19, 5.29], [-1.48, 5.14],
+      [-.37, 4.78], [-.74, 4.66]]) {
       const p = new Vector3(x, 18, -57.7 + d);
       assert.equal(LEVELS.summit.land(x, p.z), 18);
       p.project(camera);
       assert.ok(Math.abs(p.x) < .91 && Math.abs(p.y) < .5 && Math.abs(p.z) < 1);
     }
-    const tree = new Vector3(-11, 18 - 4.9, -57.7 + 90).project(camera);
+    const tree = new Vector3(-11 * 1.04, 18 - 9.8 + 1.37 * 4.9, -57.7 + 90 * 1.1 - 24).project(camera);
     const head = new Vector3(-.07, 19, -57.7 + 5.48).project(camera);
     assert.ok((tree.x - head.x) * w / 2 > 55);
     frameMorning(rig, 0);

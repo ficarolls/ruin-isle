@@ -52,7 +52,7 @@ export function flight(age) {
   const fly = MathUtils.smoothstep(age, 132, 200);
   return {
     x: .19 + .39 * rise + 1.7 * fly,
-    y: .83 + 1.16 * rise - 1.05 * fly + 1.04 * Math.sin(Math.PI * fly),
+    y: .83 + 1.16 * rise - 1.05 * fly + 1.96 * Math.sin(Math.PI * fly),
     z: .28 + .55 * rise + .68 * Math.sin(Math.PI * fly),
     size: (.16 + .53 * rise) * (1 - .88 * MathUtils.smoothstep(fly, .75, 1))
   };

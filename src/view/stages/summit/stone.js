@@ -138,6 +138,15 @@ function masonry(vigil, guardian) {
   fire.frustumCulled = false;
   group.add(fire);
   const ridge = new THREE.Group();
+  ridge.name = 'Summit ridge';
+  // The same sanctuary seen from the far side of the stair at dawn.
+  const shrine = new THREE.Mesh(temple, carved);
+  shrine.rotation.y = .53;
+  shrine.scale.setScalar(.38);
+  // In the vigil kit the door is at (0, 18, -64.8), not at the origin.
+  shrine.position.set(-23.8, 3.1, -40)
+    .sub(new THREE.Vector3(0, 18, -64.8).multiplyScalar(.38).applyQuaternion(shrine.quaternion));
+  ridge.add(shrine);
   for (const [x, z, y] of shoulders) {
     const guardian = new THREE.Mesh(statue, stone);
     guardian.position.set(x, y, z);
@@ -186,6 +195,9 @@ export function stoneStream(parent, plain, roof, disposeModel) {
       shown = picture;
       if (picture) {
         parent.add(picture.group);
+        // Cold Continue can already be showing the conversation. Keep the
+        // same skyline for that shot, even if the full road arrives midway.
+        picture.ridge.visible = !roof.visible;
         roof.add(picture.ridge);
       }
     },
@@ -203,6 +215,7 @@ export function stoneStream(parent, plain, roof, disposeModel) {
       const now = performance.now();
       stream.want(near ? 'summit' : null, now);
       stream.update(now);
+      if (shown && !roof.visible) shown.ridge.visible = true;
       if (shown && run.level === 'summit') shown.light(closest, lead, run.stepName === 'let' || run.stepName === 'dawn');
       return shown?.king;
     },

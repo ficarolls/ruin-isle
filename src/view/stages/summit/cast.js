@@ -86,7 +86,9 @@ export function wrapOf(group, worn) {
         shader.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
           if (bare) {
             vec3 c = diffuseColor.rgb;
-            diffuseColor.rgb = mix(c, vec3(.17,.14,.18)*(.6+dot(c,vec3(.5,.3,.2))), ${mask});
+            ${boy ? `float wool = clamp(dot(c, vec3(.30,.59,.11)) / .36, .35, 1.6);
+              diffuseColor.rgb = mix(c, vec3(.40,.45,.34) * wool, collar);` :
+              `diffuseColor.rgb = mix(c, vec3(.17,.14,.18)*(.6+dot(c,vec3(.5,.3,.2))), ${mask});`}
           }`);
     };
   });
@@ -96,6 +98,55 @@ export function wrapOf(group, worn) {
   }
   wear(worn);
   return wear;
+}
+
+// On the last step the cloth can finally pool on the floor. Anchor both
+// garments to the posed necks, in each figure's local frame.
+export function dressAtDawn(teacher, boy) {
+  function neck(group) {
+    let joint;
+    group.traverse(o => { if (o.isBone && /Neck$/.test(o.name)) joint = o; });
+    return joint ? group.worldToLocal(point(joint)) : new THREE.Vector3(0, .86, 0);
+  }
+  const n = neck(boy);
+  const wool = new THREE.MeshStandardMaterial({ color: 0x15a8ae, roughness: 1 });
+  const scarf = new THREE.Mesh(new THREE.TorusGeometry(.162, .055, 8, 22), wool);
+  scarf.position.copy(n);
+  scarf.rotation.set(Math.PI / 2 + .09, -.17, 0);
+  const end = new THREE.Mesh(new THREE.BoxGeometry(.132, .32, .047), wool);
+  end.position.set(n.x + .089, n.y - .142, n.z - .172);
+  end.rotation.set(.14, -.2, .14);
+  boy.add(scarf, end);
+
+  const clasp = neck(teacher);
+  const old = teacher.getObjectByName('Cape');
+  if (old) old.visible = false;
+  const positions = [], colors = [], faces = [];
+  // Distance down the back, half-width, sweep, and colour at each fold.
+  const folds = [[0, .18, .08], [.1, .315, .22], [.25, .36, .31], [.56, .375, .39],
+    [.84, .43, .49], [.957, .46, .58], [.98, .48, .65], [1, .5, .72]];
+  const sections = 28;
+  for (const [j, [drop, width, back]] of folds.entries()) {
+    for (let i = 0; i <= sections; i++) {
+      const u = 2 * i / sections - 1, ripple = Math.sin(u * 12 + drop);
+      const below = j === 5 || j === 6 ? .044 * Math.cos(u * 3 * Math.PI) : 0;
+      const y = Math.max(.014, (clasp.y + .035) * (1 - drop) + below);
+      positions.push(clasp.x + u * width + .026 * drop, y + .013 * (1 + ripple),
+        clasp.z - back - .046 * ripple + .17 * u * u);
+      const color = new THREE.Color(j === 5 || j === 6 ? 0xfbb34c : 0xbb283c);
+      colors.push(...color.multiplyScalar(.83 + .17 * ripple).toArray());
+      const k = positions.length / 3 - 1, a = k - sections - 1;
+      if (i && j) faces.push(a - 1, a, k, a - 1, k, k - 1);
+    }
+  }
+  const fabric = new THREE.BufferGeometry();
+  fabric.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  fabric.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+  fabric.setIndex(faces);
+  fabric.computeVertexNormals();
+  const cape = new THREE.Mesh(fabric, new THREE.MeshStandardMaterial({ vertexColors: true, side: THREE.DoubleSide }));
+  cape.name = 'Cape';
+  teacher.add(cape);
 }
 
 // Aim each joint in the seated figure's frame before the figure is placed.

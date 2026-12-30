@@ -87,9 +87,11 @@ function passingCloak(file, parent) {
   return t => {
     cloth.visible = t > 0 && t < 1;
     if (!cloth.visible) return;
-    const wave = sin(PI * t), y = lerp(1.29, 1.14, t) + .78 * wave;
-    cloth.position.set(lerp(-.08, 2.47, t), y, .52 * wave);
-    cloth.rotation.set(.18 * wave, (t - .5) * PI, -.28 * wave, 'YXZ');
+    // Sweep behind the kneeling Keeper, then settle from the back of
+    // his neck. The edge nearest his cheek is already below it on arrival.
+    const wave = sin(PI * t), y = lerp(1.29, 1.08, t) + .44 * wave * (1 - ramp(t, .4, .43));
+    cloth.position.set(lerp(-.08, 2.56, t), y, -.77 * wave);
+    cloth.rotation.set(.1 * wave, (t - .5) * PI, -.12 * wave, 'YXZ');
     const width = .72 + .19 * t;
     cloth.scale.set(width, (y - .09 - .5 * wave) / -min.y, width);
     for (let i = 0; i < hem.count; i++) {
