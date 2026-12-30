@@ -48,12 +48,12 @@ if (where === 'bowl') {
   stand(at, { x: 0, z: -1 });
   for (let i = 0; i < 30; i++) step(run, {});
   run.parts.hearth.anchor = { x: run.hero.x, z: run.hero.z, y: run.hero.y, support: 0 };
-} else if (where === 'dawnFunny' || where === 'dawnLantern') {
+} else if (['dawnFunny', 'dawnLantern', 'dawnTurns'].includes(where)) {
   const { FIGHTS } = await import('../src/lab/fights.js');
   game = keepIsle(FIGHTS['summit-halden'].setup({ seed: 7 }));
-  game.parts.summit.step = 'dawn';
+  game.parts.summit.step = where === 'dawnTurns' ? 'epilogue' : 'dawn';
   game.parts.summit.story.n = 4;
-  owed = where === 'dawnFunny' ? ['dawnFunny', 'dawnLantern'] : ['dawnLantern'];
+  owed = where === 'dawnFunny' ? ['dawnFunny', 'dawnLantern'] : [where];
 } else throw new Error(`No such place: ${where}`);
 const store = new Map(), storage = { getItem: k => store.get(k) ?? null, setItem: (k, v) => store.set(k, String(v)), removeItem: k => store.delete(k) };
 writeIsleSave(storage, { ...emptyIsle(), game: game ?? keepIsle(run), lessons: [], owed });

@@ -1672,10 +1672,52 @@ def isle_init(where):
         json.dumps(save['ruin-isle.isle-trial']), json.dumps(save['ruin-isle.save']))
 
 
+def watch_first_supper(page):
+    """Observe the first playing world pass. A later screenshot can hide a one-frame cut."""
+    page.evaluate("""() => {
+      const player = __faces.live.tavi;
+      let scene = player.mesh;
+      while (scene.parent) scene = scene.parent;
+      const room = scene.getObjectByName('Evening square');
+      const undo = [], draws = new Map();
+      function observe(object, key, sample) {
+        const original = object[key];
+        object[key] = function(...args) {
+          original.apply(this, args);
+          sample(...args);
+        };
+        undo.push(() => { object[key] = original; });
+      }
+      for (const who of ['keeper', 'tavi']) {
+        const face = room.getObjectByName(who + ' face');
+        let calls;
+        observe(face, 'onBeforeRender', r => { calls = r.info.render.calls; });
+        observe(face, 'onAfterRender', (r, world, camera, geometry, material) => {
+          if (material === face.material && r.info.render.calls > calls)
+            draws.set(who, { camera, frame: r.info.render.frame });
+        });
+      }
+      // Finish even when neither face was drawn. Do not re-render for the test.
+      observe(scene, 'onAfterRender', (r, world, camera) => {
+        if (__game.state !== 'playing' || !camera.isPerspectiveCamera ||
+            (camera.layers.mask >>> 0) === 0x80000000 || scene.overrideMaterial) return;
+        for (const restore of undo) restore();
+        const seen = who => draws.get(who)?.camera === camera && draws.get(who).frame === r.info.render.frame;
+        window.firstSupper = {
+          keeper: seen('keeper'), tavi: seen('tavi'), player: __faces.live.tavi === player,
+          lens: camera.fov, cue: document.querySelector('#caption.on:not([data-warm])')?.dataset.cue
+        };
+      });
+    }""")
+
+
 def check_summit_caption(browser, url, out):
     """The first restored line must survive the three warm-up frames on a real Continue."""
-    for cue, text in [('dawnFunny', 'I used to be funny, you know.'), ('dawnLantern', 'I know. I had you in a lantern.')]:
+    for cue, text in [('dawnFunny', 'I used to be funny, you know.'), ('dawnLantern', 'I know. I had you in a lantern.'),
+                      ('dawnTurns', 'We take turns.')]:
         page = open_page(browser, url, size=(1280, 720), states=('menu',), init=isle_init(cue))
+        if cue == 'dawnTurns':
+            watch_first_supper(page)
         # Sample the same line through the screenshot. A slow first frame can swallow
         # the entire container transition, and the words have their own animation.
         page.evaluate("""([cue, text]) => {
@@ -1703,6 +1745,9 @@ def check_summit_caption(browser, url, out):
         page.keyboard.press('Enter')
         wait_state(page, 'playing', timeout=60000)
         page.wait_for_function("firstCaption.error || firstCaption.stable", timeout=8000)
+        if cue == 'dawnTurns':
+            first = page.evaluate('window.firstSupper')
+            assert first == dict(keeper=True, tavi=True, player=True, lens=31, cue=cue), first
         before = page.evaluate("() => (firstCaption.read(), firstCaption.error)")
         if out:
             page.screenshot(path=out / f'summit-{cue}.png')

@@ -57,6 +57,8 @@ export function cues() {
     // the second exchange belongs to the *empty* lamp.
     const dark = spark != null || (age >= 354 && (answer == null || age >= answer + 144));
     return { glance, nod, dark, lit: spark != null, since: age - (spark ?? age),
+      answering: answer != null, replyAge: answer == null ? -1 : age - answer,
+      asking: question != null && answer == null,
       dim: reply == null ? 0 : ease((age - 671) / 48) };
   }
   return { reset, spoken, frame };

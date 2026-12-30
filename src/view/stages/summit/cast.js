@@ -183,11 +183,11 @@ export function giving(file) {
   } };
 }
 
-export function resting(file, name, { facing = 0, glance = 0, kneel = false, support = false } = {}) {
+export function resting(file, name, { facing = 0, glance = 0, kneel = false, support = false, dining = false } = {}) {
   const { group, bones, model } = cast(file, name);
   const { Hips, Spine, Head, Neck } = bones;
   if (Hips && Spine) {
-    aim(Hips, Spine, 0, 1, kneel ? .28 : support ? -.15 : .08);
+    aim(Hips, Spine, 0, 1, kneel ? .28 : support ? -.15 : dining ? .14 : .08);
     for (const [side, sign] of [['Left', 1], ['Right', -1]]) {
       const joint = suffix => bones[side + suffix];
       const thigh = joint('UpLeg'), knee = joint('Leg'), foot = joint('Foot');
@@ -205,7 +205,29 @@ export function resting(file, name, { facing = 0, glance = 0, kneel = false, sup
     }
     const ankle = Math.min(...[bones.LeftFoot, bones.RightFoot].filter(Boolean).map(bone => point(bone).y));
     const seat = point(Hips).y - model.scale.y * .12;
-    model.position.y -= kneel && Number.isFinite(ankle) ? ankle - .085 : Math.min(seat, ankle - .07);
+    if (!dining) model.position.y -= kneel && Number.isFinite(ankle) ? ankle - .085 : Math.min(seat, ankle - .07);
+    if (dining) {
+      // On a low stool, bend at the hip and knee instead of stretching the
+      // shin. Keep both of Mirel's knees together inside the single skirt.
+      const skirt=name==='mirel';
+      // A taller seat lets the hem hang past the knee without folding
+      // the long skirt back onto the thigh. Feet still aim at the same floor.
+      model.position.y += (skirt ? .31 : .13) + model.scale.y * .105 - point(Hips).y;
+      group.updateMatrixWorld(true);
+      for (const [side,sign] of [['Left',1],['Right',-1]]) {
+        const hip=bones[side+'UpLeg'], knee=bones[side+'Leg'], heel=bones[side+'Foot'];
+        if (!hip || !knee || !heel) continue;
+        const upper=point(hip).distanceTo(point(knee)), lower=point(knee).distanceTo(point(heel));
+        if (!upper || !lower) continue;
+        const rise=skirt ? -.36 : sign>0 ? .22 : .13;
+        const spread=sign*(skirt ? .025 : .17);
+        aim(hip,knee,spread,rise,1);
+        const drop=THREE.MathUtils.clamp((point(knee).y-.045*model.scale.y)/lower,.08,.94);
+        const reach=Math.sqrt(1-drop*drop);
+        aim(knee,heel,Math.sin(spread)*reach,-drop,Math.cos(spread)*reach);
+        aim(heel,bones[side+'ToeBase'],spread,-.19,1);
+      }
+    }
   }
   group.rotation.y = facing;
   return group;

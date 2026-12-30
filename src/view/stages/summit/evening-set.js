@@ -45,7 +45,7 @@ export function backcloth(room, home, file, origin) {
 export function boards(count) {
   const pieces = [];
   for (let i = -count; i <= count; i++) {
-    pieces.push(new THREE.BoxGeometry(2.47, .083, .254).translate(0, .285, i * .258));
+    pieces.push(new THREE.BoxGeometry(2.47, .083, .258).translate(0, .285, i * .258));
   }
   for (const x of [-.95, .95]) pieces.push(new THREE.BoxGeometry(.126, .25, .66).translate(x, .125, 0));
   const g = mergeGeometries(pieces);
@@ -76,10 +76,10 @@ export function setting(room, wood, brass, capacity) {
     room.add(mesh);
     return mesh;
   }
-  function add(mesh, x, y, z, w, h, d, tilt = 0) {
+  function add(mesh, x, y, z, w, h, d, tilt = 0, yaw = 0) {
     form.position.set(x, y, z);
     form.scale.set(w, h, d);
-    form.rotation.z = tilt;
+    form.rotation.set(0, yaw, tilt, 'YXZ');
     form.updateMatrix();
     mesh.setMatrixAt(mesh.count++, form.matrix);
     mesh.instanceMatrix.needsUpdate = true;
@@ -101,17 +101,24 @@ export function setting(room, wood, brass, capacity) {
           float weight = 1. - smoothstep(.03, 1., dot(vDelta, vDelta));
           gl_FragColor = vec4(.014, .009, .028, .66 * weight);
         }`
-    }), capacity * 3 + 4);
-  function contact(x, y, z, w, d) { add(shade, x, y, z, w, 1, d); }
-  function set(places) {
+    }), capacity * 5 + 5);
+  function contact(x, y, z, w, d, yaw = 0) { add(shade, x, y, z, w, 1, d, 0, yaw); }
+  function set(places, footprints, actors) {
     stools.count = cups.count = shade.count = 0;
-    contact(0, .004, 4.65, 1.61, .74);
+    contact(0, .003, 4.65, 1.44, .64);
+    for (const x of [-.95, .95]) contact(x, .005, 4.65, .23, .46);
     contact(.02, .332, 4.84, .21, .14);
     for (const [id, x, z, bx, bz] of places) {
       const guest = id !== 'hero' && id !== 'keeper';
-      add(stools, x, .065, z, .31, .13, .31);
+      const height=id==='mirel' ? .31 : .13;
+      add(stools, x, height/2, z, .31, height, .31);
       contact(x, .006, z, .63, .54);
-      contact(x * .84, .006, z + .31, .66, .51);
+      const yaw=actors.get(id).rotation.y;
+      for (const foot of footprints.get(id)) {
+        const dx=foot.x*Math.cos(yaw) + foot.z*Math.sin(yaw);
+        const dz=foot.z*Math.cos(yaw) - foot.x*Math.sin(yaw);
+        contact(x+dx, .003, z+dz, .143, .205, yaw);
+      }
       if (guest) add(stools, bx, .15, bz, .15, .30, .15);
       contact(bx, guest ? .007 : .331, bz, .235, .19);
       add(cups, bx, guest ? .3 : .327, bz, 1, 1, 1);
@@ -119,9 +126,12 @@ export function setting(room, wood, brass, capacity) {
   }
   function burn(places, t) {
     flames.count = 0;
-    for (const i of [-1, 1, 0]) {
-      add(flames, i * .28, .44, -.08, 3.9, (i ? 2.95 : 4.38) + .26 * Math.cos(6 * t + i), 3.5, -.27 * i);
-    }
+    // Three overlapping, unequal tongues spiral from a common bed. Their
+    // roots are down in the brazier, clear of the silhouettes of the pair.
+    const sway = .11 * Math.sin(3.3*t) + .043 * Math.sin(7.2*t);
+    add(flames, -.09, .47, -.12, 4.8, 3.95 + .51*Math.sin(4.1*t), 4.1, .1+sway, .55);
+    add(flames,  .11, .52,  .09, 3.4, 2.44 + .38*Math.sin(5.6*t+.2), 3.7, -.19+sway, -.86);
+    add(flames, -.18, .53,  .13, 2.6, 1.83 + .47*Math.sin(6.3*t-.8), 2.8, .31-sway, 1.98);
     for (let i = 0; i < places.length; i++) {
       const [id,,, x, z] = places[i];
       add(flames, x, id === 'keeper' || id === 'hero' ? .39 : .363, z,

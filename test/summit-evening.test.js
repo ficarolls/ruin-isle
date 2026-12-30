@@ -1,6 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { BoxGeometry, Group, Matrix4, Mesh, PerspectiveCamera, Vector3 } from 'three';
+import { readFile } from 'node:fs/promises';
+import { BoxGeometry, Group, Matrix4, Mesh, PerspectiveCamera, ShaderLib, Vector3 } from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
+import { faces } from '../src/view/face.js';
+import { shared } from '../src/view/light.js';
 import { LEVELS } from '../src/levels/index.js';
 import { floor as ground } from '../src/levels/ground.js';
 import { createCamera } from '../src/camera.js';
@@ -38,8 +43,9 @@ for (const friends of sets) {
       const aspect = width / height;
       const { x, y, z, lens, aim, centre } = dinnerCamera(places, aspect);
       const cam = new PerspectiveCamera(lens, aspect, .01, 150);
-      for (const sway of [-.09, 0, .09]) {
-        cam.position.set(x + sway, y, z);
+      // The dinner shot sways around the square, even when it aims off centre.
+      for (const eyeX of [x - .09, x, x + .09, -.10, -.05]) {
+        cam.position.set(eyeX, y, z);
         cam.lookAt(x, aim, centre);
         cam.updateMatrixWorld();
         const project = (px, py, pz) => new Vector3(px, py, pz).project(cam);
@@ -132,13 +138,13 @@ test('five in-game credits share the existing ten seconds', () => {
 });
 
 // Stub meshes test ownership and cleanup. Character silhouettes need real frames.
-async function tableFixture() {
+async function tableFixture(files = {}) {
   const root = new Group(), home = new Group(), floor = new Mesh(new BoxGeometry());
   floor.name = 'plain-hearth';
   home.add(floor);
   root.add(home);
-  const files = {};
   for (const key of ['hero', 'keeper', 'lantern', 'granny', 'dorn', 'pip', 'mirel']) {
+    if (files[key]) continue;
     const scene = new Group();
     scene.add(new Mesh(new BoxGeometry()));
     files[key] = { scene, animations: [] };
@@ -146,6 +152,76 @@ async function tableFixture() {
   const shot = await hearthShot(root, home, files, seats, async () => {});
   return { root, home, floor, files, shot };
 }
+
+// Use the real bones and facial patches. As in cast-body, omit image decoding in Node.
+async function model(name) {
+  const bytes = await readFile(new URL(`../public/${name}.glb`, import.meta.url));
+  const size = bytes.readUInt32LE(12), file = JSON.parse(bytes.toString('utf8', 20, 20 + size));
+  delete file.images; delete file.textures; delete file.samplers;
+  if (file.materials) file.materials = file.materials.map(m => ({ name: m.name }));
+  const text = JSON.stringify(file), json = Buffer.from(text + ' '.repeat((4 - Buffer.byteLength(text) % 4) % 4));
+  const data = Buffer.concat([bytes.subarray(0, 20), json, bytes.subarray(20 + size)]);
+  data.writeUInt32LE(data.length, 8);
+  data.writeUInt32LE(json.length, 12);
+  return new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).parseAsync(data.buffer.slice(data.byteOffset, data.byteOffset + data.length), '');
+}
+
+test('the seated pair share private light and a restored answer starts in the same pose', async t => {
+  const files = { hero: await model('hero'), keeper: await model('keeper'), pip: await model('pip') };
+  const old = faces.live, source = faces.source, player = {};
+  t.after(() => { faces.source = source; faces.live = old; });
+  faces.live = { tavi: player };
+  faces.source = (await model('faces')).scene;
+  const island = () => JSON.stringify([shared.uFire.value, shared.uWarmLights.value]);
+  const before = island();
+  const { root, shot } = await tableFixture(files);
+  function registry() {
+    assert.ok(faces.live.tavi === player && !Object.hasOwn(faces.live, 'keeper'), 'live cast changed');
+    assert.equal(island(), before, 'shared lighting changed');
+  }
+  registry();
+  const room = root.getObjectByName('Evening square');
+  const boy = room.getObjectByName('tavi face'), keeper = room.getObjectByName('keeper face');
+  const rig = { camera: new PerspectiveCamera(), shot: { at: new Vector3(), to: new Vector3() } };
+  const own = boy.material.userData.uniforms;
+  assert.ok(own.uFire.value !== shared.uFire.value && own.uWarmLights.value.every((s, i) =>
+    s.atRadius !== shared.uWarmLights.value[i].atRadius && s.radiance !== shared.uWarmLights.value[i].radiance));
+  const actors = [boy, keeper, room.getObjectByName('tavi brows')];
+  for (const key of ['hero', 'keeper']) room.getObjectByName('At table ' + key).traverse(o => {
+    if (o.isSkinnedMesh && o.name !== 'Cape') actors.push(o);
+  });
+  assert.equal(actors.length, 5);
+  for (const actor of actors) {
+    const { vertexShader, fragmentShader } = ShaderLib.lambert;
+    const shader = { uniforms: {}, vertexShader, fragmentShader };
+    actor.material.onBeforeCompile(shader);
+    assert.ok(shader.uniforms.uFire === own.uFire && shader.uniforms.uWarmLights === own.uWarmLights, actor.name);
+  }
+  const run = supper({ pip: 'helped' }), story = run.parts.summit.story;
+  function frame(age, cue, calm = false) {
+    story.age = age;
+    shot.spoken(run, cue);
+    shot.frame(run, rig, calm);
+    root.updateMatrixWorld(true);
+    registry();
+    return [rig.shot.lens, ...own.uLook.value.toArray(), ...boy.matrixWorld.elements, ...keeper.matrixWorld.elements];
+  }
+  const light = () => JSON.stringify([own.uFire.value, own.uWarmLights.value]);
+  frame(1, 'dawnWho', true);
+  const calm = light();
+  const answer = frame(200, 'dawnTurns', true);
+  assert.equal(light(), calm);
+  assert.ok(answer[1] < 0, 'Tavi faces Halden');
+  frame(270, 'dawnTurns');
+  shot.reset();
+  assert.deepEqual(frame(1, 'dawnTurns'), answer);
+  const live = light();
+  assert.notEqual(live, calm);
+  assert.deepEqual(frame(1, undefined), answer);
+  assert.equal(light(), live, 'light changed while held');
+  shot.dispose();
+  registry();
+});
 
 test('one table and one lamp survive a late island, Skip, free and a second visit', async () => {
   const { root, home, floor, files, shot } = await tableFixture();
@@ -172,6 +248,7 @@ test('one table and one lamp survive a late island, Skip, free and a second visi
     }
     const places = chairs(seats, friends);
     const cups = room.getObjectByName('Fire cups'), flames = room.getObjectByName('Supper flames');
+    const supports = room.getObjectByName('Supper supports');
     assert.equal(cups.count, places.length);
     assert.equal(flames.count, places.length + 3);
     for (const [i, [id,,, x, z]] of places.entries()) {
@@ -182,6 +259,16 @@ test('one table and one lamp survive a late island, Skip, free and a second visi
         assert.ok(Math.hypot(m.elements[12] - x, m.elements[14] - z) < .001, 'own fire for ' + id);
       }
       assert.ok(flame.elements[13] > cup.elements[13], 'wick above cup for ' + id);
+      if (names.includes(id)) {
+        const support = new Matrix4(), base = new Vector3().setFromMatrixPosition(cup);
+        let matches = 0;
+        for (let j = 0; j < supports.count; j++) {
+          supports.getMatrixAt(j, support);
+          const top = new Vector3(0, .5, 0).applyMatrix4(support);
+          if (top.distanceTo(base) < .001) matches++;
+        }
+        assert.equal(matches, 1, 'one support beneath ' + id + ' bowl');
+      }
     }
     home.add(new Group());
     shot.spoken(run, 'dawnAgain');
