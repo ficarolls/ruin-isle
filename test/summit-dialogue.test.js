@@ -7,13 +7,14 @@ import { createIsle } from '../src/app/isle.js';
 import { createCaptions, lasts } from '../src/app/captions.js';
 import { LINES } from '../src/app/words.js';
 import { FIGHTS } from '../src/lab/fights.js';
+import { BOTS, newMemory } from '../src/lab/bots.js';
 import { createRecorder, replay } from '../src/lab/record.js';
 
 const gifts = ['letHammer', 'letDawn', 'letFlame', 'letSpear'];
 const answer = ['dawnFunny', 'dawnLantern'];
 const dt = 1 / 60;
 
-function start(t, raw, own = false, batch = 1) {
+function start(t, raw, own = false, batch = 1, battle) {
   if (!raw) t.mock.timers.enable({ apis: ['setTimeout'] });
   const checkpoint = keepIsle(FIGHTS['summit-halden'].setup({ seed: 7 }));
   checkpoint.parts.summit.step = 'let';
@@ -21,7 +22,7 @@ function start(t, raw, own = false, batch = 1) {
   const store = { getItem: () => raw, setItem: (_, value) => { raw = value; } };
   const page = createIsle({ ui: { 'fall-card': {} }, captions, settings: () => ({ flick: 'often' }),
     storage: () => store, cue(e) { if (e.type === 'voice') heard.push(page.talk.current.id); } });
-  const run = createRun({ checkpoint: page.game ?? checkpoint });
+  const run = battle ?? createRun({ checkpoint: page.game ?? checkpoint });
   page.start(run);
   const recording = createRecorder(run);
   let ticks = 0;
@@ -61,10 +62,137 @@ function start(t, raw, own = false, batch = 1) {
 
 test('summitDialogue the timed lines still match the reading budget', () => {
   const ticks = id => Math.round(lasts(LINES[id]) * 60) + 3;
+  assert.equal(ticks('teacherPrettier'), 111);
+  assert.equal(maxSpeech, 1227);
   assert.equal(ticks('crownHold'), 219);
   for (const id of gifts) assert.equal(ticks(id), 183);
   assert.equal(ticks('letCloak'), 165);
   assert.equal(ticks('dawnFunny') + ticks('dawnLantern'), 456);
+});
+
+// Stage just the last opening. The real approach, tell, counter and cut
+// decide the remaining time. The first hit of this fight was long ago.
+function lateWin(t, batch = 1, pauseAtCounter = false) {
+  const run = FIGHTS['summit-halden'].setup({ seed: 7 }), g = run.enemies[0];
+  Object.assign(g, { part: 2, hp: 1, last: 'dawn' });
+  const x = g.x + 9, z = g.z;
+  Object.assign(run.hero, { x, z, px: x, pz: z, fx: -1, fz: 0 });
+  run.story.again = true;
+  const a = start(t, null, false, batch, run), memory = newMemory(7);
+  for (let i = 0; i < 120 && g.state !== 'tell'; i++) a.tick();
+  assert.equal(g.move, 'rush');
+  let at;
+  for (let i = 0; i < 360 && beat(run) === 'halden'; i++) {
+    a.tick(BOTS.careful(run, memory));
+    if (!at && run.story.prettier) {
+      at = run.tick;
+      if (pauseAtCounter) {
+        dropPresses(run);
+        a.recording.sync();
+        const deadline = g.prettierUntil;
+        t.mock.timers.tick(1500);
+        assert.equal(run.tick, at);
+        assert.equal(deadline, at + 111);
+        assert.equal(g.prettierUntil, deadline);
+        assert.equal(a.page.talk.current.id, 'teacherPrettier');
+      }
+    }
+  }
+  assert.equal(beat(run), 'let');
+  assert.equal(a.page.talk.current.id, 'teacherPrettier');
+  assert.ok(at && run.tick > at && run.tick - at < 111);
+  assert.equal(run.story.speech, 111 - (run.tick - at));
+  assert.ok(!Object.hasOwn(g, 'prettierUntil'));
+  return a;
+}
+
+for (const batch of [1, 2, 3]) test('summitDialogue late first counter, fastest gifts, batch ' + batch, t => {
+  const a = lateWin(t, batch), left = a.run.story.speech;
+  a.give();
+  assert.equal(a.until('dawn'), 240);
+  assert.equal(a.until('epilogue'), 1089 + left - 1);
+  assert.deepEqual(a.heard, ['teacherPrettier', 'crownHold', ...gifts, 'letCloak', ...answer]);
+  assert.deepEqual(a.page.talk.owed(), []);
+  assert.ok(replay(a.recording.take()).same);
+});
+
+for (const where of ['victory', 'crown', 'first gift']) test('summitDialogue late counter v2 twice at ' + where, t => {
+  const a = lateWin(t);
+  if (where === 'crown') a.wait(10);
+  if (where === 'first gift') a.press();
+  const n = a.run.story.n;
+  const owed = ['teacherPrettier'];
+  if (where !== 'victory') owed.push('crownHold');
+  if (n) owed.push('letHammer');
+  const speech = n ? 111 + 219 + 183 : 111;
+  let raw = a.save();
+  for (let i = 0; i < 2; i++) {
+    const v = JSON.parse(raw);
+    assert.equal(v.v, 2);
+    assert.ok(readCheckpoint(v.game));
+    assert.deepEqual(v.owed, owed);
+    assert.equal(v.game.parts.summit.story.speech, speech);
+    const b = start(t, raw);
+    assert.equal(b.run.story.age, undefined);
+    assert.equal(b.run.story.n, n);
+    assert.deepEqual(b.page.talk.owed(), owed);
+    raw = b.save(); // even the second save can precede the opening tick
+  }
+  const c = start(t, raw);
+  c.tick();
+  assert.equal(c.run.story.speech, speech - 1 + (n ? 0 : 219));
+  assert.deepEqual(c.page.talk.owed(), ['teacherPrettier', 'crownHold', ...gifts.slice(0, n)]);
+  for (let i = n; i < 4; i++) c.press();
+  c.until('epilogue');
+  assert.deepEqual(c.heard, ['teacherPrettier', 'crownHold', ...gifts, 'letCloak', ...answer]);
+  assert.deepEqual(c.page.talk.owed(), []);
+  assert.ok(replay(c.recording.take()).same);
+});
+
+for (const n of [0, 1]) test('summitDialogue paid counter in the final frame of the allowance n=' + n, t => {
+  const a = lateWin(t);
+  if (n) a.press();
+  for (let i = 0; i < 111 && a.page.talk.current.id === 'teacherPrettier'; i++) a.tick();
+  assert.equal(a.page.talk.current.id, 'crownHold');
+  const tail = n ? 219 + 183 : 0;
+  const before = a.run.story.speech;
+  assert.equal(keepIsle(a.run).parts.summit.story.speech, tail + 111);
+  let raw = a.save();
+  assert.equal(a.run.story.speech, before);
+  for (let i = 0; i < 2; i++) {
+    const b = start(t, raw);
+    assert.equal(b.run.story.speech ?? 0, tail);
+    assert.deepEqual(b.page.talk.owed(), ['crownHold', ...gifts.slice(0, n)]);
+    b.tick();
+    assert.equal(b.run.story.speech, n ? tail - 1 : 219);
+    raw = b.save();
+    assert.ok(!JSON.parse(raw).owed.includes('teacherPrettier'));
+  }
+});
+
+for (const skip of [false, true]) test('summitDialogue late counter, pause and ' + (skip ? 'both skips' : 'read gifts'), t => {
+  const a = lateWin(t, 1, true);
+  const before = a.run.story.speech;
+  dropPresses(a.run);
+  a.recording.sync();
+  t.mock.timers.tick(1500);
+  a.save();
+  assert.equal(a.run.story.speech, before);
+  assert.equal(a.page.talk.current.id, 'teacherPrettier');
+  a.give(skip ? [] : [360, 180, 180, 180]);
+  if (skip) {
+    a.press();
+    assert.equal(beat(a.run), 'dawn');
+    assert.deepEqual(a.page.talk.owed(), []);
+    a.press();
+    assert.deepEqual(a.saves.filter(e => e.skipped).map(e => e.skipped), ['cloak', 'dawn']);
+  } else {
+    assert.equal(a.until('dawn'), 240);
+    assert.equal(a.until('epilogue'), 600);
+  }
+  assert.equal(beat(a.run), 'epilogue');
+  assert.deepEqual(a.page.talk.owed(), []);
+  assert.ok(replay(a.recording.take()).same);
 });
 
 for (const batch of [1, 2, 3]) test('summitDialogue fastest with ' + batch + ' steps per picture', t => {

@@ -72,12 +72,14 @@ export function createIsle({ ui, storage, settings, cue = () => {}, report = () 
   const write = () => {
     dirty = false;
     wroteAt = now();
-    // What lasts now, not at the last mark: a gift chosen a moment ago is in it.
-    // The lab's yard keeps nothing.
-    if (current && isIsle(current.level) && !LEVELS[current.level].lab) save.game = keepIsle(current);
     // Continue can start the same checkpoint twice (menu backdrop, then play).
     // Replace its lines only when writing a new snapshot, never on reading one.
     save.owed = owed();
+    // A line can have ended during hit-stop or the last frame of its
+    // reading allowance. Only round it up for Continue if it will replay.
+    if (current && isIsle(current.level) && !LEVELS[current.level].lab) {
+      save.game = keepIsle(current, { prettierOwed: save.owed.includes('teacherPrettier') });
+    }
     const where = storage();
     if (!where) return;
     writeIsleSave(where, { game: save.game, book: save.book, map: keepMap(save.map), lessons: [...taught], flick: talk.said, owed: save.owed });

@@ -8,14 +8,21 @@ export const gifts = ['Hammer', 'Dawn', 'Flame', 'Spear'];
 // Tests check the numbers against the words. Neither the page's clock nor
 // the caption queue participates in a simulation step.
 const crown = 219, gift = 183, cloak = 165, dialogue = 219 + 237;
-export const maxSpeech = crown + 4 * gift + cloak;
+export const prettier = 111;
+export const maxSpeech = prettier + crown + 4 * gift + cloak;
 
 // A resumed line is read from its beginning. Rebuild the unpaid suffix
 // from the newest gift backwards and include the whole interrupted line.
 // The cloak restarts on its own beat, so only carry it into a dawn save.
-export function savedSpeech(step, s) {
-  if (!s.n || (step !== 'let' && step !== 'dawn')) return 0;
+export function savedSpeech(step, s, prettierOwed) {
+  if (step !== 'let' && step !== 'dawn') return 0;
   if (s.age == null) return s.speech ?? 0;
+  // At victory the crown has not spoken yet. After that, its full slot
+  // will be added again by the opening tick, even on a second Continue.
+  // A stand-alone checkpoint has no transcript. Only a page snapshot
+  // can confirm that the line ended within the last frame of its slot.
+  const opening = prettierOwed === false ? 0 : prettier;
+  if (!s.n) return s.speech > (s.age ? crown : 0) ? opening : 0;
   const elapsed = s.n === 4 ? s.age ?? 0 : 0;
   const left = (s.speech ?? 0) - elapsed;
   if (left <= 0) return 0;
@@ -26,7 +33,7 @@ export function savedSpeech(step, s) {
     if (i === (s.remindedAt ?? 0)) full += crown;
     if (i && full < left) full += gift;
   }
-  return full;
+  return full < left ? full + opening : full;
 }
 const films = {
   crown: [840, 'ascent', [0, 'lanternBye'], [240, 'orrinWarm']],

@@ -359,7 +359,7 @@ const isPoint = p => p && ['x', 'z', 'y'].every(k => Number.isFinite(p[k])) && N
 const isBool = v => typeof v === 'boolean';
 
 /** The rules' part of a save of the isle. */
-export function keepIsle(run) {
+export function keepIsle(run, { prettierOwed } = {}) {
   const parts = {};
   for (const [name, part] of Object.entries(run.parts ?? {})) {
     // The current part's story and gates live in the run itself.
@@ -374,7 +374,7 @@ export function keepIsle(run) {
     const p = parts.summit, { n, nib, met = [], introduced = false } = p.story;
     p.anchor = null;
     p.gates = {};
-    const speech = savedSpeech(p.step, p.story);
+    const speech = savedSpeech(p.step, p.story, prettierOwed);
     p.story = { n, nib, met, introduced, offer: Math.max(0, (run.tale.offer?.until ?? 0) - run.tale.clock) };
     if (speech) p.story.speech = speech;
     part = 'hearth';

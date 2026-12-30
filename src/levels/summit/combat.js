@@ -2,7 +2,7 @@ import { doors, wall } from '../isle/make.js';
 import { aid, arrive, bridgeWalls, progress } from './bridge.js';
 import { teacherAnswer, partBodies } from './teacher.js';
 import { at } from './route.js';
-import { advance } from './choice.js';
+import { advance, prettier } from './choice.js';
 
 const barriers = {
   king: [-14, 18], halden: [-65, -51]
@@ -97,10 +97,16 @@ export function fight(run, events, land) {
     return;
   }
   if (name !== 'king' && name !== 'halden') return;
-  if (e?.guard === 'halden') teacherAnswer(run, e, events);
-  if (name === 'halden' && !run.story.prettier && events.some(a => a.type === 'counter')) {
-    run.story.prettier = true;
-    events.push({ type: 'say', line: 'teacherPrettier', always: true });
+  if (e?.guard === 'halden') {
+    teacherAnswer(run, e, events);
+    // Only a first counter close to victory can still be speaking at
+    // the crown. The deadline belongs to this attempt, on its combat clock.
+    if (!run.story.prettier && events.some(a => a.type === 'counter')) {
+      run.story.prettier = true;
+      e.prettierUntil = run.tick + prettier;
+      events.push({ type: 'say', line: 'teacherPrettier', always: true });
+    }
+    if (run.tick >= e.prettierUntil) delete e.prettierUntil;
   }
   if (name === 'halden' && !run.story.again && events.some(a => a.type === 'hit')) {
     run.story.again = true;
@@ -108,6 +114,10 @@ export function fight(run, events, land) {
   }
   if (e?.state === 'awake' && !run.marks.length) {
     const next = name === 'king' ? 'lantern' : 'let';
+    if (e.prettierUntil > run.tick) {
+      run.story.speech = e.prettierUntil - run.tick;
+      delete e.prettierUntil;
+    }
     landForChoice(run, e, next, land);
     advance(run, next, events);
     // Choice ticks bypass the combat clock, including its hit-stop countdown.
