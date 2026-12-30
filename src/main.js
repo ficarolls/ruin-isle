@@ -744,19 +744,25 @@ function resultScreen() {
 // later in the game, where the first raster of a new kind of paint held a frame 100-270 ms (Chrome's trace: the GPU
 // process rastering the page). His six faces are fetched and decoded then too, so no mood comes late.
 let paintWarm = 0;
-function warmPaint() {
+function warmPaint(line) {
   if (paintWarm > 3 || document.body.dataset.state !== 'playing') return;
   const pieces = ['flight-title'].map(id => document.getElementById(id));
   const caption = document.getElementById('caption'), face = document.getElementById('caption-mood');
   if (paintWarm === 0) {
     for (const el of pieces) if (el.hidden) { el.hidden = false; el.style.opacity = '.004'; el.dataset.warm = '1'; }
-    if (!caption.classList.contains('on')) {
+    if (!line && !caption.classList.contains('on')) {
       caption.classList.add('on', 'face');
       caption.style.opacity = '.004';
       caption.dataset.warm = '1';
       face.src = './flick/idle.webp';
     }
     for (const mood of ['idle', 'laugh', 'proud', 'sad', 'scared', 'shout']) Object.assign(new Image(), { src: `./flick/${mood}.webp` }).decode().catch(() => {});
+  }
+  // Continue can restore a real line during the first three frames.
+  // From here screens.caption owns its classes, including on and face.
+  if (line && caption.dataset.warm) {
+    caption.style.opacity = '';
+    delete caption.dataset.warm;
   }
   if (++paintWarm > 3) {
     for (const el of pieces) if (el.dataset.warm) { el.hidden = true; el.style.opacity = ''; delete el.dataset.warm; }
@@ -1150,7 +1156,7 @@ export function advance(ms, draw = true) {
   // In Flick's silence after the isle's memory 3 no face is shown either.
   const line = speaking ? captions.advance(real) : null;
   if (speaking && run.level === 'summit') view.stage?.spoken?.(line?.name);
-  warmPaint();
+  warmPaint(line);
   const compact = line?.mood && run?.level === 'summit' && run.enemies.some(e => e.hp > 0);
   screens.caption(line?.mood && run?.level === 'isle' && isle?.quiet ? { ...line, mood: undefined } : line, compact);
   // Flick in his lantern speaks with his line's mood (view/flick.js).
