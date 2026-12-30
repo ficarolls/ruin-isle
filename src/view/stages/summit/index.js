@@ -13,6 +13,7 @@ import { camp, campShot, resting } from './cast.js';
 import { bridgeBeacons, leadOf, squareFires, stoneStream } from './stone.js';
 import { headlands, morning, frameMorning, dawnCut } from './landscape.js';
 import { hearthShot } from './hearth-shot.js';
+import { warmVillage } from './warm-village.js';
 import { crownView } from './closing.js';
 
 export function withSummit(base) {
@@ -25,6 +26,7 @@ export function withSummit(base) {
       const mountain = new THREE.Group();
       root.add(home, mountain);
       const evening = await hearthShot(root, home, files, LEVELS.isle.fireAt, seats, breathe);
+      const village = kit.credits && warmVillage(kit.credits, stage.creditsHearth, stage.plainHearth, evening.group);
       const kingShot = crownView();
       mountain.visible = false;
       mountain.add(temple, new THREE.HemisphereLight(0xfff2ea, 0xb3a1b6, 1.75));
@@ -108,6 +110,7 @@ export function withSummit(base) {
       return Object.assign(stage, {
         group: root,
         dispose() {
+          village?.stop();
           showPlayer();
           evening.dispose();
           kingShot.reset();
@@ -117,6 +120,7 @@ export function withSummit(base) {
         ground: (x, z) => mountain.visible ? surface(x, z) : ground(x, z),
         floor: (x, z) => mountain.visible ? surface(x, z) ?? -6 : floor(x, z),
         reset(run, fresh) {
+          village?.stop();
           releaseShot();
           showPlayer();
           evening.reset();
@@ -140,6 +144,7 @@ export function withSummit(base) {
           refresh(run);
           if (!mountain.visible) {
             update(run, frame);
+            village?.update(run, frame.live && home.visible);
             if (!evening.active) return showPlayer();
             if (player) {
               if (!hidden) kit.effects.reset();

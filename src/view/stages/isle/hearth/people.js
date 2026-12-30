@@ -86,7 +86,7 @@ export function makePeople(group, villagers, optionalModel, disposeModel, greete
       turn.add(file.scene);
       turn.scale.setScalar(tall);
       model.add(turn);
-      const rig = { figure, model, mixer, clips, action: null, gesture: null, uniforms, head: file.scene.getObjectByName('mixamorigHead') ?? file.scene.getObjectByName('mixamorig:Head') };
+      const rig = { figure, model, stand, mixer, clips, action: null, gesture: null, uniforms, head: file.scene.getObjectByName('mixamorigHead') ?? file.scene.getObjectByName('mixamorig:Head') };
       mixer.addEventListener('finished', event => { if (event.action === rig.action) rig.gesture = null; });
       play(rig, 'stone');
       mixer.update(0);
@@ -171,6 +171,7 @@ export function makePeople(group, villagers, optionalModel, disposeModel, greete
   }
 
   return {
+    rigs,
     start() {
       if (started || !optionalModel) return;
       started = true;

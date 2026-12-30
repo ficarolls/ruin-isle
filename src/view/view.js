@@ -297,6 +297,8 @@ export async function createView(canvas, rig, { quality = null, picture = 'auto'
       // The faces, actors and cloth checks of the place before are gone with it: none may be looked at or acted on.
       forget();
       const kit = { renderer, shared, toon, stone, effects, rig, parts, phone, optionalModel, disposeModel: model => dispose([model]), cue: e => { if (show && !selecting) onCue?.(e); } };
+      if (name === 'isle') kit.credits = { warmUp, owner: () => job,
+        parallel: () => renderer.extensions.has('KHR_parallel_shader_compile') };
       const spec = STAGES[name], stageFiles = Object.fromEntries(spec.files.map(file => [file, files[file]]));
       report(.69);
       nextStage = await spec.build(kit, stageFiles, breathe);

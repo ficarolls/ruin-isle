@@ -239,7 +239,7 @@ export async function hearthShot(root, home, files, fireAt, seats, breathe) {
     rig = last = null;
   }
   return {
-    reset, spoken: dialogue.spoken,
+    group, reset, spoken: dialogue.spoken,
     frame(run, cameraRig, calm) {
       const p = ending(run);
       if (!p) {
