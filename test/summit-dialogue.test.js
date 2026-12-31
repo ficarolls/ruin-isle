@@ -69,9 +69,17 @@ test('summitSound reads the checked Hearth v2, including the speaker of the rest
   const speakers = (...owed) => summitSpeakers(decodeIsle(JSON.stringify({ v: 2, game, owed })));
   assert.equal(game.level, 'isle');
   assert.equal(game.part, 'hearth');
+  assert.equal(p.step, 'halden');
+  assert.deepEqual(speakers(), ['halden', 'king']);
+  assert.deepEqual(speakers('teacherMe', 'teacherPrettier'), ['tavi', 'halden', 'king']);
+  assert.deepEqual(speakers('crownHold', 'dawnFunny', 'crownHold'), ['king', 'orrin', 'tavi', 'halden']);
+  p.step = 'ascent';
+  assert.deepEqual(speakers(), ['halden']);
+  assert.deepEqual(speakers('teacherMe'), ['tavi', 'halden']);
   p.step = 'crown';
   assert.deepEqual(speakers('lanternOpen'), ['flick', 'orrin', 'tavi']);
   p.step = 'let';
+  assert.deepEqual(speakers(), ['king', 'tavi']);
   assert.deepEqual(speakers('teacherPrettier', 'crownHold'), ['halden', 'king', 'tavi']);
   p.step = 'dawn';
   p.story.n = 4;

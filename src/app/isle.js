@@ -24,7 +24,8 @@ export function summitSpeakers({ game, owed = [] }) {
     case undefined: case 'camp': lines.push('mend', 'bridgeMe'); break;
     case 'king': case 'wave2': lines.push('kingDown'); break;
     case 'lantern': case 'crown': lines.push('lanternBye', 'orrinWarm'); break;
-    case 'ascent': case 'halden': lines.push('teacherAgain'); break;
+    case 'ascent': lines.push('teacherAgain'); break;
+    case 'halden': lines.push('teacherAgain', 'crownHold'); break;
     case 'let': lines.push('crownHold', 'letCloak'); break;
     case 'dawn': lines.push('dawnFunny', question); break;
     case 'epilogue': lines.push(question, 'dawnAgain'); break;
