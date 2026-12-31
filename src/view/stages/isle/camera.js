@@ -113,7 +113,10 @@ export function eyeFor(level, views = [], options = {}) {
     /** The lab's probe: the free room along a way from (x, z) at his chest's height. */
     roomAt: (x, z, dx, dz, far, run) => room(x, z, dx, dz, far, run),
     // The room's wider lens comes and goes over some frames, not at once.
-    look: (run, position, at, portrait, lens) => lens + (wider += ((frame.room?.lens ?? 0) - wider) * .08),
+    look(run, position, at, portrait, lens) {
+      frame.room?.offsetEye?.(run, position, at);
+      return lens + (wider += ((frame.room?.lens ?? 0) - wider) * .08);
+    },
     clip(pivot, direction, length, run) {
       // Where a part asks (swingTight, the forest), a line that begins inside the drawn grid's margin (he leans on the
       // bark, his pivot within its .8 m) may leave it: up to 1.3 m out, a sample refused only by the margin, not by the

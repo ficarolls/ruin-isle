@@ -6,7 +6,7 @@ import { clone } from 'three/addons/utils/SkeletonUtils.js';
 import { FIELD, LEAD, TAIL_HALF, TIDE_HITS, burstLift } from '../../../../levels/isle/shore/tide-guardian.js';
 import { LIFT, saddle } from '../../../../levels/isle/shore/lift.js';
 import { glintOf } from '../../../../blows.js';
-import { BITE, COIL, COIL_RADIUS, MOUTH, RAIN } from '../../../../levels/isle/shore/mouth.js';
+import { BITE, COIL, COIL_RADIUS, INHALE, MOUTH, RAIN } from '../../../../levels/isle/shore/mouth.js';
 import { CENTER, HALF, inset } from '../../../../levels/isle/shore/narrow.js';
 import { CAPSULES, SERPENT_CLIP, makeSpray, makeWalls, wallUniforms } from './water.js';
 
@@ -237,7 +237,9 @@ export function makeMotherTide(file, toon) {
   let last, way = -1, splashX, splashZ;
   return {
     group,
-    update(run, fight, level) {
+    crossFoam: u.uCrossFoam,
+    wallHead: walls.material.uniforms.uWallHead.value,
+    update(run, fight, level, drawn = run.hero) {
       const won = fight?.state === 'won';
       // Keep the lip above sea level until the saddle clears the surface.
       const rise = won ? fight.lift ? clamp((run.tick - fight.lift.since) / LIFT) : 1 : 0;
@@ -249,7 +251,8 @@ export function makeMotherTide(file, toon) {
       if (!group.visible) return;
       u.uWallY.value.y = Math.max(level + .4, FIELD.y + 5);
       const e = fight?.state === 'on' && run.enemies.find(f => f.id === fight.id && f.guard === 'tide');
-      u.uWallHero.value.set(run.hero.x, run.hero.y + .85, run.hero.z, e ? 1 : 0);
+      // Follow the interpolated root used to draw Tavi, including contact correction.
+      u.uWallHero.value.set(drawn.x, drawn.y + .85, drawn.z, e ? 1 : 0);
       const cut = inset(fight);
       u.uCorridor.value.set(FIELD.west + cut, FIELD.z0, FIELD.east - cut, FIELD.z1);
       low.mesh.visible = false;
@@ -259,7 +262,16 @@ export function makeMotherTide(file, toon) {
       breach.set(0, -100, 0, 0);
       body.group.visible = false;
       for (const c of list) c.set(0, -100, 0, 0);
-      body.hero.value.set(run.hero.x, run.hero.y + .85, run.hero.z);
+      body.hero.value.set(drawn.x, drawn.y + .85, drawn.z);
+      // Reflect the same cast on its far bank. The normal thorn stays at the source.
+      const echo = u.uCrossFoam.value;
+      echo.set(0, 0, 0, 0);
+      if (e && e.part === 1 && e.move === 'cross' && e.state === 'tell') {
+        const m = run.marks.find(m => m.enemyId === e.id && m.kind === 'line' && !m.done);
+        if (m && m.glint === 'violet' && m.due > run.tick) {
+          echo.set(m.x + m.fx * m.length, m.z + m.fz * m.length, m.width, run.tick - m.due + glintOf(run));
+        }
+      }
       dark.update(run, fight, e);
       if (!e) {
         last = null;
@@ -269,7 +281,7 @@ export function makeMotherTide(file, toon) {
         }
         return;
       }
-      const t = e.tide, side = t.side;
+      const t = e.tide, side = t.snapSide ?? t.side;
       if (last !== e) {
         last = e;
         splashX = null;
@@ -281,12 +293,22 @@ export function makeMotherTide(file, toon) {
       if (t.out || (back > 0 && back < 1)) {
         body.group.visible = true;
         if (e.move === 'gulp') body.gape(e, tick, list);
-        else body.show(e, tick, list, side, back);
-      } else if (!back) {
+        else if (t.snapSide && e.move === 'snap' && move && tick < TIDE_HITS.snap - 16) {
+          // The previous crossing sinks facing as it landed. Turn underwater.
+          const depth = Math.abs(face(side, cut) + side * FIELD.deep - e.from.x);
+          const sink = depth ? clamp(tick * LEAD.back / depth) : back;
+          body.show({ ...e, move: 'cross' }, TIDE_HITS.cross, list, t.side, sink);
+        } else if (t.snapSide && move === 'wave') {
+          // She swims back below the sand. Only the sinking jaw stays in view.
+          body.show({ ...e, x: e.from.x, z: e.from.z }, tick, list, side, back);
+        } else body.show(e, tick, list, side, back);
+      } else if (!back && !(e.part === 1 && e.state === 'shift' && e.move === 'snap')) {
         const press = move === 'cross' ? clamp(tick / (TIDE_HITS.cross - LEAD.lunge)) : move === 'burst' && tick < lungeAt ? tick / lungeAt : move === 'snap' ? clamp(tick / 30) : 0;
         stalk(list, e, side, way, run.tick / 60, press, cut);
       }
-      if (e.part === 2 && (move === 'wave' || move === 'tail') && tick <= TIDE_HITS[move]) {
+      // The early line has already left run.marks on the impact tick. Draw through that tick only.
+      const inhale = move === 'gulp' && run.lit.length >= 2 && tick <= INHALE.at;
+      if (e.part === 2 && (inhale || ((move === 'wave' || move === 'tail') && tick <= TIDE_HITS[move]))) {
         low.show(run, e, tick, dark.pearls);
       }
       if (move === 'wave' && e.part !== 2) {
@@ -413,13 +435,13 @@ function makeLowWater() {
     pearls: { value: [new THREE.Vector3(), new THREE.Vector3()] },
     extent: { value: new THREE.Vector2() }, feet: { value: new THREE.Vector2() },
     ring: { value: new THREE.Vector2() }, beat: { value: 0 }, hit: { value: 0 },
-    glint: { value: 0 }, wave: { value: 0 }
+    glint: { value: 0 }, wave: { value: 0 }, inhale: { value: 0 }
   };
   const material = new THREE.ShaderMaterial({
     uniforms: u, transparent: true, depthWrite: false,
     vertexShader: `
       uniform vec2 extent, feet;
-      uniform float beat, hit, wave, glint;
+      uniform float beat, hit, wave, glint, inhale;
       varying vec3 world;
       varying vec2 p;
       varying float foam;
@@ -439,6 +461,17 @@ function makeLowWater() {
         float height = .055+.042*sin(3.3*b-.3*t+1.9*a)+(.12+.16*rise)*lip
                      + (.28+.47*wave+.1*rise)*sweep;
         float y = .048+height*(.17+.83*clear)*smoothstep(0.,.35,edge);
+        if (inhale > .5) {
+          // A shallow tongue runs north. The middle of the curling lip leads the sides.
+          float end = min(a,extent.x-a);
+          float bank = smoothstep(0.,.22,min(edge,end));
+          float stream = a+.34*abs(b)+.055*sin(8.*b+.15*t);
+          float crest = stream - extent.x*t/hit;
+          float front = smoothstep(-1.12,-.09,crest)*(1.-smoothstep(-.09,.24,crest));
+          float rip = pow(.5+.5*cos(5.4*stream-.42*t),5.);
+          foam = .66*rip + front*(.83+.45*rise);
+          y = .045 + bank*(.12+.88*clear)*(.045+.08*rip+(.12+.22*rise)*front);
+        }
         world = (modelMatrix * vec4(a,y,-b,1.)).xyz;
         gl_Position = projectionMatrix * viewMatrix * vec4(world,1.);
       }`,
@@ -452,29 +485,40 @@ function makeLowWater() {
         float gap = length(toPearl-ray*along);
         return smoothstep(-.12,.19,along)*(1.-smoothstep(.25,.5,gap));
       }
-      uniform float beat, hit, wave, glint;
+      uniform float beat, hit, wave, glint, inhale;
       varying vec3 world;
       varying vec2 p;
       varying float foam;
       void main() {
         float a = p.x, b = p.y, t = beat;
         float edge = .5*extent.y-abs(b);
+        if (inhale > .5) edge = min(edge,min(a,extent.x-a));
         float clear = smoothstep(.21,.82,length(p-feet));
-        float x = a-.114*t;
+        float x = mix(a-.114*t,a+.34*abs(b)-extent.x*t/hit,inhale);
         float drift = sin(4.*b+1.8*x)+.45*sin(9.*b-2.8*x);
         float lace = sin(6.4*x+2.8*drift)*sin(14.*b+.8*drift+.08*t);
         float ripple = cos(7.8*x+1.3*drift+sin(17.*b));
         float bubbles = smoothstep(.38,1.,foam+.31*lace+.22*ripple+.12*drift);
         float fall = smoothstep(.34,.96,foam+.14*lace);
-        float lip = 1.-smoothstep(.035,.12+.06*drift,edge);
+        float lip = 1.-smoothstep(.035,max(.036,.12+.06*drift),edge);
         float curl = smoothstep(.6,1.,sin(x*2.65+.45*drift));
         float froth = max(lip*(.47+.46*curl),bubbles*(.74+.26*fall));
         vec3 water = mix(vec3(.046,.019,.185),vec3(.14,.255,.47),.42+.21*drift+.12*ripple);
         water += vec3(.29,.068,.47)*(.6*curl+.6*fall+.65*lip);
         water = mix(water,vec3(.89,.86,1.32),froth);
         float alpha = clamp(.47+.35*fall+.25*froth+.22*lip,.42,.95)*(.29+.71*clear);
+        if (inhale > .5) {
+          // Keep four stationary edges and the dry gap before the white bite. Broken V-shaped
+          // streaks move through the water even when its leading crest is behind Tavi.
+          float bank = 1.-smoothstep(.035,.10,edge);
+          float seam = smoothstep(.06,.11,edge)*(1.-smoothstep(.11,.20,edge));
+          float wake = smoothstep(.62,.97,cos(5.4*x+.13*drift))*(.62+.34*lace);
+          water = mix(water,vec3(.07,.018,.15),.67*seam);
+          water += vec3(.41,.32,.62)*wake + bank*vec3(.48,.28,.61);
+          alpha = max(.8*bank,alpha*(.74+.26*fall));
+        }
         // The same contracting thorn ring as a violet glint, with a dark rim against white foam.
-        vec2 q = p-ring;
+        vec2 q = (p-ring)*mix(1.,1.4,inhale);
         float age = clamp((t-glint)/(hit-glint),0.,1.);
         float d = length(q);
         float thorn = pow(1.-abs(fract(atan(q.y,q.x)*2.86479)-.5)*2.,1.45);
@@ -504,16 +548,25 @@ function makeLowWater() {
         if (p.visible) u.pearls.value[i].copy(p.position);
         else u.pearls.value[i].set(0, -100, 0);
       }
-      const wave = e.move === 'wave', side = e.tide.side;
-      const width = wave ? HALF : TAIL_HALF;
-      const z = wave ? FIELD.z0 : THREE.MathUtils.clamp(e.aim.z, FIELD.z0 + 1.5, FIELD.z1 - 1.5);
-      const x = wave ? CENTER.x : face(-side, 0);
-      const h = run.hero, at = TIDE_HITS[e.move];
+      const wave = e.move === 'wave', inhale = e.move === 'gulp', side = e.tide.side;
+      const width = inhale ? INHALE.half : wave ? HALF : TAIL_HALF;
+      const h = run.hero, at = inhale ? INHALE.at : TIDE_HITS[e.move];
       mesh.visible = true;
-      mesh.position.set(x, FIELD.y, z);
-      mesh.rotation.y = wave ? -Math.PI / 2 : side > 0 ? 0 : Math.PI;
-      u.extent.value.set(wave ? FIELD.z1 - FIELD.z0 : FIELD.east - FIELD.west, width * 2);
-      u.feet.value.set(wave ? h.z - z : (h.x - x) * side, wave ? h.x - x : (z - h.z) * side);
+      if (inhale) {
+        const z = MOUTH.z + INHALE.start;
+        mesh.position.set(MOUTH.x, FIELD.y, z);
+        mesh.rotation.y = Math.PI / 2;
+        u.extent.value.set(INHALE.start - INHALE.end, width * 2);
+        u.feet.value.set(z - h.z, MOUTH.x - h.x);
+      } else {
+        const z = wave ? FIELD.z0 : THREE.MathUtils.clamp(e.aim.z, FIELD.z0 + 1.5, FIELD.z1 - 1.5);
+        const x = wave ? CENTER.x : face(-side, 0);
+        mesh.position.set(x, FIELD.y, z);
+        mesh.rotation.y = wave ? -Math.PI / 2 : side > 0 ? 0 : Math.PI;
+        u.extent.value.set(wave ? FIELD.z1 - FIELD.z0 : FIELD.east - FIELD.west, width * 2);
+        u.feet.value.set(wave ? h.z - z : (h.x - x) * side, wave ? h.x - x : (z - h.z) * side);
+      }
+      u.inhale.value = Number(inhale);
       u.wave.value = Number(wave);
       u.beat.value = tick;
       u.hit.value = at;
@@ -521,8 +574,8 @@ function makeLowWater() {
       // Anchor the ring where the cue flashed, even when he runs out of the strip.
       if (cast !== e.cast || tick <= u.glint.value) {
         cast = e.cast;
-        const room = width - 1.2;
-        u.ring.value.set(THREE.MathUtils.clamp(u.feet.value.x, 1.2, u.extent.value.x - 1.2),
+        const margin = inhale ? .86 : 1.2, room = width - margin;
+        u.ring.value.set(THREE.MathUtils.clamp(u.feet.value.x, margin, u.extent.value.x - margin),
           THREE.MathUtils.clamp(u.feet.value.y, -room, room));
       }
     }

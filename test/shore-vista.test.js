@@ -12,7 +12,8 @@ import { eyeFor } from '../src/view/stages/isle/camera.js';
 import { shoreView, GALLOWS, cullShoreLand, shorePicture, landGeometry, distantBank } from '../src/view/stages/isle/shore/index.js';
 import { makeBodyLand } from '../src/view/stages/isle/hearth/land.js';
 import { drawnBody } from '../src/levels/isle/body.js';
-import { SECOND, step as stepTide } from '../src/levels/isle/shore/tide.js';
+import { SECOND, TIMES, step as stepTide } from '../src/levels/isle/shore/tide.js';
+import { makeCrest, tide } from '../src/view/stages/isle/shore/water.js';
 import { makeTwin } from '../src/view/shadows.js';
 import { BELLS, floaterPose, keepShore, notesOf, rampPose, readShore, shore } from '../src/levels/isle/shore/index.js';
 import { BOUNDS, FLOATER, HOLE, land, rawLand } from '../src/levels/isle/shore/land.js';
@@ -21,6 +22,83 @@ import { BOTS, newMemory } from '../src/lab/bots.js';
 import { FIGHTS } from '../src/lab/fights.js';
 
 const isle = LEVELS.isle, eye = eyeFor(isle, [shoreView]);
+
+test('Narrow Sea: move eye and target equally along the bank, release a transverse view and phase III', () => {
+  const r = FIGHTS['tide-1'].setup({ seed: 7 }), e = r.enemies.find(f => f.guard === 'tide');
+  Object.assign(r.story.fight, { closed: 1, reached: true, part: 1 });
+  e.part = 1;
+  const { offsetEye } = shoreView.room(r);
+  assert.equal(typeof offsetEye, 'function');
+  for (const side of [-1, 1]) {
+    const from = { x: 48 + side * 6.37, y: -6, z: -439 };
+    const at = { x: 48 + side * 5.65, y: -8, z: -445 };
+    const dx = at.x - from.x;
+    offsetEye(r, from, at);
+    assert.ok(Math.abs(from.x - (48 + side * 5.3)) < 1e-8);
+    assert.ok(Math.abs(at.x - from.x - dx) < 1e-8);
+    assert.deepEqual([from.y, from.z, at.y, at.z], [-6, -439, -8, -445]);
+    const across = { x: 48 + side * 6.37, y: -6, z: -445 };
+    const target = { x: 48, y: -8, z: -445 };
+    offsetEye(r, across, target);
+    assert.deepEqual([across.x, target.x], [48 + side * 6.37, 48]);
+  }
+  e.part = 2;
+  assert.ok(!shoreView.room(r)?.offsetEye);
+});
+
+test('Narrow Sea: sample the current head through its parents and clear the window without a live pose', async () => {
+  const { syncWallHead } = await import('../src/view/stages/isle/shore/index.js');
+  assert.equal(typeof syncWallHead, 'function');
+  const root = new THREE.Group(), bone = new THREE.Bone(), out = new THREE.Vector4();
+  root.add(bone);
+  bone.position.set(.125, 1.5, -.25);
+  const fight = { state: 'on', part: 1, closed: 1 };
+  for (const side of [-1, 1]) {
+    const x = 48 + side * 5.65;
+    root.position.set(x, -9, -445);
+    const frame = { hero: { x }, heroBones: { mixamorigHead: bone } };
+    syncWallHead(out, fight, frame);
+    assert.deepEqual(out.toArray(), [x + .125, -7.5, -445.25, side]);
+    root.position.z++;
+    syncWallHead(out, fight, frame);
+    assert.equal(out.z, -444.25);
+    for (const [f, pose] of [[null, frame], [fight, {}], [{ ...fight, part: 2 }, frame],
+      [{ ...fight, state: 'won' }, frame], [fight, { ...frame, hero: { x: 48 } }]]) {
+      out.set(1, 2, 3, 4);
+      syncWallHead(out, f, pose);
+      assert.deepEqual(out.toArray(), [0, 0, 0, 0]);
+    }
+  }
+});
+
+test('Tide: the moving crest cuts the trench per fragment using the live sea bounds', () => {
+  const crest = makeCrest({ columns: 2 }), m = crest.material;
+  assert.ok(m.uniforms.uTideCut === tide.uTideCut);
+  assert.ok(m.fragmentShader.includes('if (dryTrench(vAt.xz)) discard;'));
+  crest.geometry.dispose();
+  m.dispose();
+});
+
+test('Tide: a protected fighter keeps both shore warnings without losing the surge', () => {
+  const r = FIGHTS['tide-1'].setup({ seed: 7 });
+  r.hero.air = 1;
+  const warn = () => {
+    Object.assign(r.story.tide, { phase: 'low', t: TIMES.warn - 1 });
+    const events = [];
+    shore.script.update(r, events);
+    assert.equal(events.filter(a => a.type === 'tide' && a.stage === 'warn').length, 1);
+    assert.equal(events.filter(a => a.type === 'surge').length, 1);
+    return events.filter(a => a.type === 'say' && a.line === 'waveLine' && a.always).length;
+  };
+  assert.equal(warn(), 0);
+  assert.equal(r.story.warned ?? 0, 0);
+  Object.assign(r.hero, { x: 10, px: 10, z: -390, pz: -390 });
+  for (const count of [1, 2, 2]) {
+    const before = r.story.warned ?? 0;
+    assert.equal(warn(), count - before);
+    assert.equal(r.story.warned, count);
+  }
+});
 
 test('the forest screens the moving sea only below the crowns, with room to turn on both boundaries', () => {
   const run = { part: 'forest', hero: { z: -222, cloak: 0 } };

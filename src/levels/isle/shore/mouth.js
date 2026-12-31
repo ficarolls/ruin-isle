@@ -5,9 +5,15 @@ import { CENTER } from './narrow.js';
 
 export const MOUTH = { x: CENTER.x, y: TRENCH.y, z: TRENCH.z0 + 3, fx: 0, fz: 1 };
 export const BITE = 120, COIL = 80, COIL_RADIUS = 9, RAIN = [50, 62, 74];
+// With 54 ticks of immunity, the bite can still be countered but cannot charge a second heart loss.
+export const INHALE = { at: 68, start: 12.5, end: 7.5, half: 1.25 };
 export const CYCLE = ['gulp', 'burst', 'coil', 'rain'];
 export const DARK_MOVES = {
-  gulp: { far: 60, glint: 'white', hits: [{ at: BITE, shape: { kind: 'sector', r: 6, arc: 80, on: 'mouth' } }] },
+  gulp: { far: 60, glint: 'white', paced: false, hits: [
+    { fromStage: 2, at: INHALE.at, glint: 'violet',
+      shape: { kind: 'line', length: INHALE.start - INHALE.end, width: INHALE.half, low: true, on: 'inhale' } },
+    { at: BITE, shape: { kind: 'sector', r: 6, arc: 80, on: 'mouth' } }
+  ] },
   coil: { far: 60, glint: 'violet', paced: false, hits: [{ at: COIL, shape: { kind: 'circle', r: COIL_RADIUS, low: true, on: 'coil' } }] },
   rain: { far: 60, glint: 'violet', paced: false, hits: RAIN.map(at => ({ at, shape: { kind: 'circle', r: 1.4, on: 'rain' } })) }
 };

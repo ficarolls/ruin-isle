@@ -7,8 +7,8 @@ import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { createRun, readCheckpoint, step } from '../src/sim.js';
 import { keepIsle, silent } from '../src/story.js';
 import { createTalk, exchangeOf } from '../src/app/talk.js';
-import { hurtGuardian, movesFor } from '../src/guardian.js';
-import { body, hittable } from '../src/enemies.js';
+import { guardianSpec, hitTicks, hurtGuardian, movesFor } from '../src/guardian.js';
+import { body, hittable, touches } from '../src/enemies.js';
 import { fightStep } from '../src/levels/isle/shore/fight.js';
 import { heroBlows } from '../src/blows.js';
 import { dawnReady, record } from '../src/arsenal.js';
@@ -183,7 +183,7 @@ test('Dark Mouth: even the longest open burst returns before wave, a slide goes 
   assert.ok(r.tick > surfaced && Math.abs(e.z - r.hero.z) <= Math.abs(z - r.hero.z));
 });
 
-test('Dark Mouth: only odd volleys in III lead to a tail from the second fire, even at move 99', () => {
+test('Dark Mouth: every volley in III leads to a tail from the second fire, even at move 99', () => {
   const r = gulp(), e = mother(r);
   stand(r, CENTER.x, CENTER.z);
   r.hero.immune = 4000;
@@ -228,12 +228,105 @@ test('Dark Mouth: only odd volleys in III lead to a tail from the second fire, e
   until(again, () => mother(again).move === 'rain', {}, 1400);
   until(again, () => mother(again).move === 'tail', {}, 250);
   until(r, () => e.move === 'rain', {}, 1200);
-  until(r, () => e.move === 'gulp', {}, 250);
+  const second = until(r, () => e.move === 'gulp', {}, 300);
+  assert.deepEqual(second.filter(a => a.type === 'tell').map(a => a.move), ['tail', 'gulp']);
+  assert.deepEqual(second.filter(a => a.type === 'strike').map(a => a.move), ['rain', 'rain', 'rain', 'tail']);
   LEVELS.isle.goTo(r, 'hearth', []);
   LEVELS.isle.goTo(r, 'shore', []);
   stand(r, CENTER.x, CENTER.z);
   until(r, () => !!mother(r));
   assert.ok(!mother(r).tide.rains && !mother(r).tide.openBurst);
+});
+
+function firstBreath(entry) {
+  const r = FIGHTS['tide-1'].setup({ seed: 7 }, entry), e = mother(r);
+  stand(r, CENTER.x, CENTER.z);
+  for (const part of [1, 2]) {
+    shift(r);
+    until(r, () => e.part === part);
+  }
+  until(r, () => e.state === 'move' && !r.freeze && r.tick + 1 >= e.calm);
+  stand(r, CENTER.x, CENTER.z);
+  Object.assign(r.hero, { fx: 0, fz: -1, state: 'move', stateTick: 0, vy: 0, air: 0 });
+  const events = step(r, {});
+  assert.equal(events.filter(a => a.type === 'tell' && a.move === 'gulp').length, 1);
+  assert.equal(e.tide.gulps, 1);
+  assert.equal(e.stateTicks, 144);
+  return r;
+}
+
+const twoFires = 'meadow-cave:spear-hammer';
+const threeFires = 'meadow-forest-cave:spear-flame-hammer-dawn';
+test('Dark Mouth: one cast numbers only the active swings, keeping the white bite on one fire', () => {
+  // Revisit one fire last. The guardian table is shared across runs.
+  for (const entry of [twoFires, threeFires, 'meadow:spear']) {
+    const r = firstBreath(entry), e = mother(r), spec = guardianSpec(e);
+    const both = r.lit.length >= 2;
+    const marks = r.marks.filter(m => m.cast === e.cast);
+    assert.deepEqual(hitTicks(r, spec, spec.moves.gulp), both ? [68, 120] : [120]);
+    assert.deepEqual(marks.map(m => [m.swing, m.kind, m.glint, m.due - r.tick, m.amount]), [
+      ...(both ? [[0, 'line', 'violet', 68, 2]] : []), [Number(both), 'sector', 'white', 120, 1]
+    ]);
+    const bite = marks.at(-1);
+    assert.deepEqual([bite.x, bite.z, bite.r, bite.fz], [MOUTH.x, MOUTH.z, 6, 1]);
+    if (!both) continue;
+    const m = marks[0];
+    assert.deepEqual([m.x, m.z, m.fx, m.fz, m.length, m.width, m.jump], [48, -442.5, 0, -1, 5, 1.25, true]);
+    const inside = (x, z, y = -9) => touches(m, { x, y, z, tall: 1.8 }, r.tuning.hero.radius);
+    assert.ok(inside(48, -447.85) && !inside(48, -447.86) && !inside(48, -445, -8.64));
+    for (const side of [-1, 1]) {
+      assert.ok(inside(48 + side * 1.6, -447) && !inside(48 + side * 1.61, -447));
+      assert.ok(!inside(48 + side * 2, -447)); // Both pearls are clear.
+    }
+  }
+});
+
+test('Dark Mouth: a missed inhale costs once, the bite still admits a counter', () => {
+  const base = firstBreath(twoFires);
+  for (const action of ['walk', 'jump', 'ward', 'through', 'counter']) {
+    const r = structuredClone(base), e = mother(r), hp = r.hero.hearts, cast = e.cast, start = r.tick;
+    if (action === 'ward') { r.cards.push('ward'); r.hero.ward = 0; }
+    const log = [];
+    for (let i = 1; i <= 120; i++) {
+      const input = { jump: action === 'jump' && i === 56, strike: action === 'counter' && i === 116 };
+      if (action === 'walk' && i >= 33 && i <= 68) input.x = 1;
+      if (['ward', 'through', 'counter'].includes(action) && i >= 69 && i <= 97) input.z = -1;
+      for (const a of until(r, () => r.tick === start + i, input, 16)) if (a.cast === cast) log.push([i, a.type]);
+      if (i === 68) {
+        assert.equal(e.state, 'tell');
+        assert.deepEqual(r.marks.filter(m => m.cast === cast).map(m => [m.swing, m.due - start]), [[1, 120]]);
+      }
+    }
+    const ages = type => log.filter(a => a[1] === type).map(a => a[0]);
+    assert.deepEqual(ages('glint'), [56, 108]);
+    assert.deepEqual(ages('strike'), [68, 120]);
+    assert.deepEqual(ages('counter'), action === 'counter' ? [120] : []);
+    assert.deepEqual(ages('ward'), action === 'ward' ? [68] : []);
+    const paid = action === 'through' || action === 'counter';
+    assert.deepEqual(ages('hurt'), paid ? [68] : []);
+    assert.equal(hp - r.hero.hearts, paid ? 2 : 0);
+    if (action === 'through') assert.equal(r.hero.immune, 2);
+    if (action === 'counter') assert.equal(e.state, 'open');
+  }
+});
+
+test('Dark Mouth: Dawn interrupts either side of the inhaling wave, including the impact tick', () => {
+  const base = firstBreath(threeFires);
+  for (const at of [67, 68, 69, 114]) {
+    const r = structuredClone(base), e = mother(r), start = r.tick, cast = e.cast, hp = r.hero.hearts;
+    const events = [];
+    for (let i = 1; i <= 120; i++) {
+      events.push(...until(r, () => r.tick === start + i, { power: i === at - 24, jump: at === 114 && i === 50 }, 16));
+      if (i === at) {
+        assert.equal(e.state, 'stun');
+        assert.equal(e.stateTicks, 120);
+        assert.ok(!r.marks.some(m => m.cast === cast));
+      }
+    }
+    assert.equal(events.filter(a => a.type === 'swing' && a.weapon === 'dawn').length, 1);
+    assert.equal(events.filter(a => a.cast === cast && a.type === 'strike').length, Number(at >= 68));
+    assert.equal(hp - r.hero.hearts, at === 68 || at === 69 ? 2 : 0);
+  }
 });
 
 test('Dark Mouth: diagonal return, shorter eighth leap even after a stun, all fixed at the warning', () => {
@@ -413,7 +506,66 @@ async function tideView(t) {
   return { view, marks };
 }
 
-test('Dark Mouth: only the two low sweeps replace the distant glint with a ring at his feet', async t => {
+test('Dark Mouth: inhale water ends on the low hit, the white star stays on the bite', async t => {
+  const { view } = await tideView(t), effects = makeEffects();
+  effects.place({ ground: () => FIELD.y });
+  const water = view.group.getObjectByName('shore-low-water');
+  assert.ok(water?.isMesh);
+  for (const [entry, help] of [['meadow:spear', false], [twoFires, false], [threeFires, true]]) {
+    const r = firstBreath(entry), e = mother(r), start = r.tick, both = r.lit.length >= 2;
+    r.help = help;
+    const glints = [];
+    for (let i = 1; i <= 109; i++) {
+      const events = until(r, () => r.tick === start + i, {}, 16);
+      if (![50, 56, 67, 68, 69, 102, 108].includes(i)) continue;
+      view.update(r, r.story.fight, 0);
+      assert.equal(water.visible, both && i <= 68);
+      if (water.visible) {
+        const u = water.material.uniforms;
+        assert.deepEqual([water.position.x, water.position.z, u.extent.value.x, u.extent.value.y], [48, -442.5, 5, 2.5]);
+        assert.deepEqual([u.inhale.value, u.beat.value, u.hit.value, u.glint.value], [1, i, 68, help ? 50 : 56]);
+      }
+      for (const a of events.filter(a => a.type === 'glint' && a.cast === e.cast)) {
+        glints.push([i, a.color, a.swing]);
+        effects.bits.reset();
+        effects.event(a, r);
+        if (a.color === 'violet') {
+          assert.ok(!effects.group.children.some(o => o.name === 'Violet glint' && o.visible));
+          continue;
+        }
+        const stars = effects.bits.all.filter(p => p.kind === 3);
+        assert.equal(stars.length, 2);
+        for (const p of stars) assert.deepEqual([p.x, p.y, p.z], [MOUTH.x, FIELD.y + 3.04, MOUTH.z + 3.2]);
+      }
+    }
+    assert.deepEqual(glints, [
+      ...(both ? [[help ? 50 : 56, 'violet', 0]] : []), [help ? 102 : 108, 'white', Number(both)]
+    ]);
+  }
+});
+
+test('Narrow Sea: the far bank reflects the same cross through the glint, then resets', async t => {
+  const { view } = await tideView(t);
+  const r = narrow(), e = mother(r);
+  r.hero.immune = 400;
+  stand(r, CENTER.x, CENTER.z + 2);
+  until(r, () => e.move === 'cross');
+  const m = r.marks.find(a => a.cast === e.cast);
+  for (const help of [false, true]) {
+    const copy = structuredClone(r), at = help ? 52 : 58;
+    copy.help = help;
+    const events = until(copy, () => copy.tick === r.tick + at);
+    assert.equal(events.filter(a => a.type === 'glint' && a.cast === m.cast).length, 1);
+    view.update(copy, copy.story.fight, 0);
+    assert.ok(view.crossFoam && view.wallHead);
+    assert.deepEqual(view.crossFoam.value.toArray(), [m.x + m.fx * m.length, m.z, 2.5, 0]);
+    until(copy, () => copy.tick === m.due);
+    view.update(copy, copy.story.fight, 0);
+    assert.deepEqual(view.crossFoam.value.toArray(), [0, 0, 0, 0]);
+  }
+});
+
+test('Dark Mouth: wave and tail replace the distant glint with a ring at his feet', async t => {
   const { view } = await tideView(t);
   const water = view.group.getObjectByName('shore-low-water');
   assert.ok(water?.isMesh);

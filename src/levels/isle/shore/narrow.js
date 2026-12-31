@@ -4,6 +4,8 @@ import { TRENCH } from './land.js';
 
 export const CENTER = { x: (TRENCH.x0 + TRENCH.x1) / 2, z: (TRENCH.z0 + TRENCH.z1) / 2 };
 export const CLOSE = 240, HALF = 6, PUSH = CENTER.x - TRENCH.x0 - HALF;
+// From the announced wall to the jaw hinge, including a glint before she surfaces.
+export const SNAP_ADVANCE = 1.4;
 export const inset = f => (f?.closed ?? 0) * PUSH;
 export const rise = f => Math.max(0, (f?.closed ?? 0) * 4 - 3);
 const present = run => run.part === 'shore' && run.story.fight?.closed === 1;
