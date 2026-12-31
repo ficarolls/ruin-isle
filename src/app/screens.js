@@ -263,7 +263,7 @@ export function createScreens(ui, { send, pick, guard, onHover, changeSettings, 
     text(ui['caption-who'], line.speaker);
     text(ui['caption-said'], line.text);
     // The entrance plays again for every new line, also one by the same speaker.
-    ui.caption.classList.remove('said');
+    ui.caption.classList.remove('said', 'cut');
     void ui.caption.offsetWidth;
     ui.caption.classList.add('said');
   }

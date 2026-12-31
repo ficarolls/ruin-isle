@@ -116,6 +116,7 @@ body:not([data-device="touch"]) #boss:not([hidden]) ~ #hint { bottom: calc(var(-
 [data-device="touch"] #begin { bottom: calc(var(--bottom) + 176px); font-size: 22px; }
 body.waiting #skip, body.waiting #hint { visibility: hidden; }
 #caption.on { opacity: 1; visibility: visible; transition: opacity 260ms ease-out, visibility 0s; }
+#caption.cut:not(.on) { transition: none; }
 #caption-who { display: flex; align-items: center; gap: 11px; font: 700 15px/1 Almendra, serif; letter-spacing: .2em; text-transform: uppercase; color: var(--voice); }
 #caption-who::before, #caption-who::after { content: ""; width: 26px; height: 1.5px; background: linear-gradient(to right, #0000, var(--voice)); }
 #caption-who::after { background: linear-gradient(to left, #0000, var(--voice)); }
@@ -522,6 +523,13 @@ body:not([data-state="playing"]) #flight-title { display: none; }
   font:700 clamp(18px,2.1vw,28px)/1.2 Almendra,serif; pointer-events:none; }
 #summit-prompt::after { content:""; position:absolute; inset:auto 0 0; height:3px; background:#ffce79;
   transform:scaleX(var(--held,0)); transform-origin:left; }
+/* The banner is the key or pad instruction. Keep the real button focusable
+   and leave the thumb in place through every Hold and Release. */
+#hud.giving #power { animation: none; }
+:is([data-device="keys"], [data-device="pad"]) #hud.giving #power { clip-path: inset(50%); }
+:is([data-device="keys"], [data-device="pad"]) #hud.giving:has(#power:focus) ~ #summit-prompt {
+  outline: 3px solid var(--amber); outline-offset: 4px;
+}
 /* Skip stays usable even with the combat HUD put away. */
 #hud.evening :is(#hearts, #fires) { visibility: hidden; }
 /* Keep the speaker beside the reply, below the broken blade and above Skip. */

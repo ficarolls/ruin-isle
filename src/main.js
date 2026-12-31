@@ -389,6 +389,10 @@ function hud(real) {
   if (document.body.classList.contains('skip-quiet') !== quiet) document.body.classList.toggle('skip-quiet', quiet);
   if (keeper) feedFires();
   const message = summitPrompt(run, device, run.buffer === heldPowerBuffer);
+  const returning = run.level === 'summit' && run.stepName === 'let';
+  // help() ran before the winning strike. Retire its lesson on the cut itself.
+  if (returning) screens.hint(null);
+  ui.hud.classList.toggle('giving', returning && run.story.n < 4);
   screens.power(run, keeper && promptNow(), message?.action);
   const finale = ending(run);
   ui.hud.classList.toggle('evening', !!finale || (run.level === 'summit' && run.stepName === 'dawn'));
@@ -822,6 +826,11 @@ function happen(events) {
     if (run.level === 'vigil' && e.type === 'unveil') fires.present('loss', FIRES.indexOf(POWERS[e.index] === 'fire' ? 'flame' : POWERS[e.index]), true);
     if (e.type === 'hurt') hurtSeen = true;
     switch (e.type) {
+      case 'save':
+        // The queue has dropped the skipped dialogue. Its fade must not
+        // follow the cut to Orrin or to the supper.
+        if ((e.skipped === 'cloak' || e.skipped === 'dawn') && !captions.line) ui.caption.classList.add('cut');
+        break;
       // A part's own film (the meadow's first fire): bars, no HUD, no lesson while it runs.
       // A memory keeps its bars but not the film's stillness: it is played, so the controls and its lesson stay.
       case 'scene':
