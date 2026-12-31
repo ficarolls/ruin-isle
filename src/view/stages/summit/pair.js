@@ -1,6 +1,11 @@
 import { MathUtils } from 'three';
 import { gifts } from '../../../levels/summit/choice.js';
+import { at } from '../../../levels/summit/route.js';
+import { land } from '../../../levels/summit/index.js';
 
+// The same clear part of the roof for a last strike at the wall and for
+// Continue. The voices can keep this shot alive into the dawn step.
+const landing = { x: 0, y: land(0, at.let), z: at.let };
 const lines = gifts.map(name => 'let' + name);
 
 // Once all four inputs have landed the speech can still be several lines
@@ -60,17 +65,17 @@ export function flight(age) {
 
 // A cut, not a pan across the arena. The actor playing the defeated guardian
 // kneels next to Tavi, even on Continue when there is no enemy in the run.
-export function pairFor(run) {
+export function pairFor(run, plan) {
   const king = run.stepName === 'lantern' || run.stepName === 'crown';
   if (!king && run.stepName !== 'let' && run.stepName !== 'dawn') return null;
-  const h = run.hero, z = king ? 0 : -58;
+  const h = !king && plan ? landing : run.hero, z = king ? 0 : -58;
   const dx = -h.x, dz = z - h.z;
   const d = Math.hypot(dx, dz), gap = king ? 2.8 : 2.38;
   const xAxis = d < gap ? 1 : dx / d, zAxis = d < gap ? 0 : dz / d;
   const yaw = Math.atan2(xAxis, zAxis);
   const hero = { yaw, sheathed: true };
   return {
-    king, xAxis, zAxis, gap, hero,
+    king, xAxis, zAxis, gap, hero, gifts: plan, origin: { x: h.x, y: h.y, z: h.z },
     other: { x: h.x + gap * xAxis, y: h.y, z: h.z + gap * zAxis, yaw: yaw + Math.PI }
   };
 }

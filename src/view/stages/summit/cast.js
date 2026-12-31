@@ -70,32 +70,48 @@ const point = bone => bone.getWorldPosition(new THREE.Vector3());
 // Both shoulder rolls are painted onto the body, separate from Cape.
 // Change only the material on this copy. The island and the fight share
 // the original garment texture. Keep the gold clasp and the skin.
-export function wrapOf(group, worn) {
-  const cloak = group.getObjectByName('Cape'), bare = { value: !worn };
+export function wrapOf(group, worn, moving = false) {
+  const cloak = group.getObjectByName('Cape');
+  const bare = { value: !worn }, rim = { value: 0 };
   group.traverse(o => {
     if (!o.isMesh || o === cloak) return;
     const boy = !!o.geometry.attributes._mantle;
     if (!boy && !o.name.startsWith('KeeperBody')) return;
-    o.material.customProgramCacheKey = () => boy ? 'summit-mantle' : 'summit-collar';
+    const key = boy ? 'summit-mantle' : 'summit-collar';
+    o.material.customProgramCacheKey = () => moving ? key + '-moving' : key;
     o.material.onBeforeCompile = shader => {
       shader.uniforms.bare = bare;
+      if (moving) shader.uniforms.uReturnLight = rim;
       if (boy) shader.vertexShader = 'attribute float _mantle; varying float collar;\n' +
         shader.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\ncollar = _mantle;');
       // Keeper's cloth mask matches the bare shoulders in hero.js.
       const mask = boy ? 'collar' : 'smoothstep(.38,.5,c.r)*(1.-smoothstep(.16,.26,c.g))*(1.-smoothstep(.18,.30,c.b))';
-      shader.fragmentShader = (boy ? 'varying float collar;\n' : '') + 'uniform bool bare;\n' +
+      const uniform = moving ? 'uniform float bare, uReturnLight;' : 'uniform bool bare;';
+      shader.fragmentShader = (boy ? 'varying float collar;\n' : '') + uniform + '\n' +
         shader.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
-          if (bare) {
+          ${moving ? '' : 'if (bare)'} {
             vec3 c = diffuseColor.rgb;
             ${boy ? `float wool = clamp(dot(c, vec3(.30,.59,.11)) / .36, .35, 1.6);
               diffuseColor.rgb = mix(c, vec3(.40,.45,.34) * wool, collar);` :
               `diffuseColor.rgb = mix(c, vec3(.17,.14,.18)*(.6+dot(c,vec3(.5,.3,.2))), ${mask});`}
+            ${moving ? 'diffuseColor.rgb = mix(c, diffuseColor.rgb, bare);' : ''}
           }`);
+      if (moving) shader.fragmentShader = shader.fragmentShader.replace('#include <opaque_fragment>', `
+        float profileLight = pow(1.-clamp(abs(dot(normal,normalize(vViewPosition))),0.,1.),2.);
+        float litSlope = max(0.,dot(normal,normalize(vec3(-.48,.78,.34))));
+        outgoingLight += uReturnLight * (.11 * diffuseColor.rgb * litSlope
+          + vec3(.086,.043,.021) * profileLight * (.25+.75*litSlope));
+        #include <opaque_fragment>`);
     };
   });
-  function wear(on) {
-    bare.value = !on;
-    if (cloak) cloak.visible = on;
+  function wear(on, elapsed) {
+    // During the handover only the travelling panel is visible. Fade
+    // the painted rolls at the two shoulders as its clasp passes them.
+    const passing = moving && elapsed != null;
+    rim.value = passing ? 1 : 0;
+    bare.value = passing ? (worn ? THREE.MathUtils.smoothstep(elapsed, 9, 31) :
+      1 - THREE.MathUtils.smoothstep(elapsed, 81, 107)) : moving ? Number(!on) : !on;
+    if (cloak) cloak.visible = !passing && on;
   }
   wear(worn);
   return wear;
@@ -177,10 +193,10 @@ export function giving(file) {
     for (const [i, joint] of [arm, elbow].entries()) arms.push({ joint, from: low[i], to: joint.quaternion.clone() });
   }
   group.rotation.y = 1.34;
-  const wear = wrapOf(group, true);
-  return { group, pose(lift, worn) {
+  const wear = wrapOf(group, true, true);
+  return { group, pose(lift, worn, elapsed) {
     for (const { joint, from, to } of arms) joint.quaternion.slerpQuaternions(from, to, lift);
-    wear(worn);
+    wear(worn, elapsed);
   } };
 }
 

@@ -14,6 +14,7 @@ import { createRecorder, replay } from '../src/lab/record.js';
 
 const gifts = ['letHammer', 'letDawn', 'letFlame', 'letSpear'];
 const answer = ['dawnFunny', 'dawnLantern'];
+const handoverLines = ['crownHold', ...gifts, 'letCloak', ...answer];
 const dt = 1 / 60;
 
 function start(t, raw, own = false, batch = 1, battle) {
@@ -231,6 +232,8 @@ for (const batch of [1, 2, 3]) test('summitDialogue fastest with ' + batch + ' s
   assert.equal(a.until('dawn'), 240);
   a.wait(1088);
   assert.equal(beat(a.run), 'dawn');
+  assert.deepEqual(a.spoken, handoverLines);
+  assert.deepEqual(a.heard, handoverLines);
   assert.deepEqual(a.heard.slice(-2), answer);
   assert.deepEqual(a.page.talk.owed(), []);
   a.tick();
@@ -249,6 +252,10 @@ for (const [label, rest, length] of [
   assert.equal(a.until('dawn'), 240);
   const before = a.spoken.length;
   assert.equal(a.until('epilogue'), length);
+  if (label === 'read between gifts') {
+    assert.deepEqual(a.spoken, handoverLines);
+    assert.deepEqual(a.heard, handoverLines);
+  }
   assert.deepEqual(a.spoken.slice(-2), answer);
   assert.ok(a.spoken.length >= before + 2);
   assert.deepEqual(a.heard.slice(-2), answer);

@@ -1,10 +1,19 @@
 import { Uint16BufferAttribute } from 'three';
 
-// Only the seated Keeper owns this copy. The generator and the pose test
-// pin the source GLB. The shared fight and evening skins stay byte-weighted.
-export function applyHeldFit(skin,bytes){
+// The seated and kneeling Keepers are separate copies of the same GLB.
+// Each row holds a vertex, four bone indices and three weights. The last
+// weight is the remainder, so the four always sum to exactly 65535.
+export function applyHeldFit(skin, bytes) {
+  decode(skin, bytes, 1367);
+}
+
+export function applyLetFit(skin, bytes) {
+  decode(skin, bytes, 36);
+}
+
+function decode(skin, bytes, rows) {
   const g=skin.geometry,source=g.attributes.skinWeight;
-  if(source.count!==17878 || bytes.byteLength!==1367*12 || skin.name!=='KeeperBody' ||
+  if(source.count!==17878 || bytes.byteLength!==rows*12 || skin.name!=='KeeperBody' ||
       !source.normalized || source.array.BYTES_PER_ELEMENT!==1 || source.itemSize!==4)
     throw Error('unexpected held Keeper or patch');
   const copy=g.clone(),index=copy.attributes.skinIndex;

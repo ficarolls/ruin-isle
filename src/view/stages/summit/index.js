@@ -239,6 +239,7 @@ export function withSummit(base) {
           showPlayer();
           evening.dispose();
           kingShot.reset();
+          actors.reset();
           scenery.dispose();
           dispose();
         },
@@ -314,13 +315,14 @@ export function withSummit(base) {
             seated = true;
             return;
           }
-          const plan = gifts.frame(run), next = pairFor(run);
+          const plan = gifts.frame(run), next = pairFor(run, plan);
+          // On the cut the temple becomes hidden before the next draw.
+          if (pair?.gifts && !plan) actors.reset();
           if (!next) return releaseShot();
           // Do not carry the winning sword trail into the new picture.
           if (!pair) kit.effects.reset();
           pair = next;
           pair.crownAge = kingShot.age(run);
-          pair.gifts = plan;
           if (run.stepName === 'dawn' && !plan) {
             const wide = dawn.frame(run.story.age ?? 0);
             dissolve(wide, rig.camera.aspect);

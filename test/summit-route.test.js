@@ -844,23 +844,30 @@ test('the choice cuts to both faces on the same slab, with or without the defeat
         const hero = r.hero;
         hero.x = side * (king ? 14.6 : 12.6);
         const original = { ...hero };
-        const pair = pairFor(r);
-        const other = pair.other;
-        assert.equal(LEVELS.summit.land(other.x, other.z), hero.y);
+        const plan = king ? null : handover().frame(r);
+        if (!king) assert.ok(plan, 'missing let handover');
+        const pair = pairFor(r, plan);
+        const { origin, other } = pair;
+        assert.equal(origin.x, king ? original.x : 0);
+        assert.equal(origin.z, original.z);
+        assert.equal(origin.y, original.y);
+        assert.equal(LEVELS.summit.land(origin.x, origin.z), origin.y);
+        assert.equal(LEVELS.summit.land(other.x, other.z), origin.y);
         rig.reset(hero);
         framePair(pair, rig);
         rig.update(r, hero.x, hero.y, hero.z, 1 / 60, false);
         rig.camera.updateMatrixWorld();
         const point = (p, rise) => new Vector3(p.x, p.y + rise, p.z).project(rig.camera);
-        const a = point(hero, 1.4), b = point(other, king ? 2.3 : 1.15);
+        const a = point(origin, 1.4), b = point(other, king ? 2.3 : 1.15);
         assert.ok(a.x < -.08 && b.x > .08 && a.x > -.85 && b.x < .85);
         for (const p of [a, b]) assert.ok(Math.abs(p.y) < .43 && Math.abs(p.z) < 1);
         // Reserve the top third for the prompt and the bottom quarter for
         // captions. The live lab also measures the actual HTML and poses.
-        for (const [actor, top] of [[hero, 1.75], [other, king ? 3.05 : 2.16]]) {
+        for (const [actor, top] of [[origin, 1.75], [other, king ? 3.05 : 2.16]]) {
           assert.ok(point(actor, top).y < .333 && point(actor, 0).y > -.5);
         }
-        assert.deepEqual(hero, original);
+        assert.ok(r.hero === hero, 'replaced playable hero');
+        assert.deepEqual(r.hero, original);
       }
     }
   }

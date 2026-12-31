@@ -1,9 +1,14 @@
 import * as THREE from 'three';
 import { cast, giving, resting, wrapOf } from './cast.js';
 import { makeLantern, SIZES } from '../../flick.js';
-import { kitGeometry } from '../vigil/bridge.js';
+import { returns } from './returns.js';
+import { mantlePass } from './mantle.js';
+import { diadem, vespers } from './vespers.js';
 import { flight } from './pair.js';
+import { applyLetFit } from './dawn-skin.js';
+import { kneeling } from './let-weights.js';
 
+const fit = Uint8Array.from(atob(kneeling), c => c.charCodeAt(0));
 const { PI, sin, cos } = Math;
 const gold = 0xffb543, light = 0xffef96, dark = 0x42233f;
 const ramp = (age, start, length) => THREE.MathUtils.smoothstep(age, start, start + length);
@@ -67,44 +72,6 @@ function powers(parent) {
   return gifts;
 }
 
-// The actual cloak from the shore, with its clasp at the neck. Only its
-// hem trails the collar. The two worn skins never show during the pass.
-function passingCloak(file, parent) {
-  const source = file.scene.getObjectByProperty('isMesh', true);
-  source.updateWorldMatrix(true, false);
-  const geometry = kitGeometry(source);
-  geometry.setIndex(geometry.index.clone());
-  if (source.parent) geometry.applyMatrix4(source.parent.matrixWorld);
-  geometry.computeBoundingBox();
-  const { min } = geometry.boundingBox;
-  const hem = geometry.attributes.position, rest = hem.array.slice();
-  const cloth = new THREE.Mesh(geometry, new THREE.MeshStandardMaterial({
-    map: source.material.map, side: THREE.DoubleSide, roughness: 1
-  }));
-  cloth.name = 'Summit passing cloak';
-  cloth.frustumCulled = false;
-  parent.add(cloth);
-  return t => {
-    cloth.visible = t > 0 && t < 1;
-    if (!cloth.visible) return;
-    // Sweep behind the kneeling Keeper, then settle from the back of
-    // his neck. The edge nearest his cheek is already below it on arrival.
-    const wave = sin(PI * t), y = lerp(1.29, 1.08, t) + .44 * wave * (1 - ramp(t, .4, .43));
-    cloth.position.set(lerp(-.08, 2.56, t), y, -.77 * wave);
-    cloth.rotation.set(.1 * wave, (t - .5) * PI, -.12 * wave, 'YXZ');
-    const width = .72 + .19 * t;
-    cloth.scale.set(width, (y - .09 - .5 * wave) / -min.y, width);
-    for (let i = 0; i < hem.count; i++) {
-      const x = rest[3 * i], h = rest[3 * i + 1], z = rest[3 * i + 2];
-      const tail = Math.max(0, -h / -min.y) ** 2 * wave;
-      hem.setXYZ(i, x - .42 * tail, h + .18 * tail * cos(4 * x),
-        z + tail * (.13 * sin(11 * x - t * PI) + .32));
-    }
-    hem.needsUpdate = true;
-    geometry.computeVertexNormals();
-  };
-}
-
 function contact(parent, x, z, w, d) {
   const disc = new THREE.CircleGeometry(1, 16), count = disc.attributes.position.count;
   const shade = new THREE.BufferAttribute(new Float32Array(count * 4), 4);
@@ -134,9 +101,12 @@ export function transfer(parent, files, teacher) {
   contact(stage, 0, 0, .54, .47);
   contact(farewell, 1.21, -1.69, .91, .61);
   const royal = contact(farewell, 2.79, 0, 1.52, 1.23);
-  contact(release, 2.4, 0, .91, .62);
-  const crown = circlet(), cage = prison(farewell);
-  stage.add(crown);
+  contact(release, 2.4, 0, 1.05, .65);
+  const royalBand = circlet(), crown = diadem(), cage = prison(farewell);
+  royalBand.name = 'Prison crown';
+  farewell.add(royalBand);
+  release.add(crown);
+  const roof = vespers(release);
   const heart = piece(farewell, new THREE.IcosahedronGeometry(.14, 1), light, 0, 0, 0);
   const trail = new THREE.InstancedMesh(new THREE.OctahedronGeometry(1),
     new THREE.MeshBasicMaterial({ color: light }), 13);
@@ -155,25 +125,22 @@ export function transfer(parent, files, teacher) {
     piece(mask, new THREE.OctahedronGeometry(.19), gold, -.18 * side, .09, .89).scale.set(1.75, .36, .35);
     return mask;
   });
-  const mantle = wrapOf(teacher, false);
-  const cloth = passingCloak(files.cloak, release);
+  const mantle = wrapOf(teacher, false, true);
   const gifts = powers(release);
-  // No second weapon in the hand. The reflection above the fallen crown
-  // carries the shape of the gift while Tavi names its home.
-  const echoMaterial = new THREE.MeshBasicMaterial({ color: light, transparent: true, depthWrite: false });
-  const echoes = gifts.map(gift => {
-    const reflection = gift.clone();
-    reflection.traverse(o => { if (o.isMesh) o.material = echoMaterial; });
-    release.add(reflection);
-    return reflection;
-  });
+  const print = contact(release, 0, 0, .53, .44);
+  print.name = 'Crown contact';
+  const radius = .9;
+  const rest = -radius * new THREE.Box3().setFromObject(crown, true).min.y;
   const dust = new THREE.InstancedMesh(new THREE.OctahedronGeometry(1), new THREE.MeshBasicMaterial({ color: gold }), 48);
   const matrix = new THREE.Matrix4();
+  dust.name = 'Crown dust';
   dust.frustumCulled = false;
   release.add(dust);
   let giftAt, lastAge;
 
   function pass(age) {
+    const crown = royalBand;
+    offer.restore(); cloth.reset();
     const fly = ramp(age, 132, 68), crack = ramp(age, 198, 41);
     const fall = ramp(age, 565, 54), roll = ramp(age, 619, 68), leap = ramp(age, 687, 54), rise = ramp(age, 741, 76);
     boy.pose(ramp(age, 0, 36) * (1 - fly), true);
@@ -232,37 +199,32 @@ export function transfer(parent, files, teacher) {
   }
 
   function give(n, { age, cloth: elapsed, echo, echoAge }, held) {
-    const wrap = n === 4 ? ramp(elapsed, 8, 99) : 0, scatter = n === 4 ? ramp(elapsed, 106, 48) : 0;
-    const creep = n ? 1 : ramp(age, 0, 120);
+    const wrap = n === 4 ? ramp(elapsed, 8, 99) : 0;
+    // Fifteen complete ticks of rest after the last fold settles.
+    const scatter = n === 4 ? ramp(elapsed, 122, 32) : 0;
+    const creep = n > 1 || n && giftAt == null ? 1 : ramp(age, 0, 120);
+    const dt = giftAt == null ? Infinity : age - giftAt;
     teacher.visible = true;
     teacher.position.set(2.38, 0, 0);
     teacher.rotation.y = -PI / 2;
     teacher.scale.setScalar(1);
-    const reach = giftAt == null ? 0 : 1 - ramp(age - giftAt, 7, 35);
-    const lift = ramp(elapsed, 0, 28) * (1 - ramp(wrap, .65, .35));
-    boy.pose(Math.max(n === 4 ? lift : ramp(held, 0, 44), reach), wrap === 0);
+    const lift = ramp(elapsed, 0, 22) * (1 - ramp(wrap, .55, .4));
+    offer.restore();
+    const time = n === 4 ? elapsed : 0;
+    boy.pose(n === 4 ? lift : 0, false, time);
+    cloth.stand();
     lamp.update(0, { door: 1 });
-    mantle(wrap === 1);
-    cloth(wrap);
-    gifts.forEach((gift, i) => {
-      const t = giftAt == null ? 1 : ramp(age - giftAt, 0, 54);
-      gift.visible = n === i + 1 && t < 1;
-      gift.position.set(.38 + 1.26 * t, 1.13 + 1.53 * t, .53 - .69 * t);
-      gift.scale.setScalar((.5 + .64 * sin(PI * t)) * (1 - ramp(t, .76, .24)));
-      gift.rotation.z = -.53 + .98 * t;
-      const reflection = echoes[i];
-      reflection.visible = i === echo && i < n && t === 1 && echoAge < 153 && !wrap;
-      if (reflection.visible) {
-        const u = ramp(echoAge, 0, 153);
-        echoMaterial.opacity = .68 * sin(PI * u);
-        reflection.scale.setScalar(.45 + .19 * u);
-        reflection.position.set(.82, .72 + .44 * u, .78);
-        reflection.rotation.z = -.3 + .6 * u;
-      }
-    });
-    crown.position.set(2.09 - 1.28 * creep, 1.65 - 1.51 * creep + .48 * sin(PI * creep), .16 + .61 * creep);
-    crown.scale.setScalar(.9 * (1 - scatter));
-    crown.rotation.set(0, age * .017, .19 * (1 - creep));
+    mantle(false, time);
+    cloth.draw(time);
+    offer.draw(n, held, dt, echo, echoAge);
+    const down = ramp(creep, 0, .76);
+    crown.position.set(2.09 - 1.28 * creep, lerp(1.65, rest, down) + .18 * sin(PI * down), .16 + .61 * creep);
+    crown.scale.setScalar(radius * (1 - scatter));
+    crown.visible = scatter < 1;
+    crown.rotation.set(0, creep * 2.04, .19 * (1 - down));
+    print.position.set(crown.position.x, .031, crown.position.z);
+    print.material.opacity = (.12 + .88 * down) * (1 - scatter);
+    print.visible = scatter < 1;
     dust.visible = scatter > 0 && scatter < 1;
     if (dust.visible) {
       for (let i = 0; i < dust.count; i++) {
@@ -275,20 +237,51 @@ export function transfer(parent, files, teacher) {
   }
 
   stage.add(teacher);
+  // Measure contacts and the path on the original pose, before the
+  // kneeling copy receives its local shin correction.
+  const cloth = mantlePass(release, boy.group, teacher);
+  for (const id of ['front', 'rear', 'knee']) {
+    const { anchor } = cloth.contact(id);
+    const spot = contact(release, anchor.x, anchor.z, id === 'knee' ? .25 : .295, .165);
+    spot.name = 'Ground ' + id;
+    spot.position.y = .031;
+    spot.material.opacity = .94;
+  }
+  const offer = returns(release, boy, gifts);
+  const skin = teacher.getObjectByName('KeeperBody'), original = skin.geometry;
+  function leave() {
+    if (skin.geometry === original) return;
+    const fitted = skin.geometry;
+    skin.geometry = original;
+    skin.boundingBox = skin.boundingSphere = null;
+    fitted.dispose();
+  }
   return {
-    reset() { giftAt = lastAge = undefined; },
+    reset() {
+      leave();
+      giftAt = lastAge = undefined;
+      offer.restore();
+      cloth.reset();
+      stage.visible = false;
+    },
     event(e, run) {
       if (e.type === 'say' && run.stepName === 'let' && /^let(Hammer|Dawn|Flame|Spear)$/.test(e.line)) giftAt = run.story.age;
     },
     draw(run, pair) {
       stage.visible = !!(pair?.king || pair?.gifts);
+      if (!pair?.gifts || pair.king) leave();
+      else if (skin.geometry === original) applyLetFit(skin, fit);
       if (!stage.visible) return;
-      stage.position.copy(run.hero);
+      stage.position.copy(pair.origin);
+      offer.shard.visible = !pair.king;
       stage.rotation.y = -Math.atan2(pair.zAxis, pair.xAxis);
       farewell.visible = pair.king;
       release.visible = !pair.king;
       if (pair.king) pass(pair.crownAge);
-      else give(run.story.n, pair.gifts, run.buffer.holdTicks ?? 0);
+      else {
+        roof(pair);
+        give(run.story.n, pair.gifts, run.buffer.holdTicks ?? 0);
+      }
     }
   };
 }
