@@ -81,7 +81,7 @@ export function makeDepthTexture(floorAt, w = 256, h = 96) {
  * to the 50 m lines). The coarse cells round the band take the band's own vertices on their shared edge (a fan), so
  * no crack opens at its rim and every pixel is drawn once.
  */
-export function seaGrid(cell = 4, size = 2400, coarse = 48, centre = { x: 0, z: -90 }) {
+function seaAxes(cell, size, coarse, centre) {
   const half = size / 2, step = size / coarse;
   const cx = Array.from({ length: coarse + 1 }, (_, k) => centre.x - half + k * step);
   const cz = Array.from({ length: coarse + 1 }, (_, k) => centre.z - half + k * step);
@@ -89,6 +89,12 @@ export function seaGrid(cell = 4, size = 2400, coarse = 48, centre = { x: 0, z: 
   const bz0 = cz.find(v => v >= BAND.z0), bz1 = cz.findLast(v => v <= BAND.z1);
   const fine = (a, b) => { const n = Math.max(1, Math.round((b - a) / cell)); return Array.from({ length: n + 1 }, (_, k) => a + (b - a) * k / n); };
   const fx = fine(bx0, bx1), fz = fine(bz0, bz1);
+  return { cx, cz, bx0, bx1, bz0, bz1, fx, fz };
+}
+
+const seaSize = 2400, seaCoarse = 48, seaCentre = { x: 0, z: -90 };
+export function seaGrid(cell = 4, size = seaSize, coarse = seaCoarse, centre = seaCentre) {
+  const { cx, cz, bx0, bx1, bz0, bz1, fx, fz } = seaAxes(cell, size, coarse, centre);
   const positions = [], index = [], vertex = new Map();
   const at = (x, z) => {
     const key = `${x.toFixed(3)},${z.toFixed(3)}`;
@@ -507,17 +513,28 @@ export function makeWalls(uniforms, { rows = 14, along = .7, back = 6 } = {}) {
   // position.y is a share up the face (0..1) or 1 + the lip's rise; the shader puts it between floor and top.
   geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
   geometry.setAttribute('kind', new THREE.Float32BufferAttribute(kind, 3));
+  // Each column meets the incoming slope once, including both copies of its rim.
+  // The returning wave always uses the close sea. Follow its outside row around the corners.
+  const outside = seaAxes(4, seaSize, seaCoarse, seaCentre).fz.findLast(z => z < c.y);
+  const columnZ = new Float32Array(positions.length / 3);
+  path.forEach(([, z], i) => {
+    const north = 1 - THREE.MathUtils.smoothstep(z, c.y, c.y + r);
+    columnZ.fill(z - (c.y - outside) * north, i * per, (i + 1) * per);
+  });
+  geometry.setAttribute('columnZ', new THREE.BufferAttribute(columnZ, 1));
   geometry.setIndex(index);
   geometry.computeBoundingSphere();
   geometry.boundingSphere.radius += 60;
   const material = new THREE.ShaderMaterial({
     name: 'tide-walls',
-    uniforms: { ...shared, ...uniforms, uFleet: { value: drownedFleet() },
+    uniforms: { ...shared, ...uniforms, uTide: tide.uTide, uFleet: { value: drownedFleet() },
       uWallHead: { value: new THREE.Vector4(0, 0, 0, 0) } },
     side: THREE.DoubleSide,
     vertexShader: /* glsl */`${NOISE}${WALL_VOLUME}
 uniform float uTime; uniform vec4 uWallHero;
 attribute vec3 kind;
+attribute float columnZ;
+uniform vec4 uTide;
 varying vec3 vAt; varying float vFace, vLip; varying vec2 vOut;
 void main() {
   // Keep the thickness of the lip and the backing sheet when the inner faces close in.
@@ -537,6 +554,17 @@ void main() {
     return;
   }
   float top = wallTop(), ground = uWallY.x - .5, share = kind.x < .5 ? position.y : 1.;
+  float rimLift = 0.;
+  if (uTide.w > 0.) {
+    const float band = ${WALL.step.toFixed(2)};
+    float reached = smoothstep(columnZ - band, columnZ + band, uTide.z);
+    float returned = mix(max(uTide.y + .4, uWallY.x + 5.), ground, smoothstep(0., 1., uFall));
+    // Once the whole rim has risen, ease the interior rows onto their middle-tide
+    // parameterisation before the LOD switch. Keep the rim at the same height.
+    float settled = smoothstep(uCorridor.w + 1. + band, ${WALL.done.toFixed(2)}, uTide.z);
+    rimLift = reached * (returned - top) * (1. - settled);
+    top = mix(top, returned, reached * settled);
+  }
   vec3 p = vec3(x, ground + (top - ground) * share, position.z);
   vec2 out_ = kind.yz;
   if (kind.x > .5) p.y = top + (position.y - 1.) * (1. - uFall);
@@ -566,6 +594,7 @@ void main() {
     p.xz += out_ * min(push, bank) * (1. - smoothstep(1.2, 2.6, length(gap)));
   }
   // Falling: the face leans into the corridor as the top drops.
+  p.y += rimLift * smoothstep(.69, 1., share);
   p.xz -= out_ * uFall * (p.y - ground) * .6;
   vFace = kind.x;
   vOut = out_;

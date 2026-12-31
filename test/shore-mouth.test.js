@@ -19,7 +19,9 @@ import { BOTS, newMemory } from '../src/lab/bots.js';
 import { CENTER, GEAR, WRECKS } from '../src/levels/isle/shore/narrow.js';
 import { MOUTH, inGulp, lightMouth } from '../src/levels/isle/shore/mouth.js';
 import { FIELD, LEAD, TIDE_HITS } from '../src/levels/isle/shore/tide-guardian.js';
-import { SUMMIT, saddle } from '../src/levels/isle/shore/lift.js';
+import { LIFT, SUMMIT, saddle } from '../src/levels/isle/shore/lift.js';
+import { WALL, TIMES, keepTide, levels, newTide, readTide, step as tickTide } from '../src/levels/isle/shore/tide.js';
+import { makeCrest, seaGrid, tide } from '../src/view/stages/isle/shore/water.js';
 import { darkSea, makeMotherTide } from '../src/view/stages/isle/shore/mother.js';
 import { makeEffects } from '../src/view/effects.js';
 
@@ -952,4 +954,102 @@ test('Tide: only a burning sword doubles damage to the exposed head, never stack
   swing(cross, 'cut', 'power', true, true);
   until(base, () => e.state !== 'open');
   assert.equal(e.fireWeak, false);
+});
+
+test('Tide: the whole rim shares the outer sea row through both bends', async t => {
+  const { view } = await tideView(t);
+  const { position, kind, columnZ } = view.group.getObjectByName('tide-walls').geometry.attributes;
+  assert.ok(columnZ, 'missing wall column anchor');
+  assert.equal(columnZ.itemSize, 1);
+  assert.equal(columnZ.count, position.count);
+  // The island sea is at z=-90. Read its actual Float32 rows in world space.
+  function outside(cell) {
+    const g = seaGrid(cell), p = g.attributes.position;
+    let before = -Infinity, after = Infinity;
+    for (let i = 0; i < p.count; i++) {
+      if (p.getX(i) <= FIELD.west || p.getX(i) >= FIELD.east) continue;
+      const z = p.getZ(i) - 90;
+      if (z < FIELD.z0) before = Math.max(before, z);
+      else after = Math.min(after, z);
+    }
+    g.dispose();
+    assert.ok(before < FIELD.z0 && after >= FIELD.z0 && after - before <= cell);
+    return before;
+  }
+  const north = outside(4);
+  assert.equal(outside(10), -460);
+  assert.ok(north < -460);
+  const anchors = [];
+  let bends = 0, front = 0, sides = 0;
+  for (let i = 0; i < position.count;) {
+    if (kind.getX(i) >= 2) {
+      assert.equal(columnZ.getX(i++), 0, 'backing sheet stays still');
+      continue;
+    }
+    const z = position.getZ(i), anchor = columnZ.getX(i);
+    const weight = 1 - THREE.MathUtils.smoothstep(z, FIELD.z0, FIELD.z0 + 4);
+    // Anchor and position round independently after the curved path is built.
+    assert.ok(Math.abs(anchor - (z - (FIELD.z0 - north) * weight)) <= 3 * 2 ** -15);
+    if (z === FIELD.z0) { assert.equal(anchor, north); front++; }
+    else if (weight === 0) { assert.equal(anchor, z); sides++; }
+    else bends++;
+    const first = i;
+    while (i < kind.count && kind.getX(i) === 0) i++;
+    assert.ok(i > first && i < kind.count && kind.getX(i) === 1);
+    assert.equal(position.getY(i - 1), 1);
+    assert.equal(position.getY(i), 1);
+    while (i < kind.count && kind.getX(i) === 1) i++;
+    for (let j = first; j < i; j++) assert.equal(columnZ.getX(j), anchor, 'face and cap move together');
+    anchors.push(anchor);
+  }
+  assert.ok(front && sides && bends);
+  assert.equal(anchors.length, 108);
+  assert.deepEqual(anchors, anchors.toReversed());
+});
+
+test('Tide: the walls share the live crest clock through lift and recovery', async t => {
+  const { view } = await tideView(t), wall = view.group.getObjectByName('tide-walls');
+  const { uniforms: u, vertexShader: shader } = wall.material;
+  assert.ok(u.uTide === tide.uTide, 'walls missing live tide uniform');
+  const crest = makeCrest({ columns: 2 }), saved = tide.uTide.value.clone();
+  t.after(() => { tide.uTide.value.copy(saved); crest.geometry.dispose(); crest.material.dispose(); });
+  assert.equal(crest.material.uniforms.uTide, u.uTide);
+  assert.equal(shader.match(/uniform vec4 uTide;/g)?.length, 1);
+  assert.ok(shader.includes('if (uTide.w > 0.)'));
+  assert.ok(shader.includes('smoothstep(columnZ - band, columnZ + band, uTide.z)'));
+  assert.ok(shader.includes('top = mix(top, returned, reached * settled)'));
+  assert.ok(shader.includes('rimLift * smoothstep(.69, 1., share)'));
+  const r = gulp(), before = structuredClone(r);
+  // Supply the same levels as the stage. Exercise the clock and the ride independently.
+  const clock = { ...newTide(), phase: 'low', t: TIMES.wave - 1 };
+  function draw(run, at) {
+    const l = levels(at);
+    tide.uTide.value.set(l.ahead, l.behind, l.front, l.crest);
+    view.update(run, run.story.fight, l.ahead);
+    assert.deepEqual(u.uTide.value.toArray(), [l.ahead, l.behind, l.front, l.crest]);
+    assert.equal(u.uWallY.value.y, Math.max(l.ahead + .4, FIELD.y + 5));
+    return l;
+  }
+  assert.equal(draw(r, clock).crest, 0);
+  tickTide(clock, [], 80);
+  const wave = readTide(keepTide(clock));
+  assert.equal(draw(r, wave).crest, WALL.crest);
+  r.charge = 1;
+  mother(r).hp = 1;
+  until(r, () => r.story.fight.state === 'won', { power: true }, 90);
+  const start = r.tick;
+  for (const age of [0, LIFT / 2, LIFT]) {
+    until(r, () => r.tick === start + age);
+    draw(r, wave);
+    assert.equal(wall.visible, age < LIFT);
+    if (age === LIFT / 2) assert.ok(u.uFall.value > 0 && u.uFall.value < 1);
+    else assert.equal(u.uFall.value, age / LIFT);
+  }
+  tickTide(clock, [], 959 - 79);
+  assert.equal(draw(before, clock).crest, WALL.crest);
+  assert.ok(wall.visible && u.uFall.value === 0);
+  tickTide(clock);
+  assert.equal(clock.phase, 'middle');
+  assert.deepEqual(draw(before, clock), { ahead: 0, behind: 0, front: -1e4, crest: 0 });
+  assert.deepEqual(draw(before, wave), levels(wave));
 });
