@@ -170,7 +170,7 @@ const underRoof = (x, y, z) => {
   if (Math.abs(x - HEARTH.x) > 40 || Math.abs(z - HEARTH.z) > 40) return false;
   // Under the eaves' overhang only the roof's own thickness: the eye may stand below it.
   const inside = insideWalls(x, z);
-  for (const b of ROOFED) { const top = topOf(b, x, z); if (top !== null && y < top + .3 && y > (inside ? GROUND - 1 : top - .6)) return true; }
+  for (const b of ROOFED) { const top = topOf(b, x, z); if (top !== null && y < top + .3 && y > (inside ? GROUND - 1 : top - .6)) return inside ? 'roof' : 'eave'; }
   return false;
 };
 // The rooms behind the doors: inside one the eye stands between the hero and the door, looking in (the roof and the
@@ -228,7 +228,7 @@ export const hearthView = {
     const h = run.hero, room = run.part === 'hearth' && h ? roomOf(h.x, h.y, h.z) : null;
     return room ? { aim: Math.atan2(-(room.door.x - h.x), -(room.door.z - h.z)), lens: 14 } : null;
   },
-  eyeBlock: (x, y, z) => inVillageCrown(x, y, z) || (x < -20 && inCrown(x, y, z)) || underRoof(x, y, z) && !roomOf(x, y, z) || inPlank(x, y, z),
+  eyeBlock: (x, y, z) => inVillageCrown(x, y, z) || (x < -20 && inCrown(x, y, z)) || !roomOf(x, y, z) && underRoof(x, y, z) || inPlank(x, y, z),
   files: ['hearth'],
   shapes: [{ role: 'ground', geometry: STATIC }],
   build({ toon, cue }) {

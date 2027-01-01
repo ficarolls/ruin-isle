@@ -59,9 +59,12 @@ export function eyeFor(level, views = [], options = {}) {
     return level.platforms(t).some(p => over(p, x, z) && y > p.low - .3 && y < p.top + .3) ? 'platform' : '';
   }
 
+  // The eaves of a low porch hang between a hero at its door and an eye behind him. They are thin, and he is seen under
+  // them: the eye never stands in them, but its line may pass. Stopped there it sat on his head against the tiles.
+  const EAVE = 'eyeBlock:eave';
   function room(x, z, dx, dz, far, run) {
     const y = run.hero.y + 1.6;
-    for (let s = .3; s < far; s += .3) if (inside(x + dx * s, y, z + dz * s, run.tick, run)) return s;
+    for (let s = .3; s < far; s += .3) { const why = inside(x + dx * s, y, z + dz * s, run.tick, run); if (why && why !== EAVE) return s; }
     return far;
   }
 
@@ -122,7 +125,7 @@ export function eyeFor(level, views = [], options = {}) {
       // bark, his pivot within its .8 m) may leave it: up to 1.3 m out, a sample refused only by the margin, not by the
       // drawing itself (the core test), lets the line go on, until the first wholly free one.
       const grace = options.grace !== false && !!views.some(view => view.swingTight?.(run));
-      let free = !grace;
+      let free = !grace, eave = null;
       for (let s = .4; s < length; s += .3) {
         const x = pivot.x + direction.x * s, y = pivot.y + direction.y * s, z = pivot.z + direction.z * s;
         if (!free) {
@@ -132,9 +135,15 @@ export function eyeFor(level, views = [], options = {}) {
         }
         // Close in front of a post or a deck rather than behind it: a hidden hero is worse than a near one.
         // (against a wall closer than that, nearer still: at .8 m the eye stood inside the wall the hero leant on)
-        if (inside(x, y, z, run.tick, run)) return s - .4 >= .8 ? s - .4 : inside(pivot.x + direction.x * .8, pivot.y + direction.y * .8, pivot.z + direction.z * .8, run.tick, run) ? .35 : .8;
+        const why = inside(x, y, z, run.tick, run);
+        if (why === EAVE) { eave ??= s; continue; }
+        // (past an eave only to stand clear of it: a wall close beyond it stops the eye before the eave)
+        if (why) {
+          const at = eave !== null && inside(pivot.x + direction.x * (s - .4), pivot.y + direction.y * (s - .4), pivot.z + direction.z * (s - .4), run.tick, run) ? eave : s;
+          return at - .4 >= .8 ? at - .4 : inside(pivot.x + direction.x * .8, pivot.y + direction.y * .8, pivot.z + direction.z * .8, run.tick, run) ? .35 : .8;
+        }
       }
-      return length;
+      return eave !== null && inside(pivot.x + direction.x * length, pivot.y + direction.y * length, pivot.z + direction.z * length, run.tick, run) ? Math.max(.8, eave - .4) : length;
     }
   };
 }
