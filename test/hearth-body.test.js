@@ -353,7 +353,7 @@ test('hearth: the full picture shows only the three stone stand-ins when optiona
 test('hearth: the eye stays out from under the wider book cottage roof', () => {
   const { pose, hl } = SHELLS[3].boards[0], a = -.98 * hl;
   const { x, z } = world(pose, a, 0), top = heightAt(pose, a, 0);
-  assert.equal(hearthView.eyeBlock(x, top - .05, z), true);
+  assert.equal(hearthView.eyeBlock(x, top - .05, z), 'eave');   // out past the wall: the eye's line may pass here, the eye never stops here
   assert.equal(hearthView.eyeBlock(x, top + .31, z), false);
 });
 
