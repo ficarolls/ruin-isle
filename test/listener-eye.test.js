@@ -197,3 +197,14 @@ test('the healed Listener is one body when turned aside and out of the sightline
   run.story.listener.mode = 'fight';
   assert.equal(restingFade(run, eye), 0);
 });
+
+test('by the beam\'s first prism the eye stops before the drawn corner of the tunnel, not behind it', async () => {
+  const { caveView, underDrawn } = await import('../src/view/stages/isle/cave/index.js');
+  // Where the hour's bot stood with the whole picture wall: the hero at the prism, the eye back up the tunnel.
+  const hero = { x: 149, y: 10, z: -259.5 }, eye = { x: 151.81, y: 13.7, z: -252.84 };
+  const on = f => [hero.x + (eye.x - hero.x) * f, hero.y + 1.35 + (eye.y - hero.y - 1.35) * f, hero.z + (eye.z - hero.z) * f];
+  assert.ok(!caveView.eyeBlock(...on(0), null), 'free at his chest');
+  const first = Array.from({ length: 51 }, (_, i) => i / 50).find(f => caveView.eyeBlock(...on(f), null));
+  assert.ok(first > .4 && first < .95, `the line meets the drawn rock at ${first}`);
+  assert.ok(underDrawn(...on(first)));
+});

@@ -63,6 +63,7 @@ function fieldGeometry() {
     const a = j * row + i;
     index.push(a, a + row, a + 1, a + 1, a + row, a + row + 1);
   }
+  drawn = { nx, nz, row, cell, height: Float32Array.from({ length: row * (nz + 1) }, (_, i) => pos[i * 3 + 1]) };
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
   g.setAttribute('_tint', new THREE.Float32BufferAttribute(tint, 3));
@@ -156,7 +157,21 @@ function craterGeometry() {
   return mergeGeometries(parts);
 }
 
-let field = null, ceilings = null, crater = null;
+let field = null, ceilings = null, crater = null, drawn = null;
+/**
+ * Whether (x, y, z) is under the rock as the field draws it. Its walls lean over one cell of the grid, up to a metre
+ * into the rooms the rules have: an eye kept only out of the rules' rock stood behind a drawn corner (by the beam's first
+ * prism the whole picture was wall). Not round the Listener's hall, whose rim is taken out of the eye's way (`soft`).
+ */
+export function underDrawn(x, y, z) {
+  if (Math.hypot(x - HALL.x, z - HALL.z) < HALL.r + 2) return false;
+  fieldOnce();
+  const u = (x - FIELD.x0) / FIELD.step, v = (z - FIELD.z0) / FIELD.step, i = Math.floor(u), j = Math.floor(v);
+  if (i < 0 || j < 0 || i >= drawn.nx || j >= drawn.nz || drawn.cell[j * drawn.nx + i] !== 1) return false;
+  // The cell's two triangles, as fieldGeometry lays them.
+  const a = j * drawn.row + i, fu = u - i, fv = v - j, h = drawn.height, b = h[a + 1], c = h[a + drawn.row];
+  return y < (fu + fv < 1 ? h[a] + fu * (b - h[a]) + fv * (c - h[a]) : h[a + drawn.row + 1] + (1 - fu) * (c - h[a + drawn.row + 1]) + (1 - fv) * (b - h[a + drawn.row + 1]));
+}
 const craterOnce = () => (crater ??= craterGeometry());
 const fieldOnce = () => (field ??= fieldGeometry());
 const ceilingsOnce = () => (ceilings ??= ceilingGeometry());
@@ -331,7 +346,7 @@ export const caveView = {
     if (run && vaultDown(run) && Math.hypot(x - SUN.x, z - SUN.z) < HALL.hole - .6) return false;
     if (x < BOUNDS.x0 || x > BOUNDS.x1 || z < BOUNDS.z0 || z > BOUNDS.z1 || !inMountain(x, z)) return false;
     const top = ceilingAt(x, z);
-    if (top !== null) return y > top - .6;
+    if (top !== null) return y > top - .6 || underDrawn(x, y, z);
     // Out of the rooms (their rim too) the rock stands as high as the mountain: the eye stays out of it.
     return !inRoomOrRim(x, z) && y < rock(x, z);
   },
