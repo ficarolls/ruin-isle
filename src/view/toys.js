@@ -266,8 +266,9 @@ const THINGS_ALBEDO = /* glsl */`
 // The long hunt camera passes under the hanging logs. Fade the pieces against the lens.
 if (uSee.w > 0. && hash1(floor(gl_FragCoord.xy)) > smoothstep(2., 6., length(vAt - cameraPosition))) discard;
 vec3 c = vTint * (.92 + .16 * vnoise(vAt.xz * 3.1 + vAt.y * 2.3));
-// Keep a narrow sight line through thorns between the eye and Tavi, even before ignition.
-if (vPart > 1.125 && vPart < 1.5) {
+// Keep a narrow sight line through thorns between the eye and Tavi, even before ignition; and through the crown of a
+// felled tree (glow 1), which lies as high as he stands.
+if ((vPart > 1.125 && vPart < 1.5) || (vPart > 5.5 && vPart < 6.5 && vGlow > .5)) {
   vec3 line = uThorn.xyz - cameraPosition;
   vec3 ray = vAt - cameraPosition;
   float t = dot(ray, line) / max(dot(line, line), .0001);
