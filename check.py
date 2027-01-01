@@ -1388,7 +1388,7 @@ def check_hour(browser, url, out):
         while time.monotonic() - began < 75 * 60:
             page.wait_for_timeout(1000)
             now = page.evaluate("""() => ({ tick: __game.tick, state: __game.state, step: __game.step, leg: __lab.leg(), level: __lab.state('level'),
-              status: __lab.state('status'), over: !!__lab.state('tale')?.over, downs: __lab.state('stats.deaths') })""")
+              status: __lab.state('status'), hero: ['x', 'y', 'z'].map(k => +__lab.state('hero.' + k).toFixed(1)), over: !!__lab.state('tale')?.over, downs: __lab.state('stats.deaths') })""")
             seconds = time.monotonic() - began
             if (now['tick'], now['state']) != last:
                 last, still = (now['tick'], now['state']), time.monotonic()
@@ -1400,6 +1400,7 @@ def check_hour(browser, url, out):
             if not legs or legs[-1][0] != now['leg']:
                 legs.append((now['leg'], round(seconds)))
                 print(f"  hour: {now['leg']} at {seconds / 60:.1f} min, {now}", flush=True)
+            assert seconds - legs[-1][1] < 15 * 60, f'15 minutes on one leg: {now}, {page.evaluate("() => __lab.eyeWhy()")}'
             if out and seconds // 20 > shots:
                 shots = seconds // 20
                 (out / 'hour').mkdir(exist_ok=True)

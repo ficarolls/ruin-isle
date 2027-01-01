@@ -157,6 +157,16 @@ function flyOut(run, memory) {
 }
 const atFire = run => run.part === 'hearth' && !run.hero.air && gap(run.hero, [0, -180]) < 6;
 
+/** Knocked off his way he may push at a stone for ever: after ten seconds on one spot he steps about for one, as anyone. */
+function freed(run, memory, order) {
+  const { hero } = run, busy = Math.hypot(order.x ?? 0, order.z ?? 0) > .5 || order.strike;
+  if (!memory.spot || !busy || gap(hero, memory.spot) > 1) memory.spot = [hero.x, hero.z], memory.since = run.tick;
+  const held = run.tick - memory.since;
+  if (held < 600 || run.enemies.some(e => e.guardian)) return order;
+  if (held > 660) memory.since = run.tick;
+  return { x: Math.cos(run.tick / 20 + run.tick / 600), z: Math.sin(run.tick / 20 + run.tick / 600) };
+}
+
 /** One order of the hour's player. `memory.at`: the leg it is on, for the report. */
 export function hourBot(order, seed, next = null) {
   const memory = { fight: newMemory(seed), at: next === null ? 'meadow' : order[next] ?? 'bridge', next: next ?? 0, home: null };
@@ -188,7 +198,7 @@ export function hourBot(order, seed, next = null) {
       return along(run, memory, 'bridge', [[-20, -190], [-40, -215], [-55, -240], [-58, -253]], .8) ?? { power: run.tick % 30 === 0 };
     }
     memory.at = now;
-    return PLAY[now](run, memory);
+    return freed(run, memory, PLAY[now](run, memory));
   };
   return { play, memory };
 }

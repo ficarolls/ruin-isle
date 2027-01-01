@@ -1055,10 +1055,11 @@ export function createLab(game) {
     leg: () => driving?.memory?.at ?? null,
     async drive(name) {
       if (!name) { driving = null; return null; }
-      // The whole game from the isle's shore to the free play after the credits: 'hour', or 'hour:cave,forest,shore'.
+      // The whole game from the isle's shore to the free play after the credits: 'hour', or 'hour:cave,forest,shore', or from a save
+      // at the start of a leg, 'hour:cave,forest,shore:1' (the leg of the second place).
       if (name.startsWith('hour')) {
         const { ORDERS, hourBot } = await import('./hour.js');
-        const { play, memory } = hourBot(name.split(':')[1]?.split(',') ?? ORDERS[0], game.run.seed);
+        const [, order, next] = name.split(':'), { play, memory } = hourBot(order?.split(',') ?? ORDERS[0], game.run.seed, next ? Number(next) : null);
         driving = () => play(game.run);
         driving.memory = memory;
         return name;
