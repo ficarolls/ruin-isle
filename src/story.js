@@ -355,7 +355,9 @@ export const FOLK = { odd: 'meadow', pip: 'forest', dorn: 'cave', mirel: 'shore'
 export const FOLK_STATES = ['asleep', 'awake', 'helped', 'gone'];
 export const newFriends = () => Object.fromEntries(Object.keys(FOLK).map(name => [name, 'asleep']));
 
-const isPoint = p => p && ['x', 'z', 'y'].every(k => Number.isFinite(p[k])) && Number.isInteger(p.support ?? 0);
+// A support is a thing's number or a living board's name (Old Antler's back).
+const isSupport = id => Number.isInteger(id) || typeof id === 'string' && /^[a-z][a-z0-9-]{0,31}$/.test(id);
+const isPoint = p => p && ['x', 'z', 'y'].every(k => Number.isFinite(p[k])) && isSupport(p.support ?? 0);
 const isBool = v => typeof v === 'boolean';
 
 /** The rules' part of a save of the isle. */
@@ -475,10 +477,7 @@ export function restoreIsle(run, saved) {
   // The world first: an anchor may stand on a felled tree.
   toyRestore(run, saved.world);
   for (const [name, p] of Object.entries(saved.parts)) {
-    // A kept anchor stands again only on what still holds it, fixed for good (build.md 6).
-    const level = levelOf(run), a = p.anchor, under = a && level.floor?.(a.x, a.z, a.y, run);
-    const anchor = a && under && Math.abs(under.y - a.y) < 1e-6 && level.fixedSupport?.(under.id, run) ? a : null;
-    run.parts[name] = { ...(run.parts[name] ?? {}), step: p.step, stepTick: 0, anchor, done: p.done, story: p.story, gates: p.gates };
+    run.parts[name] = { ...(run.parts[name] ?? {}), step: p.step, stepTick: 0, anchor: null, done: p.done, story: p.story, gates: p.gates };
   }
   // The current part's story and gates live in the run itself.
   const here = run.parts[run.part];
@@ -486,6 +485,12 @@ export function restoreIsle(run, saved) {
   run.story = here.story ?? {};
   run.gates = here.gates ?? {};
   Object.assign(here, { story: null, gates: null });
+  // A kept anchor stands again only on what still holds it, fixed for good (build.md 6). Last, for what holds it may
+  // itself come out of a part's story: Old Antler lies where the forest remembers him.
+  for (const [name, { anchor: a }] of Object.entries(saved.parts)) {
+    const level = levelOf(run), under = a && level.floor?.(a.x, a.z, a.y, run);
+    if (under && Math.abs(under.y - a.y) < 1e-6 && level.fixedSupport?.(under.id, run)) run.parts[name].anchor = a;
+  }
   run.powers = { ...saved.powers };
   run.lit = [...saved.lit];
   run.arts = { ...saved.arts };

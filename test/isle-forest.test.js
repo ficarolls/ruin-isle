@@ -236,6 +236,35 @@ test('the forest as the second fire: its bowl burns once the light is taken, mem
   assert.equal(back.arts.plunge, true);
 });
 
+test('a game closed on Old Antler\'s back, in the memory of his fire or after it, loads there again', () => {
+  const run = forestRun(5), s = run.story;
+  Object.assign(run.arts, { counter: true });
+  run.powers.flame = true;
+  run.parts.meadow.done = true;
+  Object.assign(s, { ring: true, flame: 'taken', torches: [true, true, true, true], fight: { won: true } });
+  Object.assign(s.antler, { mode: 'rest', clip: 'Rest', since: run.tick, root: { ...SLEEP_ROOT } });
+  play(run, {}, 2);
+  s.board.fixed = true;
+  const bowl = onBoard(s.antler.root, sample('Rest', 0), PLACES.bowl), load = () =>
+    createRun({ level: 'isle', checkpoint: JSON.parse(JSON.stringify(keepIsle(run))) });
+  put(run, bowl.x, bowl.z, s.board.pose.y + .5);
+  run.hero.y = run.hero.py = s.board.pose.y;
+  play(run, {}, 30);
+  assert.equal(run.hero.safe.support, 'antler', 'his back is the safe place');
+  play(run, { powerHeld: true }, 1);
+  play(run, {}, 60);
+  assert.equal(run.part, 'terrace');
+  for (const when of ['in the memory', 'after it']) {
+    const back = load();
+    assert.deepEqual(back.lit, ['meadow', 'forest'], when);
+    assert.equal(back.part, 'forest', when);
+    assert.equal(back.tale.memory, when === 'after it' ? null : 2, when);
+    assert.equal(back.hero.on, 'antler', when);
+    assert.ok(Math.hypot(back.hero.x - bowl.x, back.hero.z - bowl.z) < 1, when);
+    play(run, { powerHeld: true }, 90);
+  }
+});
+
 test('a mushroom one walks onto hops him softly; jumped onto, it throws him up, and catches his fall', () => {
   const run = forestRun(8), m = MUSHROOMS.hall;
   put(run, m.x, m.z, m.y + .45);
