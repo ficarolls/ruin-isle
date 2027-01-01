@@ -230,6 +230,37 @@ test('a fatal fall saves the win on the impact tick, before the awakening', () =
   assert.ok(!events.some(x => x.type === 'awake'));
 });
 
+test('the fall that wins the fight spares the hero under it; one that does not win still hits him', () => {
+  for (const wins of [true, false]) {
+    const run = lastPart(), e = fightOf(run), v = run.story.vault;
+    Object.assign(e, { x: SUN.x, z: SUN.z, hp: wins ? 1 : e.hp, state: 'open', stateTick: 0, stateTicks: 500 });
+    place(run, { x: SUN.x + 2, z: SUN.z, y: HALL.y });
+    run.hero.hearts = 2;
+    v.loose.push({ what: 'column', kind: 'line', x: LAST.x, z: LAST.z, fx: 1, fz: 0, length: 14, width: 1.2,
+      id: run.nextId++, amount: 2, at: run.tick + 1 - WARN, due: run.tick + 1 });
+    step(run, {});
+    assert.equal(e.state === 'finale', wins);
+    assert.equal(run.hero.hearts, wins ? 2 : 0);
+  }
+});
+
+test('between her first parts she rushes to the rim round the pillars, never through one', () => {
+  for (let deg = 190; deg <= 222; deg += 4) for (const r of [6.2, 7.3]) {
+    const a = deg * Math.PI / 180, from = { x: HALL.x + Math.cos(a) * r, z: HALL.z + Math.sin(a) * r };
+    const gapOf = e => Math.min(...BELLS.map(b => Math.hypot(e.x - b.column.x, e.z - b.column.z) - b.column.r - e.radius));
+    if (gapOf({ ...from, radius: 1.2 }) < .05) continue;      // she never stands inside a pillar
+    const run = hall(pocket(176)), e = fightOf(run);
+    Object.assign(e, { ...from, part: 1, hp: e.maxHp / 2 });
+    harm(run, e, { way: 'blow', by: 'hero', amount: 1e5 }, []);
+    Object.assign(e, from);
+    for (let t = 0; t < 170 && e.part !== 2; t++) {
+      step(run, {});
+      assert.ok(gapOf(e) > -.1, `from ${deg} degrees, ${r} m: ${gapOf(e).toFixed(2)} at tick ${t}`);
+    }
+    assert.ok(Math.abs(Math.hypot(e.x - HALL.x, e.z - HALL.z) - 13.6) < .5);
+  }
+});
+
 test('four shards fall around the original sound even as the hero runs away', () => {
   const run = hall(pocket(176)), e = fightOf(run);
   for (let seed = 1; seed < 30 && e.move !== 'shards'; seed++) {

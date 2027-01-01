@@ -37,13 +37,14 @@ function collapse(run, v, events) {
 
 function land(run, e, v, mark, events) {
   const hit = { way: 'fall', source: mark.what, id: mark.id, ...position(mark), amount: mark.amount };
-  if (touches(mark, run.hero, run.tuning.hero.radius) && doors.harm(run, run.hero, hit, events)) {
-    events.push({ type: 'peril', source: mark.what, id: mark.id, since: mark.at });
-  }
+  // She first: a fall that wins the fight spares the hero under it, as the whole finale does.
   if (mark.what !== 'stone' && touches(mark, e, e.radius)) {
     const before = e.hp;
     doors.harm(run, e, { ...hit, by: 'hero' }, events);
     if (e.hp < before) v.cracked = true;
+  }
+  if (e.state !== 'finale' && touches(mark, run.hero, run.tuning.hero.radius) && doors.harm(run, run.hero, hit, events)) {
+    events.push({ type: 'peril', source: mark.what, id: mark.id, since: mark.at });
   }
   if (mark.what === 'column') collapse(run, v, events);
   events.push({ type: 'vaultFall', what: mark.what, ...position(mark), y: HALL.y });
@@ -54,13 +55,13 @@ function ram(run, e, v) {
   if (!v.ram) {
     const a = Math.atan2(e.z - HALL.z, e.x - HALL.x), step = Math.PI / 3, gap = -4 * Math.PI / 180;
     const angle = gap + Math.round((a - gap) / step) * step;
-    v.ram = { ...position(e), angle, end: { x: HALL.x + 13.6 * Math.cos(angle), z: HALL.z + 13.6 * Math.sin(angle) } };
-    Object.assign(e, facingToward(e, v.ram.end));
+    const path = route(e, { x: HALL.x + 13.6 * Math.cos(angle), z: HALL.z + 13.6 * Math.sin(angle) });
+    v.ram = { angle, path };
+    Object.assign(e, facingToward(e, path[1]));
   }
-  const { x, z, end, angle } = v.ram;
+  const { angle, path } = v.ram;
   const t = Math.min(1, Math.max(0, (e.stateTick - 20) / 48));
-  e.x = x + (end.x - x) * t * t;
-  e.z = z + (end.z - z) * t * t;
+  if (t) follow(e, path, t * t);
   if (t < 1 || v.fissure) return;
   v.fissure = run.tick;
   for (let i = 1; i < 6; i++) {
@@ -100,7 +101,7 @@ export function vaultStep(run, e, events) {
   }
 }
 
-// During the last rush she must still pass through a gap in the six pillars.
+// In both her rushes she must still pass through a gap in the six pillars.
 // Try the direct segment first, then the shortest clear turn on either walking ring.
 function clear(a, b) {
   const dx = b.x - a.x, dz = b.z - a.z;
