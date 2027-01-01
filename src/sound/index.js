@@ -2,7 +2,9 @@ import { createEngine } from './engine.js';
 import { RECIPES, SOUNDS, place } from './effects.js';
 import { FILES, STEP } from './files.js';
 import { createQueue } from './queue.js';
-import { SCENES, createScore } from './score.js';
+import { SCENES, createScore, sceneOf } from './score.js';
+import { meadowGroup } from './layers.js';
+import { givingControl } from './giving.js';
 import { randomFrom } from './synth.js';
 
 const surfaceName = { grass: 'Grass', stone: 'Stone', sand: 'Sand' };
@@ -16,6 +18,7 @@ const immediate = { now: true };
 
 export function createSound({ music = .8, effects = .8 } = {}) {
   const engine = createEngine();
+  const giving = givingControl(meadowGroup(engine), sceneOf);
   const score = createScore(engine), queue = createQueue(engine, score.ready);
   const options = { bus: 'world', gain: 1, pan: 0, rate: 1, at: 0, priority: 1 };
   const placed = {}, flash = { variant: 0 }, flashes = new Set();
@@ -42,7 +45,10 @@ export function createSound({ music = .8, effects = .8 } = {}) {
   function unlock(trusted = false) {
     const built = engine.open;
     engine.unlock(trusted);
-    if (!built && engine.open) score.apply(true);
+    if (!built && engine.open) {
+      score.apply(true);
+      giving.unlock();
+    }
     if (trusted) score.music?.prime(level ?? 'vigil');
     queue.start();
   }
@@ -64,6 +70,9 @@ export function createSound({ music = .8, effects = .8 } = {}) {
     return true;
   }
   function scene(name, opts) {
+    // The four layers own their fades. At sunrise the usual meadow loop takes over.
+    if (name === 'giving') name = null;
+    else if (name === 'morning') name = 'meadow';
     if (opts?.level && level !== opts.level) {
       level = opts.level;
       flashes.clear();
@@ -208,6 +217,7 @@ export function createSound({ music = .8, effects = .8 } = {}) {
     return buffer.duration;
   }
   function reset() {
+    giving.reset();
     engine.drop();
     engine.hush();
     engine.under(20000);
@@ -222,7 +232,8 @@ export function createSound({ music = .8, effects = .8 } = {}) {
   }
   /** Where the hero is: the parts of the isle he is in or near (where.js), or null. Their sounds load, the others go. */
   function where(parts) { queue.reach(parts); }
-  return { unlock, probe, prepareHunt: queue.prepareHunt, prepareSummit: queue.prepareSummit, scene, event, air, hidden, reset, say, where, gaps: () => ({ ...gaps }), loadVoices, keepVoices, voiceBytes, hush: () => { cut('hush'); engine.hush(); }, voiced: name => !!voices.get(name),
+  return { selectScene: giving.select, showMorning: giving.showMorning,
+    unlock, probe, prepareHunt: queue.prepareHunt, prepareSummit: queue.prepareSummit, scene, event, air, hidden, reset, say, where, gaps: () => ({ ...gaps }), loadVoices, keepVoices, voiceBytes, hush: () => { cut('hush'); engine.hush(); }, voiced: name => !!voices.get(name),
     get speaking() { return engine.speaking; },
     get state() { return engine.state; },
     music: () => score.music?.state() ?? {}, slowestCall: () => slowestCall, slowestPlay: () => slowestPlay, heard: engine.heard,

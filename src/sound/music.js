@@ -105,8 +105,16 @@ export function createMusic(engine, { piece = fetchPieces(engine), onFail } = {}
       return;
     }
     track.loading = true;
-    got.then(buffer => { track.loading = false; place(buffer); },
-      () => { track.loading = false; if (run === track.run) fail(track.name); });
+    // A stopped loop may already be waiting for its replacement decode.
+    got.then(buffer => {
+      if (run !== track.run) return;
+      track.loading = false;
+      place(buffer);
+    }, () => {
+      if (run !== track.run) return;
+      track.loading = false;
+      fail(track.name);
+    });
   }
   function halt(track) {
     clearTimeout(track.stop);

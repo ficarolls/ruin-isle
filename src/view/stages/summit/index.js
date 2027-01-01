@@ -327,6 +327,7 @@ export function withSummit(base) {
             const wide = dawn.frame(run.story.age ?? 0);
             dissolve(wide, rig.camera.aspect);
             frameMorning(rig, wide);
+            return 'morning';
           } else framePair(pair, rig);
         }
       });

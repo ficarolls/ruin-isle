@@ -1,25 +1,46 @@
 import assert from 'node:assert/strict';
-import { readdir } from 'node:fs/promises';
+import { createHash } from 'node:crypto';
+import { readdir, readFile } from 'node:fs/promises';
 import test from 'node:test';
+import { layers, frames } from '../src/sound/layers.js';
 
 const folder = new URL('../public/music/', import.meta.url);
-const files = (await readdir(folder, { recursive: true })).map(file => file.replaceAll('\\', '/')).filter(file => file.endsWith('.ogg')).sort();
-// What build.mjs gives the game.
-globalThis.MUSIC_FILES = files;
+const files = (await readdir(folder, { recursive: true })).map(file => file.replaceAll('\\', '/')).sort();
+// The regular loop catalogue must exclude even a complete set of gift layers.
+globalThis.MUSIC_FILES = files.filter(file => file.endsWith('.ogg'));
 const { SCENE_TRACKS, TRACK_GAIN, createMusic } = await import('../src/sound/music.js');
 const { MUSIC } = await import('../src/sound/files.js');
 const { SCENES } = await import('../src/sound/score.js');
 
-test('every scene with music has its loop, in pieces numbered from 0, and nothing else lies in public/music', () => {
+test('public/music contains precisely the regular loops and the four signed gift layers', async () => {
   const tracks = new Set(Object.values(SCENE_TRACKS));
+  const counts = { climb: 12, meadow: 12, shadow: 11, theme: 12 };
+  const expected = [...tracks, 'giving'];
   for (const scene of Object.keys(SCENE_TRACKS)) assert.ok(SCENES[scene], `no scene ${scene}`);
   for (const track of tracks) {
-    assert.ok(MUSIC[track]?.length > 1, track);
-    MUSIC[track].forEach((file, i) => assert.equal(file, `${track}/${i}.ogg`));
+    const pieces = Array.from({ length: counts[track] }, (_, i) => `${track}/${i}.ogg`);
+    assert.deepEqual(MUSIC[track], pieces);
+    expected.push(...pieces);
     assert.ok(TRACK_GAIN[track] > 0 && TRACK_GAIN[track] <= 1, track);
   }
   assert.deepEqual(Object.keys(MUSIC).sort(), [...tracks].sort());
-  assert.equal(files.length, Object.values(MUSIC).reduce((sum, list) => sum + list.length, 0));
+  assert.deepEqual(layers, ['percussion', 'bass', 'strings', 'woodwinds']);
+  assert.deepEqual(frames, [...Array(11).fill(94560), 94080, 94080]);
+  const signed = (await readFile(new URL('giving.sha256', import.meta.url), 'utf8')).trimEnd().split(/\r?\n/);
+  assert.equal(signed.length, 52);
+  let row = 0, bytes = 0;
+  for (const name of layers) {
+    expected.push(`giving/${name}`);
+    for (const index of frames.keys()) {
+      const file = `giving/${name}/${index}.ogg`;
+      expected.push(file);
+      const data = await readFile(new URL(file, folder));
+      bytes += data.length;
+      assert.equal(signed[row++], createHash('sha256').update(data).digest('hex') + '  ' + file, file);
+    }
+  }
+  assert.equal(bytes, 1286287);
+  assert.deepEqual(files, expected.sort());
 });
 
 // A clock, tracks that record what they play, and pieces of 8 s (the last one shorter).
@@ -99,6 +120,30 @@ test('a scene fades its own loop in and every other one out; the silence cuts at
   assert.equal(shadow.gain.ramps.at(-1)[0], TRACK_GAIN.shadow);
   music.scene('silence');
   assert.deepEqual(shadow.gain.ramps.at(-1), [0, .15]);
+});
+
+for (const stale of ['resolve', 'reject']) test('a stale ' + stale + ' cannot clear a new loop decode', async () => {
+  const { engine, tick } = fakes();
+  const out = engine.track(), jobs = [];
+  engine.track = () => out;
+  const music = createMusic(engine, {
+    piece: (name, index) => new Promise((resolve, reject) => jobs.push({ index, resolve, reject }))
+  });
+  music.scene('meadow');
+  music.scene('silence');
+  music.scene('meadow');
+  jobs[1].resolve({ duration: 8 });
+  await Promise.resolve();
+  assert.deepEqual(jobs.map(j => j.index), [0, 0, 1]);
+  jobs[0][stale]({ duration: 8 });
+  await Promise.resolve();
+  tick(8.1);
+  out.played[0].onended();
+  assert.deepEqual(jobs.map(j => j.index), [0, 0, 1], 'piece 1 is still loading');
+  jobs[2].resolve({ duration: 8 });
+  await Promise.resolve();
+  assert.equal(out.played.length, 2);
+  assert.ok(music.has('meadow'));
 });
 
 test('a loop that fails to load gives its scene back to the parts, and a late decode after a stop is dropped', async () => {

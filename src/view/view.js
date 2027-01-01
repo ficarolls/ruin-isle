@@ -1108,10 +1108,11 @@ export async function createView(canvas, rig, { quality = null, picture = 'auto'
     follow(run, mix, real, calm) {
       if (!show) return;
       place(run, mix);
-      stage.shot?.(run, rig, at, real, calm);              // a stage's own short shots, from the run's beats
+      const shot = stage.shot?.(run, rig, at, real, calm);
       rig.update(run, at.x, at.y, at.z, real, calm);
       // A great foe close by is seen through where he stands between the eye and the hero (not in a film's shot).
       shared.uSee.value.set(at.x, at.y + .8, at.z, rig.shot?.on > 0 ? 0 : rig.see ?? rig.under ?? 0);
+      return shot;
     },
     render(run, mix, dt, real, calm) {
       if (!show || selecting) return;
@@ -1124,6 +1125,7 @@ export async function createView(canvas, rig, { quality = null, picture = 'auto'
       uFadeOut.value += ((down && run.downTick > 55 ? 1 : 0) - uFadeOut.value) * Math.min(1, real * 7);
       present(run, mix, dt, real, calm, true);
       lastRun = run; lastMix = mix; lastCalm = calm;
+      return true;
     },
     screen(x, y, z, out) {
       out.set(x, y, z).project(rig.camera);

@@ -5,7 +5,6 @@ import { createCamera } from './camera.js';
 import { hushLines, speakLine } from './view/face.js';
 import { createSound } from './sound/index.js';
 import { SOUNDS } from './sound/effects.js';
-import { sceneOf } from './sound/score.js';
 import { bossOf, duelOf } from './metrics/duel.js';
 import { clock } from './clock.js';
 import { createView } from './view/view.js';
@@ -1039,7 +1038,7 @@ function syncSoundScene(now = false) {
   soundWhere.lit = run?.lit?.length ?? 0;
   soundWhere.film = run?.film ?? null;
   soundWhere.waking = !!view?.stage?.shore?.look?.pose;
-  const name = sceneOf(soundWhere);
+  const name = sound.selectScene(soundWhere, run);
   if (now || name !== soundScene || soundLevel !== soundWhere.level) {
     soundScene = name;
     soundLevel = soundWhere.level;
@@ -1196,7 +1195,7 @@ export function advance(ms, draw = true) {
   }
   // The eye rests with the picture: what it does while nothing is drawn, the hand would not see.
   if (draw && resized) { view.resize(); resized = false; changed = true; }
-  if (wantsPicture()) view.follow(run, mix, real, calm);
+  const shot = wantsPicture() && view.follow(run, mix, real, calm);
   listenFromCamera();
   syncSoundScene();
   // The isle's sounds are kept by part: the parts he is in or near (src/sound/where.js) load, the others leave.
@@ -1206,7 +1205,9 @@ export function advance(ms, draw = true) {
   if (playable(flow)) hud(real);
   if (draw || wantsPicture()) { pictureDt += dt; pictureReal += real; }
   if (!draw) return;
-  view.render(run, mix, pictureDt, pictureReal, calm);
+  const drawn = view.render(run, mix, pictureDt, pictureReal, calm);
+  // The cloak can still be moving long after the rules have entered dawn.
+  if (drawn && shot === 'morning' && flow.state === 'playing' && sound.showMorning(run)) syncSoundScene();
   pictureDt = pictureReal = 0;
   changed = resized = false;
   if (playable(flow)) label();
