@@ -1989,31 +1989,33 @@ def blind_strip(folder, limit=.02):
     return facts, total > 0 and sum(bad) <= limit * total and longest < 2
 
 
-# The picture's own turn per tick, for the watches of the walk and of Old Antler's fight (they name w, s, dt, frame, wayWas).
+# The picture's own turn per tick, for the watches of the walk and of Old Antler's fight (they name w, s, dt, wayWas). Timed
+# by the rig's own frame, as WANDER_WATCH is: the page's callbacks run a little early or late and made false jumps.
 TURNS = """// The picture's turn in one tick, outside the hand's own turns and a settle (isle-wood's jump gate: never over 4°).
     const v = __lab.viewWay();
-    if (wayWas && dt === 1 && v.turns === wayWas.turns && !v.settle) {
-      const dot = v.d[0] * wayWas.d[0] + v.d[1] * wayWas.d[1] + v.d[2] * wayWas.d[2], t = Math.acos(Math.min(1, Math.max(-1, dot))) * 180 / Math.PI / Math.min(3, Math.max(.5, frame * 60));
+    if (wayWas && v.seen.frame === wayWas.seen.frame + 1 && v.seen.dt > 0 && v.turns === wayWas.turns && !v.settle) {
+      const dot = v.d[0] * wayWas.d[0] + v.d[1] * wayWas.d[1] + v.d[2] * wayWas.d[2], t = Math.acos(Math.min(1, Math.max(-1, dot))) * 180 / Math.PI / (v.seen.dt * 60);
+      w.turnsTimed++;
       // A scene's own shot may cut (the scene of the power): told apart, not gated here.
       if (v.shot > 0 || wayWas.shot > 0) { if (t > 4) w.shotCuts++; }
-      else w.turnMax = Math.max(w.turnMax, t);
-      if (t > 4 && !(v.shot > 0 || wayWas.shot > 0)) { w.turnsOver++; if (w.turnAt.length < 40) w.turnAt.push({ tick: s.tick, deg: Math.round(t * 10) / 10, eye: s.eye, hero: s.hero, yaw: Math.round(v.yaw * 100) / 100, was: Math.round(wayWas.yaw * 100) / 100, shot: v.shot, aside: Math.round((v.seen.aside ?? 0) * 100) / 100, limit: Math.round((v.seen.limit ?? 0) * 100) / 100, lift: Math.round((v.seen.lift ?? 0) * 100) / 100 }); }
+      else {
+        w.turnMax = Math.max(w.turnMax, t);
+        if (t > 4) { w.turnsOver++; if (w.turnAt.length < 40) w.turnAt.push({ tick: s.tick, deg: Math.round(t * 10) / 10, dt: v.seen.dt, eye: s.eye, hero: s.hero, yaw: v.yaw, was: wayWas.yaw, seen: v.seen }); }
+      }
     }
-    wayWas = v;"""
+    if (!wayWas || v.seen.frame !== wayWas.seen.frame) wayWas = v;"""
+
+
 # Counted in the page every frame while the walker drives: the eye inside the forest's own eye rule, the hero hidden
 # from it by a trunk or the drawn land (__lab.sight), the longest such stretch, and where each first happened.
 SIGHT_WATCH = """(() => {
-  const w = window.__sight = { frames: 0, ticks: 0, inside: 0, hidden: 0, run: 0, longest: 0, longestAt: null, insideAt: [], last: null, turnMax: 0, turnsOver: 0, turnAt: [], shotCuts: 0 };
+  const w = window.__sight = { frames: 0, ticks: 0, inside: 0, hidden: 0, run: 0, longest: 0, longestAt: null, insideAt: [], last: null, turnMax: 0, turnsOver: 0, turnsTimed: 0, turnAt: [], shotCuts: 0 };
   let wayWas = null;
   const loop = () => {
     requestAnimationFrame(loop);
     const s = __lab.sight();
     if (!s) return;
     w.frames++;
-    // The turn is judged per time, as a person feels it and the eye limits it (3.8° × dt × 60): a picture that took two
-    // ticks' time may turn twice as far (the driver, 28 Dec).
-    const nowMs = performance.now(), frame = w.lastMs === undefined ? 1 / 60 : (nowMs - w.lastMs) / 1000;
-    w.lastMs = nowMs;
     const dt = w.last === null ? 0 : Math.max(0, s.tick - w.last);
     w.last = s.tick;
     if (s.state !== 'playing' || s.status !== 'play' || s.film || s.part !== 'forest') { w.run = 0; wayWas = null; return; }
@@ -2109,6 +2111,8 @@ def check_forest(browser, url, out):
         facts['blindeye'] = eye
         print(f'forest blindeye: {eye}', flush=True)
         assert fine, f'the picture judge found the hero unseen too often: {eye}'
+        print(f'turns: {w["turnsTimed"]} pictures timed, at most {w["turnMax"]:.1f}° in a tick, {w["turnsOver"]} over 4°', flush=True)
+        assert w['turnsTimed'] > w['frames'] * .5, f'too few pictures timed to judge the turns: {w["turnsTimed"]} of {w["frames"]}'
         assert w['turnsOver'] == 0, f'the picture jumped (more than 4° in a tick by itself): {w["turnAt"]}'
         done(page, 'forest', **facts)
 
@@ -2117,8 +2121,8 @@ def check_forest(browser, url, out):
 # Counted in the page every frame of Old Antler's live fight: the hero hidden behind a trunk or the drawn land, his chest
 # out of the frame, the ground under his feet unseen (the marks under him land there); the same within 6 m of his body.
 ANTLER_WATCH = """(() => {
-  const w = window.__eye = { frames: 0, ticks: 0, hidden: 0, unframed: 0, feet: 0, nearTicks: 0, nearFeet: 0, nearHidden: 0, dither: 0, ditherWide: 0, between: 0, gap: [], at: [], turnMax: 0, turnsOver: 0, turnAt: [], shotCuts: 0 };
-  let last = null, lastMs, wayWas = null;
+  const w = window.__eye = { frames: 0, ticks: 0, hidden: 0, unframed: 0, feet: 0, nearTicks: 0, nearFeet: 0, nearHidden: 0, dither: 0, ditherWide: 0, between: 0, gap: [], at: [], turnMax: 0, turnsOver: 0, turnsTimed: 0, turnAt: [], shotCuts: 0 };
+  let last = null, wayWas = null;
   const loop = () => {
     requestAnimationFrame(loop);
     const s = __lab.sight();
@@ -2126,8 +2130,6 @@ ANTLER_WATCH = """(() => {
     w.frames++;
     const dt = last === null ? 0 : Math.max(0, s.tick - last);
     last = s.tick;
-    const nowMs = performance.now(), frame = lastMs === undefined ? 1 / 60 : (nowMs - lastMs) / 1000;
-    lastMs = nowMs;
     if (s.state !== 'playing' || s.status !== 'play' || s.film || !s.foe || s.foe.state === 'shift') { wayWas = null; return; }
     TURNS
     w.ticks += dt;
@@ -2204,6 +2206,8 @@ def check_antler(browser, url, out):
         facts['blindeye'] = eye
         print(f'antler blindeye: {eye}', flush=True)
         assert fine, f'the picture judge found the hero unseen too often: {eye}'
+        print(f'turns: {w["turnsTimed"]} pictures timed, at most {w["turnMax"]:.1f}° in a tick, {w["turnsOver"]} over 4°', flush=True)
+        assert w['turnsTimed'] > w['frames'] * .5, f'too few pictures timed to judge the turns: {w["turnsTimed"]} of {w["frames"]}'
         assert w['turnsOver'] == 0, f'the picture jumped (more than 4° in a tick by itself): {w["turnAt"]}'
         done(page, 'antler', **facts)
 
