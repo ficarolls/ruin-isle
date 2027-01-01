@@ -48,7 +48,7 @@ await esbuild.build({ ...options, entryPoints: { stats: 'src/metrics/posthog.js'
 await esbuild.build({ ...options, entryPoints: { 'shadow-worker': 'src/view/shadow-worker.js' } });
 // Files of their own that main.js asks for by name, so a normal visit neither waits for them nor loads them.
 const entries = ['speed.js'];
-if (lab) entries.push('control.js', 'bots.js');
+if (lab) entries.push('control.js', 'bots.js', 'hour.js');
 await esbuild.build({ ...options, entryPoints: entries.map(file => `src/lab/${file}`) });
 // What this build is of, for the checks (tools/build_stamp.py): the commit, whether the game's files differed from it,
 // and when it was made. A check judges only the build of the commit it runs at.

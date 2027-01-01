@@ -6,6 +6,8 @@ forest (asked by name only) lets the lab's walker play the forest live to its fi
 the walk: a picture every FOREST_EVERY seconds of game time (default 10) in FOREST_FRAMES, else --out/forest-walk, else
 .local/check/forest-walk, with an index.html that lays them out.
 antler (asked by name only) lets the careful bot fight Old Antler live and measures the eye, up to 7 minutes.
+hour (asked by name only) lets the hour's bot play the whole isle and the temple live, about half an hour: no error, no stop
+for a shader.
 lean (asked by name only) presses the hero against giants, roots and rims of the forest, the eye turned all round.
 wander (asked by name only) lets the wanderer roam every room and deck of the forest 6 minutes, the eye turning, and
 judges the blind picture.
@@ -1359,6 +1361,59 @@ def check_shaders(browser, url, out):
     late = played_links(page)
     assert not late, f'{len(late)} programs stopped play of the meadow: ' + '; '.join(map(link_line, late[:8]))
     done(page, 'shaders', vigil=loaded, meadow=meadow, seconds=round(time.monotonic() - start, 1))
+
+
+def check_hour(browser, url, out):
+    """The whole isle played live in the page by the hour's bot (src/lab/hour.js), from its shore through the four fires
+    and the temple to the free play after the credits: no console error, the tick never stands still for 15 s, and no
+    picture of play waits for the card to make a shader. Told, not judged: every picture over 200 ms, by leg."""
+    site = lab_build()
+    with site as lab:
+        page = open_page(browser, lab + '?lab=1&level=isle&seed=1', size=(1280, 720), states=('playing', 'menu', 'shore'), init=LINKS)
+        for _ in range(60):
+            if page.evaluate('() => __game.state') not in ('water', 'shore'):
+                break
+            page.evaluate('() => __lab.advance(15, { draw: false })')
+        if page.evaluate('() => __game.state') == 'menu':
+            page.keyboard.press('Enter')
+            page.evaluate('() => __lab.advance(5)')
+        page.evaluate("""() => { const w = window.__slow = []; let was = performance.now();
+          const loop = now => { requestAnimationFrame(loop); const ms = now - was; was = now;
+            if (ms > 200) w.push({ ms: Math.round(ms), leg: __lab.leg(), state: __game.state, step: __game.step, tick: __game.tick, scene: __game.scene }); };
+          requestAnimationFrame(loop); }""")
+        page.evaluate("() => __lab.drive('hour')")
+        page.evaluate('() => __lab.live(true)')
+        began = time.monotonic()
+        legs, last, still, over, shots, told = [], None, began, None, 0, 0
+        while time.monotonic() - began < 75 * 60:
+            page.wait_for_timeout(1000)
+            now = page.evaluate("""() => ({ tick: __game.tick, state: __game.state, step: __game.step, leg: __lab.leg(), level: __lab.state('level'),
+              status: __lab.state('status'), over: !!__lab.state('tale')?.over, downs: __lab.state('stats.deaths') })""")
+            seconds = time.monotonic() - began
+            if (now['tick'], now['state']) != last:
+                last, still = (now['tick'], now['state']), time.monotonic()
+            assert not page.problems, f'errors at {now}: {page.problems[:5]}'
+            assert time.monotonic() - still < 15, f'the game stood still for 15 s: {now}'
+            if not legs or legs[-1][0] != now['leg']:
+                legs.append((now['leg'], round(seconds)))
+                print(f"  hour: {now['leg']} at {seconds / 60:.1f} min, {now}", flush=True)
+            if out and seconds // 20 > shots:
+                shots = seconds // 20
+                (out / 'hour').mkdir(exist_ok=True)
+                page.screenshot(path=str(out / 'hour' / f"{int(seconds):05d}-{now['leg']}-{now['step']}.jpg"), type='jpeg', quality=80)
+            if now['over']:
+                over = over or time.monotonic()
+                if time.monotonic() - over > 20:
+                    break
+        slow = page.evaluate('() => __slow')
+        late = played_links(page, states=('playing',))
+        for s in slow:
+            print(f'  slow: {s}', flush=True)
+        for l in late:
+            print('  stopped: ' + link_line(l), flush=True)
+        assert over, f'the game did not end in {round((time.monotonic() - began) / 60)} min: {now}, legs {legs}'
+        assert not late, f'{len(late)} programs stopped play'
+        done(page, 'hour', minutes=round((time.monotonic() - began) / 60, 1), legs=legs, slow=len(slow))
 
 
 def check_vigil_touch(browser, url, out):

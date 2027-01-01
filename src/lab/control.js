@@ -1051,8 +1051,18 @@ export function createLab(game) {
       return !held;
     },
     /** In live play, a bot of the lab steers in the player's place (`drive('chapter')`); `drive(null)` gives the keys back. */
+    /** The leg of the game the whole-game bot is on (drive('hour')). */
+    leg: () => driving?.memory?.at ?? null,
     async drive(name) {
       if (!name) { driving = null; return null; }
+      // The whole game from the isle's shore to the free play after the credits: 'hour', or 'hour:cave,forest,shore'.
+      if (name.startsWith('hour')) {
+        const { ORDERS, hourBot } = await import('./hour.js');
+        const { play, memory } = hourBot(name.split(':')[1]?.split(',') ?? ORDERS[0], game.run.seed);
+        driving = () => play(game.run);
+        driving.memory = memory;
+        return name;
+      }
       const { BOTS: FIGHTERS, LAB_BOTS, newMemory } = await import('./bots.js');
       const pick = { ...FIGHTERS, ...LAB_BOTS }[name];
       if (!pick) throw new Error(`Unknown bot ${name}`);
