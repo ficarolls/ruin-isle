@@ -45,6 +45,21 @@ function around(run, memory, go) {
 const foes = (run, r) => run.enemies.some(e => e.hp > 0 && !['dead', 'sleep', 'awake', 'asleep', 'lurk', 'roost'].includes(e.state) && Math.hypot(e.x - run.hero.x, e.z - run.hero.z) < r);
 const press = run => ({ power: run.tick % 30 === 0, powerHeld: run.tick % 30 < 15 });
 
+/**
+ * The careful bot strikes only an opening. A foe that holds its blow (none of its blows would leave him a way out)
+ * never opens: when he has stood by it for a second, he strikes first, as anyone would (cave.js does the same).
+ */
+function bold(run, memory, order) {
+  const { hero } = run, idle = !order.x && !order.z && !order.strike && !order.dash && !order.jump && !order.power && !order.powerHeld;
+  memory.idle = idle && hero.state === 'move' ? (memory.idle ?? 0) + 1 : 0;
+  if (memory.idle <= 60 || !run.marks.every(m => m.done)) return order;
+  const near = run.enemies.filter(e => e.hp > 0 && !e.guardian && !e.airy && e.impact == null && gap(hero, [e.x, e.z]) < 2.4)
+    .sort((a, b) => gap(hero, [a.x, a.z]) - gap(hero, [b.x, b.z]))[0];
+  if (!near) return order;
+  const face = toward(hero, [near.x, near.z], gap(hero, [near.x, near.z]) > 1.6 ? .5 : .05);
+  return { ...face, strike: run.tick % 30 === 0 };
+}
+
 /** The meadow from the shore to the first flight: the path, the mirrors, the small chest, the court, the Watcher, the bowl. */
 function meadow(run, memory) {
   const { hero, story, stepName } = run;
@@ -96,7 +111,10 @@ function shore(run, memory) {
 }
 
 const PLAY = {
-  forest: (run, memory) => BOTS.walker(run, memory.forest ??= newMemory(run.seed)),
+  forest(run, memory) {
+    const own = memory.forest ??= newMemory(run.seed);
+    return bold(run, own, BOTS.walker(run, own));
+  },
   cave(run, memory) {
     const own = memory.cave ??= newMemory(run.seed);
     if (run.part === 'hearth' && !run.powers.hammer) {
@@ -175,6 +193,32 @@ export function hourBot(order, seed, next = null) {
   return { play, memory };
 }
 
+/** The game closed at this save and opened again, then left alone for five seconds: what is wrong with it, in words. */
+function reopened(run) {
+  const kept = JSON.parse(JSON.stringify(keepIsle(run))), wrong = [];
+  if (!readCheckpoint(kept)) return ['A save cannot be read'];
+  const back = createRun({ level: 'isle', checkpoint: kept }), inspector = createInspector(back);
+  const owed = back.tale.memory, hunted = back.tale.hunt === 'active', { x, z } = back.hero;
+  let began = false, hunt = false, down = false, fell = false;
+  for (let i = 0; i < 300; i++) {
+    const events = step(back, {});
+    inspector.look(events);
+    for (const e of events) {
+      if (e.type === 'memory' && e.begun) began = true;
+      if (e.type === 'hunt') hunt = true;
+      if (e.type === 'down') down = true;
+      if (e.type === 'splash' && !e.tideWall) fell = true;
+    }
+  }
+  if (back.lit.length !== run.lit.length) wrong.push('A fire went out');
+  if (owed && !began) wrong.push(`Memory ${owed} does not begin again`);
+  if (hunted && !hunt) wrong.push('The hunt does not begin again');
+  if (fell) wrong.push(`He wakes over the sea at ${x.toFixed(1)}, ${z.toFixed(1)}`);
+  if (down && !back.enemies.length) wrong.push('He dies where he wakes');
+  if (back.part !== 'terrace') for (const f of inspector.faults) if (f.rule === 'place' && f.enemy === 'hero') { wrong.push('He wakes in a wall'); break; }
+  return wrong;
+}
+
 /** The hour played once: where it ended, each leg's seconds and defeats, and every broken rule. */
 export function playHour(order, seed, { limit = 100 * 60 * 60, stuck = 15 * 60 * 60, guard = false, next = null, run = createRun({ level: 'isle', seed }), onLeg } = {}) {
   const { play, memory } = hourBot(order, seed, next), inspector = createInspector(run), legs = [], lost = [];
@@ -193,7 +237,7 @@ export function playHour(order, seed, { limit = 100 * 60 * 60, stuck = 15 * 60 *
     // Every save on the way must be read back whole: else Continue would lose the player's game.
     for (const e of events) if (e.type === 'save' || e.type === 'checkpoint') {
       saves++;
-      if (!readCheckpoint(JSON.parse(JSON.stringify(keepIsle(run))))) lost.push({ rule: 'save', tick: run.tick, text: `A save cannot be read: ${e.why ?? e.type} in ${run.part}/${run.stepName}` });
+      for (const text of reopened(run)) lost.push({ rule: 'save', tick: run.tick, text: `${text}: ${e.why ?? e.type} in ${run.part}/${run.stepName}` });
     }
     if (guard && run.status === 'play') run.hero.hearts = run.hero.maxHearts;
   }
