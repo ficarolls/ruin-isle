@@ -101,6 +101,30 @@ test('the Hearth keeps the same 210 trees for the eye and both distances, off th
   }
 });
 
+test('a villager who streams in stands hidden behind the stone one until readied; let go meanwhile, never shows', async () => {
+  const later = () => new Promise(resolve => setImmediate(resolve));
+  for (const leaves of [false, true]) {
+    const figure = FIGURES.find(f => f.name === 'child'), group = new Group(), stand = new Group(), scene = new Group(), gone = [];
+    const animations = ['stone', 'look'].map(name => new AnimationClip(name, 1, [new NumberKeyframeTrack('.rotation[y]', [0, 1], [0, 0])]));
+    let ready, asked;
+    const warm = model => new Promise(resolve => { asked = model; ready = resolve; });
+    const people = makePeople(group, [{ figure, stand }], async () => ({ scene, animations }), o => gone.push(o), new Set(), null, warm);
+    people.start();
+    await later();
+    assert.equal(asked.parent, group);
+    assert.equal(asked.visible, false);
+    assert.equal(stand.visible, true);
+    if (leaves) people.dispose();
+    ready();
+    await later();
+    assert.equal(asked.parent, leaves ? null : group);
+    assert.equal(asked.visible, !leaves);
+    assert.equal(stand.visible, leaves);
+    assert.deepEqual(gone, leaves ? [scene] : []);
+    if (!leaves) people.dispose();
+  }
+});
+
 const file = await readFile(new URL('../public/hearth.glb', import.meta.url));
 
 test('at two fires the child runs her loop round the well, stops and turns to him near; at four she stands home and rolls', async () => {

@@ -49,10 +49,11 @@ const WARM_SIDE = /* glsl */`
 }
 `;
 
-export function makePeople(group, villagers, optionalModel, disposeModel, greeted, toon = null) {
+/** `warm(root)`: readies a model that came in play, unseen in the scene, before it takes its stone stand-in's place. */
+export function makePeople(group, villagers, optionalModel, disposeModel, greeted, toon = null, warm = null) {
   const loading = new AbortController();
   let started = false;
-  const rigs = [];
+  const rigs = [], unseen = new Set();
   function atHome(model, figure) {
     model.position.set(figure.x, land(figure.x, figure.z), figure.z);
     model.rotation.y = figure.yaw;
@@ -90,6 +91,15 @@ export function makePeople(group, villagers, optionalModel, disposeModel, greete
       mixer.addEventListener('finished', event => { if (event.action === rig.action) rig.gesture = null; });
       play(rig, 'stone');
       mixer.update(0);
+      if (warm) {
+        model.visible = false;
+        group.add(model);
+        unseen.add(model);
+        await warm(model);
+        unseen.delete(model);
+        if (loading.signal.aborted) { disposeModel?.(file.scene); return; }
+        model.visible = true;
+      }
       rigs.push(rig);
       group.add(model);
       stand.visible = false;
@@ -249,6 +259,8 @@ export function makePeople(group, villagers, optionalModel, disposeModel, greete
         disposeModel?.(model);
       }
       rigs.length = 0;
+      // One still being readied leaves the scene now; its own load lets its model go.
+      for (const model of unseen) model.removeFromParent();
     }
   };
 }

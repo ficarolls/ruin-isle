@@ -268,7 +268,23 @@ void main() {
     meadowWorld = shared.uWorld.value = texture;
     shared.uArea.value.set(area.x0, area.z0, area.w, area.d);
   }
-  const loadPart = (view, breathe) => view.load({ ...kit, tinted, tints: PLAIN_TINTS, group, keepWorld }, files, breathe, built.get(view.name));
+  const loadPart = (view, breathe) => view.load({ ...kit, tinted, tints: PLAIN_TINTS, group, keepWorld, warm: readyUnseen }, files, breathe, built.get(view.name));
+  // What streams in during play is readied unseen before it shows: its first picture would otherwise wait for the card
+  // to make each of its programs (the Hearth stopped the first flight for a second and a half). One after another, a
+  // few meshes a picture. If it cannot be readied it shows all the same.
+  const nextPicture = () => new Promise(resolve => requestAnimationFrame(() => setTimeout(resolve, 0)));
+  let warming = Promise.resolve();
+  function readyUnseen(root) {
+    return warming = warming.then(async () => {
+      const owner = kit.credits?.owner();
+      if (gone || !owner?.live || !kit.credits.parallel()) return;
+      const meshes = [];
+      root.traverse(o => { if (o.geometry && o.material) meshes.push(o); });
+      await kit.credits.warmUp(meshes, nextPicture, {
+        get live() { return !gone && owner.live && kit.credits.owner() === owner && !!root.parent; }, batch: 2
+      });
+    }).catch(error => console.warn('A streamed picture was not readied:', error));
+  }
   // A full picture built in play gives up the frame after 4 ms of work, so the game keeps its pace while it streams.
   // A stage let go (a new game, another place) while a part still builds: the build runs out at once, without
   // waiting for frames, and the stream lets the finished picture go whole (its drop disposes all of it).
@@ -284,7 +300,11 @@ void main() {
       if (gone) throw new Error('The stage is gone.');
       const view = byName[part];
       // A part with its own full picture builds it; the others get the grid over their plain shapes.
-      if (view?.load) return { part, own: await loadPart(view, slice) };
+      if (view?.load) {
+        const own = await loadPart(view, slice);
+        await readyUnseen(own.group);
+        return { part, own };
+      }
       // A part that draws itself whole in its build (the terrace, the sleeping Hearth) has nothing to stream.
       if (!view?.grid) return { part };
       const texture = await fetchGrid(part, renderer);

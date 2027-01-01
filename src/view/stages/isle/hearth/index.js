@@ -255,7 +255,7 @@ export const hearthView = {
       }
     };
   },
-  async load({ toon, group: stage, optionalModel, disposeModel }, files, breathe, built) {
+  async load({ toon, group: stage, optionalModel, disposeModel, warm }, files, breathe, built) {
     const group = new THREE.Group();
     const material = blockMaterial(toon, 'hearth-blocks');
     const add = (name, geometry, mat, cast = false, receive = true) => {
@@ -321,7 +321,7 @@ export const hearthView = {
     const villagers = FIGURES.map(figure => ({ figure,
       stand: add(`HearthStone-${figure.name}`, atlasGeometry(node(`Villager${figure.slot}`)), stone, true)
     }));
-    const people = makePeople(group, villagers, optionalModel, disposeModel, built?.greeted ?? new Set(), toon);
+    const people = makePeople(group, villagers, optionalModel, disposeModel, built?.greeted ?? new Set(), toon, warm);
     add('TreeCrown', atlasGeometry(node('TreeCrown'), true), villageMaterial('hearth-crown', {
       vertexColors: true, albedo: 'diffuseColor.rgb *= vStone.rgb;\n' + VILLAGE_COLD
     }), true);
