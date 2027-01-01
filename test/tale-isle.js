@@ -13,7 +13,7 @@ const disc = (name, x, z) => ({
 /** Puts that isle in place of the players' one for this file's tests (each test file runs in its own process). */
 export function installTaleIsle() {
   const tale = makeIsle({ name: 'isle', first: 'yard', parts: [
-    yardPart, yardHearth, disc('meadow', 1000, 0), disc('forest', 1200, 0), disc('cave', 1400, 0), disc('shore', 1600, 0), disc('summit', 1800, 0)
+    yardPart, yardHearth, disc('meadow', 1000, 0), disc('forest', 1200, 0), disc('cave', 1400, 0), disc('shore', 1600, 0)
   ] });
   LEVELS.isle = tale;
   grounds.isle = tale;

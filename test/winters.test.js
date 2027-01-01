@@ -21,7 +21,7 @@ const disc = (name, x, z) => ({
 });
 // The discs and the terrace go first: the yard's boxes reach to the world's end, and a point belongs to the first box.
 const isle = makeIsle({ name: 'isle', first: 'yard', parts: [
-  disc('meadow', -300, 140), disc('forest', -300, 300), disc('cave', -160, 300), disc('shore', -20, 300), disc('summit', 140, 300),
+  disc('meadow', -300, 140), disc('forest', -300, 300), disc('cave', -160, 300), disc('shore', -20, 300),
   terrace, yardPart, yardHearth
 ] });
 LEVELS.isle = isle;

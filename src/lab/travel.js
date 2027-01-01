@@ -83,7 +83,7 @@ export const ROUTE = {
     part: 'hearth', drive: hearth,
     done: run => {
       const story = run.part === 'hearth' ? run.story : run.parts.hearth?.story;
-      return Boolean(story?.landed && (story.kindled || story.resting) && story.book && story.ended);
+      return Boolean(story?.landed && (story.kindled || story.resting) && story.book);
     }
   },
   'hearth-roofs': {
