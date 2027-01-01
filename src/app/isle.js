@@ -118,14 +118,14 @@ export function createIsle({ ui, storage, settings, cue = () => {}, report = () 
     wroteAt = now();
     // Continue can start the same checkpoint twice (menu backdrop, then play).
     // Replace its lines only when writing a new snapshot, never on reading one.
-    const lines = owed();
+    save.owed = owed();
     // A line can have ended during hit-stop or the last frame of its
     // reading allowance. Only round it up for Continue if it will replay.
-    const game = current && isIsle(current.level) && !LEVELS[current.level].lab
-      ? keepIsle(current, { prettierOwed: lines.includes('teacherPrettier') }) : null;
-    // A snapshot that would not read back never takes the place of the last good one: Continue goes there.
-    if (!game) save.owed = lines;
-    else if (readCheckpoint(JSON.parse(JSON.stringify(game)))) Object.assign(save, { game, owed: lines });
+    if (current && isIsle(current.level) && !LEVELS[current.level].lab) {
+      const game = keepIsle(current, { prettierOwed: save.owed.includes('teacherPrettier') });
+      // A snapshot that would not read back never takes the place of the last good one: Continue goes there.
+      if (readCheckpoint(JSON.parse(JSON.stringify(game)))) save.game = game;
+    }
     const where = storage();
     if (!where) return;
     writeIsleSave(where, { game: save.game, book: save.book, map: keepMap(save.map), lessons: [...taught], flick: talk.said, owed: save.owed });
