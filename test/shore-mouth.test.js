@@ -7,8 +7,8 @@ import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { createRun, readCheckpoint, step } from '../src/sim.js';
 import { keepIsle, silent } from '../src/story.js';
 import { createTalk, exchangeOf } from '../src/app/talk.js';
-import { hurtGuardian, movesFor } from '../src/guardian.js';
-import { body, hittable } from '../src/enemies.js';
+import { guardianSpec, hitTicks, hurtGuardian, movesFor } from '../src/guardian.js';
+import { body, hittable, touches } from '../src/enemies.js';
 import { fightStep } from '../src/levels/isle/shore/fight.js';
 import { heroBlows } from '../src/blows.js';
 import { dawnReady, record } from '../src/arsenal.js';
@@ -19,8 +19,11 @@ import { BOTS, newMemory } from '../src/lab/bots.js';
 import { CENTER, GEAR, WRECKS } from '../src/levels/isle/shore/narrow.js';
 import { MOUTH, inGulp, lightMouth } from '../src/levels/isle/shore/mouth.js';
 import { FIELD, LEAD, TIDE_HITS } from '../src/levels/isle/shore/tide-guardian.js';
-import { SUMMIT, saddle } from '../src/levels/isle/shore/lift.js';
+import { LIFT, SUMMIT, saddle } from '../src/levels/isle/shore/lift.js';
+import { WALL, TIMES, keepTide, levels, newTide, readTide, step as tickTide } from '../src/levels/isle/shore/tide.js';
+import { makeCrest, seaGrid, tide } from '../src/view/stages/isle/shore/water.js';
 import { darkSea, makeMotherTide } from '../src/view/stages/isle/shore/mother.js';
+import { makeEffects } from '../src/view/effects.js';
 
 const mother = r => r.enemies.find(e => e.guard === 'tide');
 const stand = (r, x, z, y = -9, on = 0) => Object.assign(r.hero, { x, z, y, px: x, py: y, pz: z, on, top: y, vx: 0, vz: 0 });
@@ -150,7 +153,7 @@ test('Tide: rain shows only its own warning in I, clears the target after impact
   assert.equal(view.group.visible, false);
 });
 
-test('Dark Mouth: even the longest open burst returns to the wall before coil, a slide stays closed', () => {
+test('Dark Mouth: even the longest open burst returns before wave, a slide goes straight to coil', () => {
   const r = gulp(), e = mother(r);
   r.hero.immune = 2000;
   until(r, () => e.move === 'gulp' && e.state === 'move');
@@ -162,8 +165,9 @@ test('Dark Mouth: even the longest open burst returns to the wall before coil, a
   assert.deepEqual([other.tide.reach, other.tide.out, other.tide.side, other.state], [LEAD.far, false, -side, 'recover']);
   assert.deepEqual([other.passHero, other.lift], [false, 0]);
   const end = slide.tick;
-  until(slide, () => other.move === 'coil');
-  assert.equal(slide.tick - end, 90 + LEAD.stalk);
+  const skipped = until(slide, () => other.move === 'coil');
+  assert.deepEqual(skipped.filter(a => a.type === 'tell').map(a => a.move), ['coil']);
+  assert.equal(slide.tick - end, 24 + LEAD.stalk);
 
   stand(r, edge + side * .01, CENTER.z);
   until(r, () => e.move === 'burst' && e.state === 'open');
@@ -172,13 +176,159 @@ test('Dark Mouth: even the longest open burst returns to the wall before coil, a
   until(r, () => e.state === 'move');
   assert.equal(r.tick - opened, 90);
   assert.ok(e.y < FIELD.y);
-  until(r, () => e.y === FIELD.y || e.move === 'coil');
+  until(r, () => e.y === FIELD.y || e.move === 'wave');
   assert.equal(e.state, 'move');
   assert.equal(e.x, wall + side * FIELD.deep);
   const surfaced = r.tick, z = e.z;
-  until(r, () => e.move === 'coil');
+  until(r, () => e.move === 'wave');
   assert.equal(r.tick - opened, 90 + 60);
   assert.ok(r.tick > surfaced && Math.abs(e.z - r.hero.z) <= Math.abs(z - r.hero.z));
+});
+
+test('Dark Mouth: every volley in III leads to a tail from the second fire, even at move 99', () => {
+  const r = gulp(), e = mother(r);
+  stand(r, CENTER.x, CENTER.z);
+  r.hero.immune = 4000;
+  until(r, () => e.move === 'burst' && e.stateTick === TIDE_HITS.burst);
+  const burstAt = r.tick;
+  until(r, () => e.move === 'wave');
+  const wave = r.marks.find(m => m.cast === e.cast);
+  assert.deepEqual([wave.x, wave.z, wave.width, wave.total, wave.amount], [48, FIELD.z0, 6, 64, 2]);
+  until(r, () => e.move === 'coil');
+  const coil = r.tick + 80;
+  assert.equal(coil - burstAt, 402);
+  until(r, () => e.move === 'rain');
+  const alone = structuredClone(r);
+  const next = until(alone, () => mother(alone).move === 'gulp');
+  assert.deepEqual(next.filter(a => a.type === 'tell').map(a => a.move), ['gulp']);
+
+  r.lit.push('forest');
+  e.moves = 98;
+  const rain = until(r, () => e.move === 'tail');
+  assert.equal(rain.filter(a => a.type === 'strike' && a.move === 'rain').length, 3);
+  assert.equal(rain.filter(a => a.type === 'tired').length, 1);
+  const tail = r.marks.find(m => m.cast === e.cast);
+  assert.deepEqual([tail.width, tail.total, tail.amount, tail.jump], [1.25, 56, 2, true]);
+  const start = r.tick;
+  const after = until(r, () => e.move === 'gulp');
+  assert.ok(r.tick - start >= 56 + 24 + LEAD.stalk);
+  assert.deepEqual(after.filter(a => a.type === 'tell').map(a => a.move), ['gulp']);
+  const late = structuredClone(r), foe = mother(late);
+  until(late, () => foe.stateTick === 94);
+  stand(late, CENTER.x, CENTER.z);
+  late.charge = 1;
+  until(late, () => foe.state === 'stun', { power: true });
+  assert.deepEqual([late.tick - r.tick, foe.stateTicks], [119, 120]);
+  until(late, () => foe.move === 'burst' && foe.stateTick === TIDE_HITS.burst);
+  assert.ok(late.tick - coil <= 720);
+  assert.equal(late.story.fight.pearls.length, 2);
+
+  const again = structuredClone(r);
+  retry(again);
+  shift(again);
+  again.hero.immune = 3000;
+  until(again, () => mother(again).move === 'rain', {}, 1400);
+  until(again, () => mother(again).move === 'tail', {}, 250);
+  until(r, () => e.move === 'rain', {}, 1200);
+  const second = until(r, () => e.move === 'gulp', {}, 300);
+  assert.deepEqual(second.filter(a => a.type === 'tell').map(a => a.move), ['tail', 'gulp']);
+  assert.deepEqual(second.filter(a => a.type === 'strike').map(a => a.move), ['rain', 'rain', 'rain', 'tail']);
+  LEVELS.isle.goTo(r, 'hearth', []);
+  LEVELS.isle.goTo(r, 'shore', []);
+  stand(r, CENTER.x, CENTER.z);
+  until(r, () => !!mother(r));
+  assert.ok(!mother(r).tide.rains && !mother(r).tide.openBurst);
+});
+
+function firstBreath(entry) {
+  const r = FIGHTS['tide-1'].setup({ seed: 7 }, entry), e = mother(r);
+  stand(r, CENTER.x, CENTER.z);
+  for (const part of [1, 2]) {
+    shift(r);
+    until(r, () => e.part === part);
+  }
+  until(r, () => e.state === 'move' && !r.freeze && r.tick + 1 >= e.calm);
+  stand(r, CENTER.x, CENTER.z);
+  Object.assign(r.hero, { fx: 0, fz: -1, state: 'move', stateTick: 0, vy: 0, air: 0 });
+  const events = step(r, {});
+  assert.equal(events.filter(a => a.type === 'tell' && a.move === 'gulp').length, 1);
+  assert.equal(e.tide.gulps, 1);
+  assert.equal(e.stateTicks, 144);
+  return r;
+}
+
+const twoFires = 'meadow-cave:spear-hammer';
+const threeFires = 'meadow-forest-cave:spear-flame-hammer-dawn';
+test('Dark Mouth: one cast numbers only the active swings, keeping the white bite on one fire', () => {
+  // Revisit one fire last. The guardian table is shared across runs.
+  for (const entry of [twoFires, threeFires, 'meadow:spear']) {
+    const r = firstBreath(entry), e = mother(r), spec = guardianSpec(e);
+    const both = r.lit.length >= 2;
+    const marks = r.marks.filter(m => m.cast === e.cast);
+    assert.deepEqual(hitTicks(r, spec, spec.moves.gulp), both ? [68, 120] : [120]);
+    assert.deepEqual(marks.map(m => [m.swing, m.kind, m.glint, m.due - r.tick, m.amount]), [
+      ...(both ? [[0, 'line', 'violet', 68, 2]] : []), [Number(both), 'sector', 'white', 120, 1]
+    ]);
+    const bite = marks.at(-1);
+    assert.deepEqual([bite.x, bite.z, bite.r, bite.fz], [MOUTH.x, MOUTH.z, 6, 1]);
+    if (!both) continue;
+    const m = marks[0];
+    assert.deepEqual([m.x, m.z, m.fx, m.fz, m.length, m.width, m.jump], [48, -442.5, 0, -1, 5, 1.25, true]);
+    const inside = (x, z, y = -9) => touches(m, { x, y, z, tall: 1.8 }, r.tuning.hero.radius);
+    assert.ok(inside(48, -447.85) && !inside(48, -447.86) && !inside(48, -445, -8.64));
+    for (const side of [-1, 1]) {
+      assert.ok(inside(48 + side * 1.6, -447) && !inside(48 + side * 1.61, -447));
+      assert.ok(!inside(48 + side * 2, -447)); // Both pearls are clear.
+    }
+  }
+});
+
+test('Dark Mouth: a missed inhale costs once, the bite still admits a counter', () => {
+  const base = firstBreath(twoFires);
+  for (const action of ['walk', 'jump', 'ward', 'through', 'counter']) {
+    const r = structuredClone(base), e = mother(r), hp = r.hero.hearts, cast = e.cast, start = r.tick;
+    if (action === 'ward') { r.cards.push('ward'); r.hero.ward = 0; }
+    const log = [];
+    for (let i = 1; i <= 120; i++) {
+      const input = { jump: action === 'jump' && i === 56, strike: action === 'counter' && i === 116 };
+      if (action === 'walk' && i >= 33 && i <= 68) input.x = 1;
+      if (['ward', 'through', 'counter'].includes(action) && i >= 69 && i <= 97) input.z = -1;
+      for (const a of until(r, () => r.tick === start + i, input, 16)) if (a.cast === cast) log.push([i, a.type]);
+      if (i === 68) {
+        assert.equal(e.state, 'tell');
+        assert.deepEqual(r.marks.filter(m => m.cast === cast).map(m => [m.swing, m.due - start]), [[1, 120]]);
+      }
+    }
+    const ages = type => log.filter(a => a[1] === type).map(a => a[0]);
+    assert.deepEqual(ages('glint'), [56, 108]);
+    assert.deepEqual(ages('strike'), [68, 120]);
+    assert.deepEqual(ages('counter'), action === 'counter' ? [120] : []);
+    assert.deepEqual(ages('ward'), action === 'ward' ? [68] : []);
+    const paid = action === 'through' || action === 'counter';
+    assert.deepEqual(ages('hurt'), paid ? [68] : []);
+    assert.equal(hp - r.hero.hearts, paid ? 2 : 0);
+    if (action === 'through') assert.equal(r.hero.immune, 2);
+    if (action === 'counter') assert.equal(e.state, 'open');
+  }
+});
+
+test('Dark Mouth: Dawn interrupts either side of the inhaling wave, including the impact tick', () => {
+  const base = firstBreath(threeFires);
+  for (const at of [67, 68, 69, 114]) {
+    const r = structuredClone(base), e = mother(r), start = r.tick, cast = e.cast, hp = r.hero.hearts;
+    const events = [];
+    for (let i = 1; i <= 120; i++) {
+      events.push(...until(r, () => r.tick === start + i, { power: i === at - 24, jump: at === 114 && i === 50 }, 16));
+      if (i === at) {
+        assert.equal(e.state, 'stun');
+        assert.equal(e.stateTicks, 120);
+        assert.ok(!r.marks.some(m => m.cast === cast));
+      }
+    }
+    assert.equal(events.filter(a => a.type === 'swing' && a.weapon === 'dawn').length, 1);
+    assert.equal(events.filter(a => a.cast === cast && a.type === 'strike').length, Number(at >= 68));
+    assert.equal(hp - r.hero.hearts, at === 68 || at === 69 ? 2 : 0);
+  }
 });
 
 test('Dark Mouth: diagonal return, shorter eighth leap even after a stun, all fixed at the warning', () => {
@@ -250,7 +400,7 @@ test('Dark Mouth: the head passes over a jump, hits once at +48 and lands solid 
         assert.equal(e.passHero, t < 48);
         assert.equal(e.lift, t > 36 && t < 48 ? 2.1 * Math.sin(Math.PI * ((t - 36) / 12)) : 0);
       }
-      assert.deepEqual(hits, [[48, 1]]);
+      assert.deepEqual(hits, [[48, 2]]);
       if (near) assert.ok(Math.abs(h.x - e.x) >= e.radius + r.tuning.hero.radius - 1e-8);
       else assert.ok(Math.abs(Math.abs(h.x - x) - .45) < 1e-8);
     }
@@ -341,7 +491,7 @@ test('Dark Mouth: Dawn at both 30 degree edges and 12 m, just outside and after 
   assert.equal(e.state, 'tell');
 });
 
-test('Dark Mouth: the jaw and its water shadow sink at the mouth in the last bite or stun pose', async t => {
+async function tideView(t) {
   const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
   loader.register(() => ({ name: 'noTextures', loadMaterial: async () => new THREE.MeshBasicMaterial() }));
   const file = await loader.parseAsync(new Uint8Array(await readFile(new URL('../public/tide.glb', import.meta.url))).buffer, '');
@@ -355,6 +505,123 @@ test('Dark Mouth: the jaw and its water shadow sink at the mouth in the last bit
     marks = uniforms.uSerpent.value;
     return new THREE.MeshBasicMaterial();
   });
+  return { view, marks };
+}
+
+test('Dark Mouth: inhale water ends on the low hit, the white star stays on the bite', async t => {
+  const { view } = await tideView(t), effects = makeEffects();
+  effects.place({ ground: () => FIELD.y });
+  const water = view.group.getObjectByName('shore-low-water');
+  assert.ok(water?.isMesh);
+  for (const [entry, help] of [['meadow:spear', false], [twoFires, false], [threeFires, true]]) {
+    const r = firstBreath(entry), e = mother(r), start = r.tick, both = r.lit.length >= 2;
+    r.help = help;
+    const glints = [];
+    for (let i = 1; i <= 109; i++) {
+      const events = until(r, () => r.tick === start + i, {}, 16);
+      if (![50, 56, 67, 68, 69, 102, 108].includes(i)) continue;
+      view.update(r, r.story.fight, 0);
+      assert.equal(water.visible, both && i <= 68);
+      if (water.visible) {
+        const u = water.material.uniforms;
+        assert.deepEqual([water.position.x, water.position.z, u.extent.value.x, u.extent.value.y], [48, -442.5, 5, 2.5]);
+        assert.deepEqual([u.inhale.value, u.beat.value, u.hit.value, u.glint.value], [1, i, 68, help ? 50 : 56]);
+      }
+      for (const a of events.filter(a => a.type === 'glint' && a.cast === e.cast)) {
+        glints.push([i, a.color, a.swing]);
+        effects.bits.reset();
+        effects.event(a, r);
+        if (a.color === 'violet') {
+          assert.ok(!effects.group.children.some(o => o.name === 'Violet glint' && o.visible));
+          continue;
+        }
+        const stars = effects.bits.all.filter(p => p.kind === 3);
+        assert.equal(stars.length, 2);
+        for (const p of stars) assert.deepEqual([p.x, p.y, p.z], [MOUTH.x, FIELD.y + 3.04, MOUTH.z + 3.2]);
+      }
+    }
+    assert.deepEqual(glints, [
+      ...(both ? [[help ? 50 : 56, 'violet', 0]] : []), [help ? 102 : 108, 'white', Number(both)]
+    ]);
+  }
+});
+
+test('Narrow Sea: the far bank reflects the same cross through the glint, then resets', async t => {
+  const { view } = await tideView(t);
+  const r = narrow(), e = mother(r);
+  r.hero.immune = 400;
+  stand(r, CENTER.x, CENTER.z + 2);
+  until(r, () => e.move === 'cross');
+  const m = r.marks.find(a => a.cast === e.cast);
+  for (const help of [false, true]) {
+    const copy = structuredClone(r), at = help ? 52 : 58;
+    copy.help = help;
+    const events = until(copy, () => copy.tick === r.tick + at);
+    assert.equal(events.filter(a => a.type === 'glint' && a.cast === m.cast).length, 1);
+    view.update(copy, copy.story.fight, 0);
+    assert.ok(view.crossFoam && view.wallHead);
+    assert.deepEqual(view.crossFoam.value.toArray(), [m.x + m.fx * m.length, m.z, 2.5, 0]);
+    until(copy, () => copy.tick === m.due);
+    view.update(copy, copy.story.fight, 0);
+    assert.deepEqual(view.crossFoam.value.toArray(), [0, 0, 0, 0]);
+  }
+});
+
+test('Dark Mouth: wave and tail replace the distant glint with a ring at his feet', async t => {
+  const { view } = await tideView(t);
+  const water = view.group.getObjectByName('shore-low-water');
+  assert.ok(water?.isMesh);
+  const u = water.material.uniforms, effects = makeEffects();
+  effects.place({ ground: () => FIELD.y });
+  const rings = effects.group.children.filter(o => o.name === 'Violet glint');
+  const r = gulp(), e = mother(r);
+  r.lit.push('forest');
+  r.hero.immune = 2500;
+  stand(r, CENTER.x, CENTER.z);
+  for (const move of ['wave', 'tail']) {
+    until(r, () => e.move === move);
+    const mark = r.marks.find(m => m.cast === e.cast);
+    const start = r.tick;
+    for (const help of [false, true]) {
+      const copy = structuredClone(r);
+      copy.help = help;
+      let flashes = 0;
+      for (let tick = 0; tick <= mark.total + 1; tick++) {
+        const events = tick ? step(copy, {}) : [];
+        view.update(copy, copy.story.fight, 0);
+        assert.equal(water.visible, tick <= mark.total);
+        if (!water.visible) continue;
+        assert.equal(u.extent.value.y, mark.width * 2);
+        assert.equal(water.position.x, mark.x);
+        assert.equal(water.position.z, mark.z);
+        assert.equal(u.beat.value, copy.tick - start);
+        assert.equal(u.hit.value, mark.total);
+        for (const a of events.filter(a => a.type === 'glint')) {
+          flashes++;
+          assert.equal(tick, mark.total - (help ? 18 : 12));
+          assert.equal(u.glint.value, tick);
+          assert.ok(u.pearls.value.every(p => p.y > FIELD.y));
+          effects.event(a, copy);
+          assert.equal(rings.filter(o => o.visible).length, 0);
+          const reset = structuredClone(copy);
+          retry(reset);
+          view.update(reset, reset.story.fight, 0);
+          assert.equal(water.visible, false);
+        }
+      }
+      assert.equal(flashes, 1);
+    }
+  }
+  for (const [guard, part, move] of [['tide', 0, 'tail'], ['tide', 1, 'wave'], ['tide', 2, 'coil'], ['trial', 2, 'tail']]) {
+    for (const ring of rings) ring.visible = false;
+    const foe = { ...e, guard, part, move };
+    effects.event({ id: e.id, type: 'glint', color: 'violet', move }, { ...r, enemies: [foe] });
+    assert.equal(rings.filter(o => o.visible).length, 1);
+  }
+});
+
+test('Dark Mouth: the jaw and its water shadow sink at the mouth in the last bite or stun pose', async t => {
+  const { view, marks } = await tideView(t);
   const jaw = view.group.getObjectByName('Jaw');
   const show = r => {
     view.update(r, r.story.fight, 0);
@@ -472,7 +739,7 @@ test('Dark Mouth: a miss spends the flash, two reachable half charges within 12 
     assert.equal(dawnReady(r), !f.pearls.length);
   }
   assert.ok(r.tick - missed <= 720);
-  until(r, () => e.move === 'coil');
+  jumpWave(r);
   const water = r.marks.find(m => m.cast === e.cast);
   assert.deepEqual([water.kind, water.r, water.jump, water.total], ['circle', 9, true, 80]);
   until(r, () => e.move === 'rain');
@@ -480,10 +747,20 @@ test('Dark Mouth: a miss spends the flash, two reachable half charges within 12 
   assert.deepEqual(r.marks.filter(m => m.cast === e.cast).map(m => m.total), [50, 62, 74]);
 });
 
+function jumpWave(r) {
+  const e = mother(r);
+  until(r, () => e.move === 'wave' && e.stateTick === TIDE_HITS.wave - 12);
+  const life = r.hero.hearts;
+  step(r, { jump: true });
+  until(r, () => e.move === 'coil');
+  assert.equal(r.status, 'play');
+  assert.equal(r.hero.hearts, life);
+}
+
 function firstCoil() {
   const r = gulp();
   stand(r, CENTER.x, CENTER.z);
-  until(r, () => mother(r).move === 'coil');
+  jumpWave(r);
   return r;
 }
 
@@ -538,18 +815,23 @@ test('Dark Mouth: coil is gone on tick 81, after a reset and under the rain', ()
   assert.equal(radius.value, r.marks[0].r);
   assert.equal(impact.value, r.marks[0].total);
   assert.equal(glint.value, 68);
-  assert.deepEqual(visible(null), []);
+  assert.equal(visible(null).length, 0);
   r.help = true;
   assert.ok(visible(e).includes(water));
   assert.equal(glint.value, 62);
   r.help = false;
   const layers = () => visible(e).filter(o => o === water || o === back);
+  // Keep the picture running through impact even if the burst hurt him.
+  r.hero.hearts = Math.max(3, r.hero.hearts);
   until(r, () => e.stateTick === 80, { jump: false });
+  assert.equal(r.status, 'play');
   assert.equal(layers().length, 2);
   step(r, {});
-  assert.deepEqual(layers(), []);
+  assert.equal(r.status, 'play');
+  assert.equal(layers().length, 0);
   until(r, () => e.move === 'rain');
-  assert.deepEqual(layers(), []);
+  assert.equal(r.status, 'play');
+  assert.equal(layers().length, 0);
 });
 
 test('Dark Mouth: same-tick victory, reload on rock, saddle for three seconds, light only on request', () => {
@@ -640,7 +922,9 @@ test('Tide: only a burning sword doubles damage to the exposed head, never stack
   const b = GEAR.at(-1);
   hit(base, { id: 'kindle', by: 'hero', weapon: 'sword', shape: { ...b, kind: 'circle', r: 1 } }, []);
   shift(base);
-  until(base, () => e.state === 'open' && e.move === 'burst', {}, 1300);
+  until(base, () => e.state === 'tell' && e.move === 'burst');
+  until(base, () => e.state === 'open' && e.move === 'burst', { z: 1 }, 90);
+  assert.equal(base.status, 'play');
   assert.ok(e.fireWeak);
   function swing(run, weapon, source, bonus, counter = false) {
     const r = structuredClone(run), foe = mother(r), h = r.hero, hp = foe.hp;
@@ -670,4 +954,102 @@ test('Tide: only a burning sword doubles damage to the exposed head, never stack
   swing(cross, 'cut', 'power', true, true);
   until(base, () => e.state !== 'open');
   assert.equal(e.fireWeak, false);
+});
+
+test('Tide: the whole rim shares the outer sea row through both bends', async t => {
+  const { view } = await tideView(t);
+  const { position, kind, columnZ } = view.group.getObjectByName('tide-walls').geometry.attributes;
+  assert.ok(columnZ, 'missing wall column anchor');
+  assert.equal(columnZ.itemSize, 1);
+  assert.equal(columnZ.count, position.count);
+  // The island sea is at z=-90. Read its actual Float32 rows in world space.
+  function outside(cell) {
+    const g = seaGrid(cell), p = g.attributes.position;
+    let before = -Infinity, after = Infinity;
+    for (let i = 0; i < p.count; i++) {
+      if (p.getX(i) <= FIELD.west || p.getX(i) >= FIELD.east) continue;
+      const z = p.getZ(i) - 90;
+      if (z < FIELD.z0) before = Math.max(before, z);
+      else after = Math.min(after, z);
+    }
+    g.dispose();
+    assert.ok(before < FIELD.z0 && after >= FIELD.z0 && after - before <= cell);
+    return before;
+  }
+  const north = outside(4);
+  assert.equal(outside(10), -460);
+  assert.ok(north < -460);
+  const anchors = [];
+  let bends = 0, front = 0, sides = 0;
+  for (let i = 0; i < position.count;) {
+    if (kind.getX(i) >= 2) {
+      assert.equal(columnZ.getX(i++), 0, 'backing sheet stays still');
+      continue;
+    }
+    const z = position.getZ(i), anchor = columnZ.getX(i);
+    const weight = 1 - THREE.MathUtils.smoothstep(z, FIELD.z0, FIELD.z0 + 4);
+    // Anchor and position round independently after the curved path is built.
+    assert.ok(Math.abs(anchor - (z - (FIELD.z0 - north) * weight)) <= 3 * 2 ** -15);
+    if (z === FIELD.z0) { assert.equal(anchor, north); front++; }
+    else if (weight === 0) { assert.equal(anchor, z); sides++; }
+    else bends++;
+    const first = i;
+    while (i < kind.count && kind.getX(i) === 0) i++;
+    assert.ok(i > first && i < kind.count && kind.getX(i) === 1);
+    assert.equal(position.getY(i - 1), 1);
+    assert.equal(position.getY(i), 1);
+    while (i < kind.count && kind.getX(i) === 1) i++;
+    for (let j = first; j < i; j++) assert.equal(columnZ.getX(j), anchor, 'face and cap move together');
+    anchors.push(anchor);
+  }
+  assert.ok(front && sides && bends);
+  assert.equal(anchors.length, 108);
+  assert.deepEqual(anchors, anchors.toReversed());
+});
+
+test('Tide: the walls share the live crest clock through lift and recovery', async t => {
+  const { view } = await tideView(t), wall = view.group.getObjectByName('tide-walls');
+  const { uniforms: u, vertexShader: shader } = wall.material;
+  assert.ok(u.uTide === tide.uTide, 'walls missing live tide uniform');
+  const crest = makeCrest({ columns: 2 }), saved = tide.uTide.value.clone();
+  t.after(() => { tide.uTide.value.copy(saved); crest.geometry.dispose(); crest.material.dispose(); });
+  assert.equal(crest.material.uniforms.uTide, u.uTide);
+  assert.equal(shader.match(/uniform vec4 uTide;/g)?.length, 1);
+  assert.ok(shader.includes('if (uTide.w > 0.)'));
+  assert.ok(shader.includes('smoothstep(columnZ - band, columnZ + band, uTide.z)'));
+  assert.ok(shader.includes('top = mix(top, returned, reached * settled)'));
+  assert.ok(shader.includes('rimLift * smoothstep(.69, 1., share)'));
+  const r = gulp(), before = structuredClone(r);
+  // Supply the same levels as the stage. Exercise the clock and the ride independently.
+  const clock = { ...newTide(), phase: 'low', t: TIMES.wave - 1 };
+  function draw(run, at) {
+    const l = levels(at);
+    tide.uTide.value.set(l.ahead, l.behind, l.front, l.crest);
+    view.update(run, run.story.fight, l.ahead);
+    assert.deepEqual(u.uTide.value.toArray(), [l.ahead, l.behind, l.front, l.crest]);
+    assert.equal(u.uWallY.value.y, Math.max(l.ahead + .4, FIELD.y + 5));
+    return l;
+  }
+  assert.equal(draw(r, clock).crest, 0);
+  tickTide(clock, [], 80);
+  const wave = readTide(keepTide(clock));
+  assert.equal(draw(r, wave).crest, WALL.crest);
+  r.charge = 1;
+  mother(r).hp = 1;
+  until(r, () => r.story.fight.state === 'won', { power: true }, 90);
+  const start = r.tick;
+  for (const age of [0, LIFT / 2, LIFT]) {
+    until(r, () => r.tick === start + age);
+    draw(r, wave);
+    assert.equal(wall.visible, age < LIFT);
+    if (age === LIFT / 2) assert.ok(u.uFall.value > 0 && u.uFall.value < 1);
+    else assert.equal(u.uFall.value, age / LIFT);
+  }
+  tickTide(clock, [], 959 - 79);
+  assert.equal(draw(before, clock).crest, WALL.crest);
+  assert.ok(wall.visible && u.uFall.value === 0);
+  tickTide(clock);
+  assert.equal(clock.phase, 'middle');
+  assert.deepEqual(draw(before, clock), { ahead: 0, behind: 0, front: -1e4, crest: 0 });
+  assert.deepEqual(draw(before, wave), levels(wave));
 });

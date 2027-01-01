@@ -7,7 +7,7 @@ import { mouthStep } from './mouth.js';
 import { standAgain } from '../../../toys.js';
 import { CENTER, CLOSE, HALF, inset, squeeze } from './narrow.js';
 import { addGuardian, woken } from '../../../guardian.js';
-import { FIELD, LESSON, tideAfter, tideGuardian, tideOf } from './tide-guardian.js';
+import { FIELD, LESSON, clearCross, tideAfter, tideGuardian, tideOf } from './tide-guardian.js';
 
 const inTrench = h => h.x >= FIELD.west && h.x <= FIELD.east && h.z >= FIELD.z0 && h.z <= FIELD.z1 && h.y < FIELD.y + 1.5;
 /** How near a wall's face a step into it splashes, and how often. */
@@ -66,6 +66,7 @@ export function fightStep(run, events) {
   // Hear the next part as the walls start moving. Both shifts pass
   // the same widths, and the guardian's counter changes at their end.
   f.part = her.part + (her.state === 'shift' ? 1 : 0);
+  if (her.airy && (her.part !== 1 || her.move !== 'cross' || her.state !== 'tell')) delete her.airy;
   if (her.passHero && (her.part !== 2 || her.move !== 'burst' || her.state !== 'tell')) {
     her.passHero = false;
     her.lift = 0;
@@ -104,8 +105,11 @@ export function fightStep(run, events) {
     Object.assign(her, { x: FIELD.west + inset(f) - FIELD.deep, y: FIELD.y, z: CENTER.z, last: null });
     t.side = -1;
     her.calm = run.tick + 60;
-  } else if (her.part === 1) squeeze(run, f, 1);
-  else if (her.part === 2) mouthStep(run, her, f, events);
+  } else if (her.part === 1) {
+    const before = hero.x;
+    squeeze(run, f, 1);
+    if (hero.x !== before) clearCross(run, her);
+  } else if (her.part === 2) mouthStep(run, her, f, events);
   // On the first try, after a hit on him she gives him a breath before her next move is fixed.
   if (her.lesson && events.some(ev => ev.type === 'hurt' && ev.by === 'guardian')) her.calm = Math.max(her.calm ?? 0, run.tick + LESSON.afterHit);
   tideAfter(run, her);

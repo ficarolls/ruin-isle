@@ -3,7 +3,7 @@
 import { CABIN, DOOR, PLUG, breakIn } from './secrets.js';
 import { folkStep, freeHands, touchNib } from './folk.js';
 import { doors } from '../make.js';
-import { HALL, HOLE, SHELL, TOWER, land } from './land.js';
+import { HALL, HOLE, SHELL, TOWER, TRENCH, land } from './land.js';
 import { distance, position, release, touches as reaches } from '../../../enemies.js';
 import { heal, offer } from '../../../script.js';
 import { MARKS, MIREL_HULL } from './toys.js';
@@ -230,6 +230,10 @@ function tideWords(run, from, events) {
     const ev = events[k];
     if (ev.type !== 'tide') continue;
     if (ev.stage === 'warn' && (s.warned ?? 0) < 2) {
+      // The fighting floor stays dry. Keep both warnings for the exposed shore.
+      const h = run.hero;
+      if (s.fight?.state === 'on' && h.x >= TRENCH.x0 && h.x <= TRENCH.x1 &&
+          h.z >= TRENCH.z0 && h.z <= TRENCH.z1) continue;
       s.warned = (s.warned ?? 0) + 1;
       events.push({ type: 'say', line: 'waveLine', always: true });
     }

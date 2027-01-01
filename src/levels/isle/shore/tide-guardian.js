@@ -11,8 +11,10 @@
 //   cross  her back spans the narrow corridor, within reach of a blade or a broadside.
 // The middle, the most frightening place, is the right one. Rules only: one pose a tick, the picture reads it.
 import { defineGuardian } from '../../../guardian.js';
-import { CENTER, CLOSE, HALF, PUSH, crossBody } from './narrow.js';
-import { CYCLE, DARK_MOVES, MOUTH, drawIn } from './mouth.js';
+import { blocksHero } from '../../../enemies.js';
+import { overlap } from '../../../space.js';
+import { CENTER, CLOSE, HALF, PUSH, SNAP_ADVANCE, crossBody } from './narrow.js';
+import { CYCLE, DARK_MOVES, INHALE, MOUTH, drawIn } from './mouth.js';
 import { TRENCH } from './land.js';
 
 /** The trench between the walls: its floor, the two walls' faces (x), its ends; `deep`: how far in the wall she swims. */
@@ -21,14 +23,36 @@ export const FIELD = { west: TRENCH.x0, east: TRENCH.x1, z0: TRENCH.z0, z1: TREN
  * move's start), she is out of the wall `lunge` ticks before her hit; a reach of `far` metres or more puts her head in
  * the other wall. Her shadow keeps up with him at `pace` metres a tick, and goes back into the wall at `back`. */
 export const LEAD = { stalk: 36, lunge: 12, far: 25, past: 4, pace: 8 / 60, back: .5 };
-// Before the coil, even a head just short of the far wall needs up to 54 ticks to return under the sand.
-const RETURN_BEFORE_COIL = 60;
+// Before the wave, even a head just short of the far wall needs up to 54 ticks to return under the sand.
+const RETURN_BEFORE_WAVE = 60;
+export const TAIL_HALF = 1.25;
 /** The first try teaches: her first moves in this order, each after a long stalk; after a hit on him a pause. Every
  * blow of part 1 costs one heart (parts 2 and 3 may hurt more). */
 export const LESSON = { moves: ['burst', 'snap', 'tail'], stalk: 110, afterHit: 150 };
 
 // The picture reads these too: the lunge, closing jaw and low sweep land on the engine's ticks.
 export const TIDE_HITS = { burst: 48, snap: 46, tail: 56, cross: 70, wave: 64 };
+
+// The floor ends just behind the head. At the opening choose the nearest
+// free point on the circle inside the banks, after the blow and next input.
+export function clearCross(run, e) {
+  const h = run.hero;
+  if (e.part !== 1 || e.move !== 'cross' || !e.tide.out || !blocksHero(e) || !overlap(e, h)) return;
+  if (['dash', 'held', 'fallen'].includes(h.state) ||
+      h.state === 'strike' && (h.carry || h.move?.motion === 'lunge' && h.strikePhase === 'active')) return;
+  const foot = run.tuning.hero.radius, r = e.radius + foot;
+  const dx = h.x - e.x, dz = h.z - e.z, d = Math.hypot(dx, dz);
+  if (d >= r) return;
+  const x = e.x + (d ? r * dx / d : r * e.tide.side);
+  const wall = HALF - foot;
+  if (Math.abs(x - CENTER.x) <= wall) {
+    h.x = x;
+    h.z = e.z + (d ? r * dz / d : 0);
+  } else {
+    h.x = CENTER.x + Math.sign(x - CENTER.x) * wall;
+    h.z = e.z + Math.sign(dz || h.vz || h.z - h.pz || 1) * Math.sqrt(r * r - (h.x - e.x) ** 2);
+  }
+}
 export const burstLift = share => share > 0 && share < 1 ? 2.1 * Math.sin(Math.PI * share) : 0;
 
 const faceX = (side, e) => (side < 0 ? FIELD.west : FIELD.east) - (e.part === 1 ? side * PUSH : 0);
@@ -39,7 +63,7 @@ const alongWall = (dz, pace) => Math.max(-pace, Math.min(pace, dz));
 export const tideOf = e => e.tide ??= { side: -1, out: false, reach: 0, landZ: null, slid: false, gulps: 0 };
 
 /** Her shadow along her wall, at his height, as fast as `pace` allows; in the wall she is the water, not out. */
-function follow(run, e) {
+function follow(run, e, side = tideOf(e).side) {
   const t = tideOf(e);
   e.fireWeak = false;
   if (t.out || e.y < FIELD.y - .5) {
@@ -47,14 +71,15 @@ function follow(run, e) {
     // sand under him: below the floor, nothing of her to strike or to stand in (height is real).
     t.out = false;
     delete e.hitParts;
-    const dx = bodyX(t.side, e) - e.x, go = Math.sign(dx) * Math.min(Math.abs(dx), LEAD.back);
+    const dx = bodyX(side, e) - e.x, go = Math.sign(dx) * Math.min(Math.abs(dx), LEAD.back);
     // Return diagonally before the tell. On the wall, keep the usual pace.
     if (e.part === 2 && e.move === 'gulp') e.z += alongWall(clampZ(run.hero.z) - e.z, .30);
-    Object.assign(e, { x: e.x + go, y: Math.abs(dx) > LEAD.back ? FIELD.y - 4 : FIELD.y, fx: -t.side, fz: 0 });
+    Object.assign(e, { x: e.x + go, y: Math.abs(dx) > LEAD.back ? FIELD.y - 4 : FIELD.y, fx: -side, fz: 0 });
     return;
   }
-  const dz = alongWall(clampZ(run.hero.z) - e.z, LEAD.pace);
-  Object.assign(e, { x: bodyX(t.side, e), z: e.z + dz, y: FIELD.y, fx: -t.side, fz: 0 });
+  // Her shadow rises at the announced bite, not at a sidestepping hero.
+  const dz = t.snapSide && e.move === 'snap' && e.state === 'tell' ? 0 : alongWall(clampZ(run.hero.z) - e.z, LEAD.pace);
+  Object.assign(e, { x: bodyX(side, e), z: e.z + dz, y: FIELD.y, fx: -side, fz: 0 });
 }
 
 /** Makes her known to the engine, once, when first wanted (here at the module's load the engine may not be ready:
@@ -81,7 +106,7 @@ export function tideGuardian() {
     burst: { near: 8, far: 60, glint: 'violet', amount: 1, open: 90, paced: false, hits: [{ at: TIDE_HITS.burst, shape: { kind: 'line', length: FIELD.east - FIELD.west, width: 1.5, on: 'burst' } }] },
     // The snap opens her only when answered (a counter's stun); unanswered she is back in the wall.
     snap: { near: 0, far: 8, glint: 'white', hits: [{ at: TIDE_HITS.snap, shape: { kind: 'sector', r: 5, arc: 70, on: 'snap' } }] },
-    tail: { near: 0, far: 60, glint: 'violet', amount: 1, weight: .5, hits: [{ at: TIDE_HITS.tail, shape: { kind: 'line', length: FIELD.east - FIELD.west, width: 1.25, low: true, on: 'tail' } }] }
+    tail: { near: 0, far: 60, glint: 'violet', amount: 1, weight: .5, hits: [{ at: TIDE_HITS.tail, shape: { kind: 'line', length: FIELD.east - FIELD.west, width: TAIL_HALF, low: true, on: 'tail' } }] }
   },
   /** No move fits: she swims along her wall after him. */
   walk(run, e) { follow(run, e); return true; },
@@ -96,7 +121,13 @@ export function tideGuardian() {
       const k = Math.max(0, Math.min(1, 1 + (tick - at) / LEAD.lunge));
       Object.assign(e, { x: faceX(t.side, e) - t.side * (2 * HALF - 1) * k, z: CENTER.z, y: FIELD.y });
       t.out = k > 0;
-      if (tick > at) e.hitParts = crossBody(e);
+      // The moving water is not yet a solid head. The fixed line hits on +70.
+      if (k > 0 && tick <= at) e.airy = true;
+      if (tick > at) {
+        delete e.airy;
+        e.hitParts = crossBody(e);
+        clearCross(run, e);
+      }
       return true;
     }
     if (e.move === 'burst') {
@@ -119,11 +150,12 @@ export function tideGuardian() {
       return true;
     }
     if (e.move === 'snap') {
+      const side = t.snapSide ?? t.side;
       // Her head comes out at him for the bite and stays there while she is open.
-      if (tick < at - 16) follow(run, e);
+      if (tick < at - 16) follow(run, e, side);
       else if (!t.out) {
         // Her head comes out beside him, never into him: a hero against her wall has her head at his side.
-        const x = faceX(t.side, e) - t.side * 1.4, h = run.hero, room = e.radius + run.tuning.hero.radius + .2;
+        const x = faceX(side, e) - side * SNAP_ADVANCE, h = run.hero, room = e.radius + run.tuning.hero.radius + .2;
         const z = Math.abs(h.x - x) < room && Math.abs(h.z - e.z) < room ? h.z + (Math.sign(e.z - h.z) || 1) * room : e.z;
         Object.assign(e, { x, z, y: FIELD.y });
         t.out = true;
@@ -136,8 +168,9 @@ export function tideGuardian() {
   /** Where her hits land: the burst from her wall's face across the trench; the snap at the face; the tail from the other wall. */
   mark(run, e, shape) {
     const t = tideOf(e), dir = -t.side;
+    if (shape.on === 'inhale') return { x: MOUTH.x, z: MOUTH.z + INHALE.start, y: FIELD.y, fx: 0, fz: -1 };
     if (shape.on === 'mouth') {
-      t.gulps++; // One mark per cycle, even when the Dawn stops the bite.
+      t.gulps++; // Count only the jaw, even when the Dawn stops the bite.
       Object.assign(e, MOUTH, { hitParts: [] });
       t.out = true;
       return MOUTH;
@@ -160,12 +193,26 @@ export function tideGuardian() {
       Object.assign(t, { landZ: e.z, reach: Math.min(width, d + LEAD.past + extra) });
     }
     if (shape.on === 'tail') return { x: faceX(-t.side, e), length: e.part === 1 ? 2 * HALF : shape.length, z: clampZ(run.hero.z), y: FIELD.y, fx: -dir, fz: 0 };
+    // In II only a finished crossing can lead to a snap. begin already replaced
+    // last and saved the head in from. The next crossing keeps its own wall.
+    if (shape.on === 'snap' && e.part === 1 && t.out) {
+      const side = t.snapSide = Math.sign(e.from.x - CENTER.x) || t.side;
+      delete e.hitParts;
+      Object.assign(e, { fx: -side, fz: 0 });
+      return { x: faceX(side, e), z: e.z, y: FIELD.y, fx: -side, fz: 0 };
+    }
     return { x: faceX(t.side, e), z: e.z, y: FIELD.y, fx: dir, fz: 0 };
   },
   /** Her first try's lesson: her first three moves in the order that teaches them (`e.lesson`, set by the fight). */
   pick(run, e) {
     if (!e.part) return e.lesson && e.moves < LESSON.moves.length ? LESSON.moves[e.moves] : null;
-    if (e.part === 2) return CYCLE[(CYCLE.indexOf(e.last) + 1) % CYCLE.length];
+    if (e.part === 2) {
+      if (e.last === 'burst' && tideOf(e).openBurst) return 'wave';
+      if (e.last === 'wave') return 'coil';
+      if (e.last === 'rain' && run.lit.length >= 2) return 'tail';
+      if (e.last === 'tail') return 'gulp';
+      return CYCLE[(CYCLE.indexOf(e.last) + 1) % CYCLE.length];
+    }
     // Always offer a crossing after the wave, even to a player who stays on a deck.
     if (e.last === 'wave') return 'cross';
     if (e.last !== 'cross') return 'wave';
@@ -174,6 +221,7 @@ export function tideGuardian() {
   // The opening begins in the foes phase, before the hero lands a blow on the same tick.
   opening(run, e, move) {
     e.fireWeak = e.move === 'burst' && tideOf(e).out;
+    if (e.part === 2 && e.move === 'burst') tideOf(e).openBurst = e.fireWeak;
     return move.open;
   },
   /** In the wall she is the water: nothing reaches her. */
@@ -188,6 +236,12 @@ export function tideGuardian() {
 /** Each tick after the engine (the shore's script): a burst that ended in the far wall opens nothing, her rest is short. */
 export function tideAfter(run, e) {
   const t = tideOf(e);
+  // Keep her cheek turned until the return under the sand has finished.
+  if (t.snapSide && (e.part !== 1 || e.state === 'shift' ||
+      (e.move !== 'snap' && !t.out && e.y === FIELD.y))) delete t.snapSide;
+  if (e.part === 2 && e.state === 'tell' && e.stateTick === 0 && (e.move === 'burst' || e.move === 'tail')) {
+    for (const m of run.marks) if (m.enemyId === e.id && m.cast === e.cast) m.amount = 2;
+  }
   // Where a careful player stands to lead her (the lab's bots read it): the trench's middle, at his own height.
   e.stand = e.part ? { ...CENTER } : { x: (FIELD.west + FIELD.east) / 2, z: clampZ(run.hero.z) };
   // Between moves her shadow stalks him a while first: no move begins until it has (guardian.js `calm`).
@@ -195,13 +249,14 @@ export function tideAfter(run, e) {
     t.stalked = e.moves;
     e.calm = Math.max(e.calm ?? 0, run.tick + (e.lesson && e.moves < LESSON.moves.length ? LESSON.stalk : LEAD.stalk));
   }
+  // Even when tired, time the next stalk from her actual recovery if she never came out.
+  if (e.state === 'open' && !t.out) Object.assign(e, { state: 'recover', stateTick: 0, stateTicks: 24 });
   // After a gulp the next burst starts in the wall, never in the mouth's old position.
   // Reserve the stalk before the engine can chain straight from recovery to a new tell.
   if (e.part === 2 && ['recover', 'stun', 'open'].includes(e.state)) {
-    const stalk = e.move === 'burst' && e.state === 'open' && t.out ? RETURN_BEFORE_COIL : LEAD.stalk;
+    const stalk = e.move === 'burst' && e.state === 'open' && t.out ? RETURN_BEFORE_WAVE : LEAD.stalk;
     e.calm = Math.max(e.calm ?? 0, run.tick + e.stateTicks - e.stateTick + stalk);
     if (e.move === 'gulp' && e.state !== 'recover') delete e.hitParts;
   }
   if (e.state !== 'open' || !t.out) e.fireWeak = false;
-  if (e.state === 'open' && !t.out) Object.assign(e, { state: 'recover', stateTick: 0, stateTicks: 24 });
 }

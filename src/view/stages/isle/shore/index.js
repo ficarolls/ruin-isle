@@ -21,6 +21,40 @@ import { BEACH_PATH } from '../trail.js';
 import { strandRock } from './headlands.js';
 import { makeMotherTide } from './mother.js';
 
+export function syncWallHead(out, fight, frame) {
+  out.set(0, 0, 0, 0);
+  const bone = frame.heroBones?.mixamorigHead;
+  if (!bone || !frame.hero || fight?.state !== 'on' || fight.part !== 1) return;
+  const x = frame.hero.x - CENTER.x;
+  const room = CENTER.x - TRENCH.x0 - inset(fight) - Math.abs(x);
+  const weight = rise(fight) * (1 - THREE.MathUtils.smoothstep(room, .36, .82));
+  if (!weight) return;
+  // The mixer has sampled this pose. The renderer hasn't yet updated its ancestors.
+  bone.updateWorldMatrix(true, false);
+  const m = bone.matrixWorld.elements;
+  out.set(m[12], m[13], m[14], Math.sign(x) * weight);
+}
+
+function alongBank(run, eye, at) {
+  const smooth = THREE.MathUtils.smoothstep;
+  const side = Math.sign(eye.x - CENTER.x);
+  const distance = Math.abs(eye.x - CENTER.x);
+  const f = run.story.fight;
+  const half = CENTER.x - TRENCH.x0 - inset(f);
+  const over = distance - (half - .7);
+  if (over <= -.3) return;
+  // C1 rounded positive part on a 60 cm shoulder. Both ends have the
+  // derivative of the adjoining segment. No history or shift of the pivot.
+  const push = over >= .3 ? over : (over + .3) ** 2 / 1.2;
+  const room = Math.hypot(at.x - eye.x, at.z - eye.z);
+  const along = Math.abs(at.z - eye.z) / Math.max(.001, room);
+  const blend = smooth(along, .70, .94) * (1 - smooth(distance, half + .75, half + 2.4))
+    * smooth(room, 2., 4.) * smooth(f.closed, .65, 1.);
+  const dx = -side * blend * push;
+  eye.x += dx;
+  at.x += dx;
+}
+
 /** The colours of the blocks, in the plain pictures' range (the ash takes most of their colour; the colour wave of the
  * shore's fire, when it comes, wakes them). The sea floor's own ground (dark, wet, rippled) is the shader's (FLOOR). */
 const TINT = { sand: [.44, .41, .35], floor: [.3, .29, .3], reef: [.33, .31, .32], coral: [.4, .38, .39], rock: [.31, .3, .31],
@@ -559,6 +593,19 @@ const FLOOR_LIGHT = /* glsl */`
     outgoingLight = mix(outgoingLight, mirror, sheen);
     outgoingLight += ray * ((.014 + .16 * wash) * shimmer + rim * (.023 + .16 * shimmer)) * sparkle;
     outgoingLight += ray * (.14 * sparkle + gold * 1.75) * smoothstep(.77, .94, fleck);
+    // Broken specular highlights thrown by the launching wall. The same clock
+    // as the thorn and the foam opposite it. No outline, no attack footprint.
+    float ageCross = uCrossLight.w;
+    if (uCrossLight.z > 0. && ageCross >= 0. && ageCross < 5.) {
+      float mid = .5 * (box.x + box.z);
+      float toward = sign(mid - uCrossLight.x) * (pXZ.x - mid);
+      float along = pXZ.y - uCrossLight.y;
+      float pathX = toward - 2.0 - .33 * broken;
+      float hot = exp(-.43 * pathX * pathX - .6 * along * along);
+      float glitter = smoothstep(.51, .80, .58 * ripple + .42 * fleck);
+      float crossGlint = hot * glitter * (1. - smoothstep(0., 5., ageCross));
+      outgoingLight += vec3(1.18, .32, 2.35) * crossGlint * (.5 + .5 * sh);
+    }
     // Keep a contact shadow under his boots when the film catches the sky.
     vec2 feet = pXZ - uCutHero.xz;
     float grounded = 1. - smoothstep(.1, 1.3, abs(uCutHero.y - 1. - vAt.y));
@@ -1358,7 +1405,7 @@ export const shoreView = {
       const back = e.move === 'gulp' && e.state === 'move';
       const wall = back ? THREE.MathUtils.smoothstep(e.stateTick, 0, 20)
         : burst && e.state === 'tell' ? 1 - THREE.MathUtils.smoothstep(e.stateTick, TIDE_HITS.burst / 2, e.stateTicks) : 0;
-      if (!wall) return { aim: Math.atan2(target.x - h.x, Math.min(-2, target.z - h.z)), lens: 14 };
+      if (!wall) return { aim: Math.atan2(target.x - h.x, Math.min(-2, target.z - h.z)), lens: 14, offsetEye: e.part === 1 ? alongBank : null };
       // Blend angles about north so the eye never swings round the long way.
       // Off the line he needs less turn and more room ahead for the landing.
       const aim = Math.atan2(target.x - h.x, Math.max(2, h.z - target.z));
@@ -1374,7 +1421,7 @@ export const shoreView = {
       // before turning back past the barrels. Look just to one side of the brazier.
       const deck = THREE.MathUtils.smoothstep(-dz, 3, 7);
       const across = THREE.MathUtils.clamp(-dx * .09, -.6, .6) + deck * .95;
-      return { aim: Math.atan2(across, dz < 7.8 ? -7 : 7), lens: 14 + 21 * THREE.MathUtils.smoothstep(dz, 4, 7.8) };
+      return { aim: Math.atan2(across, dz < 7.8 ? -7 : 7), lens: 14 + 21 * THREE.MathUtils.smoothstep(dz, 4, 7.8), offsetEye: e.part === 1 ? alongBank : null };
     }
     // Turn through the open end of the trench, never through the rock at his back. As soon as the tail
     // lands the low wake is visible under him, and the eye can start back towards her next attack.
@@ -1400,10 +1447,11 @@ export const shoreView = {
     decks.castShadow = decks.receiveShadow = true;
     group.add(decks);
     // The land, with its own light on it: dark and shining under the water and where the water has just been, drying.
+    const crossLight = { value: new THREE.Vector4() };
     const trenchInset = { value: -1 }, wetMax = { value: 0 }, fall = { value: 0 }, dawnOn = { value: new THREE.Vector4(HOLE.x, HOLE.y + 1.1, HOLE.z, 1) };
-    const ground = new THREE.Mesh(once().land, tinted('shore-land', { head: `varying vec3 vTint; varying vec3 vN; varying float vPond;\n${TIDE}uniform float uWetMax, uFall, uTrenchInset; uniform vec4 uDawn; uniform vec3 uCutHero;\n`,
+    const ground = new THREE.Mesh(once().land, tinted('shore-land', { head: `varying vec3 vTint; varying vec3 vN; varying float vPond;\n${TIDE}uniform float uWetMax, uFall, uTrenchInset; uniform vec4 uDawn, uCrossLight; uniform vec3 uCutHero;\n`,
       vertexHead: 'attribute vec3 _tint;\nattribute float _pond;\n', vertex: 'vTint = _tint; vN = normalize(mat3(modelMatrix) * objectNormal); vPond = _pond;',
-      uniforms: { ...tide, uTrenchInset: trenchInset, uWetMax: wetMax, uDawn: dawnOn, uFall: fall, uCutHero: cutHero }, albedo: FLOOR, after: FLOOR_LIGHT }));
+      uniforms: { ...tide, uCrossLight: crossLight, uTrenchInset: trenchInset, uWetMax: wetMax, uDawn: dawnOn, uFall: fall, uCutHero: cutHero }, albedo: FLOOR, after: FLOOR_LIGHT }));
     ground.name = 'shore-land';
     cullShoreLand(ground);
     // The submerged banks cut windows for the camera. Preserve those cuts in the lab depth pass.
@@ -1509,6 +1557,7 @@ export const shoreView = {
         floater.visible = ramp.visible = bowRamp.visible = !!pose;
         mooring.visible = !!pose && !s.floater.floated && s.floater.share === 0;
         crest.visible = false;
+        syncWallHead(mother.wallHead, run.part === 'shore' && s?.tide ? s.fight : null, frame);
         if (!s?.tide) return;
         const l = levels(s.tide);
         crest.visible = l.crest > 0;
@@ -1526,7 +1575,8 @@ export const shoreView = {
         cutHero.value.set(run.hero.x, run.hero.y + 1, run.hero.z);
         trenchInset.value = s.fight?.state === 'on' ? inset(s.fight) : -1;
         fire.visible = run.lit?.includes('shore');
-        mother.update(run, s.fight, l.ahead);
+        mother.update(run, s.fight, l.ahead, frame.hero);
+        crossLight.value.copy(mother.crossFoam.value);
         const up = rise(s.fight);
         wrecks.visible = run.part === 'shore' && up > 0;
         if (wrecks.visible) wrecks.scale.y = up;

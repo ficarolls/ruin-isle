@@ -45,6 +45,16 @@ float tideLevel(vec2 p) {
 }
 `;
 
+// Both the sea and the moving curl cross the ramp in a single triangle.
+// Cut at the fragment's world position. Inverted bounds leave the sea whole.
+const DRY_TRENCH = /* glsl */`
+uniform vec4 uTideCut;
+bool dryTrench(vec2 p) {
+  return p.x >= uTideCut.x && p.x <= uTideCut.z && p.y >= uTideCut.y &&
+    (p.y <= uTideCut.w || (p.x >= ${LEDGE.x1}. && p.x <= ${TRENCH.x1}. && p.y < ${LEDGE.z1}.));
+}
+`;
+
 /** GLSL: the floor of the shore from its depth texture (metres), and whether a point is in its area. */
 export const SHORE_FLOOR = /* glsl */`
 uniform sampler2D uShoreDepth; uniform vec4 uShoreArea; uniform vec2 uShoreRange;
@@ -71,7 +81,7 @@ export function makeDepthTexture(floorAt, w = 256, h = 96) {
  * to the 50 m lines). The coarse cells round the band take the band's own vertices on their shared edge (a fan), so
  * no crack opens at its rim and every pixel is drawn once.
  */
-export function seaGrid(cell = 4, size = 2400, coarse = 48, centre = { x: 0, z: -90 }) {
+function seaAxes(cell, size, coarse, centre) {
   const half = size / 2, step = size / coarse;
   const cx = Array.from({ length: coarse + 1 }, (_, k) => centre.x - half + k * step);
   const cz = Array.from({ length: coarse + 1 }, (_, k) => centre.z - half + k * step);
@@ -79,6 +89,12 @@ export function seaGrid(cell = 4, size = 2400, coarse = 48, centre = { x: 0, z: 
   const bz0 = cz.find(v => v >= BAND.z0), bz1 = cz.findLast(v => v <= BAND.z1);
   const fine = (a, b) => { const n = Math.max(1, Math.round((b - a) / cell)); return Array.from({ length: n + 1 }, (_, k) => a + (b - a) * k / n); };
   const fx = fine(bx0, bx1), fz = fine(bz0, bz1);
+  return { cx, cz, bx0, bx1, bz0, bz1, fx, fz };
+}
+
+const seaSize = 2400, seaCoarse = 48, seaCentre = { x: 0, z: -90 };
+export function seaGrid(cell = 4, size = seaSize, coarse = seaCoarse, centre = seaCentre) {
+  const { cx, cz, bx0, bx1, bz0, bz1, fx, fz } = seaAxes(cell, size, coarse, centre);
   const positions = [], index = [], vertex = new Map();
   const at = (x, z) => {
     const key = `${x.toFixed(3)},${z.toFixed(3)}`;
@@ -179,13 +195,12 @@ void main() {
   gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.);
 }`;
   let f = m.fragmentShader;
-  f = f.replace('varying vec3 vAt;', `varying vec3 vAt; varying float vLevel; uniform vec4 uTideCut; uniform float uVault;\n${SHORE_FLOOR}`);
+  f = f.replace('varying vec3 vAt;', `varying vec3 vAt; varying float vLevel; uniform float uVault;\n${DRY_TRENCH}${SHORE_FLOOR}`);
   // In the shore's box the depth is the water's face over the shore's own floor, and its colours are whole there.
   f = f.replace('float near = max(-texture2D(uWorld, uv).r, 0.), depth = mix(5., near, inside);',
     `// Cut the narrow approach per pixel. Dropping sea vertices pulls a sheet of water across the ramp.
   if (uVault > .5 && p.x >= ${HALL.x0}. && p.x <= ${HALL.x1}. && p.y >= ${HALL.z0}. && p.y <= ${HALL.z1}.) discard;
-  if (p.x >= uTideCut.x && p.x <= uTideCut.z && p.y >= uTideCut.y &&
-      (p.y <= uTideCut.w || (p.x >= ${LEDGE.x1}. && p.x <= ${TRENCH.x1}. && p.y < ${LEDGE.z1}.))) discard;
+  if (dryTrench(p)) discard;
   float inShore = shoreIn(p);
   inside = max(inside, inShore);
   float near = mix(max(-texture2D(uWorld, uv).r, 0.), max(vLevel - shoreFloor(p), 0.), inShore), depth = mix(5., near, inside);`);
@@ -234,10 +249,11 @@ void main() {
   vAt = p; vUv = uv; vCurl = position.yz;
   gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.);
 }`,
-    fragmentShader: /* glsl */`${NOISE}${AIR}
+    fragmentShader: /* glsl */`${NOISE}${AIR}${DRY_TRENCH}
 uniform float uTime; uniform vec3 uSeaDeep, uSeaShoal, uSeaClear, uSeaFoam;
 varying vec3 vAt; varying vec2 vUv, vCurl;
 void main() {
+  if (dryTrench(vAt.xz)) discard;
   float lip = vUv.y;
   // Height on the curl separates the pale lip from the deep water below it.
   vec2 p = vec2(vAt.x, 12. * (vCurl.x - 1.) - .72 * vCurl.y);
@@ -278,6 +294,7 @@ export const CAPSULES = 13;
 export function wallUniforms() {
   return {
     uCorridor: { value: new THREE.Vector4(34, -458, 62, -430) },
+    uCrossFoam: { value: new THREE.Vector4() },
     uWallHero: { value: new THREE.Vector4(0, 0, 0, 0) },
     uWallY: { value: new THREE.Vector3(-9, 1.2, 30) },          // floor, top, depth of the water behind the face
     uFall: { value: 0 },
@@ -496,21 +513,38 @@ export function makeWalls(uniforms, { rows = 14, along = .7, back = 6 } = {}) {
   // position.y is a share up the face (0..1) or 1 + the lip's rise; the shader puts it between floor and top.
   geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
   geometry.setAttribute('kind', new THREE.Float32BufferAttribute(kind, 3));
+  // Each column meets the incoming slope once, including both copies of its rim.
+  // The returning wave always uses the close sea. Follow its outside row around the corners.
+  const outside = seaAxes(4, seaSize, seaCoarse, seaCentre).fz.findLast(z => z < c.y);
+  const columnZ = new Float32Array(positions.length / 3);
+  path.forEach(([, z], i) => {
+    const north = 1 - THREE.MathUtils.smoothstep(z, c.y, c.y + r);
+    columnZ.fill(z - (c.y - outside) * north, i * per, (i + 1) * per);
+  });
+  geometry.setAttribute('columnZ', new THREE.BufferAttribute(columnZ, 1));
   geometry.setIndex(index);
   geometry.computeBoundingSphere();
   geometry.boundingSphere.radius += 60;
   const material = new THREE.ShaderMaterial({
     name: 'tide-walls',
-    uniforms: { ...shared, ...uniforms, uFleet: { value: drownedFleet() } },
+    uniforms: { ...shared, ...uniforms, uTide: tide.uTide, uFleet: { value: drownedFleet() },
+      uWallHead: { value: new THREE.Vector4(0, 0, 0, 0) } },
     side: THREE.DoubleSide,
     vertexShader: /* glsl */`${NOISE}${WALL_VOLUME}
 uniform float uTime; uniform vec4 uWallHero;
 attribute vec3 kind;
+attribute float columnZ;
+uniform vec4 uTide;
 varying vec3 vAt; varying float vFace, vLip; varying vec2 vOut;
 void main() {
   // Keep the thickness of the lip and the backing sheet when the inner faces close in.
   float original = clamp((position.x - ${c.x.toFixed(2)}) / ${(c.z - c.x).toFixed(2)}, 0., 1.);
   float x = position.x + mix(uCorridor.x - ${c.x.toFixed(2)}, uCorridor.z - ${c.z.toFixed(2)}, original);
+  // The existing side sheet must stay beyond the eye, even during a lunge.
+  if (kind.x > 5.5) {
+    float side = sign(x - .5 * (uCorridor.x + uCorridor.z));
+    x += side * max(0., (cameraPosition.x - x) * side + .35);
+  }
   if (kind.x > 1.5) {
     vLip = position.y;
     vFace = kind.x;
@@ -520,6 +554,17 @@ void main() {
     return;
   }
   float top = wallTop(), ground = uWallY.x - .5, share = kind.x < .5 ? position.y : 1.;
+  float rimLift = 0.;
+  if (uTide.w > 0.) {
+    const float band = ${WALL.step.toFixed(2)};
+    float reached = smoothstep(columnZ - band, columnZ + band, uTide.z);
+    float returned = mix(max(uTide.y + .4, uWallY.x + 5.), ground, smoothstep(0., 1., uFall));
+    // Once the whole rim has risen, ease the interior rows onto their middle-tide
+    // parameterisation before the LOD switch. Keep the rim at the same height.
+    float settled = smoothstep(uCorridor.w + 1. + band, ${WALL.done.toFixed(2)}, uTide.z);
+    rimLift = reached * (returned - top) * (1. - settled);
+    top = mix(top, returned, reached * settled);
+  }
   vec3 p = vec3(x, ground + (top - ground) * share, position.z);
   vec2 out_ = kind.yz;
   if (kind.x > .5) p.y = top + (position.y - 1.) * (1. - uFall);
@@ -549,6 +594,7 @@ void main() {
     p.xz += out_ * min(push, bank) * (1. - smoothstep(1.2, 2.6, length(gap)));
   }
   // Falling: the face leans into the corridor as the top drops.
+  p.y += rimLift * smoothstep(.69, 1., share);
   p.xz -= out_ * uFall * (p.y - ground) * .6;
   vFace = kind.x;
   vOut = out_;
@@ -557,9 +603,34 @@ void main() {
 }`,
     fragmentShader: /* glsl */`${NOISE}${AIR}${WALL_VOLUME}
 uniform sampler2D uFleet;
-uniform float uTime; uniform vec2 uWallDetail; uniform vec4 uWallHero;
+uniform vec4 uCrossFoam;
+uniform float uTime; uniform vec2 uWallDetail; uniform vec4 uWallHero, uWallHead;
 uniform vec3 uSeaDeep, uSeaShoal, uSeaClear, uSeaFoam, uSeaGlint;
 varying vec3 vAt; varying float vFace, vLip; varying vec2 vOut;
+// A wake against the far side of the same charge. Narrow teeth open into
+// violet foam at glint time. No additional cast, particle system or floor mark.
+vec3 echoFoam(vec3 c) {
+  float span = uCrossFoam.z;
+  if (span <= 0. || abs(vAt.x - uCrossFoam.x) > 2.) return c;
+  float dz = abs(vAt.z - uCrossFoam.y);
+  if (dz >= span) return c;
+  float age = uCrossFoam.w;
+  float h = vAt.y - uWallY.x;
+  float swell = smoothstep(-28., 0., age);
+  float beat = max(0., age);
+  float ridge = 1.5 + .22 * cos(dz * 4. - age * .43) - .31 * dz + .05 * beat;
+  float water = 1. - smoothstep(.22, 1.15, abs(h - ridge));
+  float edge = 1. - smoothstep(span - .34, span, dz);
+  float ripple = vnoise(vAt.zy * vec2(7., 11.) - vec2(0., uTime * 4.));
+  float d = abs(h - ridge - (ripple - .5) * .14);
+  float thorn = abs(fract(3. * dz / span + .08 * beat) - .5);
+  float crest = 1. - smoothstep(.03, .12, abs(d - .52 * thorn));
+  float flash = step(0., age) * (1. - smoothstep(2., 11., beat));
+  float lit = water * edge * swell;
+  c = mix(c, vec3(.028,.035,.135), lit * (.48 + .36 * flash));
+  c += lit * (.2 + .5 * ripple + crest) * vec3(.075,.14,.22);
+  return c + lit * flash * (.24 + 1.5 * crest) * vec3(.85,.27,1.6);
+}
 // The walls' own glass: her sea's turquoise, a little of the hour's water in it.
 const vec3 WALL_DEEP = vec3(.015, .24, .30), WALL_CLEAR = vec3(.28, .86, .80);
 void main() {
@@ -567,7 +638,21 @@ void main() {
   // catches the same light and foam as the face, right up to the rock.
   bool end = vFace > 2.5 && vFace < 3.5;
   if (end && (uWallHero.w == 0. || cameraPosition.z >= uCorridor.w)) discard;
-  if (vFace > 1.5 && !end) {
+  // The face, underside and foot can all be the nearest surface on one ray.
+  // Use a single point for their optical detail. The physical depth and the
+  // hero's window still use the original surface.
+  vec3 v = normalize(vAt - cameraPosition);
+  float side = cameraPosition.x < .5 * (uCorridor.x + uCorridor.z) ? -1. : 1.;
+  float bank = side < 0. ? uCorridor.x : uCorridor.z;
+  float outside = side * (cameraPosition.x - bank);
+  float blend = smoothstep(-1.9, -.6, outside)
+              * (1. - smoothstep(wallTop() - 1.2, wallTop(), cameraPosition.y))
+              * smoothstep(-1.65, -.55, (vAt.x - bank) * side)
+              * uWallHero.w;
+  bool sheet = vFace > 1.5 && !end;
+  if (end || (sheet && vFace > 2.5 && vFace < 5.5)) blend = 0.;
+  vec3 backing = vec3(0.);
+  if (sheet) {
     if (uWallHero.w == 0.) discard;
     if (vFace > 4.5 && vFace < 5.5 && cameraPosition.z <= vAt.z) discard;
     if (vFace > 5.5 && (cameraPosition.x - vAt.x) * (uCorridor.x + uCorridor.z - 2. * vAt.x) <= 0.) discard;
@@ -580,11 +665,12 @@ void main() {
       vec2 radius = vec2((uCorridor.z - uCorridor.x) / 7., 4.);
       vec2 q = (vAt.xz - clamp(vAt.xz, uCorridor.xy + radius, uCorridor.zw - vec2(radius.x, 0.))) / radius;
       if (vAt.z > uCorridor.w || dot(q, q) < 1.) discard;
-      gl_FragColor = vec4(mix(WALL_DEEP, WALL_CLEAR, .22 + .18 * light), 1.);
+      backing = mix(WALL_DEEP, WALL_CLEAR, .22 + .18 * light);
+    } else backing = mix(uSeaDeep * .4, uSeaClear, (.3 + .3 * light) * exp(-depth) + .64 * rise);
+    if (blend <= 0.) {
+      gl_FragColor = vec4(vFace > 5.5 ? echoFoam(backing) : backing, 1.);
       return;
     }
-    gl_FragColor = vec4(mix(uSeaDeep * .4, uSeaClear, (.3 + .3 * light) * exp(-depth) + .64 * rise), 1.);
-    return;
   }
   // The face looks into the corridor, the lip up: smooth normals, no facets of the grid.
   // At the outer edge he may put the camera behind the water. Look through the near wall into the fight.
@@ -596,30 +682,68 @@ void main() {
     bool inside = foot.x > uCorridor.x && foot.x < uCorridor.z && foot.y > uCorridor.y;
     if (inside || vAt.y >= uWallHero.y - 1.) discard;
   }
-  vec3 n = end ? vec3(0., 0., -1.) : normalize(mix(vec3(-vOut.x, 0., -vOut.y), vec3(-vOut.x * .3, 1., -vOut.y * .3), step(.5, vFace)));
-  vec3 v = normalize(vAt - cameraPosition);
+  vec3 n = sheet ? vec3(-side, 0., 0.) : end ? vec3(0., 0., -1.) : normalize(mix(vec3(-vOut.x, 0., -vOut.y), vec3(-vOut.x * .3, 1., -vOut.y * .3), step(.5, vFace)));
   // When the eye is almost parallel to the bank the ripples can still cross his face.
   // Cut only the sliver in front of his silhouette, leaving the swell behind him.
-  if (uWallHero.w > 0.) {
+  if (!sheet && uWallHero.w > 0.) {
     vec3 hero = uWallHero.xyz - cameraPosition;
     float depth = dot(hero, v);
     if (length(vAt - cameraPosition) < depth) {
       float gap = length((hero - v * depth) * vec3(1., .52, 1.));
       float grain = fract(52.982 * fract(dot(gl_FragCoord.xy, vec2(.06711, .00584))));
-      if (grain > smoothstep(.42, .86, gap)) discard;
+      float clearHead = 0.;
+      // Only soften the existing window on the near side skin, looking along it.
+      // The back sheet, cap and foot remain closed even if the head crosses the bank.
+      if (gap < .86 && vFace < .5 && vAt.y > uWallY.x + .115 && uWallHead.w * vOut.x > 0.) {
+        // The joint sits below the centre of the visible head.
+        vec3 head = uWallHead.xyz + vec3(0., .09, 0.) - cameraPosition;
+        float along = dot(head, v);
+        float radius = length(head - along * v);
+        clearHead = abs(uWallHead.w) * smoothstep(.74, .89, abs(v.z))
+                  * smoothstep(.4, .9, sign(uWallHead.w) * vOut.x)
+                  * (1. - smoothstep(.72, .86, gap))
+                  * smoothstep(.03, .23, along - length(vAt - cameraPosition))
+                  * (1. - smoothstep(.18, .24, radius));
+      }
+      if (clearHead >= 1. || grain > smoothstep(.42, .86, gap) * (1. - clearHead)) discard;
     }
+  }
+  vec3 surface = vAt, entry = vAt;
+  float lip = vLip;
+  if (blend > 0.) {
+    // A gently curving curtain about four metres behind the bank. At grazing
+    // angles the curve limits the ray to about seven metres, never 1 / v.x.
+    float reach = (4.2 - clamp(outside, -2., 1.5)) * inversesqrt(.34 + .66 * v.x * v.x);
+    vec3 atDepth = cameraPosition + v * reach;
+    float high = max(.1, wallTop() - uWallY.x);
+    // Roll off at the foot and lip, retaining the same foam through both joins.
+    float raw = atDepth.y - uWallY.x;
+    float y = .5 * (raw + sqrt(raw * raw + .12));
+    float drop = high - y;
+    y = high - .5 * (drop + sqrt(drop * drop + .16));
+    atDepth.y = uWallY.x + y;
+    float lens = sheet ? 1. : blend;
+    surface = mix(surface, atDepth, lens);
+    lip = mix(lip, y / high, lens);
+    n = normalize(mix(n, vec3(-side, 0., 0.), lens));
+    // Keep the shadow on the real side of the trench. At grazing angles
+    // approach the nearest point on that side without a division by v.x.
+    float start = min(reach, max(-outside, 0.) * inversesqrt(.04 + v.x * v.x));
+    vec3 onBank = cameraPosition + start * v;
+    onBank.x = bank + side * max(0., outside);
+    entry = mix(entry, onBank, lens);
   }
   // Look into the water, beyond a thin, shifting skin. Sample the wreck
   // deeper than the fish. Neither layer follows the camera on a turn.
   vec2 centre = (uCorridor.xy + uCorridor.zw) * .5;
-  vec2 axis = vAt.xz - centre;
-  float h = vAt.y - uWallY.x;
+  vec2 axis = surface.xz - centre;
+  float h = surface.y - uWallY.x;
   float along = atan(axis.x, -axis.y) * 15.9155;
   vec2 uv = vec2(along, h);
   float drift = vnoise(uv * vec2(.39,.82) + vec2(-.24,.49) * uTime);
   float chop = vnoise(uv * vec2(1.76,2.37) + vec2(.31,1.05) * uTime);
   vec2 bend = vec2(drift - .5, chop - .5);
-  float up = smoothstep(0., 1., vLip);
+  float up = smoothstep(0., 1., lip);
   float sun = smoothstep(.53, .998, dot(normalize(v + vec3(0., .17, 0.)), uSun));
   float warm = uSunsetBands * (.12 + sun * .83);
   vec3 beam = mix(vec3(.28, .93, .92), vec3(1.8, .98, .39), warm);
@@ -643,9 +767,9 @@ void main() {
     c += beam * (.03 + stripe * .27 + .11 * smoothstep(.65, .93, chop)) * (.37 + up);
   }
   // Her shadow in the water: dark where the ray passes her, softer and fainter the deeper she swims.
-  if (uWallDetail.x > 0. && (vFace < .5 || end)) {
-    vec3 exitAt = vAt + v * wallExit(vAt + v * .02, v);
-    vec2 s = serpentNear(vAt, exitAt);
+  if (uWallDetail.x > 0. && (vFace < .5 || end || blend > 0.)) {
+    vec3 exitAt = entry + v * wallExit(entry + v * .02, v);
+    vec2 s = serpentNear(entry, exitAt);
     float soft = .16 + s.y * .13, fade = exp(-s.y * .05);
     float shade = (1. - smoothstep(-soft * .5, soft, s.x)) * fade;
     shadow = shade;
@@ -656,10 +780,10 @@ void main() {
     for (int i = 0; i < ${CAPSULES}; i++) {
       vec4 q = uSerpent[i];
       if (q.w <= 0.) continue;
-      skin = min(skin, length(vAt - q.xyz) - q.w);
+      skin = min(skin, length(entry - q.xyz) - q.w);
     }
     if (skin < .7) {
-      vec2 uv = vec2(vAt.x + vAt.z, vAt.y);
+      vec2 uv = vec2(surface.x + surface.z, surface.y);
       float eddy = vnoise(uv * 3. + vec2(uTime, uTime * 2.));
       float lace = vnoise(uv * 11. - uTime * 3.);
       float edge = abs(skin + .52 * (eddy - .5) + .18 * (lace - .5));
@@ -668,24 +792,28 @@ void main() {
   }
   // The face reflects the sky a little, more at a glancing look.
   float fres = .02 + .22 * pow(1. - abs(dot(n, v)), 5.);
-  c = mix(c, skyColor(reflect(v, n)), fres * (vFace < .5 ? 1. : .6));
+  c = mix(c, skyColor(reflect(v, n)), fres * (vFace < .5 ? 1. : mix(.6, 1., blend)));
   // The rim breaks into patches. The same froth spreads across the
   // sand on the other side of the join. Keep the breach readable.
   float streak = vnoise(vec2(along * 1.9 + drift, h * .45 + uTime * 1.21));
   float lace = vnoise(uv * vec2(5., 6.) - vec2(.6, -2.1) * uTime);
   float froth = drift * .38 + chop * .37 + lace * .25;
-  float curl = smoothstep(.83, 1.06, vLip + .15 * (froth - .5));
+  float curl = smoothstep(.83, 1.06, lip + .15 * (froth - .5));
   float veil = smoothstep(.57, .99, streak) * smoothstep(.31, 1., up) * (.13 + .58 * chop);
   float foam = max(veil, curl * (.24 + smoothstep(.33, .78, froth)));
   float surge = smoothstep(.28, .83, froth);
   float foot = 1. - smoothstep(-.24, .12 + surge * surge * 1.08, h);
   c += vec3(.018,.19,.24) * (1. - smoothstep(.0, 1.34, h)) * (.33 + froth);
   foam = max(foam, foot * (.07 + surge) + smoothstep(.73,.91, lace) * foot);
-  foam = max(foam, uFall * smoothstep(.4, .7, vnoise(vAt.xz * .9 + vAt.y * .5 - uTime * 2.)));
+  foam = max(foam, uFall * smoothstep(.4, .7, vnoise(surface.xz * .9 + surface.y * .5 - uTime * 2.)));
   vec3 white = mix(uSeaFoam, vec3(1.65, .97, .61), warm * .85);
   c = mix(c, white, clamp(foam, 0., 1.) * (1. - .75 * shadow));
   c += white * smoothstep(.68, .87, froth) * (.12 + 1.5 * curl) * (1. - shadow);
-  gl_FragColor = vec4(air(c, vAt), 1.);
+  // Keep the existing glint at its real world point, independent of parallax.
+  if (sheet) {
+    vec3 sea = mix(backing, air(c, surface), blend);
+    gl_FragColor = vec4(vFace > 5.5 ? echoFoam(sea) : sea, 1.);
+  } else gl_FragColor = vec4(air(echoFoam(c), surface), 1.);
 }`
   });
   const mesh = new THREE.Mesh(geometry, material);

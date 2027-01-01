@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { levelOf } from '../levels/index.js';
+import { SNAP_ADVANCE } from '../levels/isle/shore/narrow.js';
 import { clamp } from '../geometry.js';
 import { NOISE, WORLD, defaultWorld, shared, stone, world } from './light.js';
 import { shape as markOf } from '../arsenal.js';
@@ -1010,10 +1011,25 @@ export function makeEffects() {
           // The vigil's crowd glints in its own bodies (horde.js); the isle's blows by colour and shape here.
           if (!e.color) break;
           const foe = run.enemies.find(f => f.id === e.id), at = foe ?? e, fy = foe?.y ?? y, high = (foe?.tall ?? 1.8) * .8;
+          // In the Dark Mouth the water at his feet carries the thorn ring (mother.js).
+          if (foe?.guard === 'tide' && foe.part === 2 && (e.move === 'tail' || e.move === 'wave' ||
+              (e.move === 'gulp' && e.swing === 0 && e.color === 'violet'))) break;
           if (e.color === 'white') {
-            bits.add('star', at.x, fy + high, at.z, { size: 1.5, life: .26, color: GLINT_WHITE, turn: .785 });
-            bits.add('star', at.x, fy + high, at.z, { size: .7, life: .34, color: GLINT_WHITE, spin: 3 });
-            burst(6, a => bits.add('spark', at.x, fy + high, at.z, { vx: Math.cos(a) * 2.2, vy: rand(.4, 1.6), vz: Math.sin(a) * 2.2, size: rand(.06, .12), life: rand(.18, .3), color: GLINT_WHITE, drag: 4 }));
+            // The jaw hinge is buried in the head. Put the same white star just
+            // ahead of the lip, along the live bite sector (swing 0 or 1).
+            const gulp = foe?.guard === 'tide' && foe.part === 2 && e.move === 'gulp';
+            const snap = foe?.guard === 'tide' && foe.part === 1 && e.move === 'snap';
+            const bite = (snap || gulp) && run.marks.find(m => m.enemyId === e.id && m.cast === e.cast &&
+              m.swing === e.swing && m.kind === 'sector' && m.glint === 'white' && !m.done && m.due > run.tick);
+            if (snap && (!bite || foe.state !== 'tell' || foe.move !== 'snap')) break;
+            // Help flashes before the breach. Then follow the cheek, not the fixed sector.
+            const hinge = snap && !foe.tide.out ? bite.x + SNAP_ADVANCE * bite.fx : at.x;
+            const x = snap ? hinge + 2.23 * bite.fx : bite ? bite.x + 3.2 * bite.fx : at.x;
+            const z = gulp && bite ? bite.z + 3.2 * bite.fz : at.z;
+            const top = fy + (snap ? 1.52 : bite ? 3.04 : high);
+            bits.add('star', x, top, z, { size: 1.5, life: .26, color: GLINT_WHITE, turn: .785 });
+            bits.add('star', x, top, z, { size: .7, life: .34, color: GLINT_WHITE, spin: 3 });
+            burst(6, a => bits.add('spark', x, top, z, { vx: Math.cos(a) * 2.2, vy: rand(.4, 1.6), vz: Math.sin(a) * 2.2, size: rand(.06, .12), life: rand(.18, .3), color: GLINT_WHITE, drag: 4 }));
           } else {
             const t = thorns[thornNext++ % thorns.length];
             t.age = 0;
