@@ -11,6 +11,7 @@ import { keepMap, see } from './map.js';
 import { createTalk, exchangeOf } from './talk.js';
 import { ISLE_LESSONS, clearIsleSave, emptyIsle, readIsleSave, writeIsleSave } from './save.js';
 import { LEVELS, isIsle } from '../levels/index.js';
+import { readCheckpoint } from '../sim.js';
 
 // A checked v2 still names the Hearth while the player is in the temple.
 // Restored lines speak first, even when they belong to the preceding shot.
@@ -117,12 +118,14 @@ export function createIsle({ ui, storage, settings, cue = () => {}, report = () 
     wroteAt = now();
     // Continue can start the same checkpoint twice (menu backdrop, then play).
     // Replace its lines only when writing a new snapshot, never on reading one.
-    save.owed = owed();
+    const lines = owed();
     // A line can have ended during hit-stop or the last frame of its
     // reading allowance. Only round it up for Continue if it will replay.
-    if (current && isIsle(current.level) && !LEVELS[current.level].lab) {
-      save.game = keepIsle(current, { prettierOwed: save.owed.includes('teacherPrettier') });
-    }
+    const game = current && isIsle(current.level) && !LEVELS[current.level].lab
+      ? keepIsle(current, { prettierOwed: lines.includes('teacherPrettier') }) : null;
+    // A snapshot that would not read back never takes the place of the last good one: Continue goes there.
+    if (!game) save.owed = lines;
+    else if (readCheckpoint(JSON.parse(JSON.stringify(game)))) Object.assign(save, { game, owed: lines });
     const where = storage();
     if (!where) return;
     writeIsleSave(where, { game: save.game, book: save.book, map: keepMap(save.map), lessons: [...taught], flick: talk.said, owed: save.owed });

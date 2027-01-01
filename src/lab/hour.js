@@ -185,8 +185,10 @@ export function playHour(order, seed, { limit = 100 * 60 * 60, stuck = 15 * 60 *
     if (run.status === 'choosing') { inspector.look(choose(run, order_.choose ?? 0)); continue; }
     leg.seconds += 1 / (60 * run.pace); seconds += 1 / (60 * run.pace);
     if (++leg.ticks > stuck) break;
-    const events = step(run, order_);
+    const events = step(run, order_), known = inspector.faults.length;
     inspector.look(events);
+    // On the terrace Orrin is led by the memory, blow by blow; the rules of a fight are not asked of him.
+    if (run.part === 'terrace') inspector.faults.length = known;
     if (events.some(e => e.type === 'down')) leg.downs++;
     // Every save on the way must be read back whole: else Continue would lose the player's game.
     for (const e of events) if (e.type === 'save' || e.type === 'checkpoint') {

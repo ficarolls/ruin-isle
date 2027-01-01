@@ -173,6 +173,20 @@ test('New Game forgets the old run: a page hidden in the new prologue writes no 
   assert.equal(readIsleSave(storage).game, null, 'the old run came back');
 });
 
+test('a snapshot that would not read back never takes the place of the last good game', async () => {
+  const { readIsleSave } = await import('../src/app/save.js');
+  const kept = new Map(), storage = { getItem: k => kept.get(k) ?? null, setItem: (k, v) => kept.set(k, String(v)), removeItem: k => kept.delete(k) };
+  const isle = createIsle({ ui: { live: {} }, storage: () => storage, settings: () => ({ flick: 'often' }) });
+  const r = createRun({ level: 'isle', seed: 7 });
+  isle.events([{ type: 'save' }], r);
+  isle.flush();
+  r.parts.meadow.anchor = { x: NaN, y: 0, z: 0, support: 0 };
+  r.seed = 8;
+  isle.events([{ type: 'save' }], r);
+  isle.flush();
+  assert.equal(readIsleSave(storage).game?.seed, 7);
+});
+
 test('a silent wayfinding hint still trembles the lantern without the King’s fire-out cue', () => {
   const props = [];
   const ui = { live: {}, game: { style: { setProperty: (...args) => props.push(args) } } };

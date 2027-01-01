@@ -418,6 +418,8 @@ function update(run, events) {
       run.projectiles = [];
       heal(run, hero.maxHearts, events);
       wakeWatcher(run, events);
+      // The statue is he now: its stone is no wall to him from this tick on.
+      run.solids = script.level.solids(run);
     }
   } else if (run.stepName === 'watcher') {
     const e = run.enemies.find(foe => foe.id === run.story.watcher);
