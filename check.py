@@ -1393,6 +1393,9 @@ def check_hour(browser, url, out):
             if (now['tick'], now['state']) != last:
                 last, still = (now['tick'], now['state']), time.monotonic()
             assert not page.problems, f'errors at {now}: {page.problems[:5]}'
+            # A choice, a fall or a card waits for the player's key, as it would for a person.
+            if now['state'] != 'playing' and time.monotonic() - still > 2:
+                page.keyboard.press('Enter')
             assert time.monotonic() - still < 15, f'the game stood still for 15 s: {now}'
             if not legs or legs[-1][0] != now['leg']:
                 legs.append((now['leg'], round(seconds)))
