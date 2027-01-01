@@ -17,6 +17,8 @@ const GREAT = 6, NEAR = 12, NEAR_PITCH = 13, BACK = { wide: -.6, tall: -1.5 }, W
 // over the level instead of the duel's height, a little nearer (LOW_BACK m).
 const LOW = 3, LOW_BACK = { wide: -1.4, tall: -2.4 };
 const DRIFT = 40, FAST = 120, HAND = 1.2;
+// How low in the picture the hero's feet may stand in such a duel: this share of the way from its middle to its foot.
+const FEET = .9;
 
 export function createCamera() {
   const camera = new THREE.PerspectiveCamera(48, 1, .1, 1400);
@@ -521,6 +523,13 @@ export function createCamera() {
         look.set(look.x + (boss.x - look.x) * k, look.y, look.z + (boss.z - look.z) * k);
       }
       let lens = chaseWider + (portrait ? place.portrait.lens : place.lens) + vista * 10 + glide * 2 + rush * 7 + fast * (place.sprint?.lens ?? 0) + near * (portrait ? WIDER.tall : WIDER.wide);
+      // A leg or a rock behind may bring the duel's eye in to half its distance: from there the same look leaves the hero
+      // under the frame (Old Antler's belly). The look comes down just enough to hold his feet, where the marks land.
+      if (boss && near > .001) {
+        const flat = Math.hypot(x - camera.position.x, z - camera.position.z), far = Math.hypot(look.x - camera.position.x, look.z - camera.position.z);
+        const down = Math.atan2(camera.position.y - y, flat) - Math.atan(FEET * Math.tan(lens * RAD / 2));
+        look.y += (Math.min(look.y, camera.position.y - Math.tan(Math.min(down, 1.4)) * far) - look.y) * near;
+      }
       if (place.follow) {
         heroAt.set(x, y, z);
         place.followTarget?.(run, heroAt, target);
