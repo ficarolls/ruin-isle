@@ -1,7 +1,7 @@
 """Plays the built game in a real browser with real inputs only.
 
 npm run build, then: uv run --no-project --with playwright python check.py [--out DIR] [part ...]
-Parts: keys pad touch camera focus vigil vigil_touch ftue begin skip second menu pause lost reloads power shaders.
+Parts: keys pad touch camera focus vigil vigil_touch ftue begin skip second menu pause lost reloads power shaders streams.
 forest (asked by name only) lets the lab's walker play the forest live to its fire, up to 8 minutes, and leaves a strip of
 the walk: a picture every FOREST_EVERY seconds of game time (default 10) in FOREST_FRAMES, else --out/forest-walk, else
 .local/check/forest-walk, with an index.html that lays them out.
@@ -1361,6 +1361,35 @@ def check_shaders(browser, url, out):
     late = played_links(page)
     assert not late, f'{len(late)} programs stopped play of the meadow: ' + '; '.join(map(link_line, late[:8]))
     done(page, 'shaders', vigil=loaded, meadow=meadow, seconds=round(time.monotonic() - start, 1))
+
+
+def check_streams(browser, url, out):
+    """The full pictures that come in during play: from the meadow to the Hearth's square and back, each given ten seconds.
+    No console error, and no picture waits for the card to make a shader."""
+    with lab_build() as lab:
+        page = open_page(browser, lab + '?lab=1&level=isle&seed=7', size=(1280, 720), states=('playing', 'menu', 'shore'), init=LINKS)
+        for _ in range(60):
+            if page.evaluate('() => __game.state') not in ('water', 'shore'):
+                break
+            page.evaluate('() => __lab.advance(15, { draw: false })')
+        if page.evaluate('() => __game.state') == 'menu':
+            page.keyboard.press('Enter')
+            page.evaluate('() => __lab.advance(5)')
+        home = page.evaluate("() => ['x', 'z'].map(k => __lab.state('hero.' + k))")
+        parts = []
+        for x, z in ((0, -170), home):
+            page.evaluate("([x, z]) => { __lab.live(false); __lab.stand({ at: { x, z }, face: { fx: 0, fz: -1 }, powers: ['spear'] }); __lab.live(true); }", [x, z])
+            page.wait_for_timeout(10000)
+            parts.append(page.evaluate("() => __lab.state('part')"))
+            if out:
+                page.screenshot(path=str(out / f'streams-{parts[-1]}.png'))
+            assert not page.problems, f'errors in the {parts[-1]}: {page.problems[:5]}'
+        assert parts == ['hearth', 'meadow'], f'the hero did not get there: {parts}'
+        late = played_links(page, states=('playing',))
+        assert not late, f'{len(late)} programs stopped play: ' + '; '.join(map(link_line, late[:8]))
+        made = page.evaluate("() => __links.filter(l => l.state === 'playing').length")
+        assert made, 'nothing streamed in: no program was made in play'
+        done(page, 'streams', made=made)
 
 
 def check_hour(browser, url, out):
@@ -2771,7 +2800,7 @@ def main():
     try:
         with sync_playwright() as p:
             browser = p.chromium.launch(channel='chrome', headless=True, args=[*FLAGS, '--enable-logging', '--v=0', f'--log-file={log}'])
-            for name in args.parts or ['keys', 'sprint', 'pad', 'touch', 'camera', 'focus', 'vigil', 'vigil_touch', 'ftue', 'begin', 'skip', 'second', 'menu', 'pause', 'lost', 'reloads', 'power', 'moves', 'shaders', 'isle', 'glide', 'ground', 'day', 'summit_caption']:
+            for name in args.parts or ['keys', 'sprint', 'pad', 'touch', 'camera', 'focus', 'vigil', 'vigil_touch', 'ftue', 'begin', 'skip', 'second', 'menu', 'pause', 'lost', 'reloads', 'power', 'moves', 'shaders', 'streams', 'isle', 'glide', 'ground', 'day', 'summit_caption']:
                 start = time.monotonic()
                 offset = log.stat().st_size if log.exists() else 0
                 for old in (CHECK_LOGS / name).glob('*'):
