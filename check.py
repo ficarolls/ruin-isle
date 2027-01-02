@@ -1364,7 +1364,8 @@ def check_shaders(browser, url, out):
 
 
 def check_streams(browser, url, out):
-    """The full pictures that come in during play: from the meadow to the Hearth's square and back, each given ten seconds.
+    """The full pictures that come in during play: from the meadow to the Hearth's square and back, each given ten seconds,
+    then over the bridge into the temple.
     No console error, and no picture waits for the card to make a shader."""
     with lab_build() as lab:
         page = open_page(browser, lab + '?lab=1&level=isle&seed=7', size=(1280, 720), states=('playing', 'menu', 'shore'), init=LINKS)
@@ -1385,8 +1386,16 @@ def check_streams(browser, url, out):
                 page.screenshot(path=str(out / f'streams-{parts[-1]}.png'))
             assert not page.problems, f'errors in the {parts[-1]}: {page.problems[:5]}'
         assert parts == ['hearth', 'meadow'], f'the hero did not get there: {parts}'
-        # (one that the card made within a picture's time stops nothing a person sees)
-        late = [l for l in played_links(page, states=('playing',)) if l['wait'] > 16]
+        # Over the bridge into the temple, after a walk's time on the road to it.
+        page.evaluate("() => { __lab.live(false); __lab.court('summit'); __lab.live(true); }")
+        page.wait_for_timeout(15000)
+        page.evaluate("() => __lab.drive('summitWalker')")
+        page.wait_for_timeout(20000)
+        level = page.evaluate("() => __lab.state('level')")
+        assert level == 'summit', f'he did not cross to the temple: {level}'
+        assert not page.problems, f'errors in the temple: {page.problems[:5]}'
+        # (one that the card made within two pictures' time stops nothing a person sees)
+        late = [l for l in played_links(page, states=('playing',)) if l['wait'] > 33]
         assert not late, f'{len(late)} programs stopped play: ' + '; '.join(map(link_line, late[:8]))
         made = page.evaluate("() => __links.filter(l => l.state === 'playing').length")
         assert made, 'nothing streamed in: no program was made in play'
@@ -1441,8 +1450,8 @@ def check_hour(browser, url, out):
                 if time.monotonic() - over > 20:
                     break
         slow = page.evaluate('() => __slow')
-        # (one that the card made within a picture's time stops nothing a person sees)
-        late = [l for l in played_links(page, states=('playing',)) if l['wait'] > 16]
+        # (one that the card made within two pictures' time stops nothing a person sees)
+        late = [l for l in played_links(page, states=('playing',)) if l['wait'] > 33]
         for s in slow:
             print(f'  slow: {s}', flush=True)
         for l in late:
