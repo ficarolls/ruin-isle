@@ -73,6 +73,8 @@ export function crossing(temple, files) {
   function batch(geometry, count, material = new THREE.MeshStandardMaterial()) {
     const mesh = new THREE.InstancedMesh(geometry, material, count);
     mesh.frustumCulled = false;
+    // Its colours stand from the start: with them it is another program than without.
+    mesh.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(count * 3), 3);
     temple.add(mesh);
     return mesh;
   }
@@ -81,12 +83,14 @@ export function crossing(temple, files) {
   const shine = batch(new THREE.IcosahedronGeometry(.5), 96, new THREE.MeshBasicMaterial());
   const rod = batch(new THREE.CylinderGeometry(.47, .5, 1, 9), 24);
   const batches = [stonework, round, shine, rod], company = new Map();
+  function enlist(name, clip, at, key = name) {
+    if (company.has(key)) return;
+    const actor = cast(files[name], name, clip, at);
+    temple.add(actor.group);
+    company.set(key, actor);
+  }
   function act(name, clip, at, x, y, z, yaw, scale = 1, key = name) {
-    if (!company.has(key)) {
-      const actor = cast(files[name], name, clip, at);
-      temple.add(actor.group);
-      company.set(key, actor);
-    }
+    enlist(name, clip, at, key);
     const actor = company.get(key);
     actor.pose(clip, at);
     const { group } = actor;
@@ -250,6 +254,17 @@ export function crossing(temple, files) {
   }
   return {
     draw,
+    /** Everyone who helps on the bridge, made one at a time and unseen: each used to be made in the picture that first
+     *  showed them. */
+    *enlist() {
+      for (const [name, clip, key] of [['antler', 'Roots'], ['watcher', 'TearColumn'], ['nib', 'Peek', 'door'], ['nib', 'Wave'],
+        ['listener', 'Beam'], ['dorn', 'Salute'], ['tide', 'BurstUp'], ['mirel', 'Point'], ['granny', 'Shoo'], ['pip', 'Run']]) {
+        if (!files[name] || company.has(key ?? name)) continue;
+        enlist(name, clip, .2, key);
+        company.get(key ?? name).group.visible = false;
+        yield;
+      }
+    },
     reset() { rescue = null; },
     event(e, run) {
       if (e.type === 'aid' && e.name === 'nib') rescue = { ...e, at: run.tick };

@@ -214,6 +214,36 @@ export function withSummit(base) {
       const path = glow(home, box, new THREE.MeshBasicMaterial({ color: 0xffcb56 }), -58, 2.95, -253, 4, .24, 1.4);
       const actors = duel(temple, files, teacher), bridge = crossing(temple, files);
       let supported = false, closest = Infinity;
+      // The temple's own light makes another program of everything that comes along: Tavi, his kit, the crowd. Drawn first
+      // on the step over the bridge they stopped the picture for a second and a half. So once the road to the bridge is
+      // open they are readied under that light, a few a picture, behind play.
+      let lit = null;
+      function readyTemple() {
+        const owner = kit.credits?.owner();
+        if (lit || !owner?.live || !kit.credits.parallel() || !root.parent) return;
+        const live = () => owner.live && kit.credits.owner() === owner && !mountain.visible;
+        const nextPicture = () => new Promise(resolve => requestAnimationFrame(() => setTimeout(resolve, 0)));
+        lit = ready(live, nextPicture).catch(error => console.warn('The temple was not readied:', error));
+      }
+      async function ready(live, nextPicture) {
+        for (const _ of bridge.enlist()) { await nextPicture(); if (!live()) return; }
+        const meshes = [];
+        (function collect(o) {
+          if (o === home || o === roof || o === evening.group) return;
+          if (o.geometry && o.material) meshes.push(o);
+          for (const child of o.children) if (child !== o.userData.shadowTwin) collect(child);
+        })(root.parent);
+        await kit.credits.warmUp(meshes, nextPicture, {
+          // (over the bridge already: what is not ready yet is made as it is drawn, as before)
+          get live() { return live(); }, batch: 3,
+          scene() {
+            const was = [mountain, home, temple, roof, evening.group].map(o => [o, o.visible]);
+            mountain.visible = temple.visible = true;
+            home.visible = roof.visible = evening.group.visible = false;
+            return () => { for (const [o, on] of was) o.visible = on; };
+          }
+        });
+      }
       const surface = (x, z) => land(x, z) ?? (supported ? topOf(span, x, z) : null);
       const refresh = run => {
         const lead = leadOf(run.story?.assists);
@@ -271,6 +301,7 @@ export function withSummit(base) {
           refresh(run);
           if (!mountain.visible) {
             update(run, frame);
+            if (frame.live && run.tale?.phase === 'bridge') readyTemple();
             village?.update(run, frame.live && home.visible);
             if (!evening.active) return showPlayer();
             if (player) {

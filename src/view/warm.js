@@ -37,6 +37,11 @@ const tick = () => new Promise(resolve => setTimeout(resolve, 10));
 // with the lights of that next picture. Never leave the foreground hidden
 // while waiting for a program, a texture or another frame.
 function portion(job, work) {
+  // `job.scene()` sets another place's picture (its lights key the programs) and returns what puts this one back.
+  if (job.scene) {
+    const back = job.scene();
+    try { return work(); } finally { back(); }
+  }
   const group = job.omit;
   if (!group) return work();
   const visible = group.visible;
