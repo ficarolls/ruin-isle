@@ -28,6 +28,7 @@ import { LEVELS, isIsle, isPrologue } from './levels/index.js';
 import { FLOOR, PLACES, height } from './levels/meadow/land.js';
 import { surfaceAt } from './view/stages/meadow/land.js';
 import { HOME, createFlow, next, playable } from './app/flow.js';
+import { makeDeadline } from './app/deadline.js';
 import { SAVE_KEY, readSave, commitSave, readResume, writeResume } from './app/save.js';
 import { DEFAULTS, clean, readSettings, writeSettings } from './app/settings.js';
 import { createScreens, pressSigns } from './app/screens.js';
@@ -615,16 +616,17 @@ async function loadStage(stage) {
     send({ type: 'load-failed' });
     lab?.failed?.('The 3D picture could not start.');
   };
-  // The deadline runs on the game clock, so a tab in the background does not run out of time.
+  // The deadline runs on the game clock, so a tab in the background does not run out of time, and counts from the last
+  // step forward: a slow line or a card that readies its programs for the first time is no fault.
   const limit = flow.state === 'water' ? 30000 : 45000;
-  loadDeadline = { at: clock.now() + limit, fail: () => {
+  const deadline = loadDeadline = makeDeadline(limit, clock.now(), () => {
     if (!active()) return;
     stalled = true;
     loading = false;
     metrics.trouble('load', { level: stage, late: true });
     send({ type: 'load-failed' });
     lab?.failed?.('The next place did not load in time.');
-  } };
+  });
   try {
     if (!view) {
       viewReady ??= createView(ui.world, rig, { quality, pace }).then(value => {
@@ -655,7 +657,7 @@ async function loadStage(stage) {
         if (speakers.length) sound.prepareSummit(speakers);
       }
     }
-    await view.load(stage, value => { if (active()) progress(value); });
+    await view.load(stage, value => { if (active()) { deadline.moved(value, clock.now()); progress(value); } });
     if (!active()) return;
     if (flow.stage !== stage) { loading = false; return; }
     loadedStage = stage;
