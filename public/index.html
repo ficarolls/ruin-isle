@@ -19,6 +19,8 @@
     <symbol id="i-blade" viewBox="0 0 64 64"><path d="m46 10 8-2-2 8-25 25-6-6ZM17 31l16 16M23 41 12 52"/></symbol>
     <symbol id="i-dash" viewBox="0 0 64 64"><path d="m22 14 18 18-18 18M38 14l18 18-18 18M6 24h10M4 34h12M8 44h8"/></symbol>
     <symbol id="i-jump" viewBox="0 0 64 64"><path d="M10 43C14 24 29 14 49 15M38 7l12 8-10 10M8 53h48"/></symbol>
+    <symbol id="i-dawn" viewBox="0 0 64 64"><path d="M41 32a9 9 0 1 1-18 0 9 9 0 1 1 18 0ZM32 5v11M32 48v11M5 32h11M48 32h11M42 22l6-6M22 22l-6-6M42 42l6 6M22 42l-6 6"/></symbol><symbol id="i-spear" viewBox="0 0 64 64"><path d="M11 53 39 25M35 13h16v16ZM18 40l6 6"/></symbol><symbol id="i-flame" viewBox="0 0 64 64"><path d="M32 57c-10 0-16-7-16-15 0-9 8-14 10-25 6 5 8 11 8 15 3-3 4-7 4-10 6 5 10 12 10 20 0 8-6 15-16 15Z"/></symbol><symbol id="i-hammer" viewBox="0 0 64 64"><path d="M13 14h26v13H13ZM39 20h11M26 27v29"/></symbol>
+    <symbol id="sign-spear" viewBox="0 0 64 64"><path d="M50 6 58 4 56 12 46 22 42 18ZM44 20 10 54M12 46l6 6"/></symbol>
     <symbol id="i-dawn" viewBox="0 0 64 64"><path d="M41 32a9 9 0 1 1-18 0 9 9 0 1 1 18 0ZM32 5v11M32 48v11M5 32h11M48 32h11M42 22l6-6M22 22l-6-6M42 42l6 6M22 42l-6 6"/></symbol><symbol id="i-spear" viewBox="0 0 64 64"><path d="M11 53 39 25M35 13h16v16ZM18 40l6 6"/></symbol><symbol id="i-flame" viewBox="0 0 64 64"><path d="M32 57c-10 0-16-7-16-15 0-9 8-14 10-25 6 5 8 11 8 15 3-3 4-7 4-10 6 5 10 12 10 20 0 8-6 15-16 15Z"/></symbol><symbol id="i-hammer" viewBox="0 0 64 64"><path d="M13 14h26v13H13ZM39 20h11M26 27v29"/></symbol><symbol id="i-w-sword" viewBox="0 0 64 64"><path fill="currentColor" d="M56 8 53 20 28 45 19 36 44 11Z"/><path d="M13 33l18 18M23 41 11 53"/><circle fill="currentColor" cx="9" cy="55" r="3.5"/></symbol><symbol id="i-w-spear" viewBox="0 0 64 64"><path d="M8 56 38 26M31 27l6 6"/><path fill="currentColor" d="M57 7c-2 9-7 18-14 24l-10-10c6-7 15-12 24-14Z"/></symbol><symbol id="i-w-hammer" viewBox="0 0 64 64"><path d="M36 28 9 55"/><path fill="currentColor" d="M34.5 5.5 56.5 27.5 46.5 37.5 24.5 15.5Z"/></symbol>
     <symbol id="i-stick" viewBox="0 0 64 64"><path d="M38 32a6 6 0 1 1-12 0 6 6 0 1 1 12 0ZM32 10a22 22 0 1 0 0 44M46 22l12 10-12 10M40 32h18"/></symbol>
     <symbol id="i-near" viewBox="0 0 64 64"><path d="M24 14 12 32l12 18M40 14l12 18-12 18M32 26v12"/></symbol>
@@ -55,7 +57,7 @@
       <!-- The weapon in hand and the two others with their keys (src/app/weapons.js, keeper-weapons). -->
       <div id="weapons" hidden></div>
       <button id="pause" type="button" aria-label="Pause"><svg aria-hidden="true"><use href="#i-pause"/></svg></button>
-      <div id="boss" hidden><span id="boss-name">The Warden</span><div class="track"><i id="boss-chip"></i><i id="boss-fill"></i></div></div>
+      <div id="boss" hidden><span id="boss-name">The Warden</span><div class="track"><i id="boss-chip"></i><i id="boss-fill"></i><b class="notch" style="left: 33.3%"></b><b class="notch" style="left: 66.7%"></b></div></div>
       <p id="hint" class="hint" hidden></p>
     <p id="begin" hidden></p>
       <button id="strike" class="thumb" type="button" aria-label="Strike"><svg aria-hidden="true"><use href="#i-blade"/></svg></button>
@@ -64,8 +66,13 @@
       <button id="power" class="thumb" type="button" aria-label="Dawn" hidden><svg class="ring" viewBox="0 0 40 40" aria-hidden="true"><circle cx="20" cy="20" r="18" pathLength="1"/><circle cx="20" cy="20" r="18" pathLength="1"/></svg><svg aria-hidden="true"><use href="#i-dawn"/></svg><kbd data-for="keys" aria-hidden="true">F</kbd><kbd data-for="pad" aria-hidden="true">RB</kbd><span aria-hidden="true">Dawn</span></button>
       <p id="throw-hint" hidden><svg aria-hidden="true"><use href="#i-spear"/></svg><span data-for="keys" aria-hidden="true">Hold</span><kbd data-for="pad" aria-hidden="true">X</kbd><span data-for="pad" aria-hidden="true">hold</span><span class="away">Hold strike to throw the spear</span></p>
     </div>
-    <p id="caption" aria-live="polite"><span id="caption-who"></span><span id="caption-said"></span></p>
+    <p id="caption" aria-live="polite"><span id="caption-face" aria-hidden="true"><img id="caption-mood" alt="" decoding="async"></span><span id="caption-who"></span><span id="caption-said"></span></p>
     <p id="label" hidden>Strike to turn</p>
+    <p id="summit-prompt" role="status" hidden></p>
+    <p id="flight-title" aria-hidden="true" translate="no" hidden>Ruin Isle</p>
+    <!-- Words for the author to read (isle-meadow): the end of what can be played for now. -->
+
+    <figure id="fall-card" hidden aria-hidden="true"><div class="art"><img id="fall-art" alt="" decoding="async"></div><figcaption><b id="fall-name"></b><span id="fall-line"></span></figcaption></figure>
     <p id="sound-hint" class="hint" role="status" hidden>Press a key or tap for sound</p>
     <button id="skip" class="pill" type="button" hidden aria-describedby="skip-how">
       <svg class="ring" viewBox="0 0 36 36" aria-hidden="true"><circle cx="18" cy="18" r="15"/><circle id="skip-fill" cx="18" cy="18" r="15" pathLength="1"/></svg>
@@ -103,6 +110,7 @@
     <section id="confirm" class="cover" role="alertdialog" aria-modal="true" aria-labelledby="confirm-title" aria-describedby="confirm-text" hidden>
       <h2 id="confirm-title">Start a new game?</h2>
       <p id="confirm-text">The night of the temple plays again, and the island forgets what you found.</p>
+      <p id="confirm-isle" hidden>The island forgets every fire, every power and every page of the book.</p>
       <div class="list">
         <button id="confirm-no" type="button">Keep my game</button>
         <button id="confirm-yes" type="button">Start a new game</button>
@@ -113,7 +121,7 @@
       <h2 id="credits-title">Credits</h2>
       <dl class="credits">
         <div><dt>Hero and raider</dt><dd>KayKit character packs by Kay Lousberg, CC0</dd></div>
-        <div><dt>Typefaces</dt><dd>Almendra by Ana Sanfelippo, Alegreya Sans by Huerta Tipográfica, SIL Open Font License</dd></div>
+        <div><dt>Typefaces</dt><dd>Almendra by Ana Sanfelippo, Alegreya Sans by Huerta Tipográfica, Caveat by Pablo Impallari, SIL Open Font License</dd></div>
         <div><dt>3D engine</dt><dd>three.js, MIT</dd></div>
         <div><dt>Recorded sounds</dt><dd>Kenney and Freesound libraries, CC0, listed in CREDITS.md</dd></div>
         <div><dt>Everything else</dt><dd>made for this game: the island, the temple, the music and the other sounds</dd></div>
@@ -132,6 +140,10 @@
           <label><input type="radio" name="picture" value="auto"><span>Auto</span></label>
           <label><input type="radio" name="picture" value="sharp"><span>Sharp</span></label>
           <label><input type="radio" name="picture" value="smooth"><span>Smooth</span></label>
+        </fieldset>
+        <fieldset class="field choice" id="flick-field" hidden><legend>Flick talks</legend>
+          <label><input type="radio" name="flick" value="often"><span>Often</span></label>
+          <label><input type="radio" name="flick" value="rarely"><span>Rarely</span></label>
         </fieldset>
         <fieldset class="field choice"><legend>Statistics</legend>
           <label><input type="radio" name="stats" value="on"><span>On</span></label>
@@ -162,10 +174,36 @@
         <button id="to-moves" type="button" hidden>Moves<kbd data-for="keys" aria-hidden="true">M</kbd><kbd data-for="pad" aria-hidden="true">Y</kbd></button>
         <button id="to-settings" type="button">Settings</button>
         <button id="skip-intro" type="button">Skip intro</button>
+        <button id="to-map" type="button" hidden>Map</button>
+        <button id="to-book" type="button" hidden>Book of Falls</button>
+        <button id="to-new" type="button" hidden>New Game</button>
         <button id="to-menu" type="button">Main Menu</button>
       </div>
     </section>
 
+    <section id="book" class="journal" role="dialog" aria-modal="true" aria-labelledby="book-title" hidden>
+      <div class="spread">
+        <article class="page left" id="book-page">
+          <div class="art"><img id="book-art" alt="" decoding="async"></div>
+          <h2 id="book-name"></h2>
+          <p id="book-line"></p>
+        </article>
+        <div class="page right">
+          <h2 id="book-title" class="away">Book of Falls</h2>
+          <p id="book-count" class="count"></p>
+          <div id="book-grid" class="grid"></div>
+          <div class="sheets"><button id="sheet-prev" type="button" aria-label="Pages before">‹</button><span id="book-sheet"></span><button id="sheet-next" type="button" aria-label="Pages after">›</button></div>
+        </div>
+      </div>
+      <div class="turn"><button id="book-prev" type="button">‹ This fall</button><button id="book-next" type="button">All falls ›</button></div>
+      <div class="list"><button class="back" type="button">Back</button></div>
+    </section>
+    <section id="map" class="journal" role="dialog" aria-modal="true" aria-labelledby="map-title" hidden>
+      <h2 id="map-title" class="away">Map</h2>
+      <div class="sheet"><canvas id="map-art" aria-describedby="map-words"></canvas></div>
+      <p id="map-words" class="away"></p>
+      <div class="list"><button class="back" type="button">Back</button></div>
+    </section>
     <section id="result" role="dialog" aria-modal="true" aria-labelledby="result-title" hidden>
       <h2 id="result-title">One fire of four.<br>The temple waits.</h2>
       <dl id="facts"></dl>

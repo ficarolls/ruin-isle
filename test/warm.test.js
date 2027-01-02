@@ -71,6 +71,19 @@ test('a warm-up draws the hidden meshes in the scene target and puts back what i
   for (const mesh of meshes) assert.equal(mesh.layers.mask, 1);
 });
 
+test('a body\'s shadow twin that came after the list was taken is drawn with it, and goes back to its own layer', async () => {
+  const { scene, eye, meshes } = place(1), renderer = fakeRenderer(), body = meshes[0];
+  // As view/shadows.js leaves it: the twin a child of the body on the shadow layer alone, the body no longer casting.
+  const twin = new THREE.Mesh(body.geometry, body.material);
+  twin.layers.set(5);
+  body.add(twin);
+  Object.assign(body.userData, { shadowTwin: twin });
+  body.castShadow = false;
+  assert.equal(await makeWarmUp({ renderer, scene, eye, target: () => ({}), wait: async () => {} })(meshes, async () => {}, { live: true, uploaded: new Set() }), true);
+  assert.ok(renderer.drawn.includes(twin), 'the twin is drawn in the warm-up');
+  assert.equal(twin.layers.mask, 1 << 5, 'the twin is back on the shadow layer alone');
+});
+
 test('a part shown by play during a pause of the warm-up stays shown', async () => {
   const { scene, eye, parent, meshes } = place(40), renderer = fakeRenderer();
   const warmUp = makeWarmUp({ renderer, scene, eye, target: () => null, wait: async () => {} });
@@ -159,3 +172,64 @@ test('behind play a big picture is uploaded on its own, between two pauses', asy
   const at = order.indexOf(1024);
   assert.deepEqual(order.slice(at - 1, at + 2), ['settle', 1024, 'settle']);
 });
+
+for (const failure of [null, 'compile', 'dry', 'draw']) {
+  test('title lights and target restored after ' + (failure ?? 'each portion'), async () => {
+    const { scene, eye, parent, meshes, light } = place(2);
+    const omit = new THREE.Group(), renderer = fakeRenderer(), target = {}, old = {};
+    omit.add(new THREE.PointLight(), new THREE.HemisphereLight(), new THREE.DirectionalLight());
+    scene.add(omit);
+    renderer.setRenderTarget(old, 2, 1);
+    const { render, compile, renderBufferDirect } = renderer;
+    const check = () => {
+      assert.ok(!parent.visible && renderer.target === old && renderer.face === 2 && renderer.level === 1);
+      assert.ok(renderer.renderBufferDirect === renderBufferDirect);
+      for (const o of [eye, light, ...meshes, ...omit.children]) assert.equal(o.layers.mask, 1);
+    };
+    function inspect(at) {
+      const seen = [];
+      scene.traverseVisible(o => { if (o.isLight) seen.push(o); });
+      assert.ok(seen.length === 1 && seen[0] === light && renderer.target === target);
+      if (at === failure) throw Error(at);
+    }
+    renderer.compile = o => { inspect('compile'); return compile(o); };
+    renderer.render = (...args) => {
+      inspect(renderer.renderBufferDirect === renderBufferDirect ? 'draw' : 'dry');
+      render(...args);
+    };
+    const warm = makeWarmUp({ renderer, scene, eye, target: () => target });
+    for (const visible of [true, false]) {
+      omit.visible = visible;
+      const restore = () => { check(); assert.equal(omit.visible, visible); };
+      const work = warm(meshes, restore, { live: true, omit, batch: 1 });
+      if (failure) await assert.rejects(work, new RegExp(failure));
+      else assert.equal(await work, true);
+      restore();
+    }
+  });
+}
+
+for (const at of ['compile', 'link', 'texture', 'dry', 'draw']) {
+  test('title owner lost during ' + at + ' leaves no late renderer calls', async () => {
+    const { scene, eye, meshes, parent } = place(2), omit = new THREE.Group();
+    scene.add(omit);
+    const renderer = fakeRenderer({ programFor: () => program(at === 'link' ? 1 : 0) });
+    const direct = renderer.renderBufferDirect, job = { live: true, omit, batch: 1 };
+    meshes[0].material.map = new THREE.Texture({ width: 1024, height: 1024 });
+    let count;
+    function cancel() {
+      job.live = false;
+      assert.ok(omit.visible && !parent.visible && eye.layers.mask === 1);
+      assert.ok(renderer.renderBufferDirect === direct && renderer.target === null);
+      count = renderer.calls.length;
+      parent.removeFromParent();
+    }
+    const warm = makeWarmUp({ renderer, scene, eye, target: () => null, wait: cancel });
+    const result = await warm(meshes, () => {
+      const draws = renderer.calls.filter(c => c === 'render').length;
+      if (at === 'compile' || (at === 'dry' && draws === 1) || (at === 'draw' && draws === 3)) cancel();
+    }, job, undefined, () => { if (at === 'texture') cancel(); });
+    assert.equal(result, false);
+    assert.equal(renderer.calls.length, count);
+  });
+}

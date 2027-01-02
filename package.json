@@ -4,22 +4,25 @@
   "type": "module",
   "scripts": {
     "test": "node --test",
-    "fights": "node tools/fights.mjs",
+    "fights": "node tools/fights.mjs && node tools/fights.mjs --order meadow,hearth --seeds 2 && node tools/wreck.mjs --seeds 10 && node tools/hunt.mjs --seeds 4",
     "build": "node build.mjs",
     "serve": "node serve.mjs",
     "smoke": "uv run --no-project --with playwright==1.66.0 python tools/smoke.py",
     "listen": "uv run --no-project --with playwright==1.66.0 python tools/listen.py",
     "bench": "uv run --no-project --with playwright==1.66.0 python tools/bench.py",
     "metrics": "uv run --no-project --with playwright==1.66.0 python tools/metrics.py",
+    "views": "node build.mjs --lab && uv run --no-project --with playwright==1.66.0 python tools/views.py",
     "play": "uv run tools/play.py"
   },
   "dependencies": {
+    "meshoptimizer": "1.3.0",
     "posthog-js": "1.467.3",
     "three": "^0.187.0"
   },
   "devDependencies": {
     "@fontsource/alegreya-sans": "^5.3.1",
     "@fontsource/almendra": "^5.3.1",
+    "@fontsource/caveat": "^5.3.1",
     "esbuild": "^0.28.2"
   }
 }

@@ -33,6 +33,26 @@ export function byDeadline(promise, ms, late = () => {}) {
 
 const tick = () => new Promise(resolve => setTimeout(resolve, 10));
 
+// Some meshes first appear after a lit foreground has left. Compile and draw
+// with the lights of that next picture. Never leave the foreground hidden
+// while waiting for a program, a texture or another frame.
+function portion(job, work) {
+  // `job.scene()` sets another place's picture (its lights key the programs) and returns what puts this one back.
+  if (job.scene) {
+    const back = job.scene();
+    try { return work(); } finally { back(); }
+  }
+  const group = job.omit;
+  if (!group) return work();
+  const visible = group.visible;
+  try {
+    group.visible = false;
+    return work();
+  } finally {
+    group.visible = visible;
+  }
+}
+
 /**
  * `warmUp(meshes, breathe, job, report)`: every program the meshes need (the scene pass into `target()`, which keys
  * programs on its colour space and tone, and the sun's depth pass) is compiled in parallel and waited for, program by
@@ -67,10 +87,15 @@ export function makeWarmUp({ renderer, scene, eye, target, wait = tick }) {
   // scene target bound; all of it back as found afterwards, also when three throws.
   function drawBatch(list, render) {
     const target0 = renderer.getRenderTarget(), face = renderer.getActiveCubeFace(), level = renderer.getActiveMipmapLevel();
-    const eyeMask = eye.layers.mask, lights = [], shown = [], saved = [], counts = new Map();
+    const eyeMask = eye.layers.mask, lights = [], shown = [], saved = [], counts = new Map(), shadowEyes = [];
     try {
       scene.traverse(o => { if (o.isLight) { lights.push([o, o.layers.mask]); o.layers.enable(WARM); } });
-      for (const mesh of list) {
+      // A shadow camera that sees a layer of its own (the isle's lighter shadow bodies, view/twins.js) is tested by its
+      // own layers, not the eye's: for the warm-up it too sees only the batch.
+      for (const [o] of lights) if (o.shadow?.camera) { shadowEyes.push([o.shadow.camera.layers, o.shadow.camera.layers.mask]); o.shadow.camera.layers.set(WARM); }
+      // A body's lighter shadow twin (view/shadows.js) is drawn with it: it may have come after the list was taken, and
+      // then the body casts no shadow of its own and the twin's depth program would first be made in play.
+      for (const mesh of list.flatMap(m => m.userData?.shadowTwin?.isMesh ? [m, m.userData.shadowTwin] : [m])) {
         for (let o = mesh; o && o !== scene; o = o.parent) if (!o.visible) { o.visible = true; shown.push(o); }
         const g = mesh.geometry;
         saved.push([mesh, mesh.layers.mask, mesh.frustumCulled, mesh.count]);
@@ -96,6 +121,7 @@ export function makeWarmUp({ renderer, scene, eye, target, wait = tick }) {
       }
       for (const o of shown) o.visible = false;
       for (const [o, mask] of lights) o.layers.mask = mask;
+      for (const [layers, mask] of shadowEyes) layers.mask = mask;
       eye.layers.mask = eyeMask;
       renderer.setRenderTarget(target0, face, level);
       // The sun's map now holds one batch: the next picture draws it whole, also when the shadow is held still.
@@ -150,15 +176,17 @@ export function makeWarmUp({ renderer, scene, eye, target, wait = tick }) {
 
   /** `settle` waits after each big upload (behind play: till the next picture); the loading picture needs none. */
   return Object.assign(async function warmUp(meshes, breathe, job, report = () => {}, settle = breathe) {
+    if (!job.live) return false;
     const programs = new Set();
+    const compileCount = job.batch ?? 12, drawCount = job.batch ?? 16;
     for (const mesh of meshes) if (mesh.skeleton && !mesh.skeleton.boneTexture) mesh.skeleton.computeBoneTexture();
     // The scene pass's programs, made at once inside the call: the target counts only for it.
-    for (let i = 0; i < meshes.length; i += 12) {
+    for (let i = 0; i < meshes.length; i += compileCount) {
       if (!job.live) return false;
-      compileBatch(meshes.slice(i, i + 12), programs);
+      portion(job, () => compileBatch(meshes.slice(i, i + compileCount), programs));
       await breathe();
     }
-    if (!await finished(programs, job)) return false;
+    if (!await finished(programs, job) || !job.live) return false;
     report(.86);
     for (const texture of texturesOf(meshes)) {
       if (!job.live) return false;
@@ -186,15 +214,15 @@ export function makeWarmUp({ renderer, scene, eye, target, wait = tick }) {
       }
     }
     for (const dry of [true, false]) {
-      for (let i = 0; i < meshes.length; i += 16) {
+      for (let i = 0; i < meshes.length; i += drawCount) {
         if (!job.live) return false;
         if (dry) renderer.renderBufferDirect = ready;
         try {
-          drawBatch(meshes.slice(i, i + 16), () => renderer.render(scene, eye));
+          portion(job, () => drawBatch(meshes.slice(i, i + drawCount), () => renderer.render(scene, eye)));
         } finally {
           renderer.renderBufferDirect = direct;
         }
-        if (!dry) report(.90 + .06 * Math.min(1, (i + 16) / meshes.length));
+        if (!dry) report(.90 + .06 * Math.min(1, (i + drawCount) / meshes.length));
         await breathe();
       }
       if (!await finished(programs, job)) return false;

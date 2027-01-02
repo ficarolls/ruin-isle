@@ -14,5 +14,6 @@
 //   from the run's beats, written into rig.shot; sea (height) and floor (x, z) for effects over a hole
 import * as meadow from './meadow/index.js';
 import * as vigil from './vigil/index.js';
+import { isle, yard } from './isle/index.js';
 
-export const STAGES = { meadow, vigil };
+export const STAGES = { meadow, vigil, isle, yard };

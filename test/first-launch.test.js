@@ -26,8 +26,9 @@ test('the first launch loads less than 6.35 MB of models and sounds', async () =
     return format && belongs(file.slice(0, -format.length), FIRST) ? [`sound/${file}`] : [];
   });
   // music.js primes the first piece of the upcoming tracks on the player's first press.
+  // The giving's layers are no loop: the summit loads them itself (src/sound/layers.js).
   const tracks = await readdir(publicFile('music/'), { withFileTypes: true });
-  const music = primeTracks(tracks.filter(track => track.isDirectory()).map(track => track.name), FIRST).map(name => `music/${name}/0.ogg`);
+  const music = primeTracks(tracks.filter(track => track.isDirectory() && track.name !== 'giving').map(track => track.name), FIRST).map(name => `music/${name}/0.ogg`);
   const modelBytes = await bytes(first), soundBytes = await bytes([...sounds, ...music]);
   assert.ok(modelBytes + soundBytes < 6.35e6, `${modelBytes} bytes of models and pictures + ${soundBytes} bytes of recorded audio`);
 });

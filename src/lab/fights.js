@@ -2,18 +2,30 @@ import { addEnemy, touches } from '../enemies.js';
 import { PLACES } from '../levels/meadow/land.js';
 import { BRIDGE, SQUARE, COURT } from '../levels/vigil/land.js';
 import { LEVELS } from '../levels/index.js';
+import { keepIsle } from '../story.js';
+import { king as summitKing } from '../levels/summit/king.js';
+import { teacher } from '../levels/summit/teacher.js';
 import { choose, createRun, step } from '../sim.js';
 import { TUNING } from '../tuning.js';
 import { picksWeapon } from '../arsenal.js';
 import { BOTS, newMemory, travel } from './bots.js';
 import { createInspector } from './inspect.js';
+import { ARTS, heartsOf } from '../arsenal.js';
+import { SPAWNS } from '../levels/isle/meadow/script.js';
+import { GROUPS as CAVE_GROUPS } from '../levels/isle/cave/script.js';
+import { GROUPS } from '../levels/isle/forest/script.js';
+import { GROUPS as SHORE_GROUPS } from '../levels/isle/shore/script.js';
+import { ring as ringTide } from '../levels/isle/shore/tide.js';
+import { enterTide } from './tide.js';
+import { addGuardian, woken } from '../guardian.js';
+import './trial.js';
 
 const FIGHT_LIMIT = 42 * 60;
 const LEVEL_LIMIT = 6 * 60 * 60, PROLOGUE_LIMIT = 7 * 60 * 60;
 
 function placeHero(run, x, z) {
   const y = LEVELS[run.level].height(x, z);
-  Object.assign(run.hero, { x, z, y, px: x, pz: z, py: y, fx: -1, fz: 0, safe: { x, z }, dashSafe: { x, z } });
+  Object.assign(run.hero, { x, z, y, px: x, pz: z, py: y, fx: -1, fz: 0, safe: { x, z, y, support: 0 }, dashSafe: { x, z } });
 }
 
 function solo(type, options, { x = 0, z = 55, gap = 1.8, move, wall = false } = {}) {
@@ -125,7 +137,330 @@ function shadow(move, standalone = false) {
     limit: 120 * 60, ...(move ? { seen: [`shadow:${move}`] } : {}) };
 }
 
+/** Tavi's sets of powers after the meadow: the spear and any of the other three. */
+export const POWER_SETS = [[], ['flame'], ['hammer'], ['dawn'], ['flame', 'hammer'], ['flame', 'dawn'], ['hammer', 'dawn'], ['flame', 'hammer', 'dawn']]
+  .map(rest => ['spear', ...rest]);
+
+/** Where the trial is fought in the isle's yard: open ground between the decks, the tower and the ravine. */
+export const TRIAL_SPOT = { hero: { x: -10, z: 0 }, guardian: { x: -10, z: -7 } };
+
+/**
+ * The plain test guardian in the yard with one set of powers: one fire a power, the arts of as many memories.
+ * Fought to its real end: it wakes, or the hero goes down. No 42 s cut.
+ */
+function trial(powers, wide = false) {
+  return { setup(options) {
+    const run = createRun({ ...options, level: 'yard' });
+    placeHero(run, TRIAL_SPOT.hero.x, TRIAL_SPOT.hero.z);
+    Object.assign(run.hero, { fx: 0, fz: -1 });
+    for (const name of powers) run.powers[name] = true;
+    run.lit = ['meadow', 'forest', 'cave', 'shore'].slice(0, powers.length);
+    ARTS.forEach((art, i) => { run.arts[art] = run.lit.length > i; });
+    run.hero.maxHearts = run.hero.hearts = 5 + run.lit.length;
+    run.story.trial = addGuardian(run, 'trial', { ...TRIAL_SPOT.guardian, y: run.hero.y }, []).id;
+    return run;
+  }, win: run => run.enemies.some(e => e.id === run.story.trial && woken(e)), limit: 6 * 60 * 60, guardian: true,
+  // The other sets are the wide run's (`npm run fights`); the small set of the tests plays the trial with the spear alone.
+  ...wide ? { wide: true, seen: [] } : { seen: ['guardian:fist', 'guardian:sweep', 'guardian:hop', 'guardian:stones', 'guardian:rush', 'guardian:quake'] } };
+}
+
+/**
+ * The isle's meadow (isle-meadow): its foes in the court, alone and in its two waves, and the Stone Watcher, fought
+ * on the real land with the spear. The part's story stands at its end, so nothing of it moves on meanwhile.
+ */
+function meadowRun(options, at = { x: 0, z: -14 }) {
+  const run = createRun({ ...options, level: 'isle' });
+  run.enemies = [];
+  run.stepName = 'free';
+  for (const c of LEVELS.isle.colliders) if (c.gate && c.gate !== 'breach') run.gates[c.gate] = 'open';
+  const y = LEVELS.isle.floor(at.x, at.z, 99, run)?.y ?? 1.6;
+  Object.assign(run.hero, { x: at.x, z: at.z, y, px: at.x, pz: at.z, py: y, top: y, fx: 0, fz: -1, safe: { x: at.x, z: at.z, y, support: 0 }, dashSafe: { x: at.x, z: at.z } });
+  run.powers.spear = true;
+  return run;
+}
+const MEADOW_FOES = { blot: ['bite', 'slam'], slasher: ['slash', 'bash'], tusk: ['gore', 'charge'] };
+function meadowFoe(type, count = 1) {
+  return { setup(options) {
+    const run = meadowRun(options);
+    for (let i = 0; i < count; i++) addEnemy(run, type, { x: (i - (count - 1) / 2) * 2.4, z: -21, y: 1.6 }, 'move', []);
+    return run;
+  }, win: cleared, limit: 60 * 60, crowd: true, seen: [] };
+}
+function meadowWave(roster) {
+  return { setup(options) {
+    const run = meadowRun(options);
+    roster.forEach((type, i) => addEnemy(run, type, { ...SPAWNS[i], y: 1.6 }, 'spawn', []));
+    return run;
+  }, win: cleared, limit: 90 * 60, crowd: true, seen: [...new Set(roster)].flatMap(type => MEADOW_FOES[type].map(move => `${type}:${move}`)).filter(m => m !== 'blot:bite') };
+}
+/** The Watcher, as the court gives him: the spear drawn, the columns standing, he rises; fought to his waking. */
+function watcherFight(powers = ['spear']) {
+  return { setup(options) {
+    const run = meadowRun(options, { x: 0, z: -16 });
+    for (const name of powers) run.powers[name] = true;
+    run.stepName = 'watcher';
+    LEVELS.isle.setup(run, 'watcher', []);
+    return run;
+  }, win: run => run.enemies.some(e => e.id === run.story.watcher && woken(e)), limit: 8 * 60 * 60, guardian: true,
+  seen: ['guardian:fist', 'guardian:sweep', 'guardian:stones', 'guardian:club', 'guardian:smash', 'guardian:quake'] };
+}
+/** One blow of the meadow's foes, made to come: the foe close at hand (the bite) or the Watcher far in his last part. */
+function meadowBlow(name) {
+  if (name === 'bite') return { setup(options) {
+    const run = meadowRun(options);
+    addEnemy(run, 'blot', { x: 0, z: -15.1, y: 1.6 }, 'move', []);
+    return run;
+  }, win: cleared, limit: 30 * 60, crowd: true, seen: ['blot:bite'] };
+  return { setup(options) {
+    const run = watcherFight().setup(options), e = run.enemies.find(foe => foe.guard === 'watcher');
+    // In his last part, with the hero across the court: he charges.
+    Object.assign(e, { part: 2, club: true, hp: e.maxHp / 3 - 1, x: 0, z: -30 });
+    Object.assign(run.hero, { x: 0, z: -6, px: 0, pz: -6 });
+    return run;
+  }, win: (run, events) => events.some(e => e.type === 'strike' && e.move === 'charge'), limit: 30 * 60, seen: ['guardian:charge'] };
+}
+
+/**
+ * The cave (isle-cave): its blind foes in their groups, on the real land, as its script wakes them by the count of
+ * fires lit before it (1: the cave second, 2: third, 3: fourth). They hear the hero's blows and come to where they
+ * heard them; ringers hang out of reach until they dive. The spear alone, the hammer won in the crater.
+ */
+const CAVE_BEFORE = [null, ['meadow'], ['meadow', 'forest'], ['meadow', 'forest', 'shore']];
+const CAVE_ROOMS = { gallery: { x: 156, z: -214, fx: 0, fz: -1 }, shore: { x: 146, z: -259, fx: 1, fz: 0 }, ante: { x: 136, z: -292, fx: 0, fz: -1 } };
+// A lone digger hears either a noise at the seal (far enough to burrow) or a few steps in (close enough to walk).
+// With two diggers the farther one already burrows from the usual start.
+const AT_SEAL = { x: 138, z: -290.5, fx: 0, fz: -1 };
+const CAVE_FOES = { ringer: ['dive', 'cry'], digger: ['swipe', 'slam', 'rise'] };
+/** The Listener, the cave second (`fires` 1) or later: the hero steps into her hall, the door shuts behind him, she
+ *  wakes on her far ring. `listener-1` is her first part alone (won at its border), `listener` the whole fight. */
+const LISTENER_MOVES = ['guardian:snap', 'guardian:sweep', 'guardian:charge'];
+function listenerFight(upTo) {
+  return { setup(options) {
+    const run = caveGroup('ante', 1).setup(options);
+    run.story.groups.ante.state = 'cleared';
+    run.enemies = [];
+    const at = { x: 134, z: -305.5 }, y = LEVELS.isle.land(at.x, at.z);
+    Object.assign(run.hero, { x: at.x, z: at.z, y, px: at.x, pz: at.z, py: y, top: y, fx: -.5, fz: -.87, safe: { x: at.x, z: at.z, y, support: 0 } });
+    step(run, {});
+    return run;
+  }, win: run => run.enemies.some(e => e.guard === 'listener' && (upTo === 1 ? e.part >= 1 : woken(e))),
+  limit: (upTo === 1 ? 4 : 10) * 60 * 60, guardian: true, seen: upTo === 1 ? LISTENER_MOVES : [...LISTENER_MOVES, 'guardian:beam', 'guardian:shards'], ...upTo === 1 ? {} : { wide: true } };
+}
+function caveGroup(group, fires) {
+  return { setup(options) {
+    const run = createRun({ ...options, level: 'isle' });
+    run.tale.phase = 'isle';
+    run.lit = [...CAVE_BEFORE[fires]];
+    ARTS.forEach((art, i) => { run.arts[art] = run.lit.length > i; });
+    LEVELS.isle.goTo(run, 'cave', []);
+    run.enemies = [];
+    run.powers.spear = run.powers.hammer = true;
+    if (fires > 1) run.powers.flame = true;
+    if (fires > 2) run.powers.dawn = true;
+    run.story.hammer = 'taken';
+    run.gates.seal = true;
+    Object.assign(run.story.seal, { open: true });
+    // The other groups are gone: only this one wakes, when the hero stands in its room.
+    for (const name of Object.keys(run.story.groups)) if (name !== group) run.story.groups[name].state = 'cleared';
+    const at = group === 'ante' && fires < 3 && run.seed % 2 ? AT_SEAL : CAVE_ROOMS[group];
+    const y = LEVELS.isle.land(at.x, at.z);
+    Object.assign(run.hero, { x: at.x, z: at.z, y, px: at.x, pz: at.z, py: y, top: y, fx: at.fx, fz: at.fz, safe: { x: at.x, z: at.z, y, support: 0 } });
+    // The group wakes in its first tick; the bots do not creep: the fight begins as the hero's loud entry wakes it.
+    step(run, {});
+    run.story.ears.noise.push({ id: 0, x: at.x, z: at.z, y, r: 30, by: 'hero', room: CAVE_GROUPS[group].room, tick: run.tick });
+    return run;
+  // Won when the group is cleared, or when the hero, alive, has made them lose him: every one left back on its roost or
+  // under its floor waiting, 10 s or more into the fight (the blind do not hunt what they cannot hear).
+  }, win: run => run.story.groups?.[group]?.state === 'cleared' || run.tick > 600 && run.hero.hearts > 0 &&
+    run.enemies.filter(e => e.hp > 0).every(e => e.state === 'roost' || e.state === 'lurk'), limit: 120 * 60, crowd: true,
+  // Played by `npm run fights`, not by the tests' small set (their minutes of bots belong to the wide run).
+  wide: true,
+  seen: [...new Set(CAVE_GROUPS[group].roster[fires - 1])].filter(t => t !== 'soldier').flatMap(t => CAVE_FOES[t].map(m => `${t}:${m}`)) };
+}
+
+/**
+ * The forest (isle-forest): Old Antler from his rise, the hero on his back with the four torches lit, fought to his
+ * waking; and the forest's foes in their groups, on the real land. The spear alone, or the spear and the flame.
+ */
+function forestRun(options, powers = ['spear'], lit = ['meadow']) {
+  const run = createRun({ ...options, level: 'isle' });
+  run.tale.phase = 'isle';
+  // The fires before the forest, and what they gave: one more heart and a longer sword each, the art of each memory.
+  run.lit = [...lit];
+  ARTS.forEach((art, i) => { run.arts[art] = run.lit.length > i; });
+  LEVELS.isle.goTo(run, 'forest', []);
+  run.enemies = [];
+  for (const name of powers) run.powers[name] = true;
+  run.hero.maxHearts = run.hero.hearts = heartsOf(run);
+  return run;
+}
+/** Old Antler as the second place (one fire lit before), or the fourth (`lit` three: the meadow, the cave, the shore). */
+const ANTLER_MOVES = ['guardian:shiver', 'guardian:rake', 'guardian:buck', 'guardian:spores', 'guardian:stomp', 'guardian:gore',
+  'guardian:sweep', 'guardian:charge', 'guardian:roots', 'guardian:lap', 'guardian:trample', 'guardian:flare'];
+function antlerFight(powers = ['spear'], lit = ['meadow']) {
+  return { setup(options) {
+    const run = forestRun(options, powers, lit), s = run.story, p = s.board.pose;
+    s.ring = true;
+    s.flame = 'taken';
+    s.torches = [true, true, true, true];
+    const x = p.x - Math.cos(p.yaw) * 4, z = p.z - Math.sin(p.yaw) * 4, y = LEVELS.isle.floor(x, z, p.y + 1, run).y;
+    Object.assign(run.hero, { x, z, y, px: x, pz: z, py: y, top: y, on: 'antler', air: 0, vy: 0, fx: Math.cos(p.yaw), fz: Math.sin(p.yaw) });
+    return run;
+  // The tests' small set plays the spear alone, one seed, careful and masher (a careful fight is two minutes of play);
+  // the other sets are the wide run's (`npm run fights`).
+  }, win: run => run.enemies.some(e => e.guard === 'antler' && woken(e)), limit: 10 * 60 * 60, guardian: true,
+  // Its one seed does not bring all twelve moves; the wide run's hundred see every one.
+  ...lit.length > 1 || powers.length > 1 ? { wide: true } : { small: { seeds: [1], bots: ['careful', 'masher'],
+    seen: ANTLER_MOVES.filter(m => !['guardian:shiver', 'guardian:buck', 'guardian:charge'].includes(m)) } },
+  seen: ANTLER_MOVES };
+}
+const FOREST_FOES = { thornling: ['roll', 'needles'], pretender: ['cross', 'roots'], soldier: ['cleave', 'thrust', 'spin'] };
+function forestGroup(roster, at = { x: -138, z: -234 }) {
+  return { setup(options) {
+    const run = forestRun(options);
+    const y = LEVELS.isle.floor(at.x + 6, at.z, 99, run).y;
+    Object.assign(run.hero, { x: at.x + 6, z: at.z, y, px: at.x + 6, pz: at.z, py: y, top: y, fx: -1, fz: 0, safe: { x: at.x + 6, z: at.z, y, support: 0 } });
+    roster.forEach((type, i) => {
+      const e = addEnemy(run, type, { x: at.x - 2 + (i % 2) * 2.5, z: at.z + (i - roster.length / 2) * 2.2, y: LEVELS.isle.floor(at.x, at.z, 99, run).y }, 'move', []);
+      if (type === 'pretender') e.pretends = true;
+    });
+    return run;
+  }, win: cleared, limit: 120 * 60, crowd: true,
+  seen: [...new Set(roster)].filter(t => t !== 'soldier').flatMap(type => FOREST_FOES[type].map(move => `${type}:${move}`)) };
+}
+
+/** The fires lit before the forest, by their count: the meadow first, then the cave and the shore. */
+const FIRES_BEFORE = [null, ['meadow'], ['meadow', 'cave'], ['meadow', 'cave', 'shore']];
+/**
+ * A group of the forest as its script wakes it (GROUPS in forest/script.js, its roster by the fires lit before): the
+ * hero steps into its ground with the powers and the hearts and arts of `fires` fires; won when the script calls it
+ * cleared. The felling is met before the burning tree, so without the flame; the thicket and the rim after it.
+ */
+function forestWake(name, fires) {
+  return { setup(options) {
+    const g = GROUPS[name], before = FIRES_BEFORE[fires];
+    const powers = ['spear', ...name === 'felling' ? [] : ['flame'], ...fires >= 2 ? ['hammer'] : [], ...fires >= 3 ? ['dawn'] : []];
+    const run = forestRun(options, powers, before), x = g.x + g.r * .55, z = g.z, y = LEVELS.isle.floor(x, z, g.y + 2, run).y;
+    Object.assign(run.hero, { x, z, y, px: x, pz: z, py: y, top: y, fx: -1, fz: 0, safe: { x, z, y, support: 0 } });
+    return run;
+  }, win: run => run.story.groups?.[name]?.state === 'cleared', limit: 120 * 60, crowd: true, wide: true, seen: [] };
+}
+
+/**
+ * The shore (isle-shore): its groups on the real land, as its script wakes them by the count of fires lit before it
+ * (1: the shore second, 2: third, 3: fourth). The bar's group on the middle tide; the reef's with the sea out (the
+ * great bell rung as the fight begins, the wall far off: the fight is over long before it comes). The spear alone,
+ * the flame with two fires before, the hammer with three.
+ */
+const SHORE_BEFORE = [null, ['meadow'], ['meadow', 'forest'], ['meadow', 'forest', 'cave']];
+const SHORE_AT = { bar: { x: 14, z: -384, fx: 0, fz: -1 }, reef: { x: 6, z: -424, fx: 0, fz: -1 } };
+const SHORE_FOES = { crab: ['shove', 'snap'], drowned: ['hook', 'chop'] };
+function shoreGroup(group, fires) {
+  return { setup(options) {
+    const run = createRun({ ...options, level: 'isle' });
+    run.tale.phase = 'isle';
+    run.lit = [...SHORE_BEFORE[fires]];
+    ARTS.forEach((art, i) => { run.arts[art] = run.lit.length > i; });
+    LEVELS.isle.goTo(run, 'shore', []);
+    run.enemies = [];
+    run.powers.spear = true;
+    if (fires > 1) run.powers.flame = true;
+    if (fires > 2) run.powers.hammer = true;
+    // The bar's group meets him once the Dawn is taken (the first crossing is learnt alone).
+    if (group === 'bar') run.powers.dawn = true;
+    for (const name of Object.keys(run.story.groups)) if (name !== group) run.story.groups[name].state = 'cleared';
+    if (group === 'reef') {
+      ringTide(run.story.tide, 'low');
+      // Out: past the sea's fall, with all but the wall's last minute left.
+      run.story.tide.t = 6 * 60;
+    }
+    const at = SHORE_AT[group], y = LEVELS.isle.floor(at.x, at.z, 20, run)?.y ?? 0;
+    Object.assign(run.hero, { x: at.x, z: at.z, y, px: at.x, pz: at.z, py: y, top: y, fx: at.fx, fz: at.fz, safe: { x: at.x, z: at.z, y, support: 0 } });
+    step(run, {});
+    return run;
+  }, win: run => run.story.groups?.[group]?.state === 'cleared', limit: 60 * 60, crowd: true, wide: true,
+  seen: [...new Set(SHORE_GROUPS[group].roster[fires - 1])].filter(t => t !== 'soldier').flatMap(t => SHORE_FOES[t].map(m => `${t}:${m}`)) };
+}
+
+/**
+ * Mother Tide, part 1 "In the walls" (isle-shore): he comes down the ledge's ramp into the trench with the spear, the
+ * Dawn taken; the fight begins as he stands on its floor (shore/fight.js). Won when she wakes.
+ */
+function tideFight(fires = 1) {
+  return { setup(options, entry) {
+    if (entry !== undefined) return enterTide(options, entry);
+    const run = createRun({ ...options, level: 'isle' });
+    run.tale.phase = 'isle';
+    run.lit = [...SHORE_BEFORE[fires]];
+    ARTS.forEach((art, i) => { run.arts[art] = run.lit.length > i; });
+    LEVELS.isle.goTo(run, 'shore', []);
+    run.enemies = [];
+    Object.assign(run.powers, { spear: true, dawn: true });
+    for (const g of Object.values(run.story.groups)) g.state = 'cleared';
+    const x = 56, z = -436, y = LEVELS.isle.floor(x, z, 0, run)?.y ?? -9;
+    Object.assign(run.hero, { x, z, y, px: x, pz: z, py: y, top: y, fx: 0, fz: -1, safe: { x, z, y, support: 0 } });
+    step(run, {});
+    return run;
+  }, win: run => run.story.fight?.state === 'won', limit: 6 * 60 * 60, guardian: true, wide: true,
+  seen: ['guardian:burst', 'guardian:snap', 'guardian:tail', 'guardian:wave', 'guardian:cross', 'guardian:gulp', 'guardian:coil', 'guardian:rain'] };
+}
+
+// Near the King the duel can end without a single rush. Give him room
+// during the first change of part, through normal walking inputs only.
+export function kingAtRange() {
+  const seed = 5, run = FIGHTS['summit-king'].setup({ seed }), memory = newMemory(seed);
+  const [g] = run.enemies, h = run.hero, inspector = createInspector(run);
+  let retreat = false;
+  for (let i = 0; i < 3600 && run.status === 'play'; i++) {
+    if (!g.part && g.state === 'shift') retreat = true;
+    const d = Math.hypot(h.x - g.x, h.z - g.z);
+    const input = !retreat ? BOTS.careful(run, memory)
+      : d > 0 && d < 5 ? { x: (h.x - g.x) / d, z: (h.z - g.z) / d } : {};
+    const events = step(run, input);
+    inspector.look(events);
+    if (events.some(e => e.type === 'tell' && e.move === 'rush')) break;
+  }
+  return { run, inspector };
+}
+
+function summitFight(name) {
+  return {
+    setup(options) {
+      // Let Continue initialise hearts, Dawn, the landing and the encounter in production order.
+      const run = createRun({ ...options, level: 'isle' });
+      run.lit = ['meadow', 'forest', 'cave', 'shore'];
+      for (const part of run.lit) run.parts[part].done = true;
+      for (const bag of [run.powers, run.arts]) for (const key of Object.keys(bag)) bag[key] = true;
+      Object.assign(run.tale, { phase: 'temple', hunt: 'done', huntFrom: 'forest', mended: true });
+      run.friends.nib = 'gone';
+      LEVELS.isle.enter(run, 'hearth');
+      run.parts.summit = { step: name, anchor: null, story: { n: 0, met: [], nib: false, introduced: true } };
+      return createRun({ ...options, checkpoint: keepIsle(run) });
+    },
+    win: run => run.hero.hearts > 0 && run.stepName === (name === 'king' ? 'lantern' : 'let') && run.story.n === 0,
+    limit: 360 * 60, guardian: true, wide: true,
+    seen: Object.keys((name === 'king' ? summitKing : teacher).moves).map(move => 'guardian:' + move)
+  };
+}
 export const FIGHTS = {
+  'summit-king': summitFight('king'),
+  'summit-halden': summitFight('halden'),
+  ...Object.fromEntries(['felling', 'thicket', 'rim'].flatMap(name => [1, 2, 3].map(n => [`forest-${name}-${n}`, forestWake(name, n)]))),
+  antler: antlerFight(), 'antler-flame': antlerFight(['spear', 'flame']),
+  'antler-fourth': antlerFight(['spear', 'flame', 'hammer', 'dawn'], ['meadow', 'cave', 'shore']),
+  'forest-thornlings': forestGroup(['thornling', 'thornling', 'thornling']),
+  'forest-pretender': forestGroup(['pretender']),
+  'forest-thicket': forestGroup(['thornling', 'thornling', 'pretender', 'soldier']),
+  'isle-blot': meadowFoe('blot'), 'isle-slasher': meadowFoe('slasher'), 'isle-tusk': meadowFoe('tusk'),
+  'isle-blots': meadowFoe('blot', 3),
+  'isle-wave-1': meadowWave(['blot', 'blot', 'blot', 'slasher']), 'isle-wave-2': meadowWave(['blot', 'slasher', 'tusk']),
+  watcher: watcherFight(),
+  ...Object.fromEntries(['gallery', 'shore', 'ante'].flatMap(g => [1, 2, 3].map(n => [`cave-${g}-${n}`, caveGroup(g, n)]))),
+  'listener-1': listenerFight(1), listener: listenerFight(3),
+  ...Object.fromEntries(['bar', 'reef'].flatMap(g => [1, 2, 3].map(n => [`shore-${g}-${n}`, shoreGroup(g, n)]))),
+  'tide-1': tideFight(),
+  'isle-bite': meadowBlow('bite'), 'watcher-charge': meadowBlow('charge'),
+  ...Object.fromEntries(POWER_SETS.map(set => [set.length === 1 ? 'trial' : `trial-${set.slice(1).join('-')}`, trial(set, set.length > 1)])),
   blob: single('blob'), raider: single('raider'), tusker: single('tusker'), warden: single('warden'),
   shadow: shadow(null, true),
   'meadow-blobs': { win: cleared, travel: true, setup(options) {
@@ -179,16 +514,17 @@ function threatOf(run) {
 
 export const LOADOUTS = { 0: [], 2: ['heart', 'ward'], 5: ['heart', 'ward', 'fleet', 'luck', 'quick'] };
 
-export function playFight(name, bot, seed, { tuning, loadout } = {}) {
+export function playFight(name, bot, seed, { tuning, loadout, onTick, entry } = {}) {
   const fight = Object.hasOwn(FIGHTS, name) && FIGHTS[name];
   if (!fight) throw new Error(`Unknown fight ${name}`);
   if (!Object.hasOwn(BOTS, bot)) throw new Error(`Unknown bot ${bot}`);
-  const run = fight.setup({ seed, tuning, loadout }), memory = newMemory(seed), inspector = createInspector(run);
+  const run = fight.setup({ seed, tuning, loadout }, entry), memory = newMemory(seed), inspector = createInspector(run);
   const player = fight.answer && ['careful', 'skilled'].includes(bot) ? run => drillInput(run, fight.answer) : fight.travel ? travel(bot) : BOTS[bot];
   let seconds = 0, duel = 0, given = 0, threat = 0, won = false;
   const blows = new Map();                                 // each blow of the Shadow: did it land
   const told = new Map();                                  // each blow the guardian tells, in order: its move, did it land
   for (let i = 0; i < (fight.limit ?? FIGHT_LIMIT) && run.status !== 'down'; i++) {
+    if (i && i % 600 === 0) onTick?.(run.tick);
     const input = player(run, memory);
     let events;
     if (run.status === 'choosing') events = choose(run, input.choose);
@@ -220,20 +556,21 @@ export function playFight(name, bot, seed, { tuning, loadout } = {}) {
     if (name.startsWith('vigil-king') && run.story.end || name === 'colossus' && run.stepName === 'king') break;
   }
   const guardian = name === 'colossus' ? run.story.guardian : null;
-  return { won, seconds, duel, taken: run.stats.hitsTaken, given, threat: seconds ? threat / seconds : 0,
+  return { won, seconds, duel, taken: run.stats.hitsTaken, given, counters: run.stats.counters ?? 0, threat: seconds ? threat / seconds : 0,
     ...(told.size ? { guardianBlows: [...told.values()] } : {}),
     ...(guardian ? { partsBroken: Object.values(guardian.parts).filter(p => p.stage === 'broken').length, catches: guardian.catches,
       armDue: guardian.armDue ?? null, armAt: guardian.armLost ? guardian.armAt ?? null : null, kneelAt: guardian.kneelAt ?? null } : {}),
     faults: inspector.faults, seen: inspector.seen, shadowBlows: blows.size, shadowMisses: [...blows.values()].filter(hit => !hit).length, beaten: run.story?.end === 'won', finished: Boolean(run.story?.end), tick: run.tick };
 }
 
-export function playLevel(level, bot, seed) {
+export function playLevel(level, bot, seed, onTick) {
   const run = createRun({ level, seed }), inspector = createInspector(run);
   const player = travel(bot), memory = newMemory(seed);
   const beats = Object.fromEntries(LEVELS[level].steps.map(name => [name, 0]));
   const limit = LEVELS[level].prologue ? PROLOGUE_LIMIT : LEVEL_LIMIT;
   let seconds = 0;
   for (let i = 0; i < limit && !win(run); i++) {
+    if (i && i % 600 === 0) onTick?.(run.tick);
     const input = player(run, memory);
     if (run.status === 'choosing') {
       inspector.look(choose(run, input.choose));
@@ -285,6 +622,9 @@ export function limitsOf(scenario, bot, seed, result) {
     // Every blow of the Shadow can be dodged, so the bot that sees them all beats it; the ones that do not look never do.
     if (fight.shadow && bot === 'careful' && !result.beaten && !scenario.startsWith('vigil-king')) add('Careful did not beat the Shadow');
     if (fight.shadow && ['idle', 'masher', 'chaser', 'circler', 'clumsy'].includes(bot) && result.beaten) add(`${bot} beat the Shadow`);
+    // A guardian is beaten by those who look; one who mashes never wins and never counters.
+    if (fight.guardian && bot === 'masher' && result.won) add('Masher woke the guardian');
+    if (fight.guardian && bot === 'masher' && result.counters) add(`Masher countered ${result.counters} times`);
     if (fight.shadow && bot === 'idle' && (!result.shadowBlows || result.shadowMisses)) {
       add(`${result.shadowMisses} of ${result.shadowBlows} Shadow blows missed a stationary hero`);
     }

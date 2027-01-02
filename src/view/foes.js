@@ -1,5 +1,6 @@
 // How enemies look and move. The sim says what they do and when; here that becomes a pose you can read.
 import * as THREE from 'three';
+import { FOES, makeModelFoe } from './castfoes.js';
 import { clone } from 'three/addons/utils/SkeletonUtils.js';
 import { joinSkins, skinParts } from './batch.js';
 import { stone, toon, shared } from './light.js';
@@ -398,12 +399,67 @@ export function makeWarden(parts) {
   };
 }
 
+/**
+ * A guardian with no body of its own yet (the trial, a guardian whose model is still being made): a plain giant of
+ * stone, its fists up in the warning of a move and down as it lands, on its knee when stunned, bowed when awake.
+ * Each place gives its guardian its real body; this one only keeps the fight visible.
+ */
+function scaledStandIn(k) {
+  const f = makeStandIn();
+  f.group.scale.setScalar(k);
+  return f;
+}
+function makeStandIn() {
+  const uniforms = life(), carve = { value: 0 };
+  const skin = stone({ moss: 0, carve, head: burnHead, uniforms, after: burn, tint: 0x8f8a86 });
+  const part = (x, y, z, at, parent) => {
+    const m = new THREE.Mesh(new THREE.BoxGeometry(x, y, z), skin);
+    m.castShadow = m.receiveShadow = true;
+    const joint = new THREE.Group();
+    joint.position.set(...at);
+    m.position.y = -y / 2;
+    joint.add(m);
+    parent.add(joint);
+    return joint;
+  };
+  const group = new THREE.Group(), hips = new THREE.Group();
+  group.add(hips);
+  hips.position.y = 1.3;
+  const body = part(1.3, 1.5, .8, [0, 1.5, 0], hips);
+  body.children[0].position.y = .75;
+  part(.6, .55, .55, [0, 1.6, .05], body).children[0].position.y = .3;
+  const arms = [-1, 1].map(side => part(.42, 1.4, .42, [side * .85, 1.35, 0], body));
+  const legs = [-1, 1].map(side => part(.5, 1.3, .5, [side * .35, 0, 0], hips));
+  let raise = 0, bow = 0, kneel = 0, thrown = 0, shove = 0;
+  return {
+    group, materials: [skin], uniforms,
+    update(e, dt, t, run) {
+      const k = e.stateTicks ? Math.min(1, e.stateTick / e.stateTicks) : 0;
+      raise = ease(raise, e.state === 'tell' ? (k < .6 ? 1 : -.2) : 0, e.state === 'tell' && k >= .6 ? 30 : 8, dt);
+      kneel = ease(kneel, e.state === 'stun' || e.state === 'shift' ? 1 : 0, 6, dt);
+      bow = ease(bow, e.state === 'awake' ? 1 : e.state === 'open' ? .5 : 0, 4, dt);
+      // Countered: thrown open at once, arms flung wide, body back; it eases back over its opening.
+      thrown = e.countered && e.state === 'open' ? (thrown < .5 ? 1 : ease(thrown, .6, 3, dt)) : ease(thrown, 0, 6, dt);
+      arms.forEach((a, i) => a.rotation.set(-2.4 * raise * (1 - thrown) - .4 * thrown, 0, (i ? -1 : 1) * 1.5 * thrown));
+      hips.position.y = 1.3 - .55 * kneel;
+      legs[0].rotation.x = -1.2 * kneel;
+      // Shrugging a masher off: a sharp shove of both arms forward and the body behind it.
+      const shoving = run && e.shrugAt !== undefined && run.tick - e.shrugAt < 24;
+      shove = shoving ? (run.tick - e.shrugAt < 4 ? 1 : ease(shove, 0, 5, dt)) : ease(shove, 0, 8, dt);
+      if (shove > .01) arms.forEach(a => { a.rotation.x = -1.5 * shove; a.rotation.z *= 1 - shove; });
+      body.rotation.x = .5 * bow + .2 * kneel - .45 * thrown + .35 * shove;
+      carve.value = ease(carve.value, e.state === 'awake' ? 1 : .3, 4, dt);
+    }
+  };
+}
+
 // A fighter of rigid parts is drawn as one skinned mesh: a draw for each part costs a phone more than the parts' triangles.
 const joined = (foe, key) => (skinParts(foe.group, foe.materials[0], key), foe);
 
 // The larger the body, the weaker its flash: a white giant would light the whole screen.
-const FLASH = { warden: .42, shadow: .012 };
-function flashOf(f, e, real) {
+const FLASH = { warden: .42, shadow: .012, guardian: .35 };
+function flashOf(f, e, real, run) {
+  if (f.flash) return f.flash(e, run, real);
   const flash = e.flash < 4 ? FLASH[e.type] ?? .9 : 0;
   for (const m of f.materials) m.userData.uniforms.uFlash.value = ease(m.userData.uniforms.uFlash.value, flash, flash ? 60 : 20, real);
 }
@@ -425,7 +481,16 @@ export async function makeFoes({ kinds, parts, files, ground, cue, stage, effect
   for (const file of Object.values(files)) file.scene.traverse(o => { if (o.isMesh) meshes[o.name] ??= o; });
   const make = { blob: makeBlob, raider: () => makeRaider(source, meshes), tusker: () => joined(makeTusker(meshes), 'tusker'), warden: () => joined(makeWarden(meshes), 'warden'),
     shade: () => makeRaider(source, meshes, true), shadow: () => makeShadow(files.shadow, ground, cue, hammer, effects, spear),
-    colossus: (body = files['guardian-body']) => makeColossus(body, stage.guardian, effects, hammer) };
+    colossus: (body = files['guardian-body']) => makeColossus(body, stage.guardian, effects, hammer), guardian: makeStandIn,
+    // The cave's blind (isle-cave) stand as blots until their models' files come (castfoes.js, isle-cast-2).
+    ringer: makeBlob, digger: makeBlob,
+    // The forest's foes until their models come (isle-cast-2): the stand-in of boxes, small for the thornling, tall
+    // for the pretender.
+    thornling: () => scaledStandIn(.45), pretender: () => scaledStandIn(1.5),
+    // The isle's foes and guardians with models of their own (castfoes.js), where their files are loaded.
+    ...Object.fromEntries(Object.entries(FOES).filter(([, f]) => files[f.file]).map(([name, f]) => [name, () => makeModelFoe(name, files[f.file])])) };
+  // A guardian with a model of its own is drawn by it; any other by the stand-in of boxes.
+  const kindOf = e => e.type === 'guardian' && make[e.guard] ? e.guard : e.type;
   function makeBody(type) {
     const f = make[type]();
     f.type = type;
@@ -552,12 +617,17 @@ export async function makeFoes({ kinds, parts, files, ground, cue, stage, effect
       for (let i = 0; i < run.enemies.length + Number(!!ruin); i++) {
         const e = run.enemies[i] ?? ruin;
         if (horde && CROWD.includes(e.type)) continue;
+        // Their stages pose these guardians with the moving ground or water around them.
+        if (e.guard === 'antler' || e.guard === 'listener' || e.guard === 'tide' || run.level === 'summit' && e.guardian) continue;
         let f = live.get(e.id);
         if (!f) {
-          f = spare[e.type].pop();
+          // A guardian's stand-in is made when the fight comes: no place keeps one ready.
+          const kind = kindOf(e);
+          if (e.type === 'guardian' && !spare[kind]?.length) (spare[kind] ??= []).push(makeBody(kind));
+          f = spare[kind]?.pop();
           // A guardian whose body file has not come yet stays unseen for those frames; the rules go on.
           if (!f && e.type === 'colossus' && !files['guardian-body']) continue;
-          if (!f) throw new Error(`Foe pool ran out of ${e.type}`);
+          if (!f) throw new Error(`Foe pool ran out of ${kind}`);
           f.group.visible = true;
           if (f.world) f.world.visible = true;
           live.set(e.id, f);
@@ -573,17 +643,18 @@ export async function makeFoes({ kinds, parts, files, ground, cue, stage, effect
           f.yaw = g ? g.pyaw + Math.atan2(Math.sin(goal - g.pyaw), Math.cos(goal - g.pyaw)) * mix : goal;
         }
         else f.yaw += d * (1 - Math.exp(-(e.type === 'warden' ? 7 : e.type === 'shadow' ? 9 : 13) * dt));
-        f.group.position.set(x, e.type === 'colossus' ? stage.guardian.y : ground(x, z) ?? f.group.position.y, z);
+        // On the isle a foe stands at its own height (on a deck, a bridge), not on the land under it; the colossus on its stage.
+        f.group.position.set(x, e.type === 'colossus' ? stage.guardian.y : (e.y ?? ground(x, z) ?? f.group.position.y) + (e.lift ?? 0), z);
         f.group.rotation.y = f.yaw;
         f.x = x; f.z = z;
         f.updateMaps?.(real);
         drewRun.set(f, run);
         f.update(e, dt, e.stateTick + mix, run, camera);
         if (e.type === 'colossus') continue; // its own struck piece lights, never the shared stone
-        if (e.type === 'shadow') { flashOf(f, e, real); continue; }
+        if (e.type === 'shadow') { flashOf(f, e, real, run); continue; }
         f.uniforms.uBurn.value = ease(f.uniforms.uBurn.value, e.burn > 0 ? 1 : 0, 8, dt);
-        f.uniforms.uGone.value = e.state === 'dead' ? smoothstep(e.type === 'warden' ? .55 : .35, 1, (e.stateTick + mix) / e.stateTicks) * 1.05 : 0;
-        flashOf(f, e, real);
+        f.uniforms.uGone.value = e.state === 'dead' ? smoothstep(e.type === 'warden' || e.type === 'guardian' ? .55 : .35, 1, (e.stateTick + mix) / e.stateTicks) * 1.05 : 0;
+        flashOf(f, e, real, run);
       }
       // The guardian's maps can finish fading while he is still offstage.
       for (const f of spare.colossus ?? []) f.updateMaps(real);

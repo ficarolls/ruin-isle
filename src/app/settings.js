@@ -1,5 +1,5 @@
 export const SETTINGS_KEY = 'ruin-isle.settings';
-export const DEFAULTS = { music: .8, effects: .9, camera: 1, shake: 1, picture: 'auto', stats: 'on' };
+export const DEFAULTS = { music: .8, effects: .9, camera: 1, shake: 1, picture: 'auto', stats: 'on', flick: 'often' };
 
 function number(value, key, min = 0, max = 1) {
   const n = value?.[key];
@@ -10,7 +10,9 @@ export function clean(value) {
   return {
     music: number(value, 'music'), effects: number(value, 'effects'), camera: number(value, 'camera', .5, 2),
     shake: number(value, 'shake'), picture: ['auto', 'sharp', 'smooth'].includes(value?.picture) ? value.picture : DEFAULTS.picture,
-    stats: value?.stats === 'off' ? 'off' : 'on'
+    stats: value?.stats === 'off' ? 'off' : 'on',
+    // How often Flick talks on the way (talk spec): his story lines are said either way.
+    flick: value?.flick === 'rarely' ? 'rarely' : 'often'
   };
 }
 

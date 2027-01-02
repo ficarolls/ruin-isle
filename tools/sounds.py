@@ -4,10 +4,13 @@
     uv run --no-project --with numpy --with scipy python tools/sounds.py freesound DIR
     uv run --no-project --with numpy --with scipy python tools/sounds.py shadow DIR
     uv run --no-project --with numpy --with scipy python tools/sounds.py keeper DIR
+    uv run --no-project --with numpy --with scipy python tools/sounds.py voices DIR
+    uv run --no-project --with numpy --with scipy python tools/sounds.py folk DIR
 
 steps: the unpacked pack from https://kenney.nl/assets/impact-sounds.
 shadow: the voice of the Shadow, laid together from the recordings named in SHADOW, `<id>.mp3` in the folder.
 keeper: the Keeper's blows, laid together the same way from the recordings named in KEEPER.
+voices: the takes of each speaker's small wordless voice under the words, the same way from VOICES.
 freesound: a folder with the Freesound downloads named in FREESOUND, as Freesound names them.
 
 Every file is mono 48 kHz, starts on its sound and is levelled to the loudness of the sound
@@ -86,6 +89,71 @@ KEEPER = {
     'dawnSwell': (-24, .04, [(685256, 1.7, 1.1, 2.5, 0, 0)]),
     'dawnBurst': (-18, .7, [(880771, 0, 1.4, 1.0, 0, 0), (214455, .15, 1.3, 1.0, -3, 0)]),
     'dawnReady': (-26, .6, [(876169, 0, 1.2, 1.0, 0, 0)]),
+}
+# The meadow's folk and the film of the first fire on the isle (isle-meadow), laid together the same way from CC0 recordings: the swarm out of the
+# hive, the hive itself, the goat's bleat and the knock of its head, Nib's hand over the grass and his going, the
+# Hearth's bell in the wind, gulls.
+FOLK = {
+    'bees': (-30, .5, [(788025, 144.0, .8, 1.0, 0, 0)]),
+    'hive': (-32, .4, [(467223, 16.6, .7, 1.0, 0, 0)]),
+    'goatBleat': (-25, .2, [(581240, .2, .75, 1.0, 0, 0)]),
+    'goatButt': (-23, .15, [(799644, 57.9, .45, 1.0, 0, 0)]),
+    'bell': (-27, 1.0, [(553299, 4.9, 1.1, 1.0, 0, 0)]),
+    # The goat's own small bell as it lowers its head: the Hearth's bell, cut short and an octave and more up.
+    'goatBell': (-29, .15, [(553299, 4.9, .55, 2.3, 0, 0), (553299, 4.9, .55, 2.3, -5, .16)]),
+    'gulls': (-29, .15, [(263786, 0, .4, 1.0, 0, 0), (263786, 0, .4, .9, -3, .38), (263786, 0, .4, 1.1, -7, .42)]),
+    'nibWave': (-33, .2, [(435290, 20.6, .6, 1.0, 0, 0)]),
+    'nibGone': (-32, .4, [(521052, 2.0, .55, .8, 0, 0)]),
+    # The film of the first fire: a breath of flame, the column taking (a deep drum under the bell), the wave's wind.
+    'fireBreath': (-28, .4, [(260555, .05, .8, 1.0, 0, 0)]),
+    'fireTake': (-22, 1.0, [(876700, 32.86, .95, 1.0, 0, 0), (553299, 4.9, .95, 1.0, -6, .05)]),
+    'waveWind': (-27, .5, [(109485, 64.6, .65, 1.0, 0, 0)]),
+}
+# The speakers' voices under their words (story.md: no voice acting), in the same form as SHADOW. A take is one
+# wordless sound of .3-.5 s; the game plays one of them, never the one just heard, under each line.
+VOICES = {
+    # Flick: an imp's giggle and a creature's chirp sped up over a pop of a real fire.
+    'voiceFlick0': (-27, .08, [(616816, .04, .45, 1.7, 0, 0), (563766, 34.38, .3, 1.0, -8, 0)]),
+    'voiceFlick1': (-27, .08, [(205751, .04, .42, 1.45, 0, 0), (563766, 16.6, .3, 1.0, -8, 0)]),
+    'voiceFlick2': (-27, .08, [(684864, .04, .32, 1.15, 0, 0), (563766, 25.48, .3, 1.0, -8, 0)]),
+    'voiceFlick3': (-27, .07, [(616816, .04, .3, 2.0, 0, 0), (684864, .1, .2, 1.4, -6, .06), (563766, 43.28, .3, 1.0, -8, 0)]),
+    'voiceFlick4': (-27, .07, [(205751, .04, .26, 1.7, 0, 0), (563766, 7.7, .3, 1.0, -7, 0)]),
+    # Tavi: a young man's short hm, a surprised sound without words and a breath of a laugh, a little higher.
+    'voiceTavi0': (-27, .1, [(772691, 1.98, .41, 1.06, 0, 0)]),
+    'voiceTavi1': (-27, .1, [(170766, 2.82, .42, 1.06, 0, 0)]),
+    'voiceTavi2': (-27, .1, [(720133, 1.06, .46, 1.08, 0, 0)]),
+    'voiceTavi3': (-27, .1, [(170766, 22.98, .4, 1.06, 0, 0)]),
+    'voiceTavi4': (-27, .08, [(772691, 3.47, .32, 1.12, 0, 0)]),
+    # Halden: an older man's closed-mouth mm, a hum that says no, a dry ahem.
+    'voiceHalden0': (-27, .1, [(557374, 9.56, .35, .96, 0, 0)]),
+    'voiceHalden1': (-27, .1, [(557374, 6.91, .32, .96, 0, 0)]),
+    'voiceHalden2': (-27, .12, [(469606, .62, .46, .97, 0, 0)]),
+    'voiceHalden3': (-27, .1, [(742315, .56, .44, .98, 0, 0)]),
+    'voiceHalden4': (-27, .12, [(557373, 12.22, .4, .96, 0, 0)]),
+    # Orrin: Flick's own giggles at half his speed, an octave lower, under an old man's low chuckle and a slower fire.
+    'voiceOrrin0': (-27, .12, [(790713, .16, .35, .95, 0, 0), (616816, .04, .35, .85, -7, 0), (563766, 34.38, .35, .8, -12, 0)]),
+    'voiceOrrin1': (-27, .1, [(458101, .15, .3, .95, 0, 0), (205751, .04, .32, .8, -8, 0), (563766, 16.6, .35, .8, -12, 0)]),
+    'voiceOrrin2': (-27, .12, [(616816, .04, .38, .9, 0, 0), (563766, 25.48, .4, .8, -9, 0)]),
+    'voiceOrrin3': (-27, .12, [(205751, .04, .38, .85, 0, 0), (823548, 6.01, .3, .95, -5, .02), (563766, 43.28, .4, .8, -12, 0)]),
+    # The King: the Shadow's own breath and growl slowed further, with the edge of a fire breathed out.
+    'voiceKing0': (-25, .15, [(547826, .06, .32, .62, 0, 0), (770004, 3.9, .3, .75, -7, .03)]),
+    'voiceKing1': (-25, .15, [(609786, 8.30, .3, .6, 0, 0), (547826, 3.83, .3, .62, -4, 0)]),
+    'voiceKing2': (-25, .15, [(670510, 10.75, .3, .62, 0, 0), (770004, 1.3, .3, .8, -8, 0)]),
+    'voiceKing3': (-25, .15, [(676477, .03, .3, .6, 0, 0), (770004, 5.0, .3, .75, -6, .02)]),
+    # Granny Odd: a woman's short hm, a tut-tut, a humph, a tut and a hm.
+    'voiceOdd0': (-27, .1, [(699008, .08, .42, 1.1, 0, 0)]),
+    'voiceOdd1': (-27, .05, [(691913, 0, .12, 1.0, 0, 0), (691913, 0, .12, 1.06, -2, .14)]),
+    'voiceOdd2': (-27, .1, [(727359, .41, .34, 1.0, 0, 0)]),
+    'voiceOdd3': (-27, .1, [(196402, .91, .26, 1.0, 0, 0)]),
+    'voiceOdd4': (-27, .1, [(691913, 0, .1, 1.0, 0, 0), (697497, .06, .32, 1.25, -1, .09)]),
+    # The Hearth's child: the same women's hms, quicker and higher, a small girl's.
+    'voiceChild0': (-27, .08, [(699008, .08, .42, 1.45, 0, 0)]),
+    'voiceChild1': (-27, .08, [(727359, .41, .34, 1.4, 0, 0)]),
+    'voiceChild2': (-27, .08, [(697497, .06, .32, 1.55, 0, 0)]),
+    # The tall one: the same hms, slower and lower, calm.
+    'voiceHeart0': (-27, .12, [(727359, .41, .34, .88, 0, 0)]),
+    'voiceHeart1': (-27, .12, [(699008, .08, .42, .9, 0, 0)]),
+    'voiceHeart2': (-27, .12, [(697497, .06, .32, .92, 0, 0)]),
 }
 LOOP, FADE = 16.0, 2.0
 
@@ -247,6 +315,14 @@ def keeper(folder):
     layered(KEEPER, folder)
 
 
+def folk(folder):
+    layered(FOLK, folder)
+
+
+def voices(folder):
+    layered(VOICES, folder)
+
+
 def steps(pack):
     audio = Path(pack) / 'Audio'
     for surface, (stem, keep, peak_db, extra) in SURFACES.items():
@@ -261,7 +337,7 @@ def steps(pack):
 
 
 if __name__ == '__main__':
-    groups = {'steps': steps, 'freesound': freesound, 'shadow': shadow, 'keeper': keeper}
+    groups = {'steps': steps, 'freesound': freesound, 'shadow': shadow, 'keeper': keeper, 'voices': voices, 'folk': folk}
     if len(sys.argv) != 3 or sys.argv[1] not in groups:
         raise SystemExit(__doc__)
     OUT.mkdir(parents=True, exist_ok=True)

@@ -1,4 +1,5 @@
 import { createMusic } from './music.js';
+import { stage as tideStage } from '../levels/isle/shore/tide.js';
 import { note } from './synth.js';
 
 export const TEMPO = 72;
@@ -58,6 +59,9 @@ export const PARTS = {
       yield;
     }
   }),
+  // The isle's bowed hush (isle-meadow's stuck dawn before the first fire and its memory in gold): the temple's hush kept
+  // under the isle's name when the temple went.
+  isleHush: part(1, function* (_, s) { yield* s.bow(note(57), 0, .23, BAR + .7); }),
   shadow: part(2, function* (ctx, s) {
     const end = 2 * BAR + .53, root = note(26), flat = note(27);
     const low = s.filter('lowpass', 510, .9, ctx.destination);
@@ -104,16 +108,53 @@ export const SCENES = {
   // Tavi wakes to the sea alone; the theme comes in as he stands.
   dawn: { parts: {}, ambience: { sea: .85, wind: .18 } },
   shore: { parts: { theme: 1 }, ambience: { sea: .7, wind: .25 } },
-  meadow: { parts: {}, ambience: { wind: 1, sea: .15 } }
+  meadow: { parts: {}, ambience: { wind: 1, sea: .15 } },
+  // The isle (isle-meadow): the stuck dawn before the first fire, a bowed hush over sea and wind; a memory in gold
+  // with the theme; after the fire the meadow's own loop; a guardian's fight the climb's.
+  isleDawn: { parts: { isleHush: .7 }, ambience: { sea: .6, wind: .45 } },
+  memory: { parts: { isleHush: .25 }, ambience: { wind: .15 } },
+  // The cave (isle-cave): almost silence, the hush low and far; held: a bell listens at his face, all else sinks away.
+  caveHush: { parts: { isleHush: .16 }, ambience: { wind: .06 } },
+  caveHeld: { parts: {}, ambience: { wind: .11 } },
+  // Only the recorded loops here. If one cannot load, the sea and wind
+  // continue without asking for the prologue's synthesis buffers.
+  coast: { parts: {}, ambience: { sea: .7, wind: .24 } },
+  ebb: { parts: {}, ambience: { sea: .55, wind: .28 } },
+  reef: { parts: {}, ambience: { sea: .35, wind: .37 } },
+  whiteLine: { parts: {}, ambience: { sea: 1, wind: .5 } },
+  tideWall: { parts: {}, ambience: { sea: .8, wind: .33 } },
+  tideCross: { parts: {}, ambience: { sea: .75, wind: .4 } },
+  tideMouth: { parts: {}, ambience: { sea: .65, wind: .45 } },
+  tideLift: { parts: {}, ambience: { sea: .7, wind: .25 } },
+  cage: { parts: {}, ambience: { wind: .11 } }
 };
 
+function shoreScene({ fight, tide } = {}) {
+  if (fight?.state === 'on') return ['tideWall', 'tideCross', 'tideMouth'][fight.part] ?? 'tideWall';
+  if (fight?.state === 'won' && (fight.lift || fight.atBowl || fight.asked)) return 'tideLift';
+  if (tide?.phase !== 'low') return 'coast';
+  const stage = tideStage(tide);
+  return stage === 'ebb' ? 'ebb' : stage === 'out' ? 'reef' : 'whiteLine';
+}
+
 const vigilScenes = { bridge: 'storm', horde: 'fight', colossus: 'fight', king: 'shadow', fall: 'fallen' };
-export function sceneOf({ state, level, step, waking }) {
+export function sceneOf({ state, level, step, waking, part, lit = 0, film, story }) {
   if (state === 'loading') return null;
   if (state === 'shore' && waking) return 'dawn';
   if (state === 'ready' || state === 'menu' || state === 'shore') return 'shore';
   if (state === 'water') return 'silence';
   if (level === 'meadow') return 'meadow';
+  if (level === 'isle' || level === 'yard') {
+    // The film of the first fire: silence until the column takes (2.8 s), then the theme.
+    if (film === 'sunrise') return (story?.film ?? 0) < 168 ? 'silence' : 'shore';
+    if (film === 'memory' || part === 'terrace') return story?.n === 4 ? 'cage' : 'memory';
+    if (part === 'shore') return shoreScene(story);
+    // The forest's scene of the power: a hush while the two flames meet, the theme as Tavi lifts the burning sword.
+    if (part === 'forest' && story?.flame === 'scene') return (story.flameTick ?? 0) < 312 ? 'silence' : 'shore';
+    if (part === 'meadow' && (step === 'watcher' || step === 'court' && story?.wave > 0)) return 'fight';
+    if (part === 'cave') return story?.held ? 'caveHeld' : 'caveHush';
+    return lit > 0 ? 'meadow' : 'isleDawn';
+  }
   return level === 'vigil' ? vigilScenes[step] ?? null : null;
 }
 
@@ -138,7 +179,7 @@ export function createScore(engine, music = {}) {
   }
   function apply(now = false) {
     if (!engine.open) return;
-    immediate = now || wanted === 'silence' || wanted === null;
+    immediate = now || wanted === 'silence' || wanted === 'cage' || wanted === null;
     const time = engine.now();
     transition = immediate ? time : nextBar(time);
     const scene = SCENES[wanted] ?? SCENES.silence;

@@ -1,15 +1,26 @@
 import { dashLength, dashPath, dashProtected, groundDashStride } from '../sim.js';
-import { aimAt, arsenalOn, dawnReady, gaitOf, has, picksWeapon, weaponsOf } from '../arsenal.js';
+import { aimAt, arsenalOn, burning, chain, dawnReady, gaitOf, has, knows, picksWeapon, taviOn, weaponsOf } from '../arsenal.js';
 import { seeded } from '../cards.js';
-import { body, clearRay, distance, facing, facingToward, hittable, touches } from '../enemies.js';
-import { groundOf } from '../levels/ground.js';
+import { body, clearRay, distance, facing, facingToward, hittable, lowBlow, touches } from '../enemies.js';
+import { floor, groundOf } from '../levels/ground.js';
+import { DT, STEP_UP } from '../space.js';
 import { PLACES, SECRET_CHESTS, STONES, TOWER, TOWER_WAY, ground } from '../levels/meadow/land.js';
 import { goalOf } from './places.js';
+import { aside, forestOrder, wanderer } from './forest.js';
+import { listenerOrder } from './cave.js';
+import { shoreWalker, shoreWanderer } from './shore.js';
+import { edgeAt } from '../blows.js';
+import { levelOf } from '../levels/index.js';
 import { directions, REACTION } from './dodge.js';
+import { SQUARE } from '../levels/isle/hearth/village.js';
+import { BOWL } from '../levels/isle/meadow/land.js';
+import { WHOLE } from './stair.js';
+import { caveWalker } from './cave.js';
+import { huntBot } from './hunt.js';
 
 // How people see a warning: the share they miss, and the ticks before they act on it. `careful` never misses.
 const EYES = { clumsy: { miss: .25, from: 19, spread: 12 }, skilled: { miss: .08, from: 16, spread: 11 } };
-const open = ['recover', 'dizzy', 'tired', 'flinch', 'kneel', 'stuck', 'stagger', 'downed', 'rising'];
+const open = ['recover', 'dizzy', 'tired', 'flinch', 'kneel', 'open', 'stun', 'stuck', 'stagger', 'downed', 'rising'];
 
 export function newMemory(seed = 1) {
   return { random: seed >>> 0, calls: 0, noticed: {}, misses: 0, inGap: false, look: 0 };
@@ -32,7 +43,10 @@ function nearest(run, careful) {
   for (const e of run.enemies) {
     const gap = distance(run.hero, e);
     if (e.state === 'dead' || e.state === 'sleep' && gap >= run.tuning.enemy.notice) continue;
-    const score = gap - (careful && open.includes(e.state) ? 1 : 0) + (e.state === 'spawn' ? 3 : 0);
+    // In the forest a careful person goes for the one lying open (a thornling at the end of its roll back) even a
+    // few metres further: turning between two thornlings each time one rolls, he reached neither.
+    const opened = careful && open.includes(e.state) ? run.part === 'forest' ? 6 : 1 : 0;
+    const score = gap - opened + (e.state === 'spawn' ? 3 : 0);
     if (score < best) {
       best = score;
       target = e;
@@ -56,12 +70,16 @@ function marksSeen(run, memory, style) {
 function dodge(run, marks, memory, wise = false) {
   const { hero, tuning, gates, solids } = run;
   const ground = groundOf(run), sequence = marks.some(mark => marks.some(other => other !== mark && other.cast === mark.cast));
-  const radius = tuning.hero.radius + (sequence ? .16 : .075);
   // Plan around the bodies as well as walls when several blows have to be cleared in succession, and round the King
-  // always: a way out past his flank is no way out.
-  const bodies = run.enemies.filter(e => body(e) && (sequence || wise && ['shadow', 'colossus'].includes(e.type))).map(e => ({ x: e.x, z: e.z, r: e.radius }));
+  // always: a way out past his flank is no way out (the vigil); the isle keeps the way out its fights were measured with.
+  const isle = levelOf(run).isle, duel = sequence && !isle;
+  const radius = tuning.hero.radius + (duel ? .16 : .075);
+  // Old Antler's body is the size of a house: a roll through it ends inside it, and the body shoves the hero back out
+  // into the blow. Only bodies that big count on the isle.
+  const bodies = isle ? run.enemies.filter(e => body(e) && e.radius >= 2.5).map(e => ({ x: e.x, z: e.z, r: e.radius }))
+    : run.enemies.filter(e => body(e) && (sequence || wise && ['shadow', 'colossus'].includes(e.type))).map(e => ({ x: e.x, z: e.z, r: e.radius }));
   // Where a travelling blow sets his body down is no place to stand at that moment: his landing shoves a body there.
-  const landings = run.enemies.filter(e => wise && ['shadow', 'colossus'].includes(e.type) && e.to && e.state === 'tell')
+  const landings = isle ? [] : run.enemies.filter(e => wise && ['shadow', 'colossus'].includes(e.type) && e.to && e.state === 'tell')
     .map(e => ({ x: e.to.x, z: e.to.z, r: e.radius + tuning.hero.radius + .1, t: Math.max(1, e.stateTicks - e.stateTick) }));
   const occupied = bodies.length ? [...solids, ...bodies] : solids;
   const danger = marks.filter(mark => touches(mark, hero, radius));
@@ -73,7 +91,7 @@ function dodge(run, marks, memory, wise = false) {
   // The Keeper may roll out of a blow from the tick after its first contact (design decision 18).
   const rollOut = hero.state === 'strike' && hero.move && hero.contactAt != null && run.tick > hero.contactAt && !hero.pending;
   if (rolling || hero.state === 'strike' && hero.strikePhase !== 'recovery' && !rollOut) return memory.dodge?.order ?? {};
-  if (danger.every(mark => mark.low)) {
+  if (danger.every(lowBlow)) {
     const left = Math.min(...danger.map(mark => mark.total - mark.t));
     return { jump: !hero.air && left <= Math.floor(tuning.jump.air * .4) };
   }
@@ -97,12 +115,14 @@ function dodge(run, marks, memory, wise = false) {
         if (rolling) {
           if (!blocked) blocked = groundDashStride(run, point, direction.x * stride, direction.z * stride, stride);
         } else if (clearAt === Infinity) ground.slide(point, direction.x * stride, direction.z * stride, tuning.hero.radius, gates, occupied);
-        if (sequence && !rolling) ground.settle(point, tuning.hero.radius, gates, occupied);
-        if (ground.hole(point.x, point.z, run)) { safe = false; break; }
+        if (duel && !rolling) ground.settle(point, tuning.hero.radius, gates, occupied);
+        // A drop is no way out either: on the isle a ravine is not a hole, but nobody climbs back from it.
+        if (ground.hole(point.x, point.z, run) || run.hero.y !== undefined && levelOf(run).isle && edgeAt(run, point, run.hero.y)) { safe = false; break; }
         const protectedTick = rolling && dashProtected(roll, tuning.dash, t - 1);
-        const threatening = marks.filter(mark => !mark.low && touches(mark, point, radius));
+        const threatening = marks.filter(mark => !lowBlow(mark) && touches(mark, point, radius));
         if (!protectedTick && threatening.some(mark => Math.max(1, mark.due - run.tick) === t)) { safe = false; break; }
         if (!protectedTick && landings.some(l => l.t === t && distance(point, l) < l.r)) { safe = false; break; }
+        if (isle && !rolling && bodies.some(b => distance(point, b) < b.r + tuning.hero.radius - .05)) { safe = false; break; }
         if (!threatening.length) clearAt = Math.min(clearAt, t);
       }
       const cost = Math.min(clearAt, last);
@@ -212,6 +232,8 @@ function guardianAnswer(run, enemy, marks, style) {
  */
 function keeperHold(run, memory) {
   const { hero } = run;
+  // Tavi on the isle has no holds: one button stays one button.
+  if (taviOn(run)) return null;
   if (memory.holdLeft > 0) {
     memory.holdLeft--;
     return { ...memory.holdWay, strike: memory.holdLeft === memory.holdFrom - 1, hold: true };
@@ -233,10 +255,63 @@ function keeperHold(run, memory) {
   return null;
 }
 
+/**
+ * How a practised person times a counter. The glint shows 12 ticks (200 ms) before the landing, less than a person's
+ * reaction to something new (about 250 ms), so a counter is a guess from the wind-up that the glint confirms: the
+ * press lands around 5 ticks before the blow with a spread of about 3.5 ticks (60 ms, the spread of a practised
+ * player's timing on a rhythm cue). A press outside 1-8 is a miss: too early, it is an ordinary strike that the blow
+ * then hits; too late, the blow lands. A third of white blows the person does not try to answer and rolls away instead.
+ * The same for every fight, so the bot measures the fights, not itself.
+ */
+export const COUNTER_HAND = { aim: 5, spread: 3.5, tries: 2 / 3 };
+
+/**
+ * The counter, as a person learns it: a white glint is the cue. `careful` presses five steps before the landing;
+ * `skilled` aims for that too with COUNTER_HAND's spread and tries. Nobody presses within the 24 steps after another
+ * press: that is what breaks the counter.
+ */
+function answer(run, marks, memory, style) {
+  const { hero, tuning } = run;
+  if (!knows(run, 'counter') || hero.air) return null;
+  // A parry waits for its blow: stand and face it, do not run from it.
+  const waiting = hero.parry && run.enemies.find(foe => foe.id === hero.parry.id);
+  if (waiting) return toward(hero, waiting, .05);
+  if (run.pressed || !['move', 'strike'].includes(hero.state)) return null;
+  if (hero.state === 'strike' && hero.strikePhase !== 'recovery') return null;
+  if ((run.clock ?? 0) + 1 - (run.press?.at ?? -1e9) < tuning.tavi.counter.rest) return null;
+  for (const mark of marks) {
+    const e = run.enemies.find(foe => foe.id === mark.enemyId);
+    const lead = run.freeze + mark.due - run.tick - 1;
+    if (!e || mark.glint !== 'white' || !touches(mark, hero, tuning.hero.radius)) continue;
+    // A thornling sent rolling back by a counter lies open nine metres off, and its fellow's roll comes meanwhile:
+    // countering every roll, a careful bot sent them back and forth for two minutes. One that is hurt is only stepped
+    // away from, and struck where its roll ends.
+    if (style === 'careful' && e.type === 'thornling' && e.hp < e.maxHp && run.enemies.some(f => f !== e && f.type === 'thornling' && f.hp > 0)) continue;
+    memory.aim ??= {};
+    if (memory.aim[mark.cast] === undefined) {
+      if (style === 'careful') memory.aim[mark.cast] = COUNTER_HAND.aim;
+      else if (draw(memory) >= COUNTER_HAND.tries) memory.aim[mark.cast] = -1;
+      else {
+        // A normal spread from two draws (Box-Muller); a press later than the landing is a press at it.
+        const g = Math.sqrt(-2 * Math.log(Math.max(1e-9, draw(memory)))) * Math.cos(2 * Math.PI * draw(memory));
+        memory.aim[mark.cast] = Math.max(0, Math.round(COUNTER_HAND.aim + COUNTER_HAND.spread * g));
+      }
+    }
+    if (memory.aim[mark.cast] < 0 || lead < memory.aim[mark.cast]) continue;
+    // Before the glint it only waits; the press comes after it.
+    if (run.tick < mark.due - tuning.tavi.counter.glint) return toward(hero, e, .05);
+    // Waiting for the moment: face the foe, stand, press on the step it chose.
+    return { ...toward(hero, e, .05), strike: lead === memory.aim[mark.cast] };
+  }
+  return null;
+}
+
 function fight(run, enemy, memory, style) {
   const { hero, tuning } = run;
   const careful = style === 'careful' || style === 'skilled';
   const marks = careful || style === 'clumsy' ? marksSeen(run, memory, style) : [];
+  const parry = careful && answer(run, marks, memory, style);
+  if (parry) return parry;
   if (enemy.type === 'colossus' && careful) {
     const answer = guardianAnswer(run, enemy, marks, style);
     if (answer) return answer;
@@ -266,7 +341,11 @@ function fight(run, enemy, memory, style) {
   const gap = distance(hero, enemy), reach = tuning.sword.reach + enemy.radius + (run.cards.includes('edge') ? tuning.cards.edgeReach : 0);
   // At the guardian use the Keeper's own sword range when answering an opening.
   const attackReach = enemy.type === 'colossus' ? tuning.keeper.slash.reach + enemy.radius : reach;
-  const attack = open.includes(enemy.state) && gap < attackReach + .15 && clearRay(run, hero, enemy);
+  // A guardian's short recovery is no opening: it strikes again at once. There a careful person waits for a real one.
+  // A pretender that stands as a tree is chopped as a tree (four blows fell it): waiting for it to move never ends,
+  // since it walks only while nobody looks.
+  const opening = enemy.guardian ? ['open', 'stun', 'dizzy'].includes(enemy.state) : open.includes(enemy.state) || enemy.pretends;
+  const attack = opening && gap < attackReach + .15 && clearRay(run, hero, enemy);
   // A long exposed guardian opening allows a deliberate heavy hit, or a spear if it is out of reach.
   if (enemy.type === 'colossus' && attack && ['downed', 'stuck', 'stagger', 'tired'].includes(enemy.state) &&
       enemy.stateTicks - enemy.stateTick > 30 && hero.state === 'move' && !hero.air) return heldStrike(run, enemy);
@@ -274,18 +353,42 @@ function fight(run, enemy, memory, style) {
     gap > enemy.radius + tuning.keeper.throw.near + .7 && gap < tuning.keeper.throw.range && clearRay(run, hero, enemy)) {
     return heldStrike(run, enemy);
   }
-  let approach = marks.some(mark => !mark.low && touches(mark, enemy, .4)) ? {} : toward(hero, enemy);
+  // A guardian whose place names where to stand while it is not open (`stand`, plain data its place keeps: Mother Tide
+  // in her walls, the trench's middle where she lands open), a careful person goes there instead of at its body.
+  const stand = enemy.guardian && !opening ? enemy.stand : null;
+  if (stand) {
+    if (distance(hero, stand) < .8) return {};
+    const order = toward(hero, stand);
+    if (!marks.length) return order;
+    // After dodging, don't walk back into a warning while any of its hits are still due.
+    // Follow a ramp underfoot, but don't project a jump or a step off a ledge onto the floor below.
+    const stride = gaitOf(run).speed * DT;
+    const next = { x: hero.x + order.x * stride, z: hero.z + order.z * stride, y: hero.y, tall: hero.tall };
+    if (!hero.air && !hero.vy) {
+      const under = floor(run, next.x, next.z, hero.y);
+      if (under && hero.y - under.y <= STEP_UP + 1e-9) next.y = under.y;
+    }
+    return marks.some(mark => !touches(mark, hero, tuning.hero.radius) && touches(mark, next, tuning.hero.radius)) ? {} : order;
+  }
+  let approach = marks.some(mark => !lowBlow(mark) && touches(mark, enemy, .4)) ? {} : toward(hero, enemy);
   if (enemy.type === 'colossus' && hero.hit && !clearRay(run, hero, enemy)) {
     const direct = toward(hero, enemy);
     approach = { x: (direct.x ?? 0) - (direct.z ?? 0), z: (direct.z ?? 0) + (direct.x ?? 0) };
   }
+  // With a burning blade over grass each blow sets the grass alight round the hero: a careful person strikes one blow
+  // at a time there and steps out of what it lit, never the long third blow that holds him in it.
+  const singly = run.part === 'forest' && burning(run);
   // A blow pressed in the last one's recovery starts at once.
-  if (attack) return { ...toward(hero, enemy), strike: !run.buttons.strike && !hero.air };
+  if (attack) return { ...aside(run, toward(hero, enemy)), strike: !run.buttons.strike && !hero.air && (!singly || hero.state === 'move') };
   if (enemy.type === 'colossus' && !marks.length && (enemy.state === 'move' || enemy.state === 'tell' && enemy.stateTicks - enemy.stateTick >= 38) &&
       gap < attackReach && clearRay(run, hero, enemy))
     return { ...toward(hero, enemy), strike: !run.buttons.strike && !hero.air };
   if (marks.length && marks.some(mark => mark.kind === 'line' && mark.t >= mark.total)) return {};
-  return gap < reach - .48 ? {} : approach;
+  // In the forest a careful person does not walk back into a warning just stepped out of: he waits at its edge (the
+  // meadow's fights keep the way they were measured with).
+  const next = approach.x !== undefined && { x: hero.x + approach.x * .5, z: hero.z + approach.z * .5 };
+  if (run.part === 'forest' && next && marks.some(mark => touches(mark, next, tuning.hero.radius))) return {};
+  return gap < reach - .48 ? {} : aside(run, approach);
 }
 
 function follow(run, memory, style) {
@@ -414,6 +517,13 @@ function player(style, walks, explorer = false) {
     }
     memory.calls++;
     let order = {};
+    // The forest's riddle, torches, roots and bowl (lab/forest.js); its fights are the bot's own.
+    // The cave's Listener, who only hears (lab/cave.js): a person who has learnt her.
+    const own = style !== 'idle' ? forestOrder(run, memory, style, walks) ?? listenerOrder(run, memory, style) : null;
+    if (own) {
+      const { x = 0, z = 0, strike = false, dash = false, jump = false, power = false, powerHeld = false, run: running = false } = own;
+      return { x, z, strike, dash, jump, run: running, power, powerHeld };
+    }
     if (run.status === 'play' && style === 'idle' && walks) {
       order = follow(run, memory, style);
     } else if (run.status === 'play' && style !== 'idle') {
@@ -430,6 +540,77 @@ function player(style, walks, explorer = false) {
 
 export const BOT_NAMES = ['idle', 'masher', 'chaser', 'circler', 'dasher', 'clumsy', 'careful'];
 export const BOTS = Object.fromEntries(BOT_NAMES.map(name => [name, player(name, false)]));
+/**
+ * Bots of the lab that no fight knows (the fights tool plays BOT_NAMES only). `glider`: from the crag's top it leaps,
+ * holds the cloak open, steers in the world for the Hearth's square and lets go over it, as the first flight is flown.
+ */
+/** The hunt's players (src/lab/hunt.js) for live play and the lab's runs: `huntWalker`, `huntClumsy`, `huntRunner`. */
+const huntPlayer = style => { let bot = null, of = null; return (run, memory) => { if (of !== memory) { of = memory; bot = huntBot(style); } return bot(run); }; };
+import { summitWalker } from './summit.js';
+export const LAB_BOTS = {
+  summitWalker: (run, memory) => summitWalker(run, memory, BOTS.careful),
+  // The cave from the Hearth's east road to the Listener's hall, the spear only (src/lab/cave.js, isle-cave).
+  cave: (run, memory) => caveWalker(run, memory),
+  huntWalker: huntPlayer('walker'), huntClumsy: huntPlayer('clumsy'), huntRunner: huntPlayer('runner'),
+  /** Every room and deck of the forest, the view turning (check.py forest's eye test): src/lab/forest.js. */
+  wanderer,
+  /** The shore's road with the spear alone (src/lab/shore.js): bells, floater, ebb, the Dawn, back to the ledge. */
+  shoreWalker: (run, memory) => shoreWalker(run, memory),
+  /** The shore's eye test: a tour of the places where walls stand close (src/lab/shore.js). */
+  shoreWanderer: (run, memory) => shoreWanderer(run, memory),
+  /**
+   * The chapter's end as a player goes it, for live measures (the bench's `?lab` and `__lab.drive`): in the memory it
+   * faces Orrin and answers each white blow a few ticks before it lands (the counter); back on the crag it flies as the
+   * glider; on the Hearth it walks to the square. Through the films it presses nothing.
+   */
+  chapter(run, memory) {
+    const { hero } = run;
+    if (run.part === 'terrace') {
+      const orrin = run.enemies.find(e => e.type === 'orrin');
+      if (!orrin) return {};
+      const dx = orrin.x - hero.x, dz = orrin.z - hero.z, d = Math.hypot(dx, dz) || 1;
+      const due = run.marks.filter(m => m.enemyId === orrin.id && !m.done && (m.glint ?? 'white') === 'white')
+        .map(m => run.freeze + m.due - run.tick - 1).filter(n => n >= 3 && n <= 7);
+      const strike = due.length > 0 && memory.struck !== run.marks.find(m => m.enemyId === orrin.id && !m.done)?.cast;
+      if (strike) memory.struck = run.marks.find(m => m.enemyId === orrin.id && !m.done)?.cast;
+      // Near enough to be met (2.2 m), facing him.
+      const close = d > 2.2 ? .6 : 0;
+      return { x: dx / d * close, z: dz / d * close, strike, choose: 0 };
+    }
+    if (run.part === 'hearth' && !hero.air) {
+      const dx = SQUARE.x - hero.x, dz = SQUARE.z - hero.z, d = Math.hypot(dx, dz) || 1;
+      return d < SQUARE.r - 3 ? {} : { x: dx / d, z: dz / d, choose: 0 };
+    }
+    if (run.part === 'meadow' && run.story?.bowl !== 'lit') {
+      // From the Watcher's win: it waits for his sweep, goes out through the breach and up the stair, presses at the bowl.
+      if (run.gates.heap !== 'open' || run.story.bowl !== 'cold') return {};
+      const way = [[-6, -22.5], [-11, -23], ...WHOLE.map(p => [p[0], p[1]]), [BOWL.x, BOWL.z]];
+      let i = memory.way ?? 0;
+      while (i < way.length - 1 && Math.hypot(way[i][0] - hero.x, way[i][1] - hero.z) < 1.2) i++;
+      memory.way = i;
+      const dx = way[i][0] - hero.x, dz = way[i][1] - hero.z, d = Math.hypot(dx, dz) || 1;
+      const near = Math.hypot(BOWL.x - hero.x, BOWL.z - hero.z) < BOWL.r + 1.4;
+      return near ? { power: run.tick % 12 === 0, powerHeld: run.tick % 12 < 6, choose: 0 } : { x: dx / d, z: dz / d, choose: 0 };
+    }
+    if (run.film) return {};
+    // The leap and the glide as the blind players flew it: west of the ridge (it stands 26 m high on the straight line),
+    // then over the Hearth to its square; it jumps only from the meadow's ground.
+    // Past the ridge it holds one heading south by the square's west side, out of the fire's warm air (which would hold
+    // it up), until it is low; then it lets go and walks into the square.
+    if (hero.z <= -165 && !memory.heading) { const hx = -20 - hero.x, hz = -215 - hero.z, h = Math.hypot(hx, hz) || 1; memory.heading = { x: hx / h, z: hz / h }; }
+    const to = hero.z > -165 ? { x: -42, z: -170 } : { x: hero.x + memory.heading.x, z: hero.z + memory.heading.z };
+    const dx = to.x - hero.x, dz = to.z - hero.z, d = Math.hypot(dx, dz) || 1;
+    const ground = groundOf(run).land?.(hero.x, hero.z) ?? 0;
+    const over = run.part === 'hearth' && hero.y - ground < 3;
+    return { x: over ? 0 : dx / d, z: over ? 0 : dz / d, jump: !hero.air && run.part === 'meadow', jumpHeld: !over, choose: 0 };
+  },
+  glider(run) {
+    const { hero } = run, dx = SQUARE.x - hero.x, dz = SQUARE.z - hero.z, d = Math.hypot(dx, dz), over = d < SQUARE.r;
+    // It leaps only from the meadow's ground: once it has landed on the Hearth it stands.
+    const jump = !hero.air && run.part === 'meadow';
+    return { x: over || run.part === 'hearth' && !hero.air ? 0 : dx / d, z: over || run.part === 'hearth' && !hero.air ? 0 : dz / d, jump, jumpHeld: !over, choose: 0 };
+  }
+};
 // A practised person: sees nearly every warning, but not at once. The measure of how hard the Shadow is.
 BOTS.skilled = player('skilled', false);
 BOTS.walker = player('careful', true);

@@ -1,4 +1,4 @@
-import { RECIPES } from './effects.js';
+import { RECIPES, voiceTakes } from './effects.js';
 import { AMBIENCE_NOISE, NOISE_RATE, NOISE_SECONDS, layers } from './engine.js';
 import { FILES } from './files.js';
 import { belongs, placesOf } from './places.js';
@@ -86,8 +86,8 @@ async function renderJob(engine, name, recipe, pace, measure) {
   if (FILES[name]) {
     try { return await load(engine, FILES[name]); }
     catch (error) {
-      if (!recipe) throw error;
-      console.warn(`${error.message}; the ${name} recipe plays instead`);
+      if (!recipe || engine.stopped) throw error;
+      if (engine.open) console.warn(`${error.message}; the ${name} recipe plays instead`);
     }
   }
   if (typeof recipe !== 'string') return render(recipe, recipe.draw, pace, measure);
@@ -100,7 +100,11 @@ export function createQueue(engine, onReady, { every = false } = {}) {
   for (const name of Object.keys(FILES)) if (!all.has(name)) all.set(name, null);
   // place: the level whose sounds may live now, undefined until the game names one; making: the sound being made now.
   let running = false, wanted, surface = 'Grass', area = 'meadow', longest = 0, waiters = [], place, making;
-  const allowed = name => every || belongs(name, place);
+  // parts: on a level kept by part, the parts the hero is in or near (where.js); null keeps every part.
+  // leaving: sounds no longer allowed that still ring: they leave memory once they have ended.
+  let parts = null;
+  const leaving = new Set();
+  const allowed = name => every || belongs(name, place, parts);
   const jobs = new Map();
   function want(name) {
     if (jobs.has(name) || name === making || engine.ready(name)) return;
@@ -108,42 +112,72 @@ export function createQueue(engine, onReady, { every = false } = {}) {
     if (FILES[name]) fetchFile(FILES[name]);
   }
   for (const name of all.keys()) if (allowed(name)) want(name);
-  async function work(pace) {
+  function nextJob() {
     let name, best = Infinity;
     const where = { surface, area, wanted };
     for (const next of jobs.keys()) {
       const score = rank(next, where);
       if (score < best) { name = next; best = score; }
     }
+    return name;
+  }
+  async function work(pace, name = nextJob(), preparation = null) {
     const recipe = jobs.get(name);
     jobs.delete(name);
     making = name;
     let slice = 0, buffer;
     const measure = elapsed => { slice = Math.max(slice, elapsed); };
     try {
-      buffer = await (name === AMBIENCE_NOISE ? noise(pace, measure) : renderJob(engine, name, recipe, pace, measure));
+      const job = name === AMBIENCE_NOISE ? noise(pace, measure) : renderJob(preparation ?? engine, name, recipe, pace, measure);
+      // Only this continuation owns making/jobs. A late fetch or decode
+      // cannot publish a buffer or remove the next request for that take.
+      buffer = await (preparation ? Promise.race([job, preparation.end]) : job);
     } finally {
       longest = Math.max(longest, slice);
       making = undefined;
     }
     // The game left this sound's place while it was being made: it never enters memory, and loads again on return.
     if (!allowed(name)) return;
+    if (preparation?.stopped) { want(name); return; }
     engine.keep(name, buffer);
     onReady?.(name);
   }
-  // The game is in another place: the last one's sounds fall silent and leave memory before this one's load.
-  function enter(level) {
-    if (every || level === place) return;
-    place = level;
+  // What may live has changed: the new sounds are asked for, the others leave memory. Between parts of one place a
+  // sound still ringing leaves once it has ended (`gently`); a new place cuts the last one's at once (its water is quiet).
+  function refresh(gently = false) {
     for (const name of all.keys()) {
-      if (allowed(name)) want(name);
-      else {
+      if (allowed(name)) {
+        leaving.delete(name);
+        want(name);
+      } else {
         jobs.delete(name);
         if (FILES[name]) fetched.delete(FILES[name]);
-        engine.forget(name);
+        if (gently && engine.ringing?.(name)) leaving.add(name);
+        else engine.forget(name);
       }
     }
     start();
+  }
+  // The game is in another place: the last one's sounds leave memory before this one's load.
+  function enter(level) {
+    if (every || level === place) return;
+    place = level;
+    leaving.clear();
+    refresh();
+  }
+  /** The parts the hero is in or near now (where.js), or null: their sounds load, the others' leave. */
+  function reach(next) {
+    if (every) return;
+    const same = next === parts || next && parts && next.size === parts.size && [...next].every(part => parts.has(part));
+    if (!same) {
+      parts = next ? new Set(next) : null;
+      refresh(true);
+      return;
+    }
+    for (const name of leaving) {
+      if (allowed(name)) leaving.delete(name);
+      else if (!engine.ringing?.(name)) { engine.forget(name); leaving.delete(name); }
+    }
   }
   async function idleWork(deadline) {
     const pace = async () => { deadline = await nextIdle(); };
@@ -156,11 +190,76 @@ export function createQueue(engine, onReady, { every = false } = {}) {
     }
   }
   function start() {
+    if (engine.open || place !== 'isle') cancelPreparation?.();
     if (!running && !jobs.size) releaseNoise();
     if (!running && (!engine.open || !jobs.size)) settle();
     if (running || !engine.open || !jobs.size) return;
     running = true;
     idle(idleWork);
+  }
+  let cancelPreparation;
+  // One deadline for the entire saved opening. Neither loading the view
+  // nor entering play waits for the network or an offline decoder.
+  async function prepareSummit(speakers) {
+    const Offline = globalThis.OfflineAudioContext || globalThis.webkitOfflineAudioContext;
+    if (running || engine.open || place !== 'isle' || !Offline || !(globalThis.AudioContext || globalThis.webkitAudioContext)) return;
+    let decoder, finish;
+    const preparation = {
+      stopped: false,
+      end: new Promise(resolve => { finish = resolve; }),
+      async decode(data) {
+        if (this.stopped) return null;
+        decoder ??= new Offline(1, 1, 48000);
+        const buffer = await decoder.decodeAudioData(data);
+        // Before a press the output context cannot mix a replacement
+        // recording down to mono. Use the speaker's recipe in that case.
+        if (buffer.numberOfChannels !== 1) throw new Error('Expected a mono voice');
+        return buffer;
+      }
+    };
+    cancelPreparation = () => { preparation.stopped = true; finish(); };
+    const timer = setTimeout(cancelPreparation, 2000);
+    running = true;
+    try {
+      for (const name of ['confirm', 'start', ...speakers.flatMap(voiceTakes)]) {
+        if (preparation.stopped) break;
+        if (!jobs.has(name) || !allowed(name)) continue;
+        try { await work(null, name, preparation); }
+        catch {
+          // Even offline rendering may require a gesture. Leave this
+          // request to the normal worker, without replaying any cue.
+          if (allowed(name)) want(name);
+          break;
+        }
+      }
+    } finally {
+      clearTimeout(timer);
+      cancelPreparation = null;
+      running = false;
+      start();
+    }
+  }
+  // Continue can start the hand on the first tick, before the first idle callback. Let the same worker
+  // draw its short effects while the saved scene loads. No output device or file decoder is opened here.
+  async function prepareHunt(near) {
+    if (running || engine.open || place !== 'isle' || !(globalThis.AudioContext || globalThis.webkitAudioContext) ||
+        !(globalThis.OfflineAudioContext || globalThis.webkitOfflineAudioContext)) return;
+    running = true;
+    try {
+      for (const name of ['huntRise', 'huntRoar', 'guardianShift', 'toyCatch', 'confirm', 'start', 'slam', 'aftershock', 'page', 'slap']) {
+        if (place !== 'isle' || !allowed('huntRise')) break;
+        if (!jobs.has(name) || FILES[name] || !RECIPES[name]?.draw || !belongs(name, place, near)) continue;
+        try { await work(null, name); }
+        catch {
+          // Some browsers refuse an offline context before a gesture. Try again in the usual queue after it.
+          if (allowed(name)) want(name);
+          break;
+        }
+      }
+    } finally {
+      running = false;
+      start();
+    }
   }
   async function drain() {
     if (running || !engine.open) return;
@@ -191,6 +290,6 @@ export function createQueue(engine, onReady, { every = false } = {}) {
       start();
     });
   }
-  return { start, drain, prioritize, terrain, settled, done: () => !jobs.size && !running, slowest: () => longest,
-    place: () => place, pending: () => [...jobs.keys()] };
+  return { start, drain, prepareHunt, prepareSummit, prioritize, terrain, settled, reach, allowed, done: () => !jobs.size && !running, slowest: () => longest,
+    place: () => place, parts: () => parts, pending: () => [...jobs.keys()] };
 }

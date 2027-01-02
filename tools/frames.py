@@ -72,6 +72,9 @@ def read_trace(cdp, page):
 
 
 def main(out, dist='dist-lab'):
+    sys.path.insert(0, str(HERE / 'tools'))
+    from build_stamp import require
+    print(f'build: {require(HERE / dist)}', flush=True)       # only the build of HEAD is judged
     samples, stop = [], threading.Event()
     with site(HERE / dist) as url, sync_playwright() as p:
         browser = p.chromium.launch(channel='chrome', headless=True, args=FLAGS)

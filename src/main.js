@@ -1,34 +1,43 @@
 import { createInput } from './input.js';
+import { talk as flickTalk } from './view/flick.js';
 import * as THREE from 'three';
 import { createCamera } from './camera.js';
 import { hushLines, speakLine } from './view/face.js';
 import { createSound } from './sound/index.js';
 import { SOUNDS } from './sound/effects.js';
-import { sceneOf } from './sound/score.js';
 import { bossOf, duelOf } from './metrics/duel.js';
 import { clock } from './clock.js';
 import { createView } from './view/view.js';
 import { createPace } from './view/pace.js';
 import { createLessons } from './app/lessons.js';
+import { createIsle, summitPrompt, summitSpeakers } from './app/isle.js';
+import { creditAt, ending } from './view/stages/summit/closing.js';
+import { openBook } from './app/journal.js';
+import { DRAWING, openMap } from './app/mapDrawing.js';
+import { see } from './app/map.js';
 import { createCaptions } from './app/captions.js';
+import { nameOf } from './app/words.js';
+import { memoriesDone } from './story.js';
 import { FIRST_VOICES, LINES, SHORE_VOICES } from './app/lines.js';
 import { OPENING, openingShot } from './view/stages/vigil/opening.js';
 import { takingNow } from './levels/vigil/takings.js';
 import { SACRIFICE } from './levels/vigil/pupil.js';
 import { DT, calmStep, choose, createRun, checkpoint, dashCooldown, dropPresses, step } from './sim.js';
-import { CARDS } from './cards.js';
-import { LEVELS, isPrologue } from './levels/index.js';
+import { ALL_CARDS } from './cards.js';
+import { LEVELS, isIsle, isPrologue } from './levels/index.js';
 import { FLOOR, PLACES, height } from './levels/meadow/land.js';
 import { surfaceAt } from './view/stages/meadow/land.js';
-import { createFlow, next, playable } from './app/flow.js';
+import { HOME, createFlow, next, playable } from './app/flow.js';
 import { SAVE_KEY, readSave, commitSave, readResume, writeResume } from './app/save.js';
 import { DEFAULTS, clean, readSettings, writeSettings } from './app/settings.js';
 import { createScreens, pressSigns } from './app/screens.js';
 import { createDawnPrompt, createFires, FIRES, ringLoss } from './app/fires.js';
-import { arsenalOn, dawnReady, has, picksWeapon, POWERS, weaponsOf } from './arsenal.js';
+import { arsenalOn, dawnReady, firesOf, has, picksWeapon, POWERS, weaponsOf } from './arsenal.js';
 import { createWeapons } from './app/weapons.js';
 import { linesOf, lineOf } from './app/moves.js';
 import { createMetrics, errorPlace } from './metrics/index.js';
+import { createWhere } from './sound/where.js';
+import { BY_PART } from './sound/places.js';
 
 const ui = Object.fromEntries([...document.querySelectorAll('[id]')].map(el => [el.id, el]));
 const params = new URLSearchParams(location.search), motion = matchMedia('(prefers-reduced-motion: reduce)');
@@ -37,20 +46,26 @@ const quiet = params.get('lab') === 'bench' && params.has('quiet');
 const quality = /^[0-3]$/.test(params.get('quality') ?? '') ? Number(params.get('quality')) : null;
 const pace = createPace({ sharp: quality !== null });
 const fixedSeed = /^\d+$/.test(params.get('seed') ?? '') ? Number(params.get('seed')) >>> 0 : null;
-const requestedLevel = Object.hasOwn(LEVELS, params.get('level')) ? params.get('level') : 'meadow';
+// A level of the lab (the yard) opens on ?lab pages only.
+const requestedLevel = Object.hasOwn(LEVELS, params.get('level')) && (!LEVELS[params.get('level')].lab || params.has('lab'))
+  ? params.get('level') : HOME;
 const at = params.has('level') || params.has('step') ? {
   level: requestedLevel, step: LEVELS[requestedLevel].steps.includes(params.get('step')) ? params.get('step') : undefined
 } : null;
 const newSeed = () => crypto.getRandomValues(new Uint32Array(1))[0];
-const cardOf = new Map(CARDS.map(card => [card.id, card]));
+// Every gift the game knows: the isle offers the gifts of the powers too.
+const cardOf = new Map(ALL_CARDS.map(card => [card.id, card]));
 const art = id => `<svg class="sign" viewBox="0 0 64 64" aria-hidden="true"><use href="#sign-${id}"/></svg>`;
 const duration = seconds => `${Math.floor(seconds / 60)}:${String(Math.floor(seconds % 60)).padStart(2, '0')}`;
 
 const input = createInput({ surface: ui.world, stick: ui.stick, strikeButton: ui.strike, dashButton: ui.dash, jumpButton: ui.jump, skipButton: ui.skip });
 const sound = createSound(), rig = createCamera();
+let glanceWay = null, lastWay = null;             // the keys held when a glance began, and at the last tick
+let heldWay = null, heldYaw = 0, heldTurns = 0;   // on the isle: the keys held, and the eye's way when they were taken
 const ear = { x: 0, z: 0, rx: 1, rz: 0 }, air = { moving: 0, ground: false, surface: 'grass', time: 0 };
 const soundWhere = {}, hover = { type: 'hover' }, confirm = { type: 'confirm' };
-let soundScene = null, soundLevel;
+let soundScene = null, soundLevel, soundParts = null;
+const partsWhere = createWhere();
 const storage = name => { try { return window[name]; } catch { return null; } };
 // Storage is asked for again at each use: blocked at startup, it may open later.
 const local = () => storage('localStorage'), session = () => storage('sessionStorage');
@@ -59,9 +74,12 @@ const labPage = params.has('lab');
 // Links that change the run (place, step, seed) or open the lab never write the player's storage; ?quality only picks
 // a picture tier and leaves the game as it is, so a low-tier smoke can still prove the save.
 const testing = ['level', 'step', 'seed', 'lab'].some(key => params.has(key));
+// The isle is the players' place now: its save is theirs, on every link that is not a test's (a debug link such as
+// ?level=isle&seed=7 writes nothing, as every other debug link).
+const isleStore = () => !testing ? local() : null;
 let save, settings, flow, run, view, loadedStage = null, loadedRun = null, loading = false, loadId = 0;
 let viewReady;
-let opened = 0, waterAt = null, pile = 0, device = '', lessons = false;
+let opened = 0, waterAt = null, pile = 0, device = '', lessons = false, placeFilm = false;
 let taught = { move: 0, strike: 0, dash: 0, jump: 0, mirror: 0 };
 let scene = null, bossSeen = 1, lockWanted = false, padInput = false;
 // The first press starts the audio, which costs one long frame: until then the opening is a still picture.
@@ -76,14 +94,22 @@ let lab = null;                                            // src/lab/ drives an
 
 // How the game runs for its players (src/metrics/): off on debug links, in tests and for a player who said no.
 const teacher = createLessons();
+let isle = null;                                           // the isle's talk, falls, map and save (app/isle.js)
+const isleOf = () => isle ??= createIsle({ ui, storage: isleStore, settings: () => settings,
+  cue: e => sound.event(e), report: data => metrics.won(data), captions });
 // A line's voice plays as its caption comes (src/app/lines.js voice): a cry in a fight from where its speaker stands,
 // the door's voice with its echo, narration and still moments from the middle.
 const speakerAt = who => !run ? null : who === 'tavi' ? run.story.pupil : who === 'king' ? run.enemies.find(e => e.type === 'shadow') : run.hero;
-// The faces (src/view/face.js) say the line with it: the speaker's mouth and feeling, the listener's look.
-const captions = createCaptions({ speak: (name, line) => { const long = sound.say(name, { at: line.cry ? speakerAt(line.who) : null, ear, echo: line.echo ? .7 : 0 }); speakLine(name, line.who, long > 0); return long; }, hush: hushLines });
+// One place shows every spoken line: the prologue's by name, the isle's as its talk chooses them. Halden is "The
+// Keeper" until the isle's memory 2 is over. The faces (src/view/face.js) say the line with it: the speaker's mouth and
+// feeling, the listener's look.
+const captions = createCaptions({ speaker: who => nameOf(who, isIsle(run?.level) ? memoriesDone(run) : 0),
+  speak: (name, line) => { const long = sound.say(name, { at: line.cry ? speakerAt(line.who) : null, ear, echo: line.echo ? .7 : 0 }); speakLine(name, line.who, long > 0); return long; }, hush: hushLines });
 let voicesAsked = '';
 const PROLOGUE_VOICES = [...FIRST_VOICES, ...Object.keys(LINES).filter(name => LINES[name].voice && !FIRST_VOICES.includes(name))];
 const metrics = createMetrics({ pace, input, get view() { return view; }, get settings() { return settings; }, tally: () => teacher.tally(),
+  // Where the isle stands: part, fire by count, the most common fall, minutes (app/isle.js).
+  isle: () => isIsle(run?.level) ? isleOf().summary(run) : null,
   // How a fight with a boss stands now (src/metrics/duel.js); metrics keep the last reading of each step, read for that step.
   duel: (out, step) => duelOf(run, out, BOSSES, step),
   /** Which boss stands now (its id), null for none: a step's last reading counts only for the boss it began with. */
@@ -167,8 +193,11 @@ function send(event) {
     }
     if (before === 'shore') finishShore();
     if (flow.state === 'menu' && scene) { scene = null; document.body.classList.remove('scene'); }
-    if (flow.state === 'menu' && before !== 'shore' && !rig.shot.on && run?.level === 'meadow') titleShot();
+    if (flow.state === 'menu' && before !== 'shore' && !rig.shot.on && run?.level === HOME) titleShot();
     if (flow.state === 'result') resultScreen();
+    if (flow.state === 'book') openBook(ui, isleOf().book);
+    // The sheet has its size only once shown.
+    if (flow.state === 'map') requestAnimationFrame(() => openMap(ui, isleOf().map, run));
     if (before === 'loading' && flow.state === 'prologue' && !lab && !save.seen) {
       still = true;
       autoAt = 0;
@@ -176,7 +205,7 @@ function send(event) {
       sound.probe().then(free => { if (!still) return; if (free) autoAt = clock.now() + 600; else beginAsked = true; }, () => { beginAsked = true; });
     }
     // The world fades under a pause and its settings; menu sounds stay.
-    sound.paused(['paused', 'settings', 'moves'].includes(flow.state) && ['playing', 'prologue', 'choosing'].includes(flow.stack[0]));
+    sound.paused(['paused', 'settings', 'moves', 'book', 'map'].includes(flow.state) && ['playing', 'prologue', 'choosing'].includes(flow.stack[0]));
   }
   for (const effect of result.effects) {
     switch (effect.type) {
@@ -192,6 +221,7 @@ function send(event) {
         screens.water(effect.on);
         break;
       case 'reload': reload(); break;
+      case 'isle-new': isleOf().newGame(); break;
       case 'focus': screens.focus(effect.state); break;
     }
   }
@@ -217,42 +247,53 @@ window.addEventListener('storage', event => {
   adoptSave(readSave(local()));
   show();
 });
-const OVER = new Set(['paused', 'settings', 'moves', 'credits', 'confirm']);
+const OVER = new Set(['paused', 'settings', 'moves', 'credits', 'confirm', 'book', 'map']);
 const chosen = new Set(['menu', 'pause-menu', 'confirm-yes', 'confirm-no', 'again', 'back', 'resume', 'retry']);
 function help() {
   device = input.device;
-  screens.showDevice(device);
-  screens.hint(teacher.want({ state: flow.state, run, scene, lessons }), run?.hero.weapon ?? 'sword');
+  const onIsle = isIsle(run?.level);
+  screens.showDevice(device, onIsle);
+  // The isle's own lessons first, then the old ones (the roll again after two blows in a row) in the isle's words.
+  // The first meeting's film is short: its skip stays (held power) without a hint over the picture.
+  screens.hint(placeFilm ? (onIsle && placeFilm !== 'spark' ? 'skip' : null) : onIsle && flow.state === 'playing' && isleOf().want(run) || teacher.want({ state: flow.state, run, scene, lessons }), run?.hero.weapon ?? 'sword');
   if (device === 'pad') padInput = true;
   // A pad press does not unlock audio everywhere: say what does.
   screens.soundHint(padInput && sound.state === 'waiting');
 }
 const heart = full => `<svg viewBox="0 0 28 28" aria-hidden="true" class="${full ? '' : 'empty'}"><use href="#i-heart"/></svg>`;
 const BOSSES = { warden: 'The Warden', shadow: 'The Shadow', colossus: 'The Guardian' };
-let heldShown = false;
-// The four fires (src/app/fires.js), fed from the vigil's story: the row is spear, flame, hammer, Dawn.
+const GUARDIAN_NAMES = { king: 'The Hollow King', halden: 'Halden', watcher: 'The Stone Watcher', antler: 'Old Antler', listener: 'The Listener', tide: 'Mother Tide' };
+let heldShown = false, rowOnShore = false, rowArrives = false;
+// The four fires (src/app/fires.js): the Keeper's in the vigil, Tavi's on the isle; the row is spear, flame, hammer, Dawn.
+const summitBanner = document.getElementById('summit-prompt');
+// The last simulated hold belongs to this buffer. Pausing or reloading
+// replaces it, so no stale Release instruction can follow the player.
+let heldPowerBuffer = null;
 const weapons = createWeapons(ui.weapons, { now: () => playMs, pick: name => input.weapon(name), lines: linesOf, signs: pressSigns });
 const fires = createFires(ui.fires, { now: () => playMs }), dawnRings = [ui.fires.querySelector('.ring'), ui.power.querySelector('.ring')], FIRE_OF = { spear: 'spear', flame: 'fire', hammer: 'hammer', dawn: 'dawn' };
 const fireInput = { burning: FIRES.map(() => false), dawn: 0, life: null, lost: null, won: null };
 // The big Dawn prompt in the middle comes once in the prologue (src/app/fires.js).
 const dawnPrompt = createDawnPrompt();
 function feedFires() {
-  const powers = run.story.powers;
+  // The same row for the Keeper and for Tavi (arsenal.js firesOf): owned, usable now, the Dawn's charge, his life.
+  const now = firesOf(run);
   fireInput.lost = fireInput.won = null;
   FIRES.forEach((name, i) => {
     // A taking's film shows its fire lit until the row comes back at the cut ('unveil'); it breaks there.
-    const on = Boolean(powers?.[FIRE_OF[name]]) || FIRE_OF[name] === filming();
+    const on = now.burning[i] || FIRE_OF[name] === filming();
     if (fireInput.burning[i] && !on) fireInput.lost = i;
     if (!fireInput.burning[i] && on && fireShown) fireInput.won = i;
     fireInput.burning[i] = on;
   });
   fireShown = true;
   // A hit that took Dawn charge flashes the part it lost on the sign's ring (both: the fourth fire and the touch thumb).
-  const charge = run.story.charge ?? 0;
+  const charge = now.dawn;
   if (hurtSeen && charge < fireInput.dawn - .004) for (const ring of dawnRings) ringLoss(ring, fireInput.dawn, charge);
   hurtSeen = false;
   fireInput.dawn = charge;
-  fireInput.life = typeof run.story.life === 'number' ? run.story.life : null;
+  fireInput.life = now.life;
+  fireInput.ready = now.ready;
+  fireInput.quiet = now.quiet;
   // While the Keeper aims a throw, the spear's fire swells with the hold: three spears at the volley's hold.
   const h = run.hero, aiming = h.state === 'strike' && h.move?.motion === 'aim' && h.press && !h.press.done;
   fireInput.aim = aiming ? Math.min(1, h.press.held / run.tuning.keeper.throw.volley) : 0;
@@ -271,8 +312,9 @@ function hud(real) {
   // Keeper, so the touch buttons never stand dead while a keyboard could still act.
   const held = run.level === 'vigil' && (run.stepName === 'fall' || h.locked > run.tick);
   // A taking's film: bars as in a scene, nothing over the picture, until it cuts back to play.
+  // Only the vigil's: on the isle the place's own films ('scene' events, placeFilm) set the class.
   const film = !!filming();
-  if (document.body.classList.contains('film') !== film) document.body.classList.toggle('film', film);
+  if (run.level === 'vigil' && document.body.classList.contains('film') !== film) document.body.classList.toggle('film', film);
   input.film = film;
   if (held !== heldShown) {
     heldShown = held;
@@ -289,25 +331,48 @@ function hud(real) {
     ui.hearts.setAttribute('aria-label', `${h.hearts} of ${h.maxHearts} hearts`);
     if (h.hearts < was) ui.hearts.children[h.hearts]?.classList.add('lost');
     ui.hearts.classList.toggle('low', h.hearts === 1);
+    // Thirteen hearts take two rows on a phone: the isle's fires stand under them, wherever they end.
+    document.documentElement.style.setProperty('--hearts-h', `${ui.hearts.offsetHeight || 30}px`);
   }
   // No bar before a boss wakes, in a held scene, nor ever again once his end has begun (the guardian's finish and death,
-  // the King's dying): the scene's end must not bring back the bar of a foe who is gone.
-  const boss = run.enemies.find(e => e.type === 'warden' || e.type === 'colossus' && run.stepName === 'colossus' || e.type === 'shadow' && ['shadow', 'king'].includes(run.stepName)),
+  // the King's dying): the scene's end must not bring back the bar of a foe who is gone. The isle's guardians (the Stone
+  // Watcher) in their fight: asleep or awake again, they have no bar.
+  const boss = run.enemies.find(e => e.type === 'warden' || e.type === 'colossus' && run.stepName === 'colossus' || e.type === 'shadow' && ['shadow', 'king'].includes(run.stepName) ||
+    e.guardian && isIsle(run.level) && !['sleep', 'awake'].includes(e.state)),
     on = !!boss && !['wake', 'finish', 'dead', 'dying'].includes(boss.state) && !scene;
   if (ui.boss.hidden === on) ui.boss.hidden = !on;
   if (on) {
-    const name = boss.type === 'shadow' && run.level === 'vigil' ? 'The Hollow King' : BOSSES[boss.type];
+    const name = boss.type === 'shadow' && run.level === 'vigil' ? 'The Hollow King' : boss.guardian ? GUARDIAN_NAMES[boss.guard] ?? 'The Guardian' : BOSSES[boss.type];
+    // A guardian's fight has parts: the bar shows where each next one begins.
+    if (ui.boss.classList.contains('parts') !== !!boss.guardian) ui.boss.classList.toggle('parts', !!boss.guardian);
     if (ui['boss-name'].textContent !== name) ui['boss-name'].textContent = name;
     // The Shadow falls to its knees with nothing left to lose: its bar is empty then.
     const part = boss.state === 'kneel' ? 0 : Math.max(0, boss.hp / boss.maxHp);
     bossSeen = part > bossSeen ? part : bossSeen + (part - bossSeen) * (1 - .95 ** (real * 60));
-    const fill = `scaleX(${part})`, chip = `scaleX(${bossSeen.toFixed(3)})`, open = boss.state === 'tired' || boss.state === 'kneel';
+    // Open: tired, on its knees, or a guardian felled by a column or left open after his blows: strike now.
+    const fill = `scaleX(${part})`, chip = `scaleX(${bossSeen.toFixed(3)})`, open = boss.state === 'tired' || boss.state === 'kneel' || !!boss.guardian && ['stun', 'open'].includes(boss.state);
     if (bossFill !== fill) ui['boss-fill'].style.transform = bossFill = fill;
     if (bossChip !== chip) ui['boss-chip'].style.transform = bossChip = chip;
     if (ui.boss.classList.contains('open') !== open) ui.boss.classList.toggle('open', open);
   }
-  const keeper = arsenalOn(run);
-  if (ui.fires.hidden === keeper) ui.fires.hidden = !keeper;
+  const keeper = arsenalOn(run), isleRow = isIsle(run.level), onShore = isleRow && run.tale?.phase === 'shore';
+  // On the isle the row comes with Flick's first line, not before: dark sockets, one after another, each with a soft
+  // sound of ash, so the eye looks there once. Under the hearts, small, all gold (hud-fires.md); hearts stay the life.
+  const row = keeper && !onShore;
+  if (ui.fires.classList.contains('isle') !== isleRow) ui.fires.classList.toggle('isle', isleRow);
+  if (ui.fires.hidden === row) {
+    ui.fires.hidden = !row;
+    if (row && rowOnShore) rowArrives = true;
+  }
+  rowOnShore = onShore;
+  // The sockets' entrance waits for the end of the film it came in (the HUD is hidden over a film), then plays once.
+  if (rowArrives && !placeFilm) {
+    rowArrives = false;
+    ui.fires.classList.remove('arrive'); void ui.fires.offsetWidth; ui.fires.classList.add('arrive');
+    FIRES.forEach((_, i) => setTimeout(() => sound.event({ type: 'socket' }, ear), 300 + i * 220));
+    // Gone once it has played, so a fire lit later plays its own lighting.
+    setTimeout(() => ui.fires.classList.remove('arrive'), 1400);
+  }
   // The weapon switcher, only where the player picks the weapon (keeper-weapons).
   input.weapons(picksWeapon(run));
   const picks = picksWeapon(run) && !scene;
@@ -322,7 +387,25 @@ function hud(real) {
   const quiet = flow.state === 'prologue' && !scene && !heldShown && run.stepName !== 'fall' && playMs - playSince > 5000;
   if (document.body.classList.contains('skip-quiet') !== quiet) document.body.classList.toggle('skip-quiet', quiet);
   if (keeper) feedFires();
-  screens.power(run, keeper && promptNow());
+  const message = summitPrompt(run, device, run.buffer === heldPowerBuffer);
+  const returning = run.level === 'summit' && run.stepName === 'let';
+  // help() ran before the winning strike. Retire its lesson on the cut itself.
+  if (returning) screens.hint(null);
+  ui.hud.classList.toggle('giving', returning && run.story.n < 4);
+  screens.power(run, keeper && promptNow(), message?.action);
+  const finale = ending(run);
+  ui.hud.classList.toggle('evening', !!finale || (run.level === 'summit' && run.stepName === 'dawn'));
+  if (message || !summitBanner.hidden) {
+    summitBanner.hidden = !message;
+    const card = finale?.step === 'credits' ? creditAt(finale.story.age ?? 0) : null;
+    const text = card ? [card.heading, card.names].filter(Boolean).join('\n') : message?.text ?? '';
+    summitBanner.classList.toggle('roll-card', !!card);
+    if (card) summitBanner.style.setProperty('--shown', String(card.opacity));
+    else summitBanner.style.removeProperty('--shown');
+    if (summitBanner.textContent !== text) summitBanner.textContent = text;
+    const progress = String(message?.progress ?? '');
+    if (summitBanner.style.getPropertyValue('--held') !== progress) summitBanner.style.setProperty('--held', progress);
+  }
   if (device === 'touch') {
     const wait = String(Math.min(1, h.dashCooldown / dashCooldown(run)));
     if (ui.dash.style.getPropertyValue('--wait') !== wait) ui.dash.style.setProperty('--wait', wait);
@@ -389,7 +472,7 @@ function play(kind) {
         rig.shot.lens = 48 - 17 * e;
         if (!lit && t > 2.0) { lit = true; sound.event({ type: 'light' }); }
       },
-      done: () => send({ type: 'won', level: 'meadow' })
+      done: () => send({ type: 'won', level: run.level })
     };
   }
   if (kind === 'vigil-open') {
@@ -498,6 +581,9 @@ function handCamera() {
 
 // ---------------------------------------------------------------- run
 function optionsFor(effect) {
+  // The isle continues from its own save when it has one.
+  // A level of the lab (the yard) never continues a save.
+  if (isIsle(effect.level) && !LEVELS[effect.level].lab && !effect.step && isleOf().game) return { checkpoint: isleOf().game };
   return effect.checkpoint ? { checkpoint: save.checkpoint }
     // A first walk up from the cove, with nothing saved yet, gets the gentle first puzzle.
     : { seed: effect.seed ?? fixedSeed ?? newSeed(), level: effect.level, step: effect.step, from: effect.from,
@@ -506,11 +592,11 @@ function optionsFor(effect) {
       teach: freshMeadow(effect) };
 }
 // The meadow of a new game, taken from the shore: Tavi's lessons start here.
-const freshMeadow = effect => effect.level === 'meadow' && effect.from === 'shore' && !effect.checkpoint && !flow.checkpoint;
+const freshMeadow = effect => effect.level === HOME && effect.from === 'shore' && !effect.checkpoint && !flow.checkpoint;
 function loadStart(stage) {
   if (flow.at) return { ...flow.at };
   if (isPrologue(stage)) return { level: stage };
-  if (flow.resume === 'meadow' && flow.checkpoint) return { level: stage, checkpoint: true };
+  if (flow.resume === HOME && flow.checkpoint) return { level: stage, checkpoint: true };
   return { level: stage, from: 'shore' };
 }
 async function loadStage(stage) {
@@ -559,6 +645,16 @@ async function loadStage(stage) {
       await view.setPicture(picture);
     }
     if (!active()) return;
+    // A saved hunt starts on the first tick of Continue. Its first effects can render during the load,
+    // even if the checkpoint has crossed into the village and the hand restarts on the earlier road.
+    const saved = stage === HOME && flow.checkpoint ? isleOf().game : null;
+    if (!quiet && settings.effects > 0 && saved) {
+      if (saved.tale.hunt === 'active') sound.prepareHunt(new Set([saved.part, saved.tale.huntFrom]));
+      else {
+        const speakers = summitSpeakers(isleOf().save);
+        if (speakers.length) sound.prepareSummit(speakers);
+      }
+    }
     await view.load(stage, value => { if (active()) progress(value); });
     if (!active()) return;
     if (flow.stage !== stage) { loading = false; return; }
@@ -582,11 +678,19 @@ async function loadStage(stage) {
     if (active()) { loadDeadline = null; stalled = false; }
   }
 }
+// The weapons won on the isle stand first by the gifts, in gold: what the hero holds is seen, not only on his back.
+const WEAPONS = [['spear', 'Spear: the third strike']];
 function owned() {
-  const value = run.cards.map(id => `<span title="${cardOf.get(id).name}">${art(id)}</span>`).join('');
+  const weapons = isIsle(run.level) && !run.parts?.summit ? WEAPONS.filter(([name]) => run.powers?.[name]).map(([name, title]) => `<span class="weapon" title="${title}">${art(name)}</span>`) : [];
+  const value = weapons.join('') + run.cards.map(id => `<span title="${cardOf.get(id).name}">${art(id)}</span>`).join('');
   if (ui.owned.innerHTML !== value) ui.owned.innerHTML = value;
 }
 function startRun(effect) {
+  // A new run is no film: hints come back; the flight's title of the old run goes.
+  placeFilm = false;
+  document.body.classList.remove('film');
+  clearTimeout(showFlightTitle.timer);
+  { const title = document.getElementById('flight-title'); if (title) { title.hidden = true; title.classList.remove('on'); } }
   if (effect.keep) {
     document.body.classList.remove('scene');
     handCamera();
@@ -594,12 +698,12 @@ function startRun(effect) {
     if (lessons) teacher.newGame();
     view.stage.shore?.release();
     (captions.reset(), sound.hush());
-    if (view.stage.mood) view.setMood(view.stage.mood, 3);      // the sun climbs as the player sets out
+    if (view.stage.mood) view.dayBack(run, 3);                  // the sun climbs as the player sets out (to his hour)
     sound.event({ type: 'start' });
     syncSoundScene(true);
     return;
   }
-  if (loadedRun?.level === effect.level) {
+  if (loadedRun?.level === effect.level || loadedRun?.level === 'summit' && effect.level === HOME && effect.checkpoint) {
     run = loadedRun;
     loadedRun = null;
   } else run = createRun(optionsFor(effect));
@@ -623,15 +727,16 @@ function startRun(effect) {
   playSince = playMs;
   slowUntil = 0;
   document.body.classList.remove('fight-in');
+  if (isIsle(run.level)) isleOf().start(run);
   owned();
   scene = null;
   rig.shot.scripted = false;
   document.body.classList.remove('scene');
   if (opens) play('vigil-open');
   // A run that is not the shore's own, taken from the menu after the shore: the day is back, the temple alive.
-  if (loadedStage === effect.level && effect.level === 'meadow' && flow.state !== 'shore') {
+  if (loadedStage === effect.level && effect.level === HOME && flow.state !== 'shore') {
     view.stage.shore?.release();
-    view.setMood(view.stage.mood);
+    view.dayBack(run);
   }
   if (loadedStage === effect.level) {
     view.reset(run, true);
@@ -648,12 +753,56 @@ function resultScreen() {
   announce('One fire of four. The temple waits.');
 }
 
+// The flight's title, a caption with Flick's face are drawn once, all but unseen, in the first
+// frames of play: the browser makes their kinds of paint (soft shadows, the dusk, the round glowing face) there and not
+// later in the game, where the first raster of a new kind of paint held a frame 100-270 ms (Chrome's trace: the GPU
+// process rastering the page). His six faces are fetched and decoded then too, so no mood comes late.
+let paintWarm = 0;
+function warmPaint(line) {
+  if (paintWarm > 3 || document.body.dataset.state !== 'playing') return;
+  const pieces = ['flight-title'].map(id => document.getElementById(id));
+  const caption = document.getElementById('caption'), face = document.getElementById('caption-mood');
+  if (paintWarm === 0) {
+    for (const el of pieces) if (el.hidden) { el.hidden = false; el.style.opacity = '.004'; el.dataset.warm = '1'; }
+    if (!line && !caption.classList.contains('on')) {
+      caption.classList.add('on', 'face');
+      caption.style.opacity = '.004';
+      caption.dataset.warm = '1';
+      face.src = './flick/idle.webp';
+    }
+    for (const mood of ['idle', 'laugh', 'proud', 'sad', 'scared', 'shout']) Object.assign(new Image(), { src: `./flick/${mood}.webp` }).decode().catch(() => {});
+  }
+  // Continue can restore a real line during the first three frames.
+  // From here screens.caption owns its classes, including on and face.
+  if (line && caption.dataset.warm) {
+    caption.style.opacity = '';
+    delete caption.dataset.warm;
+  }
+  if (++paintWarm > 3) {
+    for (const el of pieces) if (el.dataset.warm) { el.hidden = true; el.style.opacity = ''; delete el.dataset.warm; }
+    if (caption.dataset.warm) { caption.classList.remove('on', 'face'); caption.style.opacity = ''; delete caption.dataset.warm; }
+  }
+}
+function showFlightTitle() {
+  const title = document.getElementById('flight-title');
+  title.hidden = false;
+  title.classList.remove('on');
+  void title.offsetWidth;                                  // restart the animation
+  title.classList.add('on');
+  clearTimeout(showFlightTitle.timer);
+  showFlightTitle.timer = setTimeout(() => { title.hidden = true; title.classList.remove('on'); }, 6200);
+}
+
 /** The power whose taking's film runs before its row comes back, or null. */
 function filming() {
   const now = run?.level === 'vigil' ? takingNow(run) : null;
   return now && now.t < now.beats.out ? now.name : null;
 }
 function happen(events) {
+  if (isIsle(run.level)) {
+    isleOf().events(events, run);
+    if (events.some(e => e.type === 'save')) isleOf().flush();
+  }
   const film = events.some(e => e.type === 'catch');
   for (const e of events) {
     teacher.event(e, run);
@@ -676,6 +825,28 @@ function happen(events) {
     if (run.level === 'vigil' && e.type === 'unveil') fires.present('loss', FIRES.indexOf(POWERS[e.index] === 'fire' ? 'flame' : POWERS[e.index]), true);
     if (e.type === 'hurt') hurtSeen = true;
     switch (e.type) {
+      case 'save':
+        // The queue has dropped the skipped dialogue. Its fade must not
+        // follow the cut to Orrin or to the supper.
+        if ((e.skipped === 'cloak' || e.skipped === 'dawn') && !captions.line) ui.caption.classList.add('cut');
+        break;
+      // A part's own film (the meadow's first fire): bars, no HUD, no lesson while it runs.
+      // A memory keeps its bars but not the film's stillness: it is played, so the controls and its lesson stay.
+      case 'scene':
+        if (e.name === 'memory') break;
+        placeFilm = e.on ? e.name ?? true : false; document.body.classList.toggle('scene', !!placeFilm); document.body.classList.toggle('film', !!placeFilm);
+        // The first fire's sunrise flies over the whole isle: the sun's shadow box grows for it (view.filmShadow).
+        view.filmShadow?.(placeFilm === 'sunrise' ? 150 : 0);
+        // The first meeting's eye cuts with reduced motion: a short dissolve from dark instead of the travel.
+        if (e.name === 'spark' && motion.matches) { ui.world.classList.remove('dip'); void ui.world.offsetWidth; ui.world.classList.add('dip'); }
+        break;
+      // The first flight off the meadow's crag: the name of the game once more, small, over the open island.
+      case 'title': showFlightTitle(); break;
+      // The end of what can be played for now (the Hearth's square): a quiet card, the game goes on under it.
+      // The Hearth's lectern: the Book of Falls opens over the game, as from the pause.
+      case 'lectern': send({ type: 'lectern' }); break;
+      // A weapon won (the spear drawn in the court): it stands by the hearts at once.
+      case 'power': owned(); break;
       case 'swing': taught.strike++; break;
       case 'dash': taught.dash++; break;
       case 'jump': taught.jump++; break;
@@ -686,13 +857,15 @@ function happen(events) {
       case 'wake': play('warden'); announce('The Warden wakes.'); break;
       case 'tired': announce(e.enemyType === 'colossus' ? 'The Guardian is tired.' : run.level === 'vigil' ? 'The Hollow King opens.' : run.level === 'meadow' ? 'The Warden is tired.' : 'The Shadow opens.'); break;
       case 'roar': announce(run.level === 'vigil' ? 'The Hollow King rages.' : 'The Shadow rages.'); break;
-      case 'kneel': announce(e.enemyType === 'colossus' ? 'The Guardian is on its knees. Strike.' : run.level === 'vigil' ? 'The Hollow King falls to his knees.' : 'The Shadow is on its knees. Strike.'); break;
+      case 'kneel': announce(e.enemyType === 'colossus' ? 'The Guardian is on its knees. Strike.' : run.level === 'vigil' ? 'The Hollow King falls to his knees.' : isIsle(run.level) ? 'He is on his knee. Strike.' : 'The Shadow is on its knees. Strike.'); break;
       case 'catch': announce('The King catches the hammer.'); break;
       case 'finish': announce('The Keeper finishes the Guardian.'); break;
       case 'felled': announce('The Guardian falls.'); break;
       case 'lost': announce(`The ${e.name} is gone.`); break;
-      case 'retry': metrics.fell(); view.reset(run, false); sound.reset(); syncSoundScene(true); hearts = ''; bossSeen = 1; break;
-      case 'say': captions.say(e.line); break;
+      case 'down': if (isIsle(run.level)) metrics.fell(); break;
+      case 'retry': if (!isIsle(run.level)) metrics.fell(); view.reset(run, false); sound.reset(); syncSoundScene(true); hearts = ''; bossSeen = 1; break;
+      // The isle's lines go through its talk (app/isle.js), which hands each chosen line to the captions.
+      case 'say': if (!isIsle(run.level)) captions.say(e.line); break;
       case 'checkpoint': send({ type: 'checkpoint', value: checkpoint(run) }); break;
       case 'won': if (isPrologue(run.level)) send({ type: 'won', level: run.level }); else play('ending'); break;
     }
@@ -704,7 +877,14 @@ function tick(order) {
   lab?.stepping?.(run);
   const { x, z } = run.hero;
   for (const name in run.gates) gatesWere[name] = run.gates[name];
+  const before = run.level;
   const events = step(run, order);
+  heldPowerBuffer = order.powerHeld ? run.buffer : null;
+  if (run.level !== before) {
+    view.reset(run, true);
+    owned();
+    heldWay = null;
+  }
   // A gate that starts to sink sends no event of its own (only when it is open): its stone grinds as it goes.
   const distance = Math.hypot(run.hero.x - x, run.hero.z - z);
   let walked = distance <= 1 ? distance : 0;
@@ -728,7 +908,16 @@ function hidden(keepRun = false) {
   input.clear(keepRun);
   send({ type: 'hidden' });
 }
-ui.pause.addEventListener('click', pause);
+// A second finger on Pause gets no click while the first holds a power.
+// Pause only enters the menu. Releasing either finger cannot resume the game.
+ui.pause.addEventListener('pointerdown', event => {
+  if (event.pointerType !== 'touch' || event.isPrimary || run?.level !== 'summit' || !playable(flow)) return;
+  event.preventDefault();
+  pause();
+});
+ui.pause.addEventListener('click', () => {
+  if (run?.level !== 'summit' || playable(flow)) pause();
+});
 ui.skip.addEventListener('click', () => {
   if (flow?.state === 'shore') send({ type: 'shore-done' });
   else if (flow?.state === 'water') send({ type: 'skip' });
@@ -799,10 +988,26 @@ document.addEventListener('visibilitychange', () => {
   input.clear();
   changed = true;
   if (document.hidden) {
+    isle?.flush();
     metrics.finish('hidden');
     hidden();
   }
 });
+window.addEventListener('pagehide', () => isle?.flush());
+// The lab build lets a check hear a line, see the card of a fall and fill the journal without playing to it.
+if (LAB) window.__isle = {
+  events: list => { if (isIsle(run?.level)) isleOf().events(list, run); },
+  say: id => isleOf().talk.say(id, performance.now() / 1000),
+  notice: name => isleOf().talk.notice(name, performance.now() / 1000),
+  get save() { return structuredClone(isleOf().save); },
+  // Draw the map as if Tavi stood at (x, z) of `part`, after seeing round each of `seen` [[x, z], ...].
+  map: (part, x, z, seen = [], points = {}) => {
+    for (const [sx, sz] of seen) see(isleOf().map, sx, sz);
+    // A check may lay a part onto the drawing to see the pencil and the colour come in (the lab only).
+    for (const [name, spec] of Object.entries(points)) DRAWING[name] = { ...DRAWING[name], ...spec };
+    return openMap(ui, isleOf().map, { ...run, part, hero: { ...run.hero, x, z } });
+  }
+};
 document.addEventListener('pointerlockchange', () => { if (!input.locked && playable(flow)) hidden(document.hasFocus() && !document.hidden); });
 
 // ---------------------------------------------------------------- the loop
@@ -813,14 +1018,14 @@ Object.defineProperty(window, '__game', {
     const { stepName, status, hero, enemies, marks, gates, cards, offer, stats, tick, seed, lastHit } = run;
     const { mirrors, beam, chests, solved, wave, crumble } = run.story;
     return structuredClone({
-      state, step: stepName, status, tick, seed, hero, hearts: hero.hearts, marks, mirrors, beam, gates, chests, cards, offer, stats, solved, wave, crumble, lastHit, focus, canPick: canPick(), device: input.device, scene: scene?.kind ?? null, sceneT: scene?.t ?? null, waiting: still, sound: sound.state, locked: input.locked,
+      state, step: stepName, status, tick, seed, hero, hearts: hero.hearts, marks, mirrors, beam, gates, chests, cards, offer, stats, solved, wave, crumble, lastHit, focus, canPick: canPick(), device: input.device, scene: scene?.kind ?? null, sceneT: scene?.t ?? null, waiting: still, sound: sound.state, soundGaps: sound.gaps(), locked: input.locked,
       enemies: enemies.map(({ id, type, x, z, hp, state: s, stateTick, stateTicks, move, radius, fx, fz }) => ({ id, type, x, z, hp, state: s, stateTick, stateTicks, move, radius, fx, fz })),
-      taught, learned: teacher.done, camera: { yaw: rig.yaw, pitch: rig.pitch, x: rig.camera.position.x, y: rig.camera.position.y, z: rig.camera.position.z }, frame: view?.frame
+      taught, learned: teacher.done, day: view?.day?.(run) ?? null, camera: { yaw: rig.yaw, pitch: rig.pitch, x: rig.camera.position.x, y: rig.camera.position.y, z: rig.camera.position.z }, frame: view?.frame
     });
   }
 });
 
-Object.defineProperty(window, '__sound', { get: () => ({ state: sound.state, memory: sound.memory(), voices: sound.voiceBytes(), slowest: sound.slowest(), call: sound.slowestCall(), play: sound.slowestPlay(), heard: sound.heard(), music: sound.music(), scene: soundScene, level: sound.meter }) });
+Object.defineProperty(window, '__sound', { get: () => ({ state: sound.state, gaps: sound.gaps(), parts: [...(soundParts ?? [])], memory: sound.memory(), voices: sound.voiceBytes(), slowest: sound.slowest(), call: sound.slowestCall(), play: sound.slowestPlay(), heard: sound.heard(), music: sound.music(), scene: soundScene, level: sound.meter }) });
 function syncSoundScene(now = false) {
   if (!flow) return;
   // A screen over the play or over the menu keeps the music of what lies under it.
@@ -829,8 +1034,11 @@ function syncSoundScene(now = false) {
   soundWhere.level = ['water', 'loading'].includes(flow.state) && flow.level ? flow.level : run?.level;
   soundWhere.step = run?.stepName;
   soundWhere.story = run?.story;
+  soundWhere.part = run?.part;
+  soundWhere.lit = run?.lit?.length ?? 0;
+  soundWhere.film = run?.film ?? null;
   soundWhere.waking = !!view?.stage?.shore?.look?.pose;
-  const name = sceneOf(soundWhere);
+  const name = sound.selectScene(soundWhere, run);
   if (now || name !== soundScene || soundLevel !== soundWhere.level) {
     soundScene = name;
     soundLevel = soundWhere.level;
@@ -856,7 +1064,7 @@ function listenToSteps(moving) {
   sound.air(air);
 }
 
-const QUIET = new Set(['paused', 'choosing', 'settings', 'moves', 'credits', 'confirm']), MOVING = new Set(['menu', 'shore', 'result']);
+const QUIET = new Set(['paused', 'choosing', 'settings', 'moves', 'credits', 'confirm', 'book', 'map']), MOVING = new Set(['menu', 'shore', 'result']);
 const wantsPicture = () => changed || resized || !QUIET.has(flow.state) || clock.now() - opened < 500;
 
 export function advance(ms, draw = true) {
@@ -872,7 +1080,7 @@ export function advance(ms, draw = true) {
     waterAt = null;
     send({ type: 'water-long' });
   }
-  if (!run || loading || pictureChange || flow.state === 'loading' || loadedStage !== run.level) return;
+  if (!run || loading || pictureChange || flow.state === 'loading' || loadedStage !== (run.level === 'summit' ? HOME : run.level)) return;
   help();
   const turn = input.turn();
   if (still && input.device !== 'touch') {
@@ -900,14 +1108,36 @@ export function advance(ms, draw = true) {
     while (pile >= DT && (playable(flow) || walking && flow.state === 'shore')) {
       pile -= DT;
       const held = scene?.bars;
-      const m = held || walking ? { x: 0, z: 0 } : input.move(), fx = Math.sin(rig.yaw), fz = Math.cos(rig.yaw), press = input.presses(run.buttons.dash);
-      const order = walking ? scene.order ?? {} : !held && lab?.order(run) || { x: fx * -m.z - fz * m.x, z: fz * -m.z + fx * m.x,
-        strike: press.strike && !held, dash: press.dash && !held, run: input.run() && !held, jump: press.jump && !held, power: press.power && !held,
-        hold: input.holding() && !held, ...press.weapon && !held ? { weapon: press.weapon } : {} };
+      const m = held || walking ? { x: 0, z: 0 } : input.move(), press = input.presses(run.buttons.dash), keep = input.holds();
+      // On the isle a held way keeps the meaning it had when it was taken: the eye turning by itself (after a large foe,
+      // away from a wall) does not bend it; a new key, a let-go or the player's own turn of the eye takes it afresh. Only
+      // along a narrow way, where the eye follows the walking hero round its bends, the keys follow too: up stays up.
+      const wayKey = `${m.x},${m.z}`;
+      if (isIsle(run.level) && (m.x || m.z)) {
+        if (wayKey !== heldWay || rig.turns !== heldTurns || rig.alongWay) { heldWay = wayKey; heldYaw = rig.heading; heldTurns = rig.turns; }
+      } else heldWay = null;
+      // (the heading: the yaw and the eye's turn aside from a wall, so a new press walks by what the picture shows)
+      // The lab's hands (tools/play.py do) may hold the way of the whole command, as a person's thumb corrects it.
+      const looks = lab?.way?.() ?? (heldWay ? heldYaw : rig.heading), fx = Math.sin(looks), fz = Math.cos(looks);
+      // A glance of the eye (the first look) lasts until the player does anything new: a key, a stick, a press.
+      // What was held at the tick that began it counts, so a new way taken before this tick ends it too; the fast run
+      // is part of the way.
+      const way = `${m.x},${m.z},${input.run()}`;
+      if (rig.glancing) {
+        glanceWay ??= lastWay ?? way;
+        if (way !== glanceWay || press.strike || press.dash || press.jump || press.power) rig.endGlance();
+      } else glanceWay = null;
+      lastWay = way;
+      const order = walking ? { ...scene.order, led: true } : !held && lab?.order(run) || { x: fx * -m.z - fz * m.x, z: fz * -m.z + fx * m.x,
+        strike: press.strike && !held, dash: press.dash && !held, run: input.run() && !held, jump: press.jump && !held, power: press.power && (!held || run.tale?.phase === 'temple'),
+        ...(keep.jumpHeld && !held ? { jumpHeld: true } : {}), ...(keep.powerHeld && (!held || run.tale?.phase === 'temple') ? { powerHeld: true } : {}),
+        // The Keeper's holds and weapon keys only where the player picks the weapon: an isle run records as before.
+        ...picksWeapon(run) && input.holding() && !held ? { hold: true } : {}, ...press.weapon && !held ? { weapon: press.weapon } : {} };
       // Holding, where the eye looks on the ground: the throw aims there unless the stick points elsewhere.
       if (order.hold) Object.assign(order, { ax: fx, az: fz });
-      // A press of the Dawn while it is not full gets a short dry answer, never nothing.
-      if (order.power && arsenalOn(run) && has(run, 'dawn') && !dawnReady(run) && !(run.hero.locked > run.tick)) {
+      // A press of the Dawn while it is not full gets a short dry answer, never nothing (the vigil; on the isle the same key
+      // also takes help, lights the cold bowl and skips a film).
+      if (order.power && !isIsle(run.level) && arsenalOn(run) && has(run, 'dawn') && !dawnReady(run) && !(run.hero.locked > run.tick)) {
         fires.refuse();
         ui.power.classList.remove('refused'); void ui.power.offsetWidth; ui.power.classList.add('refused');
         ui.power.addEventListener('animationend', () => ui.power.classList.remove('refused'), { once: true });
@@ -916,11 +1146,12 @@ export function advance(ms, draw = true) {
       // With calm motion a hit-stop is spent at once (calmStep: a press counts once, a hold stays a hold).
       happen(calm ? calmStep(run, order, tick) : tick(order));
       teacher.tick(run);
+      if (isIsle(run.level)) isleOf().tick(run, DT);
       taught.move += Math.hypot(run.hero.x - run.hero.px, run.hero.z - run.hero.pz);
     }
     if (run.freeze) dt = 0;
   }
-  if (loading || loadedStage !== run.level) return;
+  if (loading || loadedStage !== (run.level === 'summit' ? HOME : run.level)) return;
   if (scene && (playable(flow) || flow.state === 'shore') && !(scene.waits && !playing)) {
     scene.t += real;
     rig.shot.free = true;
@@ -941,11 +1172,21 @@ export function advance(ms, draw = true) {
     sound.keepVoices(voicesNow === 'prologue' ? PROLOGUE_VOICES : voicesNow === 'shore' ? SHORE_VOICES : []);
   }
   const speaking = playable(flow) || flow.state === 'shore';
-  screens.caption(speaking ? captions.advance(real) : null);
+  // In Flick's silence after the isle's memory 3 no face is shown either.
+  const line = speaking ? captions.advance(real) : null;
+  if (speaking && isIsle(run.level)) view.stage?.spoken?.(line?.name, run);
+  warmPaint(line);
+  const compact = line?.mood && run?.level === 'summit' && run.enemies.some(e => e.hp > 0);
+  const last = line?.name === 'dawnAgain' || line?.name === 'dawnPrettier';
+  screens.caption(last ? { ...line, speaker: '', mood: undefined } :
+    line?.mood && run?.level === 'isle' && isle?.quiet ? { ...line, mood: undefined } : line, compact);
+  // Flick in his lantern speaks with his line's mood (view/flick.js).
+  flickTalk.speaking = line?.who === 'flick';
+  flickTalk.mood = line?.who === 'flick' ? line.mood ?? 'idle' : 'idle';
   const mix = run.freeze || !playable(flow) || run.status === 'won' ? 1 : pile / DT;
   if (flow.state === 'menu') {
     // The end of the shore scene is also the menu's resting picture.
-    if (run.hero.z > 90) view.stage.shore.frame(view.stage.shore.long, 0, run, rig, true, view.heroBones); else if (!rig.shot.on) titleShot();
+    if (run.level !== 'summit' && run.hero.z > 90) view.stage.shore.frame(view.stage.shore.long, 0, run, rig, true, view.heroBones); else if (!rig.shot.on) titleShot();
     if (!calm) {
       if (run.hero.z <= 90) titleShot();
       rig.shot.at.x += Math.sin(now * .00011) * .7;
@@ -954,14 +1195,19 @@ export function advance(ms, draw = true) {
   }
   // The eye rests with the picture: what it does while nothing is drawn, the hand would not see.
   if (draw && resized) { view.resize(); resized = false; changed = true; }
-  if (wantsPicture()) view.follow(run, mix, real, calm);
+  const shot = wantsPicture() && view.follow(run, mix, real, calm);
   listenFromCamera();
   syncSoundScene();
+  // The isle's sounds are kept by part: the parts he is in or near (src/sound/where.js) load, the others leave.
+  soundParts = flow && run ? partsWhere(run, LEVELS[run.level], BY_PART.has(run.level), ['menu', 'shore', 'ready'].includes(flow.state)) : null;
+  sound.where(soundParts);
   listenToSteps(0);
   if (playable(flow)) hud(real);
   if (draw || wantsPicture()) { pictureDt += dt; pictureReal += real; }
   if (!draw) return;
-  view.render(run, mix, pictureDt, pictureReal, calm);
+  const drawn = view.render(run, mix, pictureDt, pictureReal, calm);
+  // The cloak can still be moving long after the rules have entered dawn.
+  if (drawn && shot === 'morning' && flow.state === 'playing' && sound.showMorning(run)) syncSoundScene();
   pictureDt = pictureReal = 0;
   changed = resized = false;
   if (playable(flow)) label();
@@ -1017,7 +1263,7 @@ function reload() {
   setTimeout(() => location.reload(), 100);
 }
 
-window.addEventListener('resize', () => { resized = true; });
+window.addEventListener('resize', () => { resized = true; hearts = ''; });   // the hearts may wrap otherwise
 for (const name of ['error', 'unhandledrejection']) window.addEventListener(name, e => {
   const error = e.error ?? e.reason, where = errorPlace(error, e);
   if (where) metrics.trouble('script', { where, error: error?.name });
@@ -1054,8 +1300,10 @@ async function openLab() {
   }
   const resume = labPage ? null : readResume(session());
   // Back on the shore or in the meadow after a reload, the first launch was seen, even if storage refused to say so.
-  if (resume === 'shore' || resume === 'meadow') save = { ...save, seen: true };
-  flow = createFlow({ ...save, resume, at });
+  if (resume === 'shore' || resume === 'meadow' || resume === HOME) save = { ...save, seen: true };
+  // The isle keeps its own save (app/isle.js): Continue goes on from it. An old meadow checkpoint is not carried over:
+  // its player wakes on the isle's shore, the first launch already seen.
+  flow = createFlow({ ...save, checkpoint: !!isleOf().game, resume, at });
   show();
   requestAnimationFrame(frame);                          // the pace learns the screen's rate while the place loads
   send({ type: 'boot' });

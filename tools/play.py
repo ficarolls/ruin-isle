@@ -9,6 +9,10 @@
                              [--calm] [--url-extra a=b] [--no-build]
   uv run tools/play.py look
   uv run tools/play.py do "forward 1.2, jump, left+strike 0.3" [--picture] [--live]
+                             (forward/back/left/right mean the picture as it was when the command began, to its
+                             end; a turn in it takes the way afresh. The eye may have swung since your last look:
+                             look first, then give the command. `turn` turns the boy, not the eye.
+                             look and do also say what was heard since the last look: "You hear: ...")
   uv run tools/play.py press KEY [times] | tap X,Y | tap "Button name"
   uv run tools/play.py hold KEY seconds | menu up|down|left|right|confirm|pause
   uv run tools/play.py state [path] | events [n] | sound | errors
@@ -256,11 +260,12 @@ def event_words(event):
     kind = event['type']
     name = event.get('enemyType', event.get('by', 'enemy'))
     enemy = f"{name} #{event.get('id', '?')}"
-    boss = 'Guardian' if name == 'colossus' else 'Shadow'
+    # The isle's guardians (the Watcher) kneel as enemyType 'guardian'.
+    boss = 'Guardian' if name == 'colossus' else 'The guardian' if name == 'guardian' else 'Shadow'
     move = 'both hands' if name == 'colossus' and event.get('move') == 'stomp' else event.get('move')
     what = {
         'windup': 'Readied a strike', 'swing': 'Swung sword', 'jump': 'Jumped', 'land': 'Landed',
-        'dash': 'Dashed', 'hurt': f'Hit by {name}', 'kill': f'Defeated {enemy}',
+        'dash': 'Dashed', 'hurt': f"Hurt by a fall of {event.get('amount', 1)} hearts" if event.get('way') == 'fall' else f'Hit by {name}', 'kill': f'Defeated {enemy}',
         'tell': f"{enemy} warns of {move or 'an attack'}", 'strike': f'{enemy} attacked with both hands' if move == 'both hands' else f'{enemy} attacked',
         'spawn': f'{enemy} appeared', 'step': f"Reached {event.get('name')}",
         'heal': f"Restored {event.get('amount')} hearts", 'down': 'Hero went down',
@@ -270,22 +275,35 @@ def event_words(event):
         'offer': 'Choose a gift', 'card': f"Picked {event.get('id')}", 'won': 'Cleared the level',
         'gate': f"{event.get('name', 'Gate').capitalize()} gate {'opened' if event.get('open') else 'shut'}",
         'wave': f"Wave {event.get('index')} began", 'waveClear': f"Wave {event.get('index')} cleared",
-        'out': f"Fire {event.get('index', 0) + 1} went out", 'crumble': 'The bridge crumbled',
+        'crumble': 'The bridge crumbled',
         'broken': 'Sword broke', 'tired': 'Enemy is open to attack', 'wake': 'Warden woke',
         'hit': f"Struck enemy #{event.get('id', '?')}", 'burn': f"Burned enemy #{event.get('id', '?')}",
         'dashHit': f"Dash hit enemy #{event.get('id', '?')}", 'windHit': f"Wind hit enemy #{event.get('id', '?')}",
         'crash': 'Charge crashed', 'door': 'Door opened', 'rise': f'{boss} rose', 'roar': 'Shadow raged', 'kneel': f'{boss} fell to its knees: strike it', 'slain': 'Shadow was beaten',
-        'catch': 'The King caught the hammer', 'finish': 'The Keeper began finishing the Guardian', 'felled': 'The Guardian fell',
-        'glint': f"{enemy} glinted before {move or 'its attack'}" if name in ('colossus', 'shadow') else None,
+        'catch': 'The King caught the hammer', 'finish': 'The Keeper began finishing the Guardian' if event.get('enemyType') == 'colossus' else 'Finished the foe', 'felled': 'The Guardian fell',
+        # Every glint is told: it is the moment to answer (white: strike as it lands; violet: roll).
+        'glint': None if name in ('shade', 'husk', 'soldier') else f"{enemy} glinted {event.get('color', '')} before {move or 'its attack'}".replace('  ', ' '),
         'doom': 'The Hollow King begins the last blow',
-        'dim': "The sword's fire burns lower", 'sea': 'Reached the sea',
+        'sea': 'Reached the sea',
         'dawnReady': 'The Dawn is full: press power', 
-        'lost': f"The Hollow King took the {event.get('name')}", 'dropped': f"The {event.get('move')} ended: its power is gone",
+        'lost': f"The Hollow King took the {event.get('name')}", 'wayHint': 'Lost for 90 s: the lantern points the way' + ('' if event.get('silent') else ', Flick may speak'), 'dropped': f"The {event.get('move')} ended: its power is gone",
+        # The eye's own moments: a person sees them whole; a command that runs through one says so (Hands.act).
+        'firstLook': 'A look ran: the eye turned to the mountain and its smoke for 2.5 s',
+        'wayLook': 'A look ran: the eye went from the swept heap through the breach to the stair and up to the bowl, 4.8 s',
+        'scene': f"A film {'began' if event.get('on') else 'ended'}: {event.get('name')}" if event.get('on') or not event.get('skipped') else f"A film was skipped: {event.get('name')}",
     }
     # The Keeper's blows name themselves; the power event repeats the swing, so it is not told twice.
     if kind in ('windup', 'swing') and event.get('move'):
         return f"{'Readied' if kind == 'windup' else 'Swung'} the {event['move']} ({event.get('weapon')})"
     return what.get(kind)
+
+
+# What a cue sounds like to a person, for `look` and `do` ("You hear: ..."); '' leaves out what is always there.
+HEARD = {
+    'shoreBellHigh': 'a small bright bell', 'shoreBellLow': 'a great deep bell', 'shoreBellDull': 'a dull knock of a bell',
+    'bell': 'a bell far off in the wind', 'surge': 'far off, a deep surge of the sea', 'stone': 'a hard clank',
+    'gulls': 'gulls', 'splash': 'a splash', 'step': '', 'steps': '', 'footstep': '',
+}
 
 
 class Hands:
@@ -397,6 +415,8 @@ class Hands:
                 self.finger(0, None)
             if turn:
                 self.drag(turn)
+            # Glide: a third finger keeps the jump thumb down for the whole segment, after any tap of it.
+            gliding = 'glide' in hold
             # A full tap is buffered by input.js while the stick finger stays down.
             for name in tap:
                 # A hidden thumb cannot be pressed: like an early F or RB, the press is lost.
@@ -404,21 +424,27 @@ class Hands:
                     continue
                 self.finger(1, self.button(THUMB[name]))
                 self.finger(1, None)
-            # The strike thumb kept down for the segment: the Keeper's hold.
-            if 'hold' in hold and 2 not in self.fingers:
-                self.finger(2, self.button(THUMB['strike']))
-            elif 'hold' not in hold and 2 in self.fingers:
+            if gliding and 2 not in self.fingers:
+                self.finger(2, self.button(THUMB['jump']))
+            elif not gliding and 2 in self.fingers:
                 self.finger(2, None)
+            # The strike thumb kept down for the segment: the Keeper's hold (a fourth finger, beside a glide's).
+            if 'hold' in hold and 3 not in self.fingers:
+                self.finger(3, self.button(THUMB['strike']))
+            elif 'hold' not in hold and 3 in self.fingers:
+                self.finger(3, None)
         elif self.pad:
             # The right stick squares its gain. Match the Q/E rate over the segment.
             speed = min(1, abs(turn) * 60 / (3.3 * order['ticks']))
             axis = math.copysign(.18 + .78 * math.sqrt(speed), turn) if turn else 0
             running = 'run' in hold and bool(x or z)
             if self.pad_running and not running:
-                self.pad_input()
+                self.pad_input(taps=('jump',) if 'glide' in hold else ())
                 self.page.evaluate('() => __lab.advance(0)')
             self.pad_running = running
             held = (*tap, *(('run',) if running else ()), *(('strike',) if 'hold' in hold else ()))
+            if 'glide' in hold and 'jump' not in held:
+                held = (*held, 'jump')
             self.pad_input(x, z, axis, held)
         else:
             want = {MOVE[name] for name in hold if name in MOVE}
@@ -428,16 +454,23 @@ class Hands:
                 want.add(TAP['strike'])
             if turn:
                 want.add('KeyE' if turn > 0 else 'KeyQ')
+            # Glide holds Space; its first press is the jump of a `jump+glide` segment.
+            glide = 'glide' in hold
+            if glide:
+                want.add('Space')
             self.keyboard(want)
             for name in tap:
+                if glide and name == 'jump':
+                    continue
                 self.page.keyboard.press(TAP[name])
 
-    def release_taps(self):
+    def release_taps(self, keep=()):
         if self.pad:
-            self.page.evaluate("""() => {
-              __pad.buttons = __pad.buttons.map(() => ({ pressed: false, value: 0 }));
+            # A held glide keeps the jump button (A) down past the first frame of its segment.
+            self.page.evaluate("""(keep) => {
+              __pad.buttons = __pad.buttons.map((_, i) => ({ pressed: keep.includes(i), value: +keep.includes(i) }));
               __lab.advance(0);
-            }""")
+            }""", [PAD_BUTTONS[k] for k in keep])
 
     def tap_at(self, x, y):
         if self.touch:
@@ -563,6 +596,9 @@ class Session:
     def act(self, orders, live):
         start = time.monotonic()
         spent = 0
+        # The way the move keys mean is taken from the picture when the command begins and held to its end: the eye
+        # swinging behind a run or after a blow does not bend a long order (a `turn` in it takes the way afresh).
+        self.lab('holdWay', True)
         try:
             for i, order in enumerate(orders, 1):
                 state = self.lab('state', 'state')
@@ -589,19 +625,59 @@ class Session:
                         time.sleep(step / 60 if live else .05)
                     continue
                 self.hands.segment(order)
-                for j in range(ticks if live else min(2, ticks)):
-                    count = 1 if live or j == 0 else ticks - 1
+                # Steps of at most half a second, so a look or a film that begins in the command is caught near its
+                # middle in a picture (the run itself is the same: it goes tick by tick whatever the steps).
+                done = 0
+                while done < ticks:
+                    count = 1 if live or done == 0 else min(30, ticks - done)
                     if live:
                         time.sleep(max(0, start + (spent + 1) / 60 - time.monotonic()))
                     result = self.lab('advance', count, {'stop': True, 'waiting': waiting})
                     spent += result['frames']
-                    if j == 0:
-                        self.hands.release_taps()
+                    if done == 0:
+                        self.hands.release_taps(('jump',) if 'glide' in order['hold'] else ())
+                    done += max(1, result['frames'])
+                    self.watch_looks()
                     if result['reason'] and result['reason'] != waiting:
                         return f"Stopped at segment {i}: {result['reason']}."
         finally:
             self.hands.clear()
+            self.lab('holdWay', False)
         return f'Advanced {spent} frames ({spent / 60:.2f} s).'
+
+    LOOKS = ('firstLook', 'wayLook', 'scene', 'film')
+
+    def heard_since(self):
+        """The cues heard since the last call, in words (HEARD), the loudest first; unknown cues by their own name."""
+        now = self.page.evaluate('() => window.__sound?.heard ?? null') or {}
+        was, self.heard_was = getattr(self, 'heard_was', None), dict(now)
+        if was is None:
+            return []
+        fresh = {name: n - was.get(name, 0) for name, n in now.items() if n > was.get(name, 0)}
+        words = []
+        for name, n in sorted(fresh.items(), key=lambda kv: -kv[1]):
+            word = HEARD.get(name)
+            if word == '':
+                continue
+            words.append((word or name.replace('_', ' ')) + (f' (x{n})' if n > 1 else ''))
+        return words[:8]
+
+    def watch_looks(self):
+        """After a step of a command: a look or a film that began is pictured about a second in (its middle)."""
+        seq = getattr(self, 'look_seq', None)
+        if seq is None:
+            return
+        events = self.lab('events', 200, seq)
+        if events:
+            self.look_seq = events[-1]['seq']
+        tick = self.lab('state', 'tick')
+        for e in events:
+            if e['type'] in self.LOOKS and (e['type'] != 'scene' or e.get('on')):
+                self.look_due = (e.get('tick', tick) + 60, event_words(e) or e['type'])
+        due = getattr(self, 'look_due', None)
+        if due and tick >= due[0]:
+            self.look_due = None
+            self.look_pictures.append(f'{due[1]}; a picture from its middle: {self.picture()}')
 
     def action_key(self, key, times, ticks=1):
         before = self.lab('state', 'state')
@@ -630,6 +706,7 @@ class Session:
             return {'message': 'Stopped.'}             # no browser call: a hung page must not hold a stop
         self.hands.mode = ''
         since = self.lab('eventId')
+        self.look_seq, self.look_due, self.look_pictures = since, None, []
         reply = {}
         if command == 'look':
             reply['picture'] = self.picture()
@@ -654,6 +731,28 @@ class Session:
             reply['message'] = self.act(orders, args.get('live'))
             if args.get('picture'):
                 reply['picture'] = self.picture()
+        elif command == 'yard':
+            # The toys' playground of the isle's yard: Tavi by a thing, with powers and foes (src/lab/control.js yard).
+            try:
+                setup = json.loads(args['setup'])
+            except ValueError as error:
+                raise PlayError(f'yard takes JSON: {error}') from error
+            reply['message'] = 'Placed: ' + json.dumps(self.lab('yard', setup))
+        elif command == 'lab':
+            # Any method of the page's lab (src/lab/control.js), with JSON arguments: what it gives, as JSON.
+            reply['message'] = json.dumps(self.lab(args['method'], *[json.loads(x) for x in args['args']]))
+        elif command == 'forest':
+            self.lab('forest', args['kind'])
+        elif command == 'court':
+            # An isle scene to begin at (src/lab/control.js court): watcher, wave-1, wave-2, bowl, memory, flight.
+            self.lab('court', args['kind'])
+        elif command == 'shore':
+            # The wreck coast's first walk (src/lab/control.js shoreRoad, isle-shore): the village's north road, the meadow lit.
+            reply['message'] = 'Placed: ' + json.dumps(self.lab('shoreRoad', args.get('place')))
+        elif command == 'cave':
+            # A place of the cave to begin at (src/lab/control.js cave, isle-cave).
+            self.lab('cave', args['kind'])
+            reply['message'] = f"At the isle's {args['kind']}."
         elif command == 'run':
             result = self.lab('bot', args['bot'], args.get('until'), frames(args.get('seconds', 20)))
             reply['message'] = f"{args['bot']}: {result['frames']} frames, {result['reason']}."
@@ -689,10 +788,19 @@ class Session:
             reply['message'] = f'Tapped {target}.'
         else:
             raise PlayError('Unknown command.')
-        if command in ('look', 'do', 'run', 'press', 'hold', 'menu', 'tap'):
+        if command in ('look', 'do', 'run', 'press', 'hold', 'menu', 'tap', 'yard', 'court', 'cave', 'forest', 'shore'):
             reply['look'] = self.lab('look')
+            # The ears a person has: what was heard since the last look, in words, from the sound's own cue list.
+            heard = self.heard_since()
+            if heard:
+                reply['look'] += '\nYou hear: ' + '; '.join(heard) + '.'
         if command in ('do', 'run', 'press', 'hold', 'menu', 'tap'):
             reply['happened'] = self.notes(since)
+        if self.look_due:
+            self.look_pictures.append(f'{self.look_due[1]}; it runs on after this command, a picture of its start: {self.picture()}')
+            self.look_due = None
+        if self.look_pictures:
+            reply['looks'] = self.look_pictures
         return self.decorate(reply)
 
     def decorate(self, reply):
@@ -716,7 +824,7 @@ def browser_session(url, options):
     from playwright.sync_api import Error, sync_playwright
 
     sys.path.insert(0, str(ROOT))
-    from check import FLAGS, PAD
+    from check import FLAGS, FORCED_ERROR, PAD
 
     device = options['device']
     touch = device.startswith('phone')
@@ -750,6 +858,9 @@ def browser_session(url, options):
             page.on('pageerror', lambda error: errors.append('Page: ' + str(error)))
             page.on('requestfailed', lambda req: errors.append(f'Request: {req.url} ({req.failure})'))
             page.add_init_script(REFUSE_LOCK)
+            # The probes of the checks reach this browser too: tools/smoke.py starts it through this file.
+            if os.environ.get('RUIN_FORCE_PAGE_ERROR'):
+                page.add_init_script(FORCED_ERROR)
             if touch:
                 page.add_init_script(TOUCH_ACK)
             if device == 'pad':
@@ -775,6 +886,13 @@ def browser_session(url, options):
                     raise PlayError('The lab did not reach the menu. ' + ' | '.join(errors[-8:]))
             except Error as error:
                 raise PlayError('The lab did not reach the menu. ' + ' | '.join(errors[-8:])) from error
+            # RUIN_REQUIRE_CARD (tools/smoke.py on a machine with a card): a picture drawn in software is no check.
+            if os.environ.get('RUIN_REQUIRE_CARD'):
+                card = page.evaluate("""() => { const gl = document.createElement('canvas').getContext('webgl2');
+                  const info = gl && gl.getExtension('WEBGL_debug_renderer_info');
+                  return gl ? String(gl.getParameter(info ? info.UNMASKED_RENDERER_WEBGL : gl.RENDERER)) : 'no WebGL'; }""")
+                if 'swiftshader' in card.lower() or card == 'no WebGL':
+                    raise PlayError(f'{engine} drew in software ({card}); RUIN_REQUIRE_CARD refuses it.')
             session = Session(browser, page, engine, device, errors)
             if options['at']:
                 level, _, step = options['at'].partition(':')
@@ -972,6 +1090,14 @@ def parser():
     commands.add_parser('menu').add_argument('key', choices=MENU)
     commands.add_parser('tap').add_argument('target')
     commands.add_parser('state').add_argument('path', nargs='?')
+    p = commands.add_parser('lab', help='call a method of the page lab, e.g. draws; arguments as JSON')
+    p.add_argument('method')
+    p.add_argument('args', nargs='*')
+    commands.add_parser('yard', help='''place Tavi in the yard's playground: '{"at": {"x": -18.3, "z": 22.5}, "face": {"fx": -1, "fz": 0}, "powers": ["hammer"], "foes": [["blob", 17, -14, "sleep"]]}' ''').add_argument('setup')
+    commands.add_parser('cave', help='begin in the cave (with --at isle): mouth, gallery, ring, crater, tunnel, lake, beam, door, hall, pocket, bell, mine').add_argument('kind', choices=['road', 'mouth', 'gallery', 'ring', 'crater', 'tunnel', 'lake', 'beam', 'door', 'hall', 'pocket', 'bell', 'bellNear', 'sun', 'mine'])
+    commands.add_parser('forest', help='begin in the forest (with --at isle): entry, hall, riddle, ember, glade, rise, fight').add_argument('kind', choices=['entry', 'hall', 'riddle', 'ember', 'glade', 'rise', 'fight', 'lit', 'river', 'healed', 'bank'])
+    commands.add_parser('shore', help='begin on the wreck coast (with --at isle), the meadow lit: road (default), rim, deck, bar, ledge, hole').add_argument('place', nargs='?', choices=['road', 'rim', 'deck', 'bar', 'ledge', 'hole'])
+    commands.add_parser('court', help='begin at a scene of the isle (with --at isle): watcher, wave-1, wave-2, bowl, memory, winters (memory 2), hunt (owed, in the forest\'s hall), flight, hearth (landed after the first flight)').add_argument('kind', choices=['watcher', 'wave-1', 'wave-2', 'bowl', 'memory', 'winters', 'hunt', 'flight', 'hearth', 'summit', 'summit-king', 'summit-halden'])
     commands.add_parser('events').add_argument('n', type=int, nargs='?', default=50)
     p = commands.add_parser('save-recording')
     p.add_argument('name')
@@ -995,6 +1121,8 @@ def show(reply, as_json):
             print(f"input: {reply[key]}" if key == 'input' else reply[key])
     if 'happened' in reply:
         print('Events: ' + ('; '.join(reply['happened']) or 'none'))
+    for line in reply.get('looks', []):
+        print(line)
     if 'look' in reply:
         print(reply['look'])
     if 'state' in reply:

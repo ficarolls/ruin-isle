@@ -48,19 +48,21 @@ export function createLessons() {
           break;
         case 'hurt':
           hits++;
-          // Two blows in a row that a roll would have missed: teach the roll again for a while.
-          if (e.cast !== undefined && ++misses >= 2) { misses = 0; againUntil = run.tick + AGAIN; }
+          // Two blows in a row that a roll would have missed: teach the roll again for a while. Not on the isle: its
+          // white glint asks for the counter, and its own lessons teach that (app/isle.js).
+          if (e.cast !== undefined && run.level !== 'isle' && run.level !== 'summit' && ++misses >= 2) { misses = 0; againUntil = run.tick + AGAIN; }
           break;
         case 'strike':
-          // The taught blow landed and the hero did not roll: keep the lesson up a little longer.
-          if (run.story?.taughtCast === e.cast && !done.has(DONE.roll)) againUntil = run.tick + AGAIN;
+          // The taught blow landed and the hero did not roll: keep the lesson up a little longer. (A blow with no cast
+          // and no taught one matched too: on the isle every swing put "roll" up again, far from any foe.)
+          if (e.cast !== undefined && run.story?.taughtCast === e.cast && !done.has(DONE.roll)) againUntil = run.tick + AGAIN;
           break;
       }
     },
     /** After each game step. */
     tick(run) {
-      const { hero } = run, here = `${run.level}:${run.stepName}`;
-      // The repeat of a lesson belongs to one fight.
+      const { hero } = run, here = `${run.level}:${run.stepName}:${run.part ?? ''}`;
+      // The repeat of a lesson belongs to one fight (on the isle, one part).
       if (here !== place) { place = here; misses = 0; againUntil = -1; }
       walked += Math.hypot(hero.x - hero.px, hero.z - hero.pz);
       if (walked >= WALKED) done.add(DONE.move);

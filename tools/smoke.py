@@ -25,7 +25,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 from check import Player, SECOND_LAUNCH, sprint_keys, touch_ring, right_rolls
 
-from check import FLAGS
+from check import FLAGS, FORCED_ERROR
 from bench import wait_for_checks
 
 # In software only where no card can be had: CI (bundled Chromium) or off Windows.
@@ -87,7 +87,8 @@ def ftue(page, url, _extra_context):
 
 
 def keys(page, url, _extra_context):
-    load(page, url)
+    # On the old meadow's flat start: the isle's cove has the sea a few steps away, where the walking checks fall in.
+    load(page, url, level='meadow', step='grass')
     start(page)
     player = Player(page)
     x, z = (player.game()['hero'][axis] for axis in ('x', 'z'))
@@ -194,13 +195,13 @@ def walk(player, x, z, radius=.65):
 
 def touch_run(page, url, extra_context):
     tab = extra_context(viewport={'width': 390, 'height': 844}, has_touch=True, is_mobile=True).new_page()
-    load(tab, url, step='grass')
+    load(tab, url, level='meadow', step='grass')
     start(tab)
     touch_ring(tab, Player(tab, 'touch'))
 
 
 def chest(page, url, _extra_context):
-    load(page, url, step='puzzle')
+    load(page, url, level='meadow', step='puzzle')
     start(page)
     player = Player(page)
     assert player.game()['step'] == 'puzzle'
@@ -210,17 +211,32 @@ def chest(page, url, _extra_context):
         # Returning players get a seeded puzzle rather than the first-visit layout.
         turns = (target - player.game()['mirrors'][name]) % 8
         for _ in range(turns):
-            # A strike moves the hero. Face the mirror again before the next one.
-            game = player.game()
-            hero = game['hero']
-            player.go(game, x - hero['x'], 11.5 - hero['z'])
-            try:
-                wait(page, 'n => __game.tick >= n', game['tick'] + 4)
-            finally:
-                player.halt()
+            # A strike moves the hero. Face the mirror again before the next one. The keys walk where the camera looks,
+            # and the camera turns on its own while he walks: read on a slow machine, its yaw can be a frame or two old,
+            # so a four-tick step may leave him facing past the mirror and the strike misses. Aim until he faces it.
             before = player.game()['mirrors'][name]
-            player.press('strike')
-            wait(page, '([key, before]) => __game.mirrors[key] !== before', [name, before])
+            for attempt in range(6):
+                for _ in range(4):
+                    game = player.game()
+                    hero = game['hero']
+                    dx, dz = x - hero['x'], 11.5 - hero['z']
+                    d = math.hypot(dx, dz) or 1
+                    if attempt and (hero['fx'] * dx + hero['fz'] * dz) / d > .9:
+                        break
+                    player.go(game, dx, dz)
+                    try:
+                        wait(page, 'n => __game.tick >= n', game['tick'] + 4)
+                    finally:
+                        player.halt()
+                player.press('strike')
+                try:
+                    wait(page, '([key, before]) => __game.mirrors[key] !== before', [name, before], timeout=3000)
+                    break
+                except Error:
+                    hero = player.game()['hero']
+                    print(f'chest: strike {attempt + 1} missed mirror {name}, facing {hero["fx"]:.2f},{hero["fz"]:.2f} at {hero["x"]:.2f},{hero["z"]:.2f}', flush=True)
+            else:
+                raise AssertionError(f'mirror {name} never turned')
             wait(page, "() => __game.hero.state === 'move'")
     wait(page, '() => __game.gates.front === "open"')
     walk(player, 0, 4.2)
@@ -261,9 +277,12 @@ def speed(page, url, _extra_context):
 
 
 def lab():
+    # play.py starts its own browser: it refuses software drawing where smoke does, and gets the same error probe.
+    env = dict(os.environ, **({} if CI or os.name != 'nt' else {'RUIN_REQUIRE_CARD': '1'}))
+
     def run(command, timeout):
         result = subprocess.run(command, cwd=ROOT, capture_output=True, text=True, encoding='utf-8',
-                                errors='replace', timeout=timeout)
+                                errors='replace', timeout=timeout, env=env)
         assert not result.returncode, result.stdout + result.stderr
         return result.stdout
 
@@ -294,7 +313,7 @@ def lab():
         run([sys.executable, 'tools/play.py', 'start', '--no-build', '--url-extra', 'quality=0', '--json'], 120)
         started = True
         look = play('look')
-        assert look['look'].startswith('meadow / grass') and Path(look['picture']).stat().st_size > 0, look
+        assert look['look'].startswith('isle / grass') and Path(look['picture']).stat().st_size > 0, look
         before = play('state', 'hero.y')['state']
         moved = play('do', 'forward 0.5, jump, strike', timeout=120)
         assert moved['message'] == 'Advanced 42 frames (0.70 s).' and 'Jumped' in moved['happened'], moved
@@ -348,6 +367,8 @@ def run_case(browser, url, kind, case, out):
         contexts.append(context)
         context.tracing.start(screenshots=True, snapshots=True, sources=True)
         context.on('page', watch)
+        if os.environ.get('RUIN_FORCE_PAGE_ERROR'):
+            context.add_init_script(FORCED_ERROR)
         return context
 
     try:
@@ -429,6 +450,8 @@ def main():
     args = parser.parse_args()
     if not (ROOT / 'dist' / 'index.html').is_file():
         parser.error('dist/index.html is missing. Run npm run build first.')
+    from build_stamp import require
+    print(f'build: {require(ROOT / "dist")}', flush=True)    # only the build of HEAD is judged
     code = 0
     with site(ROOT / 'dist') as url, sync_playwright() as p:
         for kind in (args.browser,) if args.browser else ('chromium', 'webkit'):
@@ -445,6 +468,8 @@ def main():
                 first = run_case(browser, url, kind, probe, args.out)
                 code = max(code, first)
                 if first:
+                    # The rest is not run on a page that failed its first probe: said, and counted as a failure.
+                    print(f'{kind}: FAIL the other cases{" and the lab" if kind == "chromium" else ""} were skipped: the first probe failed', flush=True)
                     continue
                 cases = [boot, ftue, keys, sound, pause, speed]
                 if kind == 'chromium':

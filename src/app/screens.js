@@ -1,6 +1,12 @@
 import { inPrologue } from './flow.js';
-import { arsenalOn, dawnReady, has } from '../arsenal.js';
+import { arsenalOn, dawnReady, has, taviOn } from '../arsenal.js';
 import { movesFor, sprite } from './moves.js';
+import { isIsle, levelOf } from '../levels/index.js';
+import { BOWL } from '../levels/isle/meadow/land.js';
+
+/** Tavi by the meadow's cold bowl, his fight won: the power button lights the first fire (also on touch). */
+export const atColdBowl = run => run?.part === 'meadow' && run.story?.bowl === 'cold' && run.stepName === 'free' && !run.lit?.includes('meadow') &&
+  Math.hypot(run.hero.x - BOWL.x, run.hero.z - BOWL.z) < BOWL.r + 1.6 && Math.abs(run.hero.y - BOWL.y) < 1;
 
 const keys = (...names) => names.map(name => `<kbd>${name}</kbd>`).join('');
 
@@ -29,8 +35,22 @@ const LESSON = {
   touch: { run: 'Push the stick past the ring to run', roll: 'Roll out of the red',
     spear: 'Take the spear: hold strike to throw through the line', hammer: 'Take the hammer for the armoured soldier' }
 };
+// On the isle no blow is drawn on the ground. Before Orrin's lesson (memory 1) every flash means: roll; after it a
+// white glint can be met with a strike (the counter lesson), a violet one only rolled from.
+const ISLE_LESSON = {
+  keys: { hive: 'Carry it gently', roll: `When it flashes: ${keys('K')} roll`, counter: `White glint: ${keys('J')} strike as it lands`,
+    glide: `Jump, then hold ${keys('Space')} to glide`, plunge: `In the air, ${keys('J')} strikes down`, finish: `${keys('J')} by a kneeling guardian ends it`,
+    spear: `Third strike: the spear`, hammer: 'Strike cracked stone: the hammer', dawn: `${keys('F')} the Dawn`, flame: 'Fire lights your blade', help: `Hold ${keys('F')}: Flick burns brighter`, helpAlone: `Hold ${keys('F')} 1s for help`, bowl: `${keys('F')} light the fire`, skip: `Hold ${keys('F')} skip` },
+  pad: { hive: 'Carry it gently', roll: `When it flashes: ${keys('B')} roll`, counter: `White glint: ${keys('X')} strike as it lands`,
+    glide: `Jump, then hold ${keys('A')} to glide`, plunge: `In the air, ${keys('X')} strikes down`, finish: `${keys('X')} by a kneeling guardian ends it`,
+    spear: `Third strike: the spear`, hammer: 'Strike cracked stone: the hammer', dawn: `${keys('RB')} the Dawn`, flame: 'Fire lights your blade', help: `Hold ${keys('RB')}: Flick burns brighter`, helpAlone: `Hold ${keys('RB')} 1s for help`, bowl: `${keys('RB')} light the fire`, skip: `Hold ${keys('RB')} skip` },
+  touch: { hive: 'Carry it gently', roll: 'When it flashes: roll', counter: 'White glint: tap Strike as it lands',
+    glide: 'Jump, then hold Jump to glide', plunge: 'In the air, Strike strikes down', finish: 'Strike by a kneeling guardian ends it',
+    spear: 'Third strike: the spear', hammer: 'Strike cracked stone: the hammer', dawn: 'Tap Dawn: the sun button', flame: 'Fire lights your blade', help: 'Hold Dawn: Flick burns brighter', helpAlone: 'Hold Dawn 1s for help', bowl: 'Tap Dawn: light the fire', skip: 'Hold Dawn: skip' }
+};
 // Under the controls: what the lessons taught, to read again.
 const TIPS = ['Red on the ground: a blow is coming', 'A roll is safe for its first third of a second'];
+const ISLE_TIPS = ['A white glint can be met: strike as it lands', 'A violet glint cannot: roll, safe for the first third of a second'];
 
 // The Moves page draws each sign of a press in the device's own look: a key cap, a pad button or the thumb's icon.
 const icon = (name, label) => `<i class="sign" role="img" aria-label="${label}"><svg aria-hidden="true"><use href="#i-${name}"/></svg></i>`;
@@ -58,7 +78,8 @@ export function pressSigns(press, device) {
   return out;
 }
 // The hero whose moves the page shows: the Keeper in a place of his arsenal; elsewhere none yet.
-const heroOf = run => run && arsenalOn(run) ? 'keeper' : null;
+// The Moves table is the Keeper's: Tavi on the isle has one button and no table (his lessons teach his blows).
+const heroOf = run => run && arsenalOn(run) && !taviOn(run) ? 'keeper' : null;
 
 /** The throw's hint shows while the place's script asks for it (`story.throwHint`) and the Keeper still has the spear. */
 export const throwHintOn = run => Boolean(run) && arsenalOn(run) && Boolean(run.story?.throwHint) && has(run, 'spear');
@@ -72,14 +93,15 @@ const toggle = (el, name, on) => { if (el.classList.contains(name) !== on) el.cl
 const items = 'button:not([disabled]), input:not([disabled]), a[href]';
 
 export function createScreens(ui, { send, pick, guard, onHover, changeSettings, now }) {
-  const panels = ['menu', 'confirm', 'credits', 'settings', 'moves', 'choosing', 'paused', 'result'];
+  const panels = ['menu', 'confirm', 'credits', 'settings', 'choosing', 'paused', 'result', 'moves', 'book', 'map'];
   const form = ui['settings-form'];
   let top = null, pendingFocus = null, marked = null, device = '', lesson = null, veil = false, leavingAt = null;
   let settings, holdPart = -1, captionName = '', movesDrawn = '', hasMoves = false, movesRun = null;
   const openers = new Map();                     // the button each panel was opened from, to give focus back to
 
   function controls() {
-    return [...top?.querySelectorAll(items) ?? []].filter(el => !el.hidden && !el.closest('[hidden], [inert]'));
+    // Only what is really there: a control hidden by the layout (the phone's page turners on a desk) is skipped.
+    return [...top?.querySelectorAll(items) ?? []].filter(el => !el.hidden && !el.closest('[hidden], [inert]') && el.getClientRects().length);
   }
   function mark(el) {
     if (marked === el) return;
@@ -142,6 +164,12 @@ export function createScreens(ui, { send, pick, guard, onHover, changeSettings, 
     hidden(ui['loading-retry'], state !== 'loading' || !failed);
     hidden(ui['skip-intro'], !inPrologue(flow));
     hidden(ui['to-menu'], flow.level !== 'meadow');
+    const isle = isIsle(flow.level);
+    for (const id of ['to-map', 'to-book', 'to-new']) hidden(ui[id], !isle);
+    hidden(ui['flick-field'], !isle);
+    hidden(ui['confirm-text'], isle);
+    hidden(ui['confirm-isle'], !isle);
+    toggle(document.body, 'isle', isle);
     hidden(ui.hud, !playing && !flow.stack.some(s => ['playing', 'prologue', 'choosing'].includes(s)) && state !== 'choosing');
     inert(ui.hud, !playing || ending);
     inert(ui.world, !playing && state !== 'shore');
@@ -193,43 +221,80 @@ export function createScreens(ui, { send, pick, guard, onHover, changeSettings, 
     holdPart = part;
     ui.skip.style.setProperty('--hold', part);
   }
-  function showDevice(value) {
-    if (device === value) return;
+  let onIsle = false;
+  function showDevice(value, isle = onIsle) {
+    if (device === value && onIsle === isle) return;
     device = value;
+    onIsle = isle;
     document.body.dataset.device = value;
-    html(ui.controls, [...Object.values(HELP[value]).map(t => `<li>${t}</li>`), ...TIPS.map(t => `<li class="tip">${t}</li>`)].join(''));
+    const tips = isle ? ISLE_TIPS : TIPS;
+    html(ui.controls, [...Object.values(HELP[value]).map(t => `<li>${t}</li>`), ...tips.map(t => `<li class="tip">${t}</li>`)].join(''));
     lesson = null;
     moves(movesRun, !ui.moves.hidden);
   }
   function hint(want, weapon = 'sword') {
-    const said = LESSON[device]?.[want] ?? HELP[device]?.[want] ?? '', message = typeof said === 'function' ? said(weapon) : said;
+    // The isle has its own words: there is no red on its ground ("roll out of the red" never shows there).
+    const said = (onIsle ? ISLE_LESSON[device]?.[want] : LESSON[device]?.[want]) ?? HELP[device]?.[want] ?? '', message = typeof said === 'function' ? said(weapon) : said;
     if (message === lesson) return;
     lesson = message;
+    // Flick's offer of help names its key in the same moment as his line, over a boss bar and a caption too.
+    if (want === 'help' || want === 'helpAlone') ui.hint.dataset.want = 'help'; else delete ui.hint.dataset.want;
     hidden(ui.hint, !message);
     if (message) html(ui.hint, message);
   }
   function soundHint(on) { hidden(ui['sound-hint'], !on); }
   // The spoken line: the speaker's name in their colour over what they say. It comes in quietly and fades out;
   // the words stay while it fades, so nothing jumps. A screen reader hears each new line once.
-  function caption(line) {
-    const name = line?.name ?? '';
+  function caption(line, compact = false) {
+    // A line is new when who says what changes, or his face: an exchange's lines share one name.
+    const name = line ? `${line.who}|${line.speaker}|${line.text}|${line.mood ?? ''}` : '';
+    // The bridge can fill with enemies while Flick is still talking. Make
+    // room without opening the line again or resetting its entrance.
+    if (line) toggle(ui.caption, 'face', !!line.mood && !compact);
     if (name === captionName) return;
     captionName = name;
     toggle(ui.caption, 'on', !!line);
     attr(ui.caption, 'data-line', name);
     if (!line) return;
+    attr(ui.caption, 'data-cue', line.name ?? '');
     attr(ui.caption, 'data-who', line.who);
+    // Flick's face beside his words, in the mood of the line (the isle): he lives in a lantern nobody sees into.
+    if (line.mood) ui['caption-mood'].src = `./flick/${line.mood}.webp`;
     text(ui['caption-who'], line.speaker);
     text(ui['caption-said'], line.text);
     // The entrance plays again for every new line, also one by the same speaker.
-    ui.caption.classList.remove('said');
+    ui.caption.classList.remove('said', 'cut');
     void ui.caption.offsetWidth;
     ui.caption.classList.add('said');
   }
-  // The Keeper's power. On touch its thumb is the Dawn's sign, always there while he owns it: dim until full, its ring
-  // filling. With keys or a pad the sign is the fourth fire (src/app/fires.js), and this big prompt in the middle shows
-  // only when `prompt` says (once in the prologue, src/main.js). Called each frame.
-  function power(run, prompt = false) {
+  function powerLabel(word) {
+    const label = ui.power.querySelector?.('span');
+    if (label && label.textContent !== word) { label.textContent = word; ui.power.setAttribute?.('aria-label', word); }
+  }
+
+  // The power thumb or key cap, called each frame. On the isle (isle-meadow): it shows while the Dawn is full, while
+  // Flick offers help (the same key takes it), at the cold bowl, for nearby actions, and on touch for skipping a film. In the
+  // vigil (the prologue): on touch the Dawn's sign is always there while he owns it, dim until full, its ring filling;
+  // with keys or a pad the sign is the fourth fire (src/app/fires.js), and this big prompt shows only when `prompt` says.
+  function power(run, prompt = false, action = null) {
+    if (run && isIsle(run.level)) {
+      const skippable = device === 'touch' && (!!run.film || run.part === 'terrace');
+      // A nearby action (the Hearth's doors and lectern) shows its key cap on every device: a player with keys tried E
+      // and Enter at a shut door and never learnt it was F.
+      const final = run.tale?.phase === 'temple' && !['wave1', 'wave2', 'king', 'halden', 'ascent'].includes(run.stepName);
+      const ready = final || dawnReady(run) || !!run.tale?.offer || atColdBowl(run) || skippable || !!levelOf(run).acts?.(run);
+      hidden(ui.power, !ready);
+      inert(ui.power, !ready);
+      // Its word: the nearby action's (Open, Read, Talk) unless the Dawn, help or the bowl take the key.
+      const word = final ? action ?? 'Skip' :
+        ready && (['Cross', 'Wait'].includes(levelOf(run).actWord?.(run)) || !dawnReady(run)) && !run.tale?.offer && !atColdBowl(run) ? levelOf(run).actWord?.(run) ?? 'Dawn' : 'Dawn';
+      powerLabel(word);
+      // The vigil's Dawn sign (taken, empty, its ring) is not Tavi's: none of it stays after the prologue.
+      for (const name of ['taken', 'empty', 'prompt']) ui.power.classList.remove(name);
+      if (ui.power.style.getPropertyValue('--dawn-left')) ui.power.style.removeProperty('--dawn-left');
+      return;
+    }
+    powerLabel('Dawn');
     const touch = document.body.dataset.device === 'touch', keeper = Boolean(run) && arsenalOn(run), owned = keeper && has(run, 'dawn');
     const ready = owned && dawnReady(run), shown = touch ? keeper : ready && prompt;
     hidden(ui.power, !shown);
@@ -253,7 +318,7 @@ export function createScreens(ui, { send, pick, guard, onHover, changeSettings, 
       if (input.value !== raw) input.value = raw;
       text(output, name === 'camera' ? `${value[name].toFixed(1)}×` : `${Math.round(value[name] * 100)}%`);
     }
-    for (const name of ['picture', 'stats']) {
+    for (const name of ['picture', 'stats', 'flick']) {
       const choice = form.elements.namedItem(name);
       if (choice.value !== value[name]) choice.value = value[name];
     }
@@ -311,8 +376,9 @@ export function createScreens(ui, { send, pick, guard, onHover, changeSettings, 
   for (const el of ui.menu.querySelectorAll('[data-choice]')) click(el, { type: 'menu', choice: el.dataset.choice });
   for (const [id, type] of [['confirm-yes', 'confirm-yes'], ['confirm-no', 'confirm-no'], ['again', 'again'],
     ['water-retry', 'retry'], ['loading-retry', 'retry']]) click(ui[id], { type });
-  for (const el of [ui.credits, ui.settings, ui.moves]) click(el.querySelector('.back'), { type: 'back' });
-  for (const [id, choice] of [['resume', 'resume'], ['to-moves', 'moves'], ['to-settings', 'settings'], ['skip-intro', 'skip'], ['to-menu', 'main']]) {
+  for (const el of [ui.credits, ui.settings, ui.book, ui.map, ui.moves]) click(el.querySelector('.back'), { type: 'back' });
+  for (const [id, choice] of [['resume', 'resume'], ['to-moves', 'moves'], ['to-settings', 'settings'], ['skip-intro', 'skip'], ['to-menu', 'main'],
+    ['to-map', 'map'], ['to-book', 'book'], ['to-new', 'new']]) {
     click(ui[id], { type: 'pause-menu', choice });
   }
   click(ui['result-menu'], { type: 'menu', choice: 'main' });

@@ -7,8 +7,10 @@ import { FORMATS, STEP } from '../src/sound/files.js';
 import { PLACES, belongs } from '../src/sound/places.js';
 import { BAR, PARTS, SCENES } from '../src/sound/score.js';
 import { LINES, SHORE_VOICES } from '../src/app/lines.js';
-// The place the shore scene plays in, after the prologue.
-const HOME = 'meadow';
+import { HOME } from '../src/app/flow.js';
+import { createRun } from '../src/sim.js';
+import { LEVELS } from '../src/levels/index.js';
+import { nearParts } from '../src/sound/where.js';
 
 const src = new URL('../src/', import.meta.url);
 async function levelFiles(at) {
@@ -22,7 +24,7 @@ async function levelFiles(at) {
 }
 
 test('every event the sim can send has a sound or is silent on purpose', async () => {
-  const paths = ['sim.js', 'enemies.js', 'cards.js', 'script.js'].map(path => new URL(path, src));
+  const paths = ['sim.js', 'enemies.js', 'cards.js', 'script.js', 'arsenal.js', 'blows.js', 'harm.js', 'guardian.js', 'footing.js', 'toys.js'].map(path => new URL(path, src));
   paths.push(...await levelFiles(new URL('levels/', src)));
   const events = new Set(['hover', 'confirm', 'light', 'start', 'grind', 'flash', 'bushCut', 'heartDrop', 'heartTake', 'ward', 'seeker', 'birds', 'splash']);
   for (const path of paths) {
@@ -79,6 +81,7 @@ test("every blow of the Keeper's arsenal reads as one blow, and the meadow's swi
   assert.ok([SOUNDS.power.choose({ name: 'hammer' })].flat().length && [SOUNDS.power.choose({ name: 'dawn' })].flat().length);
   known(SOUNDS.dawnReady.choose({}));
   assert.equal(SOUNDS.lost.choose({ name: 'hammer', index: 0 }), 'fireOut');
+  assert.equal(SOUNDS.wayHint, null);
   // Without `move`, the meadow's choice by index, cut and fire, exactly as before.
   const before = ['swing0', 'swing1', 'swing2'];
   for (const [index, name] of before.entries()) {
@@ -152,15 +155,45 @@ test('the voices count with their place, and the shore\'s few fit beside the hom
     voice[file.slice(0, -4)] = Math.ceil(Number(data.readBigInt64LE(last + 6)) / data.readUInt32LE(head + 11) * 48000) * 4 * data[head + 10];
   }
   const sum = names => names.reduce((total, name) => total + (voice[name] ?? 0), 0);
-  const place = name => Object.entries(sizes).reduce((total, [sound, size]) => total + (belongs(sound, name) ? size : 0), 0);
+  const place = (name, parts) => Object.entries(sizes).reduce((total, [sound, size]) => total + (belongs(sound, name, parts) ? size : 0), 0);
   const prologue = Object.keys(LINES).filter(name => LINES[name].voice), mib = bytes => (bytes / 1048576).toFixed(2);
   for (const name of SHORE_VOICES) assert.ok(voice[name] > 0, `the shore's ${name} has its voice`);
-  // The shore in the home place: its sounds, the shore's voices, and at worst one prologue line still ending.
-  const shore = place(HOME) + sum(SHORE_VOICES) + Math.max(0, ...prologue.filter(n => !SHORE_VOICES.includes(n)).map(n => voice[n] ?? 0));
+  // The shore in the home place: its sounds (the parts near where the isle begins, with the title's theme), the shore's
+  // voices, and at worst one prologue line still ending.
+  const start = createRun({ level: HOME, seed: 1 }).hero, startParts = nearParts(LEVELS[HOME], start.x, start.z).add('fire');
+  const shore = place(HOME, startParts) + sum(SHORE_VOICES) + Math.max(0, ...prologue.filter(n => !SHORE_VOICES.includes(n)).map(n => voice[n] ?? 0));
   assert.ok(shore <= PCM_LIMIT, `the shore in ${HOME}: ${mib(shore)} MiB`);
-  assert.ok(place(HOME) <= PCM_LIMIT, `${HOME} after the shore: ${mib(place(HOME))} MiB`);
+  assert.ok(place(HOME, startParts) <= PCM_LIMIT, `${HOME} after the shore: ${mib(place(HOME, startParts))} MiB`);
   const vigil = place('vigil') + sum(prologue);
   // Over the bound, said out loud: the prologue holds every line it speaks for its whole length.
   if (vigil > PCM_LIMIT) t.todo(`the prologue with all its voices: ${mib(vigil)} MiB of ${mib(PCM_LIMIT)}`);
-  console.log(`decoded: vigil ${mib(place('vigil'))} + voices ${mib(sum(prologue))} = ${mib(vigil)} MiB; shore in ${HOME} ${mib(shore)} MiB; ${HOME} ${mib(place(HOME))} MiB`);
+  console.log(`decoded: vigil ${mib(place('vigil'))} + voices ${mib(sum(prologue))} = ${mib(vigil)} MiB; shore in ${HOME} ${mib(shore)} MiB; ${HOME} at its start ${mib(place(HOME, startParts))} MiB`);
+});
+
+// The isle keeps its sounds by part (places.js, where.js): what lives at one place is the whole isle's share and the
+// parts near it. Each part's worst point, every fire still cold (the theme's films near each one), must fit.
+test('the isle\'s worst place, a part with all it is near, fits the PCM budget', async () => {
+  const sizes = await soundSizes(), isle = LEVELS.isle, mib = bytes => (bytes / 1048576).toFixed(2), STEP = 12, worst = {};
+  const held = parts => Object.entries(sizes).reduce((total, [sound, size]) => total + (belongs(sound, 'isle', parts) ? size : 0), 0);
+  for (const part of isle.parts) {
+    const b = part.bounds;
+    if (!b) continue;
+    for (let x = Math.floor(b.x0 / STEP) * STEP; x <= b.x1; x += STEP) for (let z = Math.floor(b.z0 / STEP) * STEP; z <= b.z1; z += STEP) {
+      if (isle.partAt(x, z) !== part.name) continue;
+      const bytes = held(nearParts(isle, x, z));
+      if (!(worst[part.name]?.bytes >= bytes)) worst[part.name] = { bytes, at: [x, z] };
+    }
+  }
+  const all = held(undefined);
+  for (const [name, { bytes }] of Object.entries(worst)) assert.ok(bytes <= PCM_LIMIT, `${name}: ${mib(bytes)} MiB`);
+  assert.ok(Math.max(...Object.values(worst).map(w => w.bytes)) < all, 'a part holds less than the whole isle');
+  console.log(`isle by part (worst point, MiB): ${Object.entries(worst).map(([name, { bytes }]) => `${name} ${mib(bytes)}`).join(', ')}; every part ${mib(all)}`);
+});
+
+test('rain loads only where a scene asks for it, and no scene does now', async () => {
+  const { ASKED } = await import('../src/sound/places.js');
+  const asking = Object.entries(SCENES).filter(([, scene]) => (scene.rain ?? 0) > 0 || (scene.ambience?.rain ?? 0) > 0).map(([name]) => name);
+  assert.deepEqual(asking, [], 'a scene that asks for rain names its place in places.js ASKED.rain');
+  assert.equal(belongs('rain', 'isle'), ASKED.rain.includes('isle'));
+  assert.equal(belongs('rain', 'vigil'), false);
 });
