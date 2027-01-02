@@ -1624,7 +1624,7 @@ glow = vStone.b * vec3(1.15, .98, .58) * (.22 + uHot * 1.4) * (1. - uBroken) * (
           palm.getWorldQuaternion(q1).invert();
           carryTurn.setFromUnitVectors(up, v1.copy(liftWay).applyQuaternion(group.quaternion));
           hand.quaternion.slerp(q2.copy(q1).multiply(carryTurn), lift);
-          const gaze = Math.min(1, (dressed.blade ?? 0) * 1.2) * lift;
+          const gaze = Math.min(1, (dressed?.blade ?? 0) * 1.2) * lift;
           if (gaze > .001) {
             if (!neckTurned) { neckSaved.copy(neck.quaternion); neckTurned = true; }
             turnIn(neck, inner, v2.set(1, 0, 0), -.42 * gaze);
