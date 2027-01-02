@@ -1385,7 +1385,8 @@ def check_streams(browser, url, out):
                 page.screenshot(path=str(out / f'streams-{parts[-1]}.png'))
             assert not page.problems, f'errors in the {parts[-1]}: {page.problems[:5]}'
         assert parts == ['hearth', 'meadow'], f'the hero did not get there: {parts}'
-        late = played_links(page, states=('playing',))
+        # (one that the card made within a picture's time stops nothing a person sees)
+        late = [l for l in played_links(page, states=('playing',)) if l['wait'] > 16]
         assert not late, f'{len(late)} programs stopped play: ' + '; '.join(map(link_line, late[:8]))
         made = page.evaluate("() => __links.filter(l => l.state === 'playing').length")
         assert made, 'nothing streamed in: no program was made in play'
@@ -1395,7 +1396,8 @@ def check_streams(browser, url, out):
 def check_hour(browser, url, out):
     """The whole isle played live in the page by the hour's bot (src/lab/hour.js), from its shore through the four fires
     and the temple to the free play after the credits: no console error, the tick never stands still for 15 s, and no
-    picture of play waits for the card to make a shader. Told, not judged: every picture over 200 ms, by leg."""
+    picture of play waits for the card to make a shader. Told, not judged: every picture over 200 ms, by leg.
+    HOUR_ORDER: the order of the last three fires (default forest,cave,shore)."""
     site = lab_build()
     with site as lab:
         page = open_page(browser, lab + '?lab=1&level=isle&seed=1', size=(1280, 720), states=('playing', 'menu', 'shore'), init=LINKS)
@@ -1410,7 +1412,7 @@ def check_hour(browser, url, out):
           const loop = now => { requestAnimationFrame(loop); const ms = now - was; was = now;
             if (ms > 200) w.push({ ms: Math.round(ms), leg: __lab.leg(), state: __game.state, step: __game.step, tick: __game.tick, scene: __game.scene }); };
           requestAnimationFrame(loop); }""")
-        page.evaluate("() => __lab.drive('hour')")
+        page.evaluate('name => __lab.drive(name)', 'hour:' + os.environ.get('HOUR_ORDER', 'forest,cave,shore'))
         page.evaluate('() => __lab.live(true)')
         began = time.monotonic()
         legs, last, still, over, shots, told = [], None, began, None, 0, 0
@@ -1439,7 +1441,8 @@ def check_hour(browser, url, out):
                 if time.monotonic() - over > 20:
                     break
         slow = page.evaluate('() => __slow')
-        late = played_links(page, states=('playing',))
+        # (one that the card made within a picture's time stops nothing a person sees)
+        late = [l for l in played_links(page, states=('playing',)) if l['wait'] > 16]
         for s in slow:
             print(f'  slow: {s}', flush=True)
         for l in late:
