@@ -302,6 +302,9 @@ void main() {
       // A part with its own full picture builds it; the others get the grid over their plain shapes.
       if (view?.load) {
         const own = await loadPart(view, slice);
+        // It takes up the run first, as it does when it shows: some of it (the meadow's bushes) has its colours from there,
+        // and a program made without them does not compile.
+        if (!gone && lastRun?.part === part) view.reset?.(own, lastRun, false);
         await readyUnseen(own.group);
         return { part, own };
       }
