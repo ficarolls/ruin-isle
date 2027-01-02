@@ -233,3 +233,15 @@ for (const at of ['compile', 'link', 'texture', 'dry', 'draw']) {
     assert.equal(renderer.calls.length, count);
   });
 }
+
+test('a long wait for the card is told step by step, upward: no silence while programs finish', async () => {
+  // Each program is ready one look later than the one before, as a card that readies them on a first visit.
+  let made = 0;
+  const { scene, eye, meshes } = place(12), renderer = fakeRenderer({ programFor: m => m.userData.program ??= program(++made) }), told = [];
+  const warmUp = makeWarmUp({ renderer, scene, eye, target: () => null, wait: async () => {} });
+  assert.equal(await warmUp(meshes, async () => {}, { live: true }, value => told.push(value)), true);
+  const wait = told.slice(0, told.findIndex(value => value >= .86));
+  assert.ok(new Set(wait).size >= 11, `${new Set(wait).size} steps in the wait`);
+  for (let i = 1; i < told.length; i++) assert.ok(told[i] >= told[i - 1] - 1e-9, `${told[i - 1]} then ${told[i]}`);
+  assert.ok(Math.abs(told.at(-1) - .96) < 1e-9);
+});

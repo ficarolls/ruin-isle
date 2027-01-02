@@ -73,11 +73,14 @@ export function makeWarmUp({ renderer, scene, eye, target, wait = tick }) {
     const program = renderer.properties.get(material).currentProgram;
     if (program) programs.add(program);
   }
-  async function finished(programs, job) {
+  // `step` hears the finished share: on a first visit the card may work for half a minute, and that is no silence.
+  async function finished(programs, job, step = () => {}) {
+    const all = programs.size;
     for (;;) {
       if (!job.live) return false;
       if (renderer.getContext().isContextLost?.()) throw new Error('The graphics context was lost while warming up');
       for (const program of programs) if (program.usedTimes <= 0 || program.isReady()) programs.delete(program);
+      step(all ? 1 - programs.size / all : 1);
       if (!programs.size) return true;
       await wait();
     }
@@ -186,7 +189,7 @@ export function makeWarmUp({ renderer, scene, eye, target, wait = tick }) {
       portion(job, () => compileBatch(meshes.slice(i, i + compileCount), programs));
       await breathe();
     }
-    if (!await finished(programs, job) || !job.live) return false;
+    if (!await finished(programs, job, share => report(.8 + .06 * share)) || !job.live) return false;
     report(.86);
     for (const texture of texturesOf(meshes)) {
       if (!job.live) return false;
@@ -222,10 +225,10 @@ export function makeWarmUp({ renderer, scene, eye, target, wait = tick }) {
         } finally {
           renderer.renderBufferDirect = direct;
         }
-        if (!dry) report(.90 + .06 * Math.min(1, (i + drawCount) / meshes.length));
+        if (!dry) report(.92 + .04 * Math.min(1, (i + drawCount) / meshes.length));
         await breathe();
       }
-      if (!await finished(programs, job)) return false;
+      if (!await finished(programs, job, share => { if (dry) report(.90 + .02 * share); })) return false;
     }
     return true;
   }, { now });
